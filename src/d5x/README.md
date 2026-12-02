@@ -7,7 +7,9 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 - Der Ordner wird nur gebaut, wenn CMake mit `-DD5X_ENABLE=ON` konfiguriert wird
   (Standard `OFF`, dann ist der Build identisch zu OrcaSlicer).
 - Mit `D5X_ENABLE=ON` ist zusätzlich das Präprozessor-Makro `D5X_ENABLE` in allen Zielen gesetzt.
-  Orca-Einhängepunkte stehen immer in `#ifdef D5X_ENABLE … #else <Orca-Original> #endif`.
+  Orca-Einhängepunkte stehen immer in `#ifdef D5X_ENABLE … #else <Orca-Original> #endif`
+  (C++) bzw. `if (D5X_ENABLE) … endif ()` (CMake); keine anderen Formen (`#if defined(…)`,
+  `#ifndef`), sonst kann `tests/check_off_identical.py` sie nicht prüfen.
 - Bauen siehe `docs/d5x/BUILD.md`.
 
 ## Inhalt (Stand AP0)
@@ -17,6 +19,7 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `AppIdentity.hpp` | Vorläufiger Name des Datenordners (`D5XSlicer`), genutzt von `GUI_App.cpp` und `utils.cpp` |
 | `d5x_core.hpp/.cpp` | Platzhalter, damit die Bibliothek eine Übersetzungseinheit hat |
 | `tests/test_app_identity.cpp` | Prüft, dass der Datenordner nie so heißt wie der von OrcaSlicer (CTest `d5x_app_identity`) |
+| `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` |
 
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).

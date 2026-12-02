@@ -52,10 +52,14 @@ Rebase nur für eigene, noch nicht gepushte AP-Branches.
 4. Konflikte lösen. Konflikte darf es nur in den Dateien aus Abschnitt 5 geben. Bei jeder Datei
    prüfen, ob der D5X-Einhängepunkt noch an der richtigen Stelle sitzt (`git grep -n "D5X:"`).
 5. Prüfen, dass keine unbekannten Orca-Dateien verändert sind (Ausgabe muss der Liste in
-   Abschnitt 5 entsprechen):
+   Abschnitt 5 entsprechen) und dass alle Eingriffe mit `D5X_ENABLE=OFF` verschwinden:
    ```
    git diff --stat vX.Y.Z HEAD -- . ":(exclude)src/d5x" ":(exclude)resources/d5x" ":(exclude)d5x_services" ":(exclude)docs/d5x"
+   python src/d5x/tests/check_off_identical.py vX.Y.Z
    ```
+   Das Skript löst `#ifdef D5X_ENABLE … #else … #endif` und `if (D5X_ENABLE) … endif ()` so auf,
+   als wäre die Option aus, und vergleicht mit dem Orca-Tag. Erwartet: „OK, identical with
+   D5X_ENABLE=OFF“. Dafür müssen Einhängepunkte genau diese einfachen Formen nutzen.
 6. Neue Orca-Workflows abschalten (Abschnitt 6) und in `docs/d5x/UPSTREAM.md` die Basis
    (Abschnitt 1) auf `vX.Y.Z` setzen.
 7. Pushen, CI „D5X Windows build check“ läuft über den Pull Request; ändert das Update `deps/`,
