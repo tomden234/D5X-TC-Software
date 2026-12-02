@@ -215,6 +215,21 @@ class MCU_stepper:
         ffi_lib.itersolve_set_position(sk, coord[0], coord[1], coord[2])
         self._set_mcu_position(mcu_pos)
 
+    # D5X: set the position from all trapq coordinates (x, y, z, a, b, i, j)
+    def set_position_axes(self, pos_axes):
+        mcu_pos = self.get_mcu_position()
+        sk = self._stepper_kinematics
+        ffi_main, ffi_lib = chelper.get_ffi()
+        ffi_lib.itersolve_set_position_axes(sk, pos_axes)
+        self._set_mcu_position(mcu_pos)
+
+    # D5X: stepper position of a coordinate with all trapq axes
+    def calc_position_from_axes(self, pos_axes):
+        ffi_main, ffi_lib = chelper.get_ffi()
+        return ffi_lib.itersolve_calc_position_from_axes(
+            self._stepper_kinematics, pos_axes
+        )
+
     def get_commanded_position(self):
         ffi_main, ffi_lib = chelper.get_ffi()
         return ffi_lib.itersolve_get_commanded_pos(self._stepper_kinematics)

@@ -5,6 +5,8 @@
 
 enum {
     AF_X = 1 << 0, AF_Y = 1 << 1, AF_Z = 1 << 2,
+    // D5X: synchronous extra axes of struct coord (a, b, i, j)
+    AF_A = 1 << 3, AF_B = 1 << 4, AF_I = 1 << 5, AF_J = 1 << 6,
 };
 
 struct stepper_kinematics;
@@ -36,6 +38,11 @@ double itersolve_calc_position_from_coord(struct stepper_kinematics *sk
                                           , double x, double y, double z);
 void itersolve_set_position(struct stepper_kinematics *sk
                             , double x, double y, double z);
+// D5X: variants that take all TRAPQ_NUM_AXES coordinates
+double itersolve_calc_position_from_axes(struct stepper_kinematics *sk
+                                         , const double *pos);
+void itersolve_set_position_axes(struct stepper_kinematics *sk
+                                 , const double *pos);
 double itersolve_get_commanded_pos(struct stepper_kinematics *sk);
 double itersolve_get_gen_steps_pre_active(struct stepper_kinematics *sk);
 double itersolve_get_gen_steps_post_active(struct stepper_kinematics *sk);

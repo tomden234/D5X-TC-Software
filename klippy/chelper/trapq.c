@@ -32,10 +32,15 @@ inline struct coord
 move_get_coord(struct move *m, double move_time)
 {
     double move_dist = move_get_distance(m, move_time);
+    // D5X: also interpolate the synchronous extra axes (a, b, i, j)
     return (struct coord) {
         .x = m->start_pos.x + m->axes_r.x * move_dist,
         .y = m->start_pos.y + m->axes_r.y * move_dist,
-        .z = m->start_pos.z + m->axes_r.z * move_dist };
+        .z = m->start_pos.z + m->axes_r.z * move_dist,
+        .a = m->start_pos.a + m->axes_r.a * move_dist,
+        .b = m->start_pos.b + m->axes_r.b * move_dist,
+        .i = m->start_pos.i + m->axes_r.i * move_dist,
+        .j = m->start_pos.j + m->axes_r.j * move_dist };
 }
 
 #define NEVER_TIME 9999999999999999.9
@@ -124,8 +129,26 @@ trapq_append(struct trapq *tq, double print_time
              , double axes_r_x, double axes_r_y, double axes_r_z
              , double start_v, double cruise_v, double accel)
 {
-    struct coord start_pos = { .x=start_pos_x, .y=start_pos_y, .z=start_pos_z };
-    struct coord axes_r = { .x=axes_r_x, .y=axes_r_y, .z=axes_r_z };
+    // D5X: the extra axes (a, b, i, j) are zero-initialized here
+    double sp[TRAPQ_NUM_AXES] = { start_pos_x, start_pos_y, start_pos_z };
+    double ar[TRAPQ_NUM_AXES] = { axes_r_x, axes_r_y, axes_r_z };
+    trapq_append_axes(tq, print_time, accel_t, cruise_t, decel_t, sp, ar
+                      , start_v, cruise_v, accel);
+}
+
+// D5X: fill and add a move with all TRAPQ_NUM_AXES coordinates
+void __visible
+trapq_append_axes(struct trapq *tq, double print_time
+                  , double accel_t, double cruise_t, double decel_t
+                  , const double *start_pos_axes, const double *axes_r_axes
+                  , double start_v, double cruise_v, double accel)
+{
+    struct coord start_pos, axes_r;
+    int k;
+    for (k = 0; k < TRAPQ_NUM_AXES; k++) {
+        start_pos.axis[k] = start_pos_axes[k];
+        axes_r.axis[k] = axes_r_axes[k];
+    }
     if (accel_t) {
         struct move *m = move_alloc();
         m->print_time = print_time;
@@ -204,6 +227,16 @@ void __visible
 trapq_set_position(struct trapq *tq, double print_time
                    , double pos_x, double pos_y, double pos_z)
 {
+    // D5X: the extra axes (a, b, i, j) are set to zero here
+    double pos[TRAPQ_NUM_AXES] = { pos_x, pos_y, pos_z };
+    trapq_set_position_axes(tq, print_time, pos);
+}
+
+// D5X: note a position change with all TRAPQ_NUM_AXES coordinates
+void __visible
+trapq_set_position_axes(struct trapq *tq, double print_time
+                        , const double *pos)
+{
     // Flush all moves from trapq
     trapq_finalize_moves(tq, NEVER_TIME, 0);
 
@@ -222,9 +255,9 @@ trapq_set_position(struct trapq *tq, double print_time
     // Add a marker to the trapq history
     struct move *m = move_alloc();
     m->print_time = print_time;
-    m->start_pos.x = pos_x;
-    m->start_pos.y = pos_y;
-    m->start_pos.z = pos_z;
+    int k;
+    for (k = 0; k < TRAPQ_NUM_AXES; k++)
+        m->start_pos.axis[k] = pos[k];
     list_add_head(&m->node, &tq->history);
 }
 
@@ -250,6 +283,12 @@ trapq_extract_old(struct trapq *tq, struct pull_move *p, int max
         p->x_r = m->axes_r.x;
         p->y_r = m->axes_r.y;
         p->z_r = m->axes_r.z;
+        // D5X: synchronous extra axes (a, b, i, j)
+        int k;
+        for (k = 0; k < TRAPQ_NUM_EXTRA_AXES; k++) {
+            p->start_ex[k] = m->start_pos.axis[3 + k];
+            p->ex_r[k] = m->axes_r.axis[3 + k];
+        }
         p++;
         res++;
     }

@@ -139,7 +139,12 @@ check_active(struct stepper_kinematics *sk, struct move *m)
     int af = sk->active_flags;
     return ((af & AF_X && m->axes_r.x != 0.)
             || (af & AF_Y && m->axes_r.y != 0.)
-            || (af & AF_Z && m->axes_r.z != 0.));
+            || (af & AF_Z && m->axes_r.z != 0.)
+            // D5X: synchronous extra axes (a, b, i, j)
+            || (af & AF_A && m->axes_r.a != 0.)
+            || (af & AF_B && m->axes_r.b != 0.)
+            || (af & AF_I && m->axes_r.i != 0.)
+            || (af & AF_J && m->axes_r.j != 0.));
 }
 
 // Generate step times for a range of moves on the trapq
@@ -271,6 +276,28 @@ itersolve_set_position(struct stepper_kinematics *sk
                        , double x, double y, double z)
 {
     sk->commanded_pos = itersolve_calc_position_from_coord(sk, x, y, z);
+}
+
+// D5X: calculate the stepper position for a coordinate with all
+// TRAPQ_NUM_AXES axes (x, y, z, a, b, i, j)
+double __visible
+itersolve_calc_position_from_axes(struct stepper_kinematics *sk
+                                  , const double *pos)
+{
+    struct move m;
+    memset(&m, 0, sizeof(m));
+    int k;
+    for (k = 0; k < TRAPQ_NUM_AXES; k++)
+        m.start_pos.axis[k] = pos[k];
+    m.move_t = 1000.;
+    return sk->calc_position_cb(sk, &m, 500.);
+}
+
+// D5X: set the commanded position from all TRAPQ_NUM_AXES coordinates
+void __visible
+itersolve_set_position_axes(struct stepper_kinematics *sk, const double *pos)
+{
+    sk->commanded_pos = itersolve_calc_position_from_axes(sk, pos);
 }
 
 double __visible

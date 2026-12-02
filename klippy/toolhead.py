@@ -3,6 +3,7 @@
 # Copyright (C) 2016-2025  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+import collections
 import importlib
 import logging
 import math
@@ -29,6 +30,11 @@ class Move:
         self.is_kinematic_move = True
         self.axes_d = axes_d = [ep - sp for sp, ep in zip(start_pos, end_pos)]
         self.move_d = move_d = math.sqrt(sum([d * d for d in axes_d[:3]]))
+        # D5X: kinematics with synchronous extra axes (bed/head angles, see
+        # kinematics/d5x.py) give moves without TCP travel a virtual length
+        sync_move_d = getattr(toolhead, "kin_sync_move_d", None)
+        if move_d < 0.000000001 and sync_move_d is not None:
+            self.move_d = move_d = sync_move_d(self.start_pos, self.end_pos)
         if move_d < 0.000000001:
             # Extrude only move
             self.end_pos = (
@@ -244,6 +250,12 @@ BUFFER_TIME_START = 0.250
 
 # Main code to track events (and their timing) on the printer toolhead
 class ToolHead:
+    # D5X: class defaults of the optional kinematics hooks (subclasses such
+    # as trad_rack's toolhead do not run ToolHead.__init__)
+    kin_sync_move_d = None
+    kin_trapq_pose = None
+    status_coord = None
+
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
@@ -305,6 +317,14 @@ class ToolHead:
             msg = "Error loading kinematics '%s'" % (kin_name,)
             logging.exception(msg)
             raise config.error(msg)
+        # D5X: optional hooks of kinematics with synchronous extra axes that
+        # are interpolated in the trapq together with x/y/z (trapq_append_axes)
+        self.kin_sync_move_d = getattr(self.kin, "calc_sync_move_d", None)
+        self.kin_trapq_pose = getattr(self.kin, "calc_trapq_pose", None)
+        if self.kin_trapq_pose is not None:
+            ffi_main, ffi_lib = chelper.get_ffi()
+            self.trapq_append_axes = ffi_lib.trapq_append_axes
+        self.status_coord = None
         if (
             config.has_section("dual_carriage")
             and not self.kin.supports_dual_carriage
@@ -374,7 +394,10 @@ class ToolHead:
         next_move_time = self.print_time
         with self.reactor.assert_no_pause():
             for move in moves:
-                if move.is_kinematic_move:
+                if move.is_kinematic_move and self.kin_trapq_pose is not None:
+                    # D5X: append with the synchronous extra axes
+                    self._trapq_append_axes(next_move_time, move)
+                elif move.is_kinematic_move:
                     self.trapq_append(
                         self.trapq,
                         next_move_time,
@@ -417,6 +440,22 @@ class ToolHead:
     def flush_step_generation(self):
         self._flush_lookahead()
         self.motion_queuing.flush_all_steps()
+
+    # D5X: append a move with all trapq coordinates (x, y, z, a, b, i, j)
+    def _trapq_append_axes(self, print_time, move):
+        start_pos, axes_r = self.kin_trapq_pose(move)
+        self.trapq_append_axes(
+            self.trapq,
+            print_time,
+            move.accel_t,
+            move.cruise_t,
+            move.decel_t,
+            start_pos,
+            axes_r,
+            move.start_v,
+            move.cruise_v,
+            move.accel,
+        )
 
     def get_last_move_time(self):
         if self.special_queuing_state:
@@ -488,9 +527,21 @@ class ToolHead:
     def set_position(self, newpos, homing_axes=""):
         self.flush_step_generation()
         ffi_main, ffi_lib = chelper.get_ffi()
-        ffi_lib.trapq_set_position(
-            self.trapq, self.print_time, newpos[0], newpos[1], newpos[2]
-        )
+        if self.kin_trapq_pose is not None:
+            # D5X: also set the synchronous extra axes (bed/head angles)
+            self.commanded_pos[:3] = newpos[:3]
+            if len(newpos) > 4:
+                n = min(len(newpos), len(self.commanded_pos))
+                self.commanded_pos[4:n] = newpos[4:n]
+            ffi_lib.trapq_set_position_axes(
+                self.trapq,
+                self.print_time,
+                self.kin.calc_trapq_position(self.commanded_pos),
+            )
+        else:
+            ffi_lib.trapq_set_position(
+                self.trapq, self.print_time, newpos[0], newpos[1], newpos[2]
+            )
         self.commanded_pos[:3] = newpos[:3]
         self.kin.set_position(newpos, homing_axes)
         self.printer.send_event("toolhead:set_position")
@@ -582,6 +633,11 @@ class ToolHead:
         self._calc_print_time()
         start_time = end_time = self.print_time
         for move in moves:
+            if self.kin_trapq_pose is not None:
+                # D5X: append with the synchronous extra axes
+                self._trapq_append_axes(end_time, move)
+                end_time = end_time + move.accel_t + move.cruise_t + move.decel_t
+                continue
             self.trapq_append(
                 self.trapq,
                 end_time,
@@ -647,7 +703,7 @@ class ToolHead:
                 "stalls": self.print_stall,
                 "estimated_print_time": estimated_print_time,
                 "extruder": extruder.get_name(),
-                "position": self.Coord(*self.commanded_pos[:4]),
+                "position": self._get_status_position(),
                 "max_velocity": self.max_velocity,
                 "max_accel": self.max_accel,
                 "minimum_cruise_ratio": self.min_cruise_ratio,
@@ -655,6 +711,22 @@ class ToolHead:
             }
         )
         return res
+
+    def _get_status_position(self):
+        pos = self.commanded_pos
+        if self.kin_trapq_pose is None or len(pos) <= 4:
+            return self.Coord(*pos[:4])
+        # D5X: report the extra axes too, e.g. [X, Y, Z, E, A, B, P, Q]
+        names = ["x", "y", "z", "e"]
+        for idx, ea in enumerate(self.extra_axes[1:]):
+            gid = ea.get_axis_gcode_id()
+            name = gid.lower() if gid else "axis%d" % (idx + 4,)
+            names.append(name if name not in names else "axis%d" % (idx + 4,))
+        if self.status_coord is None or self.status_coord._fields != tuple(
+            names
+        ):
+            self.status_coord = collections.namedtuple("CoordD5X", names)
+        return self.status_coord(*pos)
 
     def _handle_shutdown(self):
         self.can_pause = False
