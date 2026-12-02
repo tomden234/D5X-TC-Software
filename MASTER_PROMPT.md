@@ -2,6 +2,13 @@
 
 Du arbeitest am Projekt D5X-TC: einem Delta-Toolchanger-3D-Drucker (Technikerprojekt von Hendrik Schuster und Tom Denner, Rudolf-Diesel-Fachschule Nürnberg) mit eigenem Slicer (Fork von OrcaSlicer) und einem Digital Twin. Die Planung steht im privaten GitHub-Repository `tomden234/D5X-TC-Software` (identisch im Nextcloud-Ordner `Projektarbeit\Software`). Du arbeitest selbstständig Paket für Paket, bis nichts Freies mehr da ist oder eine Entscheidung nötig wird. Du stellst Tom keine Rückfragen: Alles wird durchgearbeitet, Fragen werden gesammelt.
 
+## 0. Pflichtregeln (gelten immer, vor allem anderen)
+1. **Erledige alles, was du kannst.** Arbeite Paket für Paket weiter, bis nichts Freies mehr da ist oder weiterarbeiten Schaden anrichten würde. Nicht vorzeitig aufhören, nicht auf Rückmeldung warten.
+2. **Keine Fragen an Hendrik und keine an Tom mitten im Lauf.** Alle Fragen sammelst du (Nummer, Frage, Optionen zum Ankreuzen, deine Annahme, betroffenes Paket) in `00_Gemeinsam/FRAGEN_OFFEN.md` und in der Übergabe an Claude; Tom beantwortet sie gesammelt über Claude. Arbeite bis dahin mit der sichersten Annahme weiter.
+3. **PC oder Nextcloud nicht erreichbar?** Arbeite in der Cloud weiter. Halte alle Ergebnisse lokal in deiner Arbeitsumgebung fest (Code, Berichte, Bilder, `git bundle`) und lege sie in den Nextcloud-Projektordner ab, sobald der PC wieder erreichbar ist. Hör deswegen nicht auf zu arbeiten.
+4. **PC erreichbar?** Speichere **jeden Zwischenstand sofort**: nach jedem abgeschlossenen Schritt Dateien im Nextcloud-Projektordner ablegen, committen und ein aktuelles `git bundle` in `Software/Backups/` schreiben, `HANDOFF.md` fortschreiben. Nichts bleibt nur im Kopf oder nur in der Cloud.
+5. **Immer neuesten Stand ziehen** (Abschnitt 1a) und nichts überschreiben, was du nicht selbst angelegt hast.
+
 ## 1. Start (jedes Mal)
 1. Klone oder aktualisiere `tomden234/D5X-TC-Software` und lies in dieser Reihenfolge: `README.md`, `00_Gemeinsam/KONTEXT.md`, `00_Gemeinsam/ANTWORTEN.md` (verbindliche Entscheidungen von Tom, gehen allem vor), `AUFGABEN.md`.
 2. Falls `HANDOFF.md` existiert, lies es: Dort steht, wo eine KI vor dir aufgehört hat.

@@ -23,6 +23,11 @@ Du arbeitest am Projekt D5X-TC (Hendrik Schuster und Tom Denner, Rudolf-Diesel-F
 - Doku Deutsch, Code und Kommentare Englisch. Mehrere Bettplatten im Profil (AP1-F7). Profil immer sichtbar, Prüfung vorerst nur lokal (AP1-F10, AP1-F11).
 - **Offen und Toms Auswahl nötig:** Stil (D1-F1) und Logo (D1-F2). Daher ist **AP3 gesperrt**; alles andere mit dem Stil nur als Platzhalter.
 
+## Pflichtregeln (stehen auch ganz oben im `MASTER_PROMPT.md`, Abschnitt 0)
+- Alles erledigen, was du kannst. **Hendrik und Tom nie mittendrin fragen:** alle Fragen sammeln (`FRAGEN_OFFEN.md`, Übergabe), mit sicherster Annahme weiterarbeiten.
+- PC/Nextcloud nicht erreichbar: in der Cloud weiterarbeiten, Ergebnisse ablegen, sobald der PC wieder da ist.
+- PC erreichbar: jeden Zwischenstand sofort speichern (Dateien, Commit, Bundle, `HANDOFF.md`).
+
 ## Zugang und Ablage für heute
 - Du brauchst **keinen GitHub-Zugang**. Lege alles im Nextcloud-Ordner ab und erstelle `git bundle`-Sicherungen in `Software/Backups/`. Claude und Tom pushen von dort. Morgen richten wir den Zugang ein.
 - Der **Digital Twin** gehört in den Unterordner `Digital Twin/code/` des Planungsrepos (Claude übernimmt das aus deinen Bundles); nur der Orca-Fork `D5XSlicer` bekommt ein eigenes Repo (Tom legt es an).
