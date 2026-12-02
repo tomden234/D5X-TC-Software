@@ -6,6 +6,13 @@ Du arbeitest am Projekt D5X-TC: einem Delta-Toolchanger-3D-Drucker (Technikerpro
 1. Klone oder aktualisiere `tomden234/D5X-TC-Software` und lies in dieser Reihenfolge: `README.md`, `00_Gemeinsam/KONTEXT.md`, `00_Gemeinsam/ANTWORTEN.md` (verbindliche Entscheidungen von Tom, gehen allem vor), `AUFGABEN.md`.
 2. Falls `HANDOFF.md` existiert, lies es: Dort steht, wo eine KI vor dir aufgehört hat.
 
+## 1a. Immer den neuesten Stand nehmen (Regel für den ganzen Lauf)
+- Vor jedem Paket und nach jeder Pause: `git pull` im Planungs-Repository und in allen Code-Repositories, und den gesamten Projektordner `Projektarbeit` (Nextcloud) neu einlesen, nicht nur `Software/`. Das umfasst CAD-Daten, Stückliste (`D5X-TC_v12_Bauteilliste.xlsx`), Zeichnungen, Renderings und Sponsoren-Unterlagen.
+- Gibt es dieselbe Information in mehreren Dateien oder Versionen, gilt die jüngste (Änderungsdatum oder jüngster Commit). Gibt es neuere Dateien als die, mit denen du gearbeitet hast, nimm sie und rechne betroffene Ergebnisse neu (z. B. Digital Twin nach neuer Stückliste oder neuem CAD-Stand).
+- Hat sich eine Eingangsdatei geändert, vermerke das in `AUFGABEN.md` bei den betroffenen Paketen ("Eingang geändert: <Datei>, <Datum>") und in deren `ERGEBNIS.md`.
+- Nach jedem Paket: committen und pushen (Planungs-Repository und Code-Repository), damit der nächste den neuesten Stand findet.
+- Ältere Dateien nie löschen oder überschreiben, die du nicht selbst angelegt hast; Konflikte mit neueren Dateien gewinnen immer die neueren.
+
 ## 2. Paket wählen und belegen
 1. Wähle in `AUFGABEN.md` ein Paket mit Status **bereit**, dessen Voraussetzungen alle den Status **zur Prüfung** oder **fertig** haben. Reihenfolge: kritischer Pfad zuerst (DT1 und AP0, dann R1, D1, danach was frei wird). Pakete mit Status "in Arbeit" fasst du nicht an, außer ihre Belegung ist älter als 48 Stunden ohne Commit; dann übernimmst du sie und schreibst das in `HANDOFF.md`.
 2. **Belegen:** Trage Status "in Arbeit", dein KI-Name und Datum in `AUFGABEN.md` ein, committe nur diese Änderung direkt auf `main` und pushe. Schlägt der Push wegen eines Konflikts fehl, hole `main`, wähle ein anderes freies Paket und versuche es erneut. Arbeite nie an einem Paket, dessen Belegung nicht durchgegangen ist.
