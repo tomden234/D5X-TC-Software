@@ -37,6 +37,8 @@ on:
       - '.github/workflows/d5x_build_windows.yml'
       # Documentation-only changes (e.g. src/d5x/README.md) do not need a build.
       - '!**/*.md'
+      # D5X Python helpers (src/d5x/tools, src/d5x/tests/*.py) are not part of the CMake build.
+      - '!src/d5x/**/*.py'
 
 concurrency:
   group: d5x-windows-${{ github.event.pull_request.number || github.ref }}

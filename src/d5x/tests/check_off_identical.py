@@ -10,7 +10,9 @@ For every file that differs between the Orca base and HEAD outside the D5X folde
     D5X_ENABLE were undefined; the result must equal the Orca base file.
   * CMake files: "if (D5X_ENABLE) ... endif ()" blocks, "option(D5X_ENABLE ...)" and
     "# D5X:" comment lines are removed; the result must equal the Orca base file.
-  * New files are only allowed for .github/workflows/d5x_*.yml.
+  * New files are only allowed for .github/workflows/d5x_*.yml, the D5X-TC printer profile
+    (resources/profiles/D5X.json, resources/profiles/D5X/...; data, not code, so it is present
+    with D5X_ENABLE=OFF as well, see docs/d5x/UPSTREAM.md) and the D5X tests in tests/d5x/.
 Anything else is reported. Exit code 0 = OFF build sources identical to Orca, 1 = not.
 It is a text check, not a compiler: it cannot see #define tricks, and D5X hooks must keep to
 the plain #ifdef / if() forms above (see docs/d5x/UPSTREAM.md).
@@ -20,7 +22,10 @@ import subprocess
 import sys
 
 D5X_DIRS = ("src/d5x/", "resources/d5x/", "d5x_services/", "docs/d5x/")
-ALLOWED_NEW = re.compile(r"^\.github/workflows/d5x_[A-Za-z0-9_.-]+\.yml$")
+ALLOWED_NEW = re.compile(r"^(\.github/workflows/d5x_[A-Za-z0-9_.-]+\.yml"
+                         r"|resources/profiles/D5X\.json"      # AP1: vendor bundle index
+                         r"|resources/profiles/D5X/.+"         # AP1: printer, process, filament profiles
+                         r"|tests/d5x/.+)$")                   # AP1: Python tests of D5X data
 CPP_EXT = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm", ".in")
 
 
