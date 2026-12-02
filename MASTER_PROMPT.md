@@ -13,6 +13,11 @@ Du arbeitest am Projekt D5X-TC: einem Delta-Toolchanger-3D-Drucker (Technikerpro
 - Nach jedem Paket: committen und pushen (Planungs-Repository und Code-Repository), damit der nächste den neuesten Stand findet.
 - Ältere Dateien nie löschen oder überschreiben, die du nicht selbst angelegt hast; Konflikte mit neueren Dateien gewinnen immer die neueren.
 
+## 1b. Zugang und Ablage (Stand 2026-12-02)
+- GitHub-Zugang ist **nicht** nötig: Wo es keinen gibt, legt die KI alles im Nextcloud-Projektordner ab (Planung unter `Software/`, Code als Git-Arbeitskopie außerhalb von Nextcloud plus wöchentliches `git bundle` in `Software/Backups/`). Claude und Tom pushen von dort nach GitHub.
+- Repositories: Planung und Digital Twin (`Digital Twin/code/`) liegen im privaten Repo `tomden234/D5X-TC-Software`; nur der Orca-Fork bekommt ein eigenes privates Repo `D5XSlicer` (große Orca-Historie).
+- Builds: Visual Studio 2026 mit C++-Workload lokal (mit Toms/Hendriks Erlaubnis installieren, z. B. `build_win.bat --install-vs ide`) und CI, "Beides" (AP0-F6). Hat die CI kein Budget mehr, wird lokal gebaut.
+
 ## 2. Paket wählen und belegen
 1. Wähle in `AUFGABEN.md` ein Paket mit Status **bereit**, dessen Voraussetzungen alle den Status **zur Prüfung** oder **fertig** haben. Reihenfolge: kritischer Pfad zuerst (DT1 und AP0, dann R1, D1, danach was frei wird). Pakete mit Status "in Arbeit" fasst du nicht an, außer ihre Belegung ist älter als 48 Stunden ohne Commit; dann übernimmst du sie und schreibst das in `HANDOFF.md`.
 2. **Belegen:** Trage Status "in Arbeit", dein KI-Name und Datum in `AUFGABEN.md` ein, committe nur diese Änderung direkt auf `main` und pushe. Schlägt der Push wegen eines Konflikts fehl, hole `main`, wähle ein anderes freies Paket und versuche es erneut. Arbeite nie an einem Paket, dessen Belegung nicht durchgegangen ist.
