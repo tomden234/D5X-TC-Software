@@ -66,3 +66,8 @@ Stand: 2026-12-02. Quelle: Toms Antworten im Projektchat (Text und Karten); Text
 - Entschieden (Karte): Anteach-Assistent, Mehrdüsen-Slicing und CMYK-ähnlicher Farbdruck kommen alle in die 6-Monats-Basisversion. Risiko ist bekannt (Mehrdüsen und CMYK greifen in den Orca-Kern ein); die Pakete werden früh und parallel gestartet, Reihenfolge innerhalb der Basis: Anteach, Mehrdüsen, CMYK.
 - Rechner und Controller, Klipper-Variante: Empfehlung der KI, Tom entscheidet.
 - GPU/RAM des Laptops (G5): noch nicht genannt; ein Prüfskript liest es aus.
+
+## 8. Kartenantworten vom 2026-12-02 (Abend)
+- AP0-F6 (Fork-Build): "Beides" (lokal auf Toms Laptop und in CI/Cloud bauen).
+- G-F1 (Upload auf GitHub): Claude lädt hoch; Tom legt zwei leere private Repos `D5XSlicer` und `d5x-twin` an.
+- R1-F1 (Klipper-Variante): Eigener Fork auf Kalico main (ersetzt die frühere Annahme "Mainline mit eigenem Modul").
