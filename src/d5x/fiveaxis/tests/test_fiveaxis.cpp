@@ -285,13 +285,26 @@ TEST_CASE("Planner: ledge gets a 45 deg tilt from the underside upwards", "[d5x]
     CHECK(p.segments.front().z_from == Approx(0.0));
     const Segment &t = p.segments.back();
     CHECK(t.z_to == Approx(46.0));
-    CHECK(t.z_from <= 40.0 + 1e-9);
+    CHECK(t.z_from == Approx(40.0)); // starts at the underside (as late as possible), not at the band border
     CHECK(t.pose.theta >= 45.0 - 1e-6);
     CHECK(t.pose.theta <= 52.0);
     CHECK(t.pose.bed_tilt == Approx(30.0));
     CHECK(t.pose.p == Approx(t.pose.theta - 30.0).margin(1e-6));
     CHECK_FALSE(t.supports_needed);
     CHECK(p.area_residual < 0.05 * 600.0);
+}
+
+TEST_CASE("Planner: the tilt starts at the overhang for every quality setting", "[d5x][fiveaxis][planner]")
+{
+    for (double q : {0.0, 0.3, 0.5, 0.8, 1.0}) {
+        PlannerSettings s;
+        s.quality  = q;
+        TiltPlan p = plan_tilts(make_sample("ledge"), s, MachineLimits());
+        INFO("quality " << q);
+        REQUIRE(p.segments.size() == 2);
+        CHECK(p.segments[1].z_from == Approx(40.0));
+        CHECK(p.segments[0].pose.theta == Approx(0.0));
+    }
 }
 
 TEST_CASE("Planner: wedge only needs the bed", "[d5x][fiveaxis][planner]")

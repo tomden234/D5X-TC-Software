@@ -312,6 +312,38 @@ TiltPlan plan_tilts(const Mesh &mesh, const PlannerSettings &settings_in, const 
             segs[best] = best_u;
             segs.erase(segs.begin() + best + 1);
         }
+
+        // pass 3: start a tilted segment as late as possible - at the lowest face that needs the tilt -
+        // if the previous direction is fine for everything below it (the band grid would start the tilt
+        // up to one band too early: more tilt close to the plate, more risk of head/bed collision).
+        auto faces_in = [&](double z0, double z1, bool last) {
+            std::vector<int> out;
+            for (size_t f = 0; f < fd.size(); ++f)
+                if (!fd[f].on_bed && weight(fd[f], z0, z1, last) > 0.0)
+                    out.push_back(int(f));
+            return out;
+        };
+        for (size_t i = 1; i < segs.size(); ++i) {
+            Group &a = segs[i - 1], &b = segs[i];
+            if (angle_between(a.dir.d, b.dir.d) < 0.01)
+                continue;
+            double zc = 1e300;
+            for (int f : b.faces)
+                if (fd[f].must && weight(fd[f], b.z0, b.z1, b.last) > 0.0)
+                    zc = std::min(zc, fd[f].zmin);
+            if (zc >= 1e299 || zc <= b.z0 + 1e-6 || zc >= b.z1 - 1e-6)
+                continue;
+            Group mid;
+            mid.z0    = b.z0;
+            mid.z1    = zc;
+            mid.faces = faces_in(mid.z0, mid.z1, false);
+            if (violating_area(samples_of(fd, mid), a.dir.d, s.threshold_deg, 0.0) > kAbsTol)
+                continue;
+            a.z1    = zc;
+            b.z0    = zc;
+            a.faces = faces_in(a.z0, a.z1, a.last);
+            b.faces = faces_in(b.z0, b.z1, b.last);
+        }
     }
 
     for (auto &g : segs) {
