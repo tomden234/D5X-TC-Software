@@ -126,3 +126,10 @@ Stand: 2026-12-02. Quelle: Toms Antworten im Projektchat (Text und Karten); Text
 - AP0-F4 (GitHub-Actions-Budget): Kein Budget. Sind die Freiminuten aufgebraucht, wird der Rest lokal auf Toms Laptop gebaut und geprüft.
 - R1-F15 (Obico-Kameras): Obico wertet beide Kameras aus (nicht nur die Primärkamera). Wirkt auf AP2 und die Rechnerwahl (R1-F2).
 - D1-F8 (Abfallposition, Silikonwischer): Kommen später; werden per Mischung aus Koordinaten und Anteach eingelernt.
+
+## 9. Neue Design-Vorgabe (Tom, 2026-12-02 20:22, ersetzt Bronze-Richtung und D1-F1/D1-F2)
+- **Aufbau und Bedienlogik wie Bambu Studio** (Tom und Hendrik sind Bambu-gewohnt): vertraute Anordnung von Werkzeugleiste, Reitern (Vorbereiten, Vorschau, Gerät), Objektliste links, 3D-Ansicht in der Mitte, Einstellungen rechts. Nur Aufbau und Logik nachempfinden, **keine Bambu-Logos, -Icons oder -Assets kopieren**, eigenes Branding.
+- **Farbe:** hell, **leicht gebrochenes Weiß** (nicht beige, nicht grell), dazu Akzente in **Grün-Blau (Petrol/Teal)** und **Orange bis Fuchsia-Orange**. **Dunkles Thema zusätzlich**, umschaltbar (Standard hell).
+- Die früheren D1-Stilrichtungen (Bronze & Papier, Aluminium & Carbon, Werkstatt) und deren Logoauswahl sind überholt. Logo wird in der neuen Bildrunde (Paket D2) neu ausgewählt.
+- Tom und Hendrik wählen die Bilder morgen (2026-12-03) aus. AP3 bleibt bis dahin gesperrt.
+- Orca-Updates: Bei jedem offiziellen Orca-Update soll ein Hinweis mit Zusammenfassung kommen (was ist für uns wichtig, welche Bugfixes betreffen uns, Änderungen an Oberfläche), Tom und Hendrik entscheiden pro Update. Umsetzung in einem eigenen Thread.

@@ -14,10 +14,11 @@ Statuswerte: bereit, wartet (Voraussetzung fehlt), in Arbeit, zur Prüfung, fert
 | --- | --- | --- | --- | --- | --- |
 | R1 | Recherche Referenzslicer, Klipper, Mini-PC, Prime-Tower | keine | zur Prüfung | Claude Opus 5.5 (Laptop Hendrik), 2026-12-02 | `Slicer/01_prompts/R1_recherche-referenzslicer.md` |
 | D1 | Design-Konzept mit Bildvorschlägen | keine | zur Prüfung | Claude Opus 5.5 (Laptop Hendrik), 2026-12-02 | `Slicer/01_prompts/D1_design-konzept-bilder.md` |
+| D2 | Design-Runde 2: Bambu-Studio-Stil, hell gebrochenes Weiß, Akzente Petrol/Orange, dunkles Thema, bitte mit Bildern | keine | bereit | | `Slicer/01_prompts/D2_design-runde2-bambu-stil.md` |
 | AP0 | Fork aufsetzen, Build, Struktur, CI, Orca-Analyse | keine | zur Prüfung | Claude Opus 5.5 (Laptop Hendrik), 2026-12-02; Build ungeprüft (kein Compiler, AP0-F6) | `Slicer/01_prompts/AP0_fork-setup.md` |
 | AP1 | Druckerprofil D5X-TC | AP0 | zur Prüfung | Claude Opus 5.5 (Laptop Hendrik), 2026-12-02; in Orca noch nicht geladen (kein Build) | `Slicer/01_prompts/AP1_druckerprofil.md` |
 | AP2 | Druckerzentrale: Moonraker, Kameras, "Drucken"-Knopf, Anteach-Assistent | AP0 | bereit (braucht Build-Umgebung: VS 2026 mit C++ lokal oder CI, AP0-F6 "Beides") | | `Slicer/01_prompts/AP2_druckerzentrale.md` |
-| AP3 | Theme und Branding nach gewähltem Design | AP0, D1 | wartet (Toms Auswahl aus D1) | | `Slicer/01_prompts/AP3_theme-branding.md` |
+| AP3 | Theme und Branding nach gewähltem Design | AP0, D2 | wartet (Auswahl von Tom und Hendrik aus D2, ab 2026-12-03) | | `Slicer/01_prompts/AP3_theme-branding.md` |
 | AP4 | Farbwerkzeuge, Farbreduktion, Mischen, Regler | AP0, AP1 | bereit (braucht Build-Umgebung, AP0-F6) | | `Slicer/01_prompts/AP4_farbwerkzeuge.md` |
 | AP5 | KI-Teileerkennung, im Slicer eingebaut | AP0, R1 | bereit (Modell-Download braucht Toms Freigabe, R1-F6) | | `Slicer/01_prompts/AP5_ki-teileerkennung.md` |
 | AP7 | Reiter "5 Achsen": Analyse, Orientierung, Urteil | AP0, DT1 | bereit (braucht Build-Umgebung, AP0-F6) | | `Slicer/01_prompts/AP7_fuenf-achsen-reiter.md` |
