@@ -1,0 +1,62 @@
+{
+	"name": "D5X",
+	"version": "01.00.00.00",
+	"force_update": "0",
+	"description": "D5X-TC delta tool changer (8 Bondtech INDX tools, Klipper, round bed 420 mm). Flat-bed profile without bed tilting. Project D5X-TC, AGPL-3.0.",
+	"machine_model_list": [
+		{
+			"name": "D5X-TC",
+			"sub_path": "machine/D5X-TC.json"
+		}
+	],
+	"process_list": [
+		{
+			"name": "fdm_process_d5x_common",
+			"sub_path": "process/fdm_process_d5x_common.json"
+		},
+		{
+			"name": "0.12mm Fine @D5X-TC",
+			"sub_path": "process/0.12mm Fine @D5X-TC.json"
+		},
+		{
+			"name": "0.20mm Standard @D5X-TC",
+			"sub_path": "process/0.20mm Standard @D5X-TC.json"
+		},
+		{
+			"name": "0.28mm Extra Draft @D5X-TC",
+			"sub_path": "process/0.28mm Extra Draft @D5X-TC.json"
+		}
+	],
+	"filament_list": [
+		{
+			"name": "Generic ABS @D5X-TC",
+			"sub_path": "filament/Generic ABS @D5X-TC.json"
+		},
+		{
+			"name": "Generic ASA @D5X-TC",
+			"sub_path": "filament/Generic ASA @D5X-TC.json"
+		},
+		{
+			"name": "Generic PA-CF @D5X-TC",
+			"sub_path": "filament/Generic PA-CF @D5X-TC.json"
+		},
+		{
+			"name": "Generic PETG @D5X-TC",
+			"sub_path": "filament/Generic PETG @D5X-TC.json"
+		},
+		{
+			"name": "Generic PLA @D5X-TC",
+			"sub_path": "filament/Generic PLA @D5X-TC.json"
+		}
+	],
+	"machine_list": [
+		{
+			"name": "fdm_machine_d5x_common",
+			"sub_path": "machine/fdm_machine_d5x_common.json"
+		},
+		{
+			"name": "D5X-TC 0.4 nozzle",
+			"sub_path": "machine/D5X-TC 0.4 nozzle.json"
+		}
+	]
+}

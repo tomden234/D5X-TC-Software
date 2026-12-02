@@ -1,7 +1,9 @@
 # Orca-Updates und geänderte Orca-Dateien (UPSTREAM.md)
 
 Diese Datei muss bei **jedem** Eingriff in eine Orca-Datei (alles außerhalb von `src/d5x/`,
-`resources/d5x/`, `d5x_services/`, `docs/d5x/`) im selben Commit ergänzt werden.
+`resources/d5x/`, `d5x_services/`, `docs/d5x/`) im selben Commit ergänzt werden. Neue
+D5X-eigene Dateien in Orca-Ordnern (z. B. das Druckerprofil unter `resources/profiles/D5X*`,
+`tests/d5x/`) stehen in Abschnitt 5 unter „Neue Dateien in Orca-Ordnern“.
 
 ## 1. Basis und Remotes
 | | |
@@ -85,6 +87,18 @@ Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gel
 | Datei | Zweck | Seit |
 | --- | --- | --- |
 | `.github/workflows/d5x_build_windows.yml` | eigene CI: Windows-Build-Prüflauf mit Cache | AP0 |
+| `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil D5X-TC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
+| `resources/profiles/D5X/**` | Drucker-, Prozess-, Filamentprofile, Bettmodell, Textur, Cover (`docs/d5x/DRUCKERPROFIL.md`). Reine Daten: auch bei `D5X_ENABLE=OFF` im Programm sichtbar | AP1 |
+| `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+
+Hinweise zu den Profildateien bei Orca-Updates:
+- Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit
+  dem gebauten `OrcaSlicer_profile_validator`). Nach jedem Update `python scripts/orca_profile_tool.py
+  check --vendor D5X` und `python -m pytest -p no:cacheprovider tests/d5x` laufen lassen: Die Tests
+  lesen Optionsnamen, Enum-Werte und Profil-Optionslisten direkt aus `PrintConfig.cpp`/`Preset.cpp`
+  und melden so umbenannte oder entfernte Orca-Optionen.
+- Die D5X-Filamente erben von `OrcaFilamentLibrary` (`Generic … @System`); ändert Orca dort
+  Temperaturen, ändern sie sich auch für den D5X-TC (gewollt: „Werte aus den Orca-Generic-Profilen“).
 
 Bewusst **nicht** geändert:
 - `version.inc` (`SLIC3R_APP_KEY`, `SLIC3R_APP_NAME`): `SLIC3R_APP_KEY` benennt auch den
@@ -125,7 +139,8 @@ das Kontingent sofort aufbrauchen. Deshalb:
 Eigene CI `.github/workflows/d5x_build_windows.yml`:
 - Auslöser: manuell (Actions → „D5X Windows build check“ → Run workflow) und Pull Requests auf
   `main`, die Build-Dateien ändern (`src/`, `deps/`, `cmake/`, `CMakeLists.txt`, `version.inc`,
-  `build_win.bat`, die Workflow-Datei; reine `.md`-Änderungen ausgenommen), nicht für Entwürfe
+  `build_win.bat`, die Workflow-Datei; reine `.md`-Änderungen und die D5X-Python-Hilfsskripte
+  `src/d5x/**/*.py` ausgenommen, seit AP1), nicht für Entwürfe
   (Draft-PRs). Kein Lauf bei Pushes.
 - Job „deps“: Abhängigkeiten aus dem Cache (Schlüssel = Hash über `deps/**`) oder neu bauen und
   speichern. Job „build“: `build_win.bat -s -l -x` mit `-DD5X_ENABLE=ON`, ccache-Compilercache

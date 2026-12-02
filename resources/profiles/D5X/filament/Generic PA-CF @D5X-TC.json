@@ -1,0 +1,17 @@
+{
+	"type": "filament",
+	"name": "Generic PA-CF @D5X-TC",
+	"inherits": "Generic PA-CF @System",
+	"from": "system",
+	"setting_id": "HLmiThEnc20FJZ7O",
+	"instantiation": "true",
+	"chamber_temperature": [
+		"50"
+	],
+	"filament_notes": [
+		"D5X-TC: abrasive material, use an abrasion-resistant INDX nozzle. Dry before use."
+	],
+	"compatible_printers": [
+		"D5X-TC 0.4 nozzle"
+	]
+}
