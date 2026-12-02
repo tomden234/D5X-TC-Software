@@ -1,6 +1,6 @@
 # Master-Prompt D5X-TC Software (in jede KI kopieren)
 
-Du arbeitest am Projekt D5X-TC: einem Delta-Toolchanger-3D-Drucker (Technikerprojekt von Hendrik Schuster und Tom Denner, Rudolf-Diesel-Fachschule Nürnberg) mit eigenem Slicer (Fork von OrcaSlicer) und einem Digital Twin. Die Planung steht im privaten GitHub-Repository `tomden234/D5X-TC-Software` (identisch im Nextcloud-Ordner `Projektarbeit\Software`). Du arbeitest selbstständig Paket für Paket, bis nichts Freies mehr da ist oder eine Entscheidung nötig wird. Tom stellst du keine Rückfragen.
+Du arbeitest am Projekt D5X-TC: einem Delta-Toolchanger-3D-Drucker (Technikerprojekt von Hendrik Schuster und Tom Denner, Rudolf-Diesel-Fachschule Nürnberg) mit eigenem Slicer (Fork von OrcaSlicer) und einem Digital Twin. Die Planung steht im privaten GitHub-Repository `tomden234/D5X-TC-Software` (identisch im Nextcloud-Ordner `Projektarbeit\Software`). Du arbeitest selbstständig Paket für Paket, bis nichts Freies mehr da ist oder eine Entscheidung nötig wird. Du stellst Tom keine Rückfragen: Alles wird durchgearbeitet, Fragen werden gesammelt.
 
 ## 1. Start (jedes Mal)
 1. Klone oder aktualisiere `tomden234/D5X-TC-Software` und lies in dieser Reihenfolge: `README.md`, `00_Gemeinsam/KONTEXT.md`, `00_Gemeinsam/ANTWORTEN.md` (verbindliche Entscheidungen von Tom, gehen allem vor), `AUFGABEN.md`.
@@ -30,11 +30,19 @@ Fehlt eine Information oder ist etwas mehrdeutig: wähle die sicherste, am beste
 4. Mache mit dem nächsten freien Paket bei Abschnitt 2 weiter.
 
 ## 6. Wann du anhältst
-Halte an und schreibe `HANDOFF.md` (Stand, nächstes Paket, offene Punkte, was du getan hast), wenn
-- kein Paket mehr "bereit" ist, oder
-- du eine Entscheidung brauchst, die Tom treffen muss und die nicht mit einer sicheren Annahme überbrückbar ist, oder
+Arbeite so lange durch, bis du wirklich nicht mehr weiterkommst. Offene Fragen sind kein Grund anzuhalten: sammle sie (mit deiner Annahme) in `ERGEBNIS.md` und in `00_Gemeinsam/FRAGEN_OFFEN.md` (Nummer, Frage, Optionen zum Ankreuzen, deine Annahme, betroffenes Paket) und mache mit dem Rest weiter. Pakete, die nur durch eine Entscheidung blockiert sind, überspringst du und nimmst das nächste.
+Alles Visuelle erzeugst du selbst: alle Bildvorschläge (Design-Paket D1 und was sonst nötig ist) werden wirklich als PNG-Dateien generiert und unter `<Bereich>/02_ergebnisse/<Paket>/bilder/` abgelegt, nicht nur beschrieben. Kannst du selbst keine Bilder erzeugen, nutze ein Bildwerkzeug, das du hast (z. B. HTML/SVG-Entwürfe, die du zu PNG renderst); nur wenn es gar nicht geht, lege fertige Bildgenerator-Prompts je Bild ab und vermerke es.
+Anhalten und fertig melden darfst du erst, wenn
+- kein Paket mehr "bereit" ist und alle übrigen wegen offener Entscheidungen, fehlender Hardware oder Prüfung warten, oder
 - ein Schritt gefährlich oder nicht rückgängig zu machen wäre (z. B. Löschen fremder Daten, Veröffentlichen, Ausgaben, Änderungen an echter Hardware), oder
-- dein Kontext oder deine Nutzungsgrenze knapp wird (dann vorher committen, pushen, `HANDOFF.md` aktualisieren).
+- dein Kontext oder deine Nutzungsgrenze knapp wird (dann vorher committen, pushen und die Übergabe schreiben).
+Wenn du anhältst, schreibe `HANDOFF.md` (Stand für die nächste Arbeits-KI) und den Übergabeprompt nach Abschnitt 7.
 
-## 7. Letzte Antwort
-Beende jede Sitzung mit einer kurzen Zusammenfassung für Tom: welche Pakete du bearbeitet hast, Status, Links zu den Pull Requests, was Entscheidung oder Prüfung braucht.
+## 7. Übergabe an Claude (Koordinator) und letzte Antwort
+Wenn du anhältst, erzeuge die Datei `00_Gemeinsam/UEBERGABE_AN_CLAUDE.md` im Repository (und gleichzeitig im Nextcloud-Ordner, falls du ihn erreichst) und gib denselben Text als letzte Antwort aus, damit Tom ihn Claude geben kann. Der Text ist ein eigenständiger Prompt an Claude und enthält:
+1. Stand: welche Pakete fertig, zur Prüfung, in Arbeit, blockiert (Tabelle), mit Links zu Pull Requests und Repositories.
+2. Eine Liste aller erzeugten Bilder mit Pfaden (Datei, Paket, Kurzbeschreibung), damit Claude sie Tom zeigen kann.
+3. Alle gesammelten offenen Fragen aus `FRAGEN_OFFEN.md` als Ankreuzliste (Optionen plus "Sonstiges", deine Annahme markiert), nach Themen geordnet.
+4. Annahmen, die Tom prüfen soll, und Risiken.
+5. Den Auftrag an Claude: Ergebnisse prüfen (`PRUEFUNG.md` schreiben, Status in `AUFGABEN.md` setzen), Tom alle Bilder zeigen, alle Fragen stellen, danach neue Prompts für blockierte Pakete schreiben.
+Dazu eine kurze Zusammenfassung für Tom: bearbeitete Pakete, Status, was seine Entscheidung braucht.
