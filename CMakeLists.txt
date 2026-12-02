@@ -120,6 +120,8 @@ option(SLIC3R_MSVC_COMPILE_PARALLEL "Compile on Visual Studio in parallel" 1)
 option(SLIC3R_MSVC_PDB          "Generate PDB files on MSVC in Release mode" 1)
 option(SLIC3R_RELATIVE_DEBUG_PATHS "Record a relative compilation directory in debug info (clang-cl)" 0)
 option(SLIC3R_ASAN              "Enable ASan on Clang and GCC" 0)
+# D5X: D5XSlicer fork extensions in src/d5x. OFF (default) keeps the build identical to upstream OrcaSlicer.
+option(D5X_ENABLE               "Build the D5XSlicer (D5X-TC) extensions in src/d5x" OFF)
 
 # Python stubgen module
 option(ORCA_BUILD_PYTHON_STUBGEN_MODULE "Build importable Python module for pybind11-stubgen" ON)
@@ -357,6 +359,12 @@ endif ()
 
 if(SLIC3R_DESKTOP_INTEGRATION)
     add_definitions(-DSLIC3R_DESKTOP_INTEGRATION)
+endif ()
+
+# D5X: the D5X_ENABLE macro guards every D5X hook in Orca sources (// D5X: markers). Not defined when OFF.
+if (D5X_ENABLE)
+    message(STATUS "D5X_ENABLE: ON (D5XSlicer extensions, data folder 'D5XSlicer')")
+    add_definitions(-DD5X_ENABLE)
 endif ()
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -1256,6 +1264,11 @@ endif ()
 
 add_subdirectory(src)
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)
+
+# D5X: the fork's own modules are only configured when D5X_ENABLE=ON.
+if (D5X_ENABLE)
+    add_subdirectory(src/d5x)
+endif ()
 
 add_dependencies(gettext_make_pot hintsToPot)
 

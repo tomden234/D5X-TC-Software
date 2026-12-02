@@ -69,6 +69,9 @@
 #include "Preset.hpp"
 #include "PresetCacheFormat.hpp"
 #include "libslic3r_version.h"
+#ifdef D5X_ENABLE
+#include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
+#endif
 
 #ifdef __APPLE__
 #include "MacUtils.hpp"
@@ -436,7 +439,12 @@ std::string default_data_dir()
     const boost::filesystem::path portable = boost::dll::program_location(ec).parent_path() / "data_dir";
     if (!ec && boost::filesystem::exists(portable, ec))
         return portable.string();
+#ifdef D5X_ENABLE
+    // D5X: own data folder on Linux, same reason as in GUI_App::init_app_config().
+    return xdg_config_dir(D5X::DATA_DIR_NAME);
+#else
     return xdg_config_dir(SLIC3R_APP_KEY);
+#endif
 }
 #endif
 

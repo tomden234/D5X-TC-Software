@@ -24,6 +24,9 @@
 #include "slic3r/GUI/TaskManager.hpp"
 #include "format.hpp"
 #include "libslic3r_version.h"
+#ifdef D5X_ENABLE
+#include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
+#endif
 #include "BuildCommit.hpp"
 #include "Downloader.hpp"
 #include <boost/algorithm/string/split.hpp>
@@ -2747,7 +2750,15 @@ void GUI_App::init_webview_runtime()
 void GUI_App::init_app_config()
 {
 	// Profiles for the alpha are stored into the PrusaSlicer-alpha directory to not mix with the current release.
+#ifdef D5X_ENABLE
+    // D5X: own data folder (preliminary name "D5XSlicer"), so the fork never reads or overwrites the
+    // settings of an installed OrcaSlicer. The app name feeds GetUserDataDir(); the display name is
+    // pinned to SLIC3R_APP_NAME so it stays exactly as before until branding (AP3).
+    SetAppName(D5X::DATA_DIR_NAME);
+    SetAppDisplayName(SLIC3R_APP_NAME);
+#else
     SetAppName(SLIC3R_APP_KEY);
+#endif
 //	SetAppName(SLIC3R_APP_KEY "-alpha");
 //  SetAppName(SLIC3R_APP_KEY "-beta");
 //	SetAppDisplayName(SLIC3R_APP_NAME);
