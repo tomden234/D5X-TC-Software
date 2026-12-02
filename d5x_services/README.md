@@ -4,7 +4,8 @@ Platz für die Python-Dienste des D5X-TC-Forks, zum Beispiel den lokalen Segment
 für die KI-Teileerkennung (AP5, Schnittstelle I2 `POST /segment`) und Hilfsdienste für die
 Druckerzentrale (AP2).
 
-Stand AP0: nur diese Datei. Die Dienste sind nicht Teil des CMake-Builds.
+Stand AP5: `segment/` – Segmentierungsdienst und Plugin „D5X Teile erkennen“ (KI-Teileerkennung,
+Schnittstelle I2, siehe `segment/README.md`). Die Dienste sind nicht Teil des CMake-Builds.
 
 ## Regeln
 - Ein Unterordner pro Dienst (`d5x_services/<dienst>/`) mit eigenem `README.md`,

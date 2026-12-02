@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d5x-tc.local/schemas/i2_segment/0.1",
+  "title": "D5X-TC I2: segmentation service (POST /segment), draft 0.1",
+  "description": "Interface I2 between D5XSlicer (plugin 'Teile erkennen') and the local segmentation service. Transport: HTTP on 127.0.0.1 (POST /segment, GET /health, GET /backends) or the in-process call d5x_segment.segment(request) with the same JSON objects. Draft by AP5, 2026-12-02; changes only by Tom (KONTEXT rule 4).",
+  "anyOf": [
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/response"},
+    {"$ref": "#/$defs/prepareResponse"}
+  ],
+  "$defs": {
+    "binaryArray": {
+      "type": "object",
+      "description": "Little-endian raw array, base64 encoded (smaller and faster than JSON lists for big meshes).",
+      "required": ["dtype", "shape", "data_b64"],
+      "additionalProperties": false,
+      "properties": {
+        "dtype": {"enum": ["float32", "float64", "int32", "int64", "uint32"]},
+        "shape": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "maxItems": 2},
+        "data_b64": {"type": "string", "contentEncoding": "base64"}
+      }
+    },
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "vertexArray": {
+      "oneOf": [
+        {"type": "array", "items": {"$ref": "#/$defs/vec3"}, "minItems": 3},
+        {"$ref": "#/$defs/binaryArray"}
+      ]
+    },
+    "faceArray": {
+      "oneOf": [
+        {"type": "array", "minItems": 1,
+         "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 3, "maxItems": 3}},
+        {"$ref": "#/$defs/binaryArray"}
+      ]
+    },
+    "labelArray": {
+      "oneOf": [
+        {"type": "array", "items": {"type": "integer", "minimum": 0}},
+        {"$ref": "#/$defs/binaryArray"}
+      ]
+    },
+    "mesh": {
+      "type": "object",
+      "description": "Triangle mesh of ONE model volume in its local coordinates (mm, Z up). Face order = triangle order of the slicer volume; labels are returned in the same order.",
+      "required": ["vertices", "faces"],
+      "additionalProperties": false,
+      "properties": {
+        "vertices": {"$ref": "#/$defs/vertexArray"},
+        "faces": {"$ref": "#/$defs/faceArray"},
+        "units": {"const": "mm"}
+      }
+    },
+    "click": {
+      "type": "object",
+      "description": "A click on the model surface. 'face' is the index of the clicked triangle (required), 'point' the hit point (optional, local mm). positive=false marks 'not this part' (refinement).",
+      "required": ["face"],
+      "additionalProperties": false,
+      "properties": {
+        "face": {"type": "integer", "minimum": 0},
+        "point": {"$ref": "#/$defs/vec3"},
+        "positive": {"type": "boolean", "default": true}
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["i2_version", "mesh", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "i2_version": {"const": "0.1"},
+        "request_id": {"type": "string", "maxLength": 128},
+        "mesh": {"$ref": "#/$defs/mesh"},
+        "mode": {"enum": ["click", "auto"], "description": "click: the part under the click(s); auto: suggest all parts (G2)."},
+        "clicks": {"type": "array", "items": {"$ref": "#/$defs/click"}, "maxItems": 32},
+        "quality": {"enum": ["fast", "normal", "high"], "default": "normal", "description": "Quality level from the slicer settings (G10)."},
+        "backend": {"enum": ["auto", "cgal_sdf", "geosam2"], "default": "auto"},
+        "device": {"enum": ["auto", "cpu", "cuda"], "default": "auto", "description": "geosam2 only; cgal_sdf always runs on the CPU."},
+        "max_parts": {"type": "integer", "minimum": 1, "maximum": 64, "default": 16, "description": "auto mode: upper limit of suggested parts."},
+        "labels_format": {"enum": ["list", "binary"], "default": "binary"},
+        "options": {
+          "type": "object",
+          "description": "Expert overrides of the quality preset.",
+          "additionalProperties": false,
+          "properties": {
+            "sdf_rays": {"type": "integer", "minimum": 1, "maximum": 128},
+            "sdf_clusters": {"type": "integer", "minimum": 1, "maximum": 16},
+            "smoothing_lambda": {"type": "number", "minimum": 0, "maximum": 2},
+            "min_part_fraction": {"type": "number", "minimum": 0, "maximum": 0.5},
+            "gs_points_per_side": {"type": "integer", "minimum": 4, "maximum": 64},
+            "gs_postprocess": {"type": "boolean"},
+            "gs_opposite_seed": {"type": "boolean"},
+            "gs_max_objects": {"type": "integer", "minimum": 1, "maximum": 128},
+            "gs_cpu_bf16": {"type": "boolean"}
+          }
+        }
+      },
+      "if": {"properties": {"mode": {"const": "click"}}},
+      "then": {"required": ["clicks"], "properties": {"clicks": {"minItems": 1}}}
+    },
+    "segment": {
+      "type": "object",
+      "required": ["id", "name", "name_source", "face_count", "area_mm2"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer", "minimum": 1},
+        "name": {"type": "string", "description": "German display name, e.g. 'Zylinder 2' or 'Teil 3' (G3); the slicer lets the user rename it."},
+        "name_source": {"enum": ["geometry", "numbered"]},
+        "face_count": {"type": "integer", "minimum": 1},
+        "area_mm2": {"type": "number", "minimum": 0},
+        "area_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "centroid": {"$ref": "#/$defs/vec3"},
+        "bbox_min": {"$ref": "#/$defs/vec3"},
+        "bbox_max": {"$ref": "#/$defs/vec3"},
+        "clicked": {"type": "boolean"}
+      }
+    },
+    "prepareResponse": {
+      "type": "object",
+      "description": "Answer of POST /prepare (same request object as /segment; mode and clicks are ignored). Renders the views and computes the GeoSAM2 image features so that following clicks only run the propagation.",
+      "required": ["i2_version", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "i2_version": {"const": "0.1"},
+        "request_id": {"type": "string"},
+        "status": {"enum": ["ok", "error"]},
+        "backend": {"enum": ["cgal_sdf", "geosam2"]},
+        "info": {"type": "object"},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "timing_s": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+        "error": {"$ref": "#/$defs/response/properties/error"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["i2_version", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "i2_version": {"const": "0.1"},
+        "request_id": {"type": "string"},
+        "status": {"enum": ["ok", "error"]},
+        "mode": {"enum": ["click", "auto"]},
+        "backend": {"enum": ["cgal_sdf", "geosam2"]},
+        "backend_version": {"type": "string"},
+        "device": {"type": "string"},
+        "quality": {"enum": ["fast", "normal", "high"]},
+        "face_count": {"type": "integer", "minimum": 1},
+        "labels": {"$ref": "#/$defs/labelArray", "description": "One part id per input face, 0 = not assigned. click mode: the clicked part has id selected_segment."},
+        "segments": {"type": "array", "items": {"$ref": "#/$defs/segment"}},
+        "selected_segment": {"type": ["integer", "null"], "minimum": 1},
+        "timing_s": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+        "info": {"type": "object"},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "code": {"enum": ["invalid_request", "invalid_mesh", "backend_unavailable", "busy", "unauthorized", "internal"]},
+            "message": {"type": "string"}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "ok"}}},
+         "then": {"required": ["mode", "backend", "face_count", "labels", "segments", "timing_s"]}},
+        {"if": {"properties": {"status": {"const": "error"}}},
+         "then": {"required": ["error"]}}
+      ]
+    }
+  }
+}

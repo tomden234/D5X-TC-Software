@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d5x-tc.local/schemas/i4_segments/0.1",
+  "title": "D5X-TC I4 draft: detected parts in the 3MF project (Metadata/D5X/segments.json), version 0.1",
+  "description": "Proposal by AP5 (2026-12-02), decided by Tom. Colours stay in OrcaSlicer's per-triangle attribute paint_color (format unchanged). This extra archive entry keeps part names (G3), the tool per part and the part id of every triangle (run-length encoded) per painted model volume. OrcaSlicer ignores unknown files in Metadata/.",
+  "type": "object",
+  "required": ["d5x_i4_segments_version", "objects"],
+  "additionalProperties": false,
+  "properties": {
+    "d5x_i4_segments_version": {"const": "0.1"},
+    "generator": {"type": "string"},
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["object_index", "volume_index", "face_count", "segments", "labels_rle"],
+        "additionalProperties": false,
+        "properties": {
+          "object_index": {"type": "integer", "minimum": 0, "description": "Index in Model::objects at save time."},
+          "object_name": {"type": "string"},
+          "volume_index": {"type": "integer", "minimum": 0, "description": "Index in ModelObject::volumes."},
+          "volume_name": {"type": "string"},
+          "face_count": {"type": "integer", "minimum": 1, "description": "Triangles of the volume; a mismatch on load means the mesh changed and the entry is dropped."},
+          "mesh_sha1": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "SHA-1 of float32 vertices + int32 triangles (little endian), optional consistency check."},
+          "labels_rle": {"type": "string", "contentEncoding": "base64", "description": "Part id per triangle as base64 of little-endian uint32 pairs (value, run length); 0 = no part."},
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "name_source", "tool", "face_count"],
+              "additionalProperties": false,
+              "properties": {
+                "id": {"type": "integer", "minimum": 1},
+                "name": {"type": "string", "minLength": 1, "maxLength": 64},
+                "name_source": {"enum": ["geometry", "numbered", "user"]},
+                "tool": {"type": ["integer", "null"], "minimum": 0, "maximum": 7, "description": "T0..T7; null = volume filament (not painted)."},
+                "face_count": {"type": "integer", "minimum": 0}
+              }
+            }
+          },
+          "source": {"type": "object", "description": "Optional: backend, mode, quality of the detection."}
+        }
+      }
+    }
+  }
+}

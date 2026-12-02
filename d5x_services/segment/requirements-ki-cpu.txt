@@ -1,0 +1,17 @@
+# D5X AP5: GeoSAM2 path on CPU (Hendrik: AMD Radeon 880M, no CUDA). Install with
+#   python -m pip install -r requirements-ki-cpu.txt
+# (the plugin does the same with the slicer's bundled uv, see d5x_segment/setup_env.py)
+--index-url https://download.pytorch.org/whl/cpu
+--extra-index-url https://pypi.org/simple
+torch>=2.3
+torchvision
+hydra-core>=1.3
+omegaconf>=2.3
+iopath
+opencv-python-headless
+pillow
+tqdm
+numpy
+scipy
+trimesh
+embreex
