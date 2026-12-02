@@ -79,3 +79,50 @@ Stand: 2026-12-02. Quelle: Toms Antworten im Projektchat (Text und Karten); Text
 - R1-F2 (Rechner am Drucker): Ein Intel-Mini-PC für alles (Klipper, Mainsail, Kameras, Obico); kein Pi 5 als Host.
 - R1-F13 (Firmware-Kinematik): Ja, Kinematik als C-Modul plus Python-Konfiguration (ersetzt "Koordinatentransformation in Python" aus C3, wegen Echtzeit). Wirkt auf AP9.
 - Repo-Struktur (Tom, 19:39): Alles möglichst im vorhandenen Repo `D5X-TC-Software`; der Digital Twin kommt als Unterordner `Digital Twin/code/` dorthin. Nur der Orca-Fork bekommt wegen der großen Orca-Historie ein eigenes privates Repo `D5XSlicer` (Tom legt es leer an). Ein Repo `d5x-twin` ist nicht nötig.
+- G-F2 (Pfade in Prompts): Allgemein "Nextcloud-Projektordner", keine festen Laufwerkspfade.
+- G-F3 (CAD-Erzeugungscode): Zip `D5X-TC_v12_Code_Stand_0112.zip` kommt nach Nextcloud neben das CAD (Hendrik/Claude legt ihn ab).
+- DT1-F2 (Bettmotoren): Typischer NEMA 17 vorerst (45 Ncm, 1,5 A, 2,8 mH), `assumed: true`; echte Werte später nachtragen.
+- DT1-F3 (Mikroschritte): 16 mit Interpolation für Delta und Bett.
+- DT1-F4 (Endlagen Bettschlitten): Studienwerte −120 bis +150,2 mm übernehmen.
+- DT1-F5 (Gelenkgrenzen Arme): Strenge Kegel (Kopf 55°, Wagen 40°) bis ein Gelenktest vorliegt.
+- DT1-F6 (Mindestabstand Kollision): 2 mm (plus 0,3 mm Netzfehler), einstellbar.
+- DT1-F7 (Kammer-Variante Twin): Variante A (Seiten klar), wie Gesamt-CAD.
+- DT1-F8 (Kopfschlauch/Bettkabel): Vorerst aus der Kollisionsprüfung ausgeschlossen, in DT2 als bewegliche Führung modellieren.
+- DT1-F9 (Kopfneigung-Anforderung): CAD-Soll (35° Mitte, 30° bis r90, 20° bis r175, 0° Rand) ist die Anforderung, ersetzt ±15°.
+- AP0-F1 (Datenordner-Name): `D5XSlicer`, Umbenennung mit AP3.
+- AP0-F2 (Ort Druckerprofil): Eigener Hersteller in `resources/profiles/`.
+- AP0-F3 (CI-Auslöser): Manuell und bei Pull Request auf main.
+- AP0-F5 (Orca-Updates): Merge des Release-Tags.
+- AP0-F7 (Doku-Sprache): Deutsch; Code und Kommentare Englisch.
+- AP0-F8 (Dateizuordnung/Update-Hinweis): Mit dem Branding in AP3 trennen.
+- AP0-F9 (Basis Druckerzentrale): Orcas Moonraker-Agent (REST + WebSocket); AP2 entscheidet Details.
+- R1-F11 (Orca-Basisversion): 2.5.3 (Python-Plugins, Farbmischung, gemischte Düsen).
+- R1-F5 (PancakeSlicer): Module gezielt portieren (AGPL-3.0), Commits in UPSTREAM.md vermerken.
+- R1-F4 (Firmware-Lizenz): Neue Dateien AGPL-3.0, geänderte Klipper/Kalico-Dateien bleiben GPL-3.0.
+- R1-F3 (Prime-Tower): Kein Turm; feste angeteachte Prime-Station mit Abfallbehälter und Silikonwischer, Turm nur als Option bei Bett 0°.
+- R1-F7 (Kammertemperatur): 55 °C wie im CAD-Protokoll (Abweichung von der Empfehlung 50 °C). Wirkt auch auf AP1-F2 (Kammer-Sollwert) und AP9; Sollwert hart auf 55 °C begrenzen.
+- R1-F8 (Anfahrt INDX-Magazin): Radial, Kopf 0°, Bett in Parkpose, eigene Makros (Maße aus DT1/I1).
+- R1-F12 / G5 (Toms Laptop): NVIDIA RTX 4070 Mobile, Intel i7 (Tom schrieb 14700K, vermutlich HX-Mobilvariante), 40 GB RAM, Windows 11. CUDA-Pfad für die KI-Teileerkennung ist verfügbar; CPU-Fallback (CGAL) bleibt Pflicht, weil Hendriks Laptop (AMD, kein CUDA) ebenfalls laufen soll.
+- D1-F5 (Variante je Bildschirm): Wie empfohlen: Start V1; Arbeitsansicht V1 mit KI-Auswahl-Popup aus V2; 5 Achsen V1; Farbeditor V1 + V3 als Unterreiter "Teile & Düsen"; Druckerzentrale V1 + V3; Anteach V1.
+- D1-F6 (Endname): D5XSlicer bleibt vorerst; Name überall austauschbar halten.
+- D1-F7 (Schrift): Freie OFL-Schrift je Stil (Source Sans 3 bzw. Barlow, dazu JetBrains Mono).
+- D1-F10 (Hell/Dunkel): Standard hell, Umschalter in der Titelleiste.
+- D1-F9 (13,3-Zoll-Display am Drucker): Mainsail; Touch-Druckerzentrale V3 optional als Vollbild.
+- D1-F3 (Renderings): CAD-Farben reichen vorerst (PEI-Gold #D2B563, Bronze #BA8246, Alu #A1AAB4, CFK #181818); Renderings können später nachgelegt werden.
+- D1-F4 (Werkzeugnummern): T0–T7 überall; die Dock-Zeichnung (BG2 Blatt 6, T1–T8) wird angepasst.
+- D1-F11 (Kammerform in Schemata): Nach CAD (Trapez); das Logo darf stilisieren.
+- D1-F12 (Kameralagen K1/K2): Aus CAD-Protokoll/I1 übernehmen (K1 Rückwand x +150 / z 900 / 45°, K2 rechte Wand y 0 / z 650 / 60°).
+- AP1-F1 (Herstellername im Slicer): `D5X`.
+- AP1-F2 (Kammer-Sollwert ABS/ASA/PA-CF): 50 °C Profilwert, harte Klemme bei 55 °C (passt zu R1-F7).
+- AP1-F3 (Kammerheizung starten): Parameter `CHAMBER_TEMP` an `PRINT_START`.
+- AP1-F4 (Düsenmaterial INDX): Unbekannt (`assumed: true`), Hinweis in den PA-CF-Notizen; Tom kann es nachtragen.
+- AP1-F5 (Bewegungsgrenzen im Profil): Platzhalter XY 500 mm/s, Z 200 mm/s, 5000 mm/s² bis zur `printer.cfg` aus AP9.
+- AP1-F6 (Nacheinander drucken): Praktisch gesperrt (nur 3 mm Freiraum über der Düse laut DT1); Freigabe später mit CAD-Werten möglich.
+- AP1-F7 (Bettoberflächen): Mehrere Platten im Profil (PEI glatt/texturiert, PEO, Garolite laut Stückliste "Bettbeläge"); weicht von der Empfehlung (ein Typ) ab.
+- AP1-F8 (Betttemperatur bei mehreren Filamenten): Vom ersten Filament (Orca-Standard).
+- AP1-F10 (Profil ohne D5X_ENABLE): Ja, reine Daten, immer installiert.
+- AP1-F9 (Werkzeugwechsel-Befehl): Makros `T0` bis `T7`.
+- AP1-F11 (Profilprüfung in CI): Vorerst nur lokal prüfen.
+- AP0-F4 (GitHub-Actions-Budget): Kein Budget. Sind die Freiminuten aufgebraucht, wird der Rest lokal auf Toms Laptop gebaut und geprüft.
+- R1-F15 (Obico-Kameras): Obico wertet beide Kameras aus (nicht nur die Primärkamera). Wirkt auf AP2 und die Rechnerwahl (R1-F2).
+- D1-F8 (Abfallposition, Silikonwischer): Kommen später; werden per Mischung aus Koordinaten und Anteach eingelernt.
