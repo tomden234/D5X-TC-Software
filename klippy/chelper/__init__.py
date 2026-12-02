@@ -40,6 +40,7 @@ SOURCE_FILES = [
     "kin_extruder.c",
     "kin_shaper.c",
     "kin_idex.c",
+    "kin_d5x.c",  # D5X: hexapod delta head + 3-PRS bed (AGPL-3.0)
 ]
 DEST_LIB = "c_helper.so"
 OTHER_FILES = [
@@ -112,6 +113,10 @@ defs_itersolve = """
     double itersolve_get_commanded_pos(struct stepper_kinematics *sk);
     double itersolve_get_gen_steps_pre_active(struct stepper_kinematics *sk);
     double itersolve_get_gen_steps_post_active(struct stepper_kinematics *sk);
+    double itersolve_calc_position_from_axes(struct stepper_kinematics *sk
+        , const double *pos);
+    void itersolve_set_position_axes(struct stepper_kinematics *sk
+        , const double *pos);
 """
 
 defs_trapq = """
@@ -120,6 +125,7 @@ defs_trapq = """
         double start_v, accel;
         double start_x, start_y, start_z;
         double x_r, y_r, z_r;
+        double start_ex[4], ex_r[4];
     };
 
     struct trapq *trapq_alloc(void);
@@ -129,6 +135,12 @@ defs_trapq = """
         , double start_pos_x, double start_pos_y, double start_pos_z
         , double axes_r_x, double axes_r_y, double axes_r_z
         , double start_v, double cruise_v, double accel);
+    void trapq_append_axes(struct trapq *tq, double print_time
+        , double accel_t, double cruise_t, double decel_t
+        , const double *start_pos, const double *axes_r
+        , double start_v, double cruise_v, double accel);
+    void trapq_set_position_axes(struct trapq *tq, double print_time
+        , const double *pos);
     void trapq_finalize_moves(struct trapq *tq, double print_time
         , double clear_history_time);
     void trapq_set_position(struct trapq *tq, double print_time
@@ -196,6 +208,45 @@ defs_kin_idex = """
     int dual_carriage_set_transform(struct stepper_kinematics *sk
         , char axis, double scale, double offs);
     struct stepper_kinematics * dual_carriage_alloc(void);
+"""
+
+# D5X: hexapod delta head + 3-PRS bed (kin_d5x.c)
+defs_kin_d5x = """
+    struct d5x_geom *d5x_geom_alloc(void);
+    void d5x_geom_free(struct d5x_geom *g);
+    void d5x_geom_set_head(struct d5x_geom *g, double arm_length
+        , double joint_plane_height, const double *carriage_xy
+        , const double *effector_xy);
+    void d5x_geom_set_tool_offset(struct d5x_geom *g, double ox, double oy
+        , double oz);
+    void d5x_geom_set_cone_axes(struct d5x_geom *g, const double *cones);
+    void d5x_geom_set_limits(struct d5x_geom *g, const double *lim
+        , int count);
+    void d5x_geom_set_hull(struct d5x_geom *g, const double *pts
+        , int count);
+    void d5x_geom_set_bed(struct d5x_geom *g, const double *tower_angles
+        , double star_r, double star_z, double pivot_r, double strut_len
+        , double heave);
+    void d5x_bed_ik(struct d5x_geom *g, double a, double b, double heave
+        , double *out);
+    void d5x_head_ik(struct d5x_geom *g, const double *pose, double *zc);
+    int d5x_head_fk(struct d5x_geom *g, const double *zc
+        , const double *guess, double *out);
+    int d5x_bed_fk(struct d5x_geom *g, const double *slider
+        , const double *guess, double *out);
+    int d5x_check_pose(struct d5x_geom *g, const double *pose, int flags
+        , double *metrics);
+    void d5x_joints(struct d5x_geom *g, const double *pose, double *out);
+    int d5x_check_segment(struct d5x_geom *g, const double *start
+        , const double *end, double move_d, int samples, int flags
+        , double *out);
+    struct stepper_kinematics *d5x_carriage_stepper_alloc(
+        struct d5x_geom *g, int idx);
+    struct stepper_kinematics *d5x_slider_stepper_alloc(
+        struct d5x_geom *g, int idx);
+    void d5x_slider_stepper_reset(struct stepper_kinematics *sk);
+    double d5x_stepper_calc_pose(struct stepper_kinematics *sk
+        , const double *pose);
 """
 
 defs_serialqueue = """
@@ -274,6 +325,7 @@ defs_all = [
     defs_kin_extruder,
     defs_kin_shaper,
     defs_kin_idex,
+    defs_kin_d5x,  # D5X
 ]
 
 
