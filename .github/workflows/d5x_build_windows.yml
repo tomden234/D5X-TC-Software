@@ -1,0 +1,243 @@
+# D5X: build check for the D5XSlicer fork (Windows x64, clang-cl + Ninja, D5X_ENABLE=ON).
+#
+# The upstream OrcaSlicer workflows in this folder are kept unchanged so Orca updates merge
+# cleanly, but they are disabled in the GitHub repository settings (docs/d5x/UPSTREAM.md, "CI").
+# This private repository pays for runner minutes, so this workflow runs only
+#   - manually (Actions tab > "D5X Windows build check" > Run workflow), and
+#   - for non-draft pull requests into main that touch build-relevant files.
+# Run it manually on main once after every Orca update that changes deps/: that run seeds the
+# dependency cache that all pull requests restore.
+#
+# Structure follows upstream build_check_cache.yml / build_deps.yml / build_orca.yml (Windows leg):
+# job "deps" restores or builds the dependencies, job "build" builds the slicer. Two jobs because
+# a cold dependency build plus a cold slicer build can exceed the 6 h job limit on the 2-core
+# runners of private repositories.
+
+name: D5X Windows build check
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_portable:
+        description: 'Upload the portable build as an artifact (kept 3 days, counts against artifact storage)'
+        type: boolean
+        default: false
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src/**'
+      - 'deps/**'
+      - 'deps_src/**'
+      - 'cmake/**'
+      - '**/CMakeLists.txt'
+      - 'version.inc'
+      - 'build_win.bat'
+      - '.github/workflows/d5x_build_windows.yml'
+
+concurrency:
+  group: d5x-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Install prefix of the dependency tree; the build passes its parent to build_win.bat --deps-dir.
+  DEPS_PREFIX: deps/build/OrcaSlicer_dep
+  # build_win.bat appends this to the slicer configure. The environment form avoids cmd.exe
+  # splitting a quoted "-DX=Y" argument at the "=".
+  ORCA_SLICER_CMAKE_ARGS: -DD5X_ENABLE=ON
+
+jobs:
+  deps:
+    name: Dependencies (restore or build)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: windows-latest
+    timeout-minutes: 340
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: 'false'
+
+      # Anything that changes how the dependency tree is built belongs in the key.
+      - name: Compute the dependency cache key
+        id: key
+        shell: pwsh
+        run: |
+          "key=d5x-deps-windows-x64-clang-${{ hashFiles('deps/**') }}" | Out-File -Append -FilePath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Look up the dependency cache
+        id: lookup
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/${{ env.DEPS_PREFIX }}
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - name: Install CMake
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "~4.3.0"
+
+      - name: Set up MSBuild
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build the dependencies
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        shell: pwsh
+        run: |
+          choco install strawberryperl --no-progress -y
+          $deps = (Split-Path "${{ github.workspace }}/${{ env.DEPS_PREFIX }}").Replace('\', '/')
+          # -l: Visual Studio's clang-cl, -x: Ninja Multi-Config (as upstream CI).
+          .\build_win.bat -d -l -x --arch x64 --deps-dir $deps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Save the dependency cache
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/${{ env.DEPS_PREFIX }}
+          key: ${{ steps.key.outputs.key }}
+
+  build:
+    name: Build D5XSlicer (D5X_ENABLE=ON)
+    needs: deps
+    runs-on: windows-latest
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      # Needed to delete superseded compiler cache entries.
+      actions: write
+    env:
+      BUILD_DIR: build
+      CCACHE_PREFIX: d5x-ccache-windows-x64-clang-
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: 'false'
+
+      - name: Restore the dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/${{ env.DEPS_PREFIX }}
+          key: ${{ needs.deps.outputs.cache-key }}
+          fail-on-cache-miss: true
+
+      - name: Install CMake
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "~4.3.0"
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      # Compiler cache as in upstream build_orca.yml: the action only installs ccache,
+      # restore and save go through actions/cache with one path string.
+      - name: Install ccache
+        id: ccache
+        continue-on-error: true
+        uses: hendrikmuhs/ccache-action@v1.2.24
+        with:
+          key: d5x-windows-x64-clang
+          max-size: 2G
+          restore: false
+          save: false
+          job-summary: ''
+
+      - name: Name the compiler cache entry
+        shell: bash
+        run: echo "CCACHE_ENTRY=${CCACHE_PREFIX}${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+
+      - name: Restore the compiler cache
+        id: ccache_restore
+        if: ${{ steps.ccache.outcome == 'success' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ env.CCACHE_ENTRY }}
+          restore-keys: ${{ env.CCACHE_PREFIX }}
+
+      - name: Enable the compiler cache
+        if: ${{ steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
+          echo "CCACHE_DEPEND=1" >> "$GITHUB_ENV"
+          ccache -z
+
+      - name: Build the slicer
+        shell: pwsh
+        run: |
+          $deps = (Split-Path "${{ github.workspace }}/${{ env.DEPS_PREFIX }}").Replace('\', '/')
+          $flags = @('-l', '-x', '--arch', 'x64', '--build-dir', $env:BUILD_DIR, '--deps-dir', $deps)
+          # -i installs the portable tree into build/OrcaSlicer, only needed for the artifact.
+          if ("${{ inputs.upload_portable }}" -eq "true") { $flags += '-i' }
+          .\build_win.bat -s @flags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check that the D5X option was applied
+        shell: pwsh
+        run: |
+          if (-not (Select-String -Path "$env:BUILD_DIR/CMakeCache.txt" -Pattern '^D5X_ENABLE:[A-Z]+=ON$' -Quiet)) {
+            throw "D5X_ENABLE is not ON in $env:BUILD_DIR/CMakeCache.txt"
+          }
+
+      - name: Run the D5X self-checks
+        shell: pwsh
+        run: ctest --test-dir $env:BUILD_DIR -C Release -R "^d5x_" --output-on-failure --no-tests=error
+
+      - name: Compiler cache statistics
+        if: ${{ always() && steps.ccache.outcome == 'success' }}
+        shell: bash
+        run: ccache -s -v || ccache -s
+
+      # Pull requests save too: this repository has no push builds on main that could warm it.
+      - name: Save the compiler cache
+        id: ccache_save
+        if: ${{ always() && steps.ccache_restore.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ env.CCACHE_ENTRY }}
+
+      # Keep one compiler cache entry per ref, so the 10 GB cache quota is not filled with old copies.
+      - name: Drop older compiler cache entries
+        if: ${{ always() && steps.ccache_save.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $entries = gh cache list --repo $env:GITHUB_REPOSITORY --ref $env:GITHUB_REF --key $env:CCACHE_PREFIX --limit 100 --json id,key | ConvertFrom-Json
+          if (-not ($entries | Where-Object { $_.key -eq $env:CCACHE_ENTRY })) {
+            Write-Host "$env:CCACHE_ENTRY is not listed; keeping the older entries."
+            exit 0
+          }
+          foreach ($entry in $entries) {
+            if ($entry.key -ne $env:CCACHE_ENTRY) { gh cache delete $entry.id --repo $env:GITHUB_REPOSITORY }
+          }
+
+      - name: Pack the portable build
+        if: ${{ inputs.upload_portable }}
+        shell: pwsh
+        run: |
+          & "C:/Program Files/7-Zip/7z.exe" a -tzip D5XSlicer_Windows_x64_portable.zip "$env:BUILD_DIR/OrcaSlicer"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the portable build
+        if: ${{ inputs.upload_portable }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: D5XSlicer_Windows_x64_portable_${{ github.sha }}
+          path: D5XSlicer_Windows_x64_portable.zip
+          retention-days: 3
