@@ -22,6 +22,9 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
 
+| `segmentation/SegmentPaint.hpp/.cpp` | AP5: Teil-Labels je Dreieck → Farbbemalung (`TriangleSelector` → `mmu_segmentation_facets`, Orca-3MF `paint_color` unverändert). In `libslic3r_gui` kompiliert. **Noch nicht gebaut** |
+| `plugin/D5XHostBindings.hpp/.cpp` | AP5: Python-Modul `orca.host.d5x` (`api_version`, `max_tools`, `selected_object`, `apply_segment_labels`) für das Plugin „D5X Teile erkennen“ (`d5x_services/segment/plugin/`). Registriert über einen Einhängepunkt in `PluginHost.cpp`. **Noch nicht gebaut** |
+
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
 

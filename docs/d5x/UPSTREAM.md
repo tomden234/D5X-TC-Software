@@ -81,6 +81,14 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/slic3r/plugin/host/PluginHost.cpp` | Include-Block | `#include "d5x/plugin/D5XHostBindings.hpp"` nur wenn ON | Python-Modul `orca.host.d5x` | AP5 |
+| `src/slic3r/plugin/host/PluginHost.cpp` | Ende von `PluginHost::RegisterBindings()` | `D5X::register_host_bindings(host)` nur wenn ON | einzige Schreib-Operation für Plugins: KI-Teileerkennung schreibt Teile als Farbbemalung (`apply_segment_labels`), dazu `selected_object()`; Orcas Host-API ist sonst nur lesend. **Noch nicht kompiliert** (Stand 2026-12-02) | AP5 |
+
+Zusätzlich hängt `src/d5x/CMakeLists.txt` (D5X-Ordner, keine Orca-Datei) mit `target_sources(libslic3r_gui …)`
+die AP5-Quellen `src/d5x/segmentation/SegmentPaint.*` und `src/d5x/plugin/D5XHostBindings.*` an Orcas
+GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: `TriangleSelector::set_facet`,
+`FacetsAnnotation::set`, `Plater::TakeSnapshot`, `Plater::changed_object`, `ObjectList::update_info_items`,
+`GLGizmosManager::reset_all_states`, `PluginHostUi::run_on_ui_thread` (Signaturen/Verhalten).
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
