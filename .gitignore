@@ -11,5 +11,4 @@ __pycache__/
 *.f3d
 *.mp4
 # Backups
-Backups/*
-!Backups/.gitkeep
+Backups/

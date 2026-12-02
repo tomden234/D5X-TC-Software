@@ -5,7 +5,7 @@ Diesen Text liest jede KI zuerst. Er steht auch am Anfang jedes Prompts in `Soft
 ## Projekt
 D5X-TC ist ein Delta-Toolchanger-3D-Drucker, Technikerprojekt von Hendrik Schuster und Tom Denner an der Rudolf-Diesel-Fachschule Nürnberg. Das Projekt wird Open Source. Es gibt kein Schulbudget.
 
-- 3 Delta-Türme, rundes beheiztes Bett, das um 2 Achsen kippt (Annahme ±30° je Achse, noch zu bestätigen); Kopf kippt zusätzlich ca. 15° (Annahme). Entscheidungen von Tom: `Software/00_Gemeinsam/ANTWORTEN.md` (verbindlich, vor allem anderen lesen)
+- **Hexapod-Delta** (laut CAD v12): 3 Türme mit je 2 Wagen (6 Wagen), 6 Arme; der Effektor kippt selbst (Kopfneigung in der Mitte bis ca. 36°, bei Radius 175 mm ca. 22°, am Rand ca. 7°; Anforderung laut CAD-Studie). **3-PRS-Bett**: drei Kugelgewindespindeln mit Streben und Kreuzgelenken (keine kardanischen Achsen); das Bett kippt bis 30° in jede Richtung und verschiebt dabei seine Mitte um bis zu 28 mm (Ausgleich per RTCP). Quelle: Ergebnisse DT1/DT2 (`Digital Twin/02_ergebnisse/`). Entscheidungen von Tom: `Software/00_Gemeinsam/ANTWORTEN.md` (verbindlich, vor allem anderen lesen).
 - Druckbereich Ø 420 mm, Höhe 500 mm, Bett bis 120 °C, beheizte geschlossene Kammer
 - 8 Werkzeuge auf Basis Bondtech INDX
 - Klipper auf Raspberry Pi 5 oder Mini-PC, Bondtech-Board als Controller, 2 Kameras mit Obico

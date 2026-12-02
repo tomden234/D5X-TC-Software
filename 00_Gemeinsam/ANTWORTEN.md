@@ -20,6 +20,7 @@ Stand: 2026-12-02. Quelle: Toms Antworten im Projektchat (Text und Karten); Text
 - Die KIs stellen Tom keine Rückfragen. Fehlt etwas, schreibt die KI es unter "Offene Fragen" in `ERGEBNIS.md` und arbeitet mit der dort genannten Annahme weiter.
 
 ## 3. Hardware
+- **Korrektur durch CAD v12 (DT1):** Der Drucker ist ein Hexapod-Delta (6 Wagen, 2 je Turm) mit 3-PRS-Bett (3 Kugelgewindespindeln, Kreuzgelenke); kein kardanisches Bett. Das Bett kippt bis 30° in jede Richtung und verschiebt seine Mitte bis 28 mm; der Kopf kippt bis ca. 36° (Mitte), am Rand ca. 7° (siehe `KONTEXT.md`). Bis zur Entscheidung von Tom gelten diese Werte aus dem CAD statt der Annahmen ±30°/±15°.
 - Delta mit 3 Türmen, Bett kippt um 2 Achsen (B1). Lage der Kippachsen steht im CAD (B2). Winkelgrenzen, Aufbau (kardanisch oder Parallelkinematik) und eine mögliche Drehung um die Bettmitte liest der Digital Twin aus dem CAD; Annahme bis dahin ±30° je Achse.
 - Der Delta-Effektor selbst kippt, kein eigener Kopfantrieb (B4). Erreichbare Kopfneigung (Annahme ±15°) berechnet der Digital Twin aus CAD, Armlängen und Gelenkgrenzen (B3).
 - Antrieb der Kippachsen: Schrittmotor, vermutlich direkt, Getriebe als Alternative. Die KI bewertet das aus Stückliste und CAD und liefert Änderungsideen als Liste (B5).
