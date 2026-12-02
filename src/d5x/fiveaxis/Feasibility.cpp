@@ -385,9 +385,9 @@ void verify_with_twin(const Mesh &mesh, const TiltPlan &plan, ITwinTransport &tw
                 add_reason(sv, id, "printed_part_skipped", "", "", "slicer");
             }
 
-            // 3. exact pose for the animation (parasitic yaw and centre shift of the 3-PRS bed)
+            // 3. exact pose for the animation (parasitic yaw and centre shift of the 3-PRS bed), at the drawn point c
             if (vs.exact_state) {
-                json rb = {{"point_bed", vec(loop.front())}, {"normal_bed", vec(d, 1e6)},
+                json rb = {{"point_bed", vec(c)}, {"normal_bed", vec(d, 1e6)},
                            {"bed_angles", json::array({s.pose.a, s.pose.b})}, {"tool", 3}, {"collision", false}};
                 json rr;
                 if (post(twin, "/reachable", rb, rr, err, v.requests) && rr.contains("state")) {
