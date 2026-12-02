@@ -22,6 +22,26 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
 
+### AP8: Kipp-Slicing und I3-G-Code (Beschreibung: `docs/d5x/KIPP_SLICING.md`)
+| Datei | Zweck |
+| --- | --- |
+| `kinematics/D5XKinematics.hpp/.cpp` | Bibliothek `d5x_kinematics` (nur Eigen + nlohmann): 3-PRS-Bett geschlossen gelöst, RTCP Bett ↔ Welt, Kopfwinkel P/Q, Aufteilung Bett/Kopf (R1-F9), Lesen von I1 |
+| `tilt/TiltPlan.hpp/.cpp` | Kippplan aus dem Analysebericht I5 (Stub-Schema `tilt/i5_stub/`, AP7 maßgeblich) |
+| `tilt/TiltGeometry.hpp/.cpp` | Ebenenschnitte, Unterteilung, Fächer-Übergang (Scharnier, Polarabbildung), Volumen |
+| `tilt/OrcaRegionRunner.hpp/.cpp` | Orca-Pipeline je Stück im eigenen System, G-Code-Parser |
+| `tilt/TwinClient.hpp/.cpp` | HTTP-Client für den Twin-Dienst (`/health`, `/reachable_path`), libcurl |
+| `tilt/TiltSlicer.hpp/.cpp` | Ablauf: Stücke, Posen, Unterteilung nach Interpolationsfehler, Twin-Prüfung, Rückfall, I3-Ausgabe |
+| `tilt/TestModels.hpp` | Testmodell „Knie“ (Säule mit 45°-Knick) |
+| `tilt/i5_stub/` | Schema-Entwurf I5 (Stub) und Beispielpläne |
+| `tools/d5x_tilt_slice.cpp` | Kommandozeilenwerkzeug `d5x_tilt_slice` (liegt nach dem Build neben `orca-slicer.exe`) |
+| `tools/make_kinematics_reference.py` | Referenzdaten aus dem Python-Twin für `d5x_kinematics_test` |
+| `tools/make_ap8_figures.py` | Bilder (Schichten, Achsverläufe, Pose im Twin) |
+| `tests/test_kinematics.cpp` | CTest `d5x_kinematics`: RTCP gegen den Twin (400 Posen, < 0,01 mm) |
+| `tests/test_tilt.cpp` | CTest `d5x_tilt`: Geometrie, Zerlegung, Parser, I3-Ausgabe Ende-zu-Ende, Rückfall, Materialbilanz |
+| `tests/i3_roundtrip.py` | Rundlauf I3-G-Code → Twin → Abweichung der Düsenspitze (< 0,1 mm) |
+| `tests/data/` | Twin-Referenzdaten, exportierte Orca-Einstellungen des D5X-Profils (0,20 mm, PLA) |
+
+
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
 
