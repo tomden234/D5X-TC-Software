@@ -1,0 +1,13 @@
+# Build und Umgebungen
+build/
+deps/
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+# Große Binärdateien gehören nicht ins Repo
+*.step
+*.stp
+*.f3d
+*.mp4
+# Backups
