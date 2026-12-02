@@ -35,6 +35,8 @@ on:
       - 'version.inc'
       - 'build_win.bat'
       - '.github/workflows/d5x_build_windows.yml'
+      # Documentation-only changes (e.g. src/d5x/README.md) do not need a build.
+      - '!**/*.md'
 
 concurrency:
   group: d5x-windows-${{ github.event.pull_request.number || github.ref }}

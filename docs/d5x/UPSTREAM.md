@@ -125,7 +125,8 @@ das Kontingent sofort aufbrauchen. Deshalb:
 Eigene CI `.github/workflows/d5x_build_windows.yml`:
 - Auslöser: manuell (Actions → „D5X Windows build check“ → Run workflow) und Pull Requests auf
   `main`, die Build-Dateien ändern (`src/`, `deps/`, `cmake/`, `CMakeLists.txt`, `version.inc`,
-  `build_win.bat`, die Workflow-Datei), nicht für Entwürfe (Draft-PRs). Kein Lauf bei Pushes.
+  `build_win.bat`, die Workflow-Datei; reine `.md`-Änderungen ausgenommen), nicht für Entwürfe
+  (Draft-PRs). Kein Lauf bei Pushes.
 - Job „deps“: Abhängigkeiten aus dem Cache (Schlüssel = Hash über `deps/**`) oder neu bauen und
   speichern. Job „build“: `build_win.bat -s -l -x` mit `-DD5X_ENABLE=ON`, ccache-Compilercache
   (ein Eintrag pro Ref, ältere werden gelöscht), Prüfung `D5X_ENABLE=ON` im CMake-Cache,
