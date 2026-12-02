@@ -1,0 +1,65 @@
+# D5X-TC: the example printer.cfg only uses options the D5X code knows
+#
+# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+import configparser
+import json
+import re
+
+from d5x_testlib import ROOT, geometry_module
+
+SRC = [ROOT / "klippy" / "kinematics" / "d5x.py",
+       ROOT / "klippy" / "extras" / "d5x_kinematics.py"]
+
+
+def known_options():
+    names = set(geometry_module().DEFAULTS)
+    for path in SRC:
+        text = path.read_text(encoding="utf-8")
+        names |= set(re.findall(
+            r'\.get(?:float|int|boolean)?\(\s*"([a-z0-9_]+)"', text))
+        names |= set(re.findall(r'_floatlist\(cfg, "([a-z0-9_]+)"', text))
+    names |= {"tool_offset_t%d" % t for t in range(8)}
+    return names
+
+
+def read_cfg(path):
+    cp = configparser.RawConfigParser(strict=False,
+                                      inline_comment_prefixes=("#", ";"))
+    cp.read(path, encoding="utf-8")
+    return cp
+
+
+def test_example_printer_cfg_options_known():
+    cp = read_cfg(ROOT / "config" / "d5x" / "printer.cfg")
+    unknown = sorted(set(cp.options("d5x_kinematics")) - known_options())
+    assert not unknown, unknown
+
+
+def test_example_matches_defaults():
+    """printer.cfg geometry = I1 defaults in d5x_geometry.DEFAULTS"""
+    D = geometry_module().DEFAULTS
+    cp = read_cfg(ROOT / "config" / "d5x" / "printer.cfg")
+    sec = dict(cp.items("d5x_kinematics"))
+    for key, val in D.items():
+        if key not in sec or key.startswith("head_hull"):
+            continue
+        cfg_vals = [float(v) for v in sec[key].replace("\n", ",").split(",")
+                    if v.strip()]
+        ref = val if isinstance(val, list) else [val]
+        assert len(cfg_vals) == len(ref), key
+        assert max(abs(a - b) for a, b in zip(cfg_vals, ref)) < 1e-9, key
+
+
+def test_test_config_options_known():
+    cp = read_cfg(ROOT / "test" / "klippy" / "d5x.cfg")
+    assert not sorted(set(cp.options("d5x_kinematics")) - known_options())
+
+
+def test_head_hull_file():
+    data = json.loads((ROOT / "config" / "d5x" / "head_hull_v12.json")
+                      .read_text(encoding="utf-8"))
+    pts = data["points"]
+    assert 100 < len(pts) <= 1024  # D5X_HULL_MAX in kin_d5x.c
+    assert min(p[2] for p in pts) >= 3.0  # nozzle zone left out

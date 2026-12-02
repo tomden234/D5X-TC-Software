@@ -1,0 +1,9 @@
+# D5X-TC: a pose beyond the bed tilt limit must abort with an error (I3 3.1)
+CONFIG d5x.cfg
+DICTIONARY atmega2560.dict
+SHOULD_FAIL
+
+G28
+D5X_TILT ON
+G1 X0 Y0 Z50 F6000
+G1 X0 Y0 Z50 A35 B0 F3000

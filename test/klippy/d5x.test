@@ -1,0 +1,68 @@
+# D5X-TC: I3 G-code with the hexapod delta + 3-PRS bed kinematics
+CONFIG d5x.cfg
+DICTIONARY atmega2560.dict
+
+# Homing: head (6 carriages up), then bed (3 sliders down, then flat)
+G28
+ASSERT TEST="{printer.d5x_kinematics.homed}"
+G90
+M83
+G1 X0 Y0 Z150 F6000
+M400
+ASSERT TEST="{printer.toolhead.position.z == 150.0}"
+ASSERT TEST="{printer.toolhead.position|length == 8}"
+
+# Tilt mode is off by default: angle words are ignored
+G1 X10 Y0 Z150 A10 F6000
+M400
+ASSERT TEST="{printer.toolhead.position.a == 0.0}"
+
+# Tilt mode on: synchronous move of TCP, bed and head (I3 example)
+D5X_TILT ON
+ASSERT TEST="{printer.d5x_kinematics.tilt_mode}"
+G1 X10.0 Y-4.2 Z31.5 A12.0 B-3.5 P18.0 Q40.0 F1800
+G1 X12.0 Y-4.0 Z31.7 A12.5 B-3.5 P17.0 Q42.0
+M400
+ASSERT TEST="{printer.toolhead.position.a == 12.5}"
+ASSERT TEST="{printer.toolhead.position.p == 17.0}"
+ASSERT TEST="{printer.toolhead.position.q == 42.0}"
+
+# Pure angle move (TCP fixed in world, bed tilts)
+G1 A20 B5
+M400
+ASSERT TEST="{printer.toolhead.position.b == 5.0}"
+
+# Pose check (does not move)
+D5X_POSE_CHECK X0 Y0 Z50 A10 B0 P10 Q0
+D5X_POSE_CHECK X0 Y0 Z50 A45 B0 P0 Q0
+
+# Tilt off: bed and head go to 0 deg
+D5X_TILT OFF LIFT=60
+M400
+ASSERT TEST="{printer.toolhead.position.a == 0.0}"
+ASSERT TEST="{printer.toolhead.position.p == 0.0}"
+ASSERT TEST="{not printer.d5x_kinematics.tilt_mode}"
+
+# Dry run: heating commands are ignored, extrusion suppressed
+D5X_DRY_RUN ENABLE=1
+M104 S210
+M140 S60
+G1 X20 Y20 Z50 E5 F3000
+M400
+ASSERT TEST="{printer.extruder.target == 0.0}"
+D5X_DRY_RUN ENABLE=0
+
+# Chamber target is limited to 55 deg C
+M141 S70
+ASSERT TEST="{printer['heater_generic chamber'].target == 55.0}"
+SET_HEATER_TEMPERATURE HEATER=chamber TARGET=80
+ASSERT TEST="{printer['heater_generic chamber'].target == 55.0}"
+M141 S0
+
+# Park and tool change (dry run positions, placeholders)
+D5X_DRY_RUN ENABLE=1
+D5X_PARK_BED
+T5
+M400
+ASSERT TEST="{printer.d5x_kinematics.tool == 5}"
+D5X_DRY_RUN ENABLE=0
