@@ -44,7 +44,7 @@ def click_faces(name: str, mesh: Mesh) -> dict[str, int]:
         return {"Nabe": pick(mantle & (np.abs(c[:, 0]) > 3.0) & (np.abs(c[:, 1]) > 3.0), lambda i: -c[i, 1]),
                 "Rippe": pick((np.abs(c[:, 1]) < 1.6) & (c[:, 0] > 14.0) & (c[:, 2] > 9.0), lambda i: n[i, 2])}
     if name == "organic":
-        return {"Zeigefinger": pick(c[:, 2] > 40.0, lambda i: c[i, 2]),
+        return {"Mittelfinger": pick(c[:, 2] > 40.0, lambda i: c[i, 2]),
                 "Daumen": pick(c[:, 0] < -19.0, lambda i: -c[i, 0])}
     if name == "cube_cylinder":
         return {"Stift": pick(c[:, 2] > 30.0, lambda i: c[i, 2])}
