@@ -1,0 +1,131 @@
+# Orca-Updates und geänderte Orca-Dateien (UPSTREAM.md)
+
+Diese Datei muss bei **jedem** Eingriff in eine Orca-Datei (alles außerhalb von `src/d5x/`,
+`resources/d5x/`, `d5x_services/`, `docs/d5x/`) im selben Commit ergänzt werden.
+
+## 1. Basis und Remotes
+| | |
+| --- | --- |
+| Orca-Basis | Tag `v2.5.3` = Commit `40c05129f566f3aef354ef4f9a6b3761fc678365` (2026-11-28, „OrcaSlicer V2.5.3 Official Release“) |
+| `upstream` | `https://github.com/SoftFever/OrcaSlicer.git` (das Projekt heißt auf GitHub inzwischen `OrcaSlicer/OrcaSlicer`; die alte Adresse wird weitergeleitet) |
+| `origin` | `https://github.com/tomden234/D5XSlicer.git` (privat, maßgebliche Quelle) |
+
+`upstream` wird nur gelesen (fetch), nie beschrieben. Eingespielt werden ausschließlich
+**stabile Release-Tags** (`vX.Y.Z`, kein `-alpha`, `-beta`, `-rc`, nicht `nightly-builds`,
+nie `upstream/main`).
+
+## 2. Branches
+- `main`: Integrationszweig = Orca-Release plus alle freigegebenen D5X-Änderungen. Nur per Pull Request.
+- `ap<Nr>-<kurzname>`: ein Arbeitspaket, Pull Request gegen `main`.
+- `upstream-sync/vX.Y.Z`: ein Orca-Update, Pull Request gegen `main`.
+
+## 3. Merge oder Rebase? Empfehlung: Merge des Release-Tags
+| | Merge (`git merge vX.Y.Z`) | Rebase der D5X-Commits auf `vX.Y.Z` |
+| --- | --- | --- |
+| Veröffentlichte Historie | bleibt unverändert | wird umgeschrieben, Force-Push auf `main` nötig |
+| Offene AP-Branches (mehrere KIs parallel) | arbeiten normal weiter, holen `main` per Merge | müssen alle neu aufgesetzt werden |
+| Konflikte | einmal pro Update, im Merge-Commit | pro D5X-Commit erneut, bei jedem Update |
+| Übersicht über D5X-Änderungen | `git diff vX.Y.Z main` und die Liste unten | lineare Patch-Reihe |
+| Nachvollziehbarkeit | Merge-Commit „Merge OrcaSlicer vX.Y.Z“ zeigt, welche Orca-Version drin ist | nur über Basis-Commit |
+
+**Empfehlung: Merge.** `main` ist geteilt (Tom, Hendrik, mehrere KI-Branches gleichzeitig) und
+die gesicherten `git bundle`-Dateien sollen gültig bleiben; ein Rebase würde beides brechen.
+Die Übersicht, die ein Rebase bieten würde, liefert die Dateiliste in Abschnitt 5 zusammen mit
+`git diff`. Empfohlen: `git config rerere.enabled true`, damit Git gelöste Konflikte wiedererkennt.
+Rebase nur für eigene, noch nicht gepushte AP-Branches.
+
+## 4. Ablauf je Orca-Update (Tom entscheidet pro Update)
+1. Neue Version prüfen:
+   ```
+   git fetch upstream --tags
+   git tag --list "v*" --sort=-creatordate | Select-Object -First 10      # PowerShell
+   ```
+   Release-Notes auf GitHub lesen (Neuerungen, Profil- und 3MF-Änderungen, Bugfixes).
+2. **Tom entscheidet**: einspielen ja/nein. Entscheidung im PR oder in `ANTWORTEN.md` festhalten.
+3. Sync-Branch anlegen und Tag mergen:
+   ```
+   git switch main
+   git pull origin main
+   git switch -c upstream-sync/vX.Y.Z
+   git merge --no-ff -m "Merge OrcaSlicer vX.Y.Z" vX.Y.Z
+   ```
+4. Konflikte lösen. Konflikte darf es nur in den Dateien aus Abschnitt 5 geben. Bei jeder Datei
+   prüfen, ob der D5X-Einhängepunkt noch an der richtigen Stelle sitzt (`git grep -n "D5X:"`).
+5. Prüfen, dass keine unbekannten Orca-Dateien verändert sind (Ausgabe muss der Liste in
+   Abschnitt 5 entsprechen):
+   ```
+   git diff --stat vX.Y.Z HEAD -- . ":(exclude)src/d5x" ":(exclude)resources/d5x" ":(exclude)d5x_services" ":(exclude)docs/d5x"
+   ```
+6. Neue Orca-Workflows abschalten (Abschnitt 6) und in `docs/d5x/UPSTREAM.md` die Basis
+   (Abschnitt 1) auf `vX.Y.Z` setzen.
+7. Pushen, CI „D5X Windows build check“ läuft über den Pull Request; ändert das Update `deps/`,
+   danach die CI einmal manuell auf `main` starten, damit der Abhängigkeits-Cache neu entsteht.
+8. Pull Request `upstream-sync/vX.Y.Z` → `main`; Tom prüft und merged. Danach holen alle offenen
+   AP-Branches `main` per Merge.
+
+## 5. Geänderte Orca-Dateien (außerhalb der D5X-Ordner)
+Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` ist jeder davon wirkungslos.
+
+| Datei | Stelle | Änderung | Begründung | Seit |
+| --- | --- | --- | --- | --- |
+| `CMakeLists.txt` | nach `option(SLIC3R_ASAN …)` | `option(D5X_ENABLE … OFF)` | Schalter für alle D5X-Erweiterungen; Standard OFF = Orca-Build | AP0 |
+| `CMakeLists.txt` | nach `SLIC3R_DESKTOP_INTEGRATION` | `add_definitions(-DD5X_ENABLE)` nur wenn ON | Makro für die `#ifdef`-Einhängepunkte im C++-Code | AP0 |
+| `CMakeLists.txt` | nach `add_subdirectory(src)` | `add_subdirectory(src/d5x)` nur wenn ON | bindet die D5X-Module ein | AP0 |
+| `src/slic3r/GUI/GUI_App.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | Name des Datenordners | AP0 |
+| `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
+| `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
+| `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+
+Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
+
+| Datei | Zweck | Seit |
+| --- | --- | --- |
+| `.github/workflows/d5x_build_windows.yml` | eigene CI: Windows-Build-Prüflauf mit Cache | AP0 |
+
+Bewusst **nicht** geändert:
+- `version.inc` (`SLIC3R_APP_KEY`, `SLIC3R_APP_NAME`): `SLIC3R_APP_KEY` benennt auch den
+  Übersetzungskatalog (`OrcaSlicer.mo`, `GUI_App.cpp` `AddCatalog(SLIC3R_APP_KEY)`), den
+  `Application`-Eintrag beim 3MF-Export (`3mf.cpp`, `SLIC3R_APP_KEY-<Version>`; der Import in
+  `bbs_3mf.cpp` erkennt Orca-Projekte am Präfix `OrcaSlicer-`) und den Namen der
+  Konfigurationsdatei (`AppConfig::config_path`). Eine Änderung dort hätte Übersetzungen und
+  3MF-Kompatibilität berührt.
+- Die Orca-Workflows (`.github/workflows/*.yml` außer `d5x_*`): unverändert, aber im GitHub-Repo
+  abgeschaltet (Abschnitt 6). So entstehen beim Update keine Konflikte.
+
+## 6. CI im privaten Repository
+Private Repositories zahlen Runner-Zeit aus einem Monatskontingent. Stand der GitHub-Doku am
+2026-12-02: Kontingent als Geldbetrag (GitHub Free 12 USD, Pro/Team 18 USD pro Monat), Preise
+pro Minute Linux 2 Kerne 0,006 USD, **Windows 2 Kerne 0,010 USD** (also rund 1,7-fach Linux;
+früher galt der Faktor 2), macOS 0,062 USD. Ohne hinterlegte Zahlungsmethode wird die Nutzung
+gesperrt, sobald das Kontingent verbraucht ist (kein Geldrisiko, aber dann keine CI bis Monatsende).
+Private Windows-Runner haben 2 Kerne, 8 GB RAM, 14 GB SSD; ein Job darf höchstens 6 h laufen.
+Quellen: docs.github.com „GitHub Actions billing“, „GitHub-hosted runners“, „Actions limits“.
+
+Die Orca-Workflows würden bei jedem Pull Request Windows-, Linux-, macOS- und Flatpak-Builds
+starten (z. B. `build_all.yml`, `clang_tidy.yml`, `check_profiles.yml`, `shellcheck.yml`) und
+das Kontingent sofort aufbrauchen. Deshalb:
+
+1. Vor dem ersten Push: Settings → Actions → General → „Disable actions“.
+2. Nach dem ersten Push: Actions wieder erlauben und sofort alle Orca-Workflows abschalten
+   (PowerShell, im Repo-Ordner, `gh` angemeldet):
+   ```
+   Get-ChildItem .github/workflows/*.yml | Where-Object { $_.Name -notlike 'd5x_*' } |
+     ForEach-Object { gh workflow disable $_.Name --repo tomden234/D5XSlicer }
+   gh workflow list --all --repo tomden234/D5XSlicer
+   ```
+   Alle Orca-Workflows müssen danach als `disabled_manually` erscheinen, nur
+   „D5X Windows build check“ als `active`. (Workflows, die nur per `workflow_call` aufgerufen
+   werden, können eine Fehlermeldung liefern; das ist unkritisch.)
+3. Nach jedem Orca-Update Schritt 2 wiederholen (neue Orca-Workflows sind sonst aktiv).
+
+Eigene CI `.github/workflows/d5x_build_windows.yml`:
+- Auslöser: manuell (Actions → „D5X Windows build check“ → Run workflow) und Pull Requests auf
+  `main`, die Build-Dateien ändern (`src/`, `deps/`, `cmake/`, `CMakeLists.txt`, `version.inc`,
+  `build_win.bat`, die Workflow-Datei), nicht für Entwürfe (Draft-PRs). Kein Lauf bei Pushes.
+- Job „deps“: Abhängigkeiten aus dem Cache (Schlüssel = Hash über `deps/**`) oder neu bauen und
+  speichern. Job „build“: `build_win.bat -s -l -x` mit `-DD5X_ENABLE=ON`, ccache-Compilercache
+  (ein Eintrag pro Ref, ältere werden gelöscht), Prüfung `D5X_ENABLE=ON` im CMake-Cache,
+  Selbsttest `ctest -R "^d5x_"`. Optional (manuell) ein portables ZIP als Artefakt (3 Tage).
+- Kostenschätzung (nicht gemessen): kalter Lauf (ohne Caches) etwa 3–5 h Windows-Zeit
+  ≈ 1,80–3,00 USD; Lauf mit warmen Caches etwa 0,5–1,5 h ≈ 0,30–0,90 USD.
+  Mit 12 USD also grob 10–30 Läufe pro Monat.
