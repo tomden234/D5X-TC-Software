@@ -429,6 +429,11 @@ if (D.live_url) {
   });
 }
 show(0);
+// keep the WebGL canvas in step with its box (first layout pass, panel resizes, display scaling changes)
+const fit = () => { Plotly.Plots.resize('view'); if (D.chart) Plotly.Plots.resize('chart'); };
+window.addEventListener('load', fit);
+setTimeout(fit, 300);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById('view'));
 </script>
 </body>
 </html>
