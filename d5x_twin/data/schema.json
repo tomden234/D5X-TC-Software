@@ -110,6 +110,69 @@
     "docks": {"type": "object", "required": ["count", "pitch", "y_row", "z_tip"]},
     "chamber": {"type": "object"},
     "geometry": {"type": "object"},
+    "dynamics": {
+      "description": "Optional since schema 1.1 (DT2): dynamic model and motion planner data. Units kg, m, s, N, Nm; planner in mm, deg, s.",
+      "type": "object",
+      "properties": {
+        "planner": {
+          "type": "object",
+          "properties": {
+            "max_velocity": {"type": "number", "exclusiveMinimum": 0},
+            "max_accel": {"type": "number", "exclusiveMinimum": 0},
+            "square_corner_velocity": {"type": "number", "minimum": 0},
+            "minimum_cruise_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+            "tilt_rate_max": {"type": "number", "exclusiveMinimum": 0},
+            "tilt_accel_max": {"type": "number", "exclusiveMinimum": 0},
+            "head_tilt_rate_max": {"type": "number", "exclusiveMinimum": 0},
+            "head_tilt_accel_max": {"type": "number", "exclusiveMinimum": 0},
+            "angular_corner_rate": {"type": "number", "minimum": 0},
+            "carriage_speed_max": {"type": "number", "exclusiveMinimum": 0},
+            "slider_speed_max": {"type": "number", "exclusiveMinimum": 0},
+            "assumed": {"type": "boolean"}
+          }
+        },
+        "safety_factor": {"type": "number", "exclusiveMinimum": 0},
+        "motor_model": {"type": "object", "properties": {"dynamic_factor": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}}},
+        "delta": {
+          "type": "object",
+          "properties": {
+            "inductance": {"type": "number", "exclusiveMinimum": 0},
+            "rotor_inertia": {"type": "number", "minimum": 0},
+            "pulley_inertia": {"type": "number", "minimum": 0},
+            "belt_mass_per_m": {"type": "number", "minimum": 0},
+            "belt_length": {"type": "number", "minimum": 0},
+            "belt_force_max": {"type": "number", "exclusiveMinimum": 0},
+            "friction": {"type": "number", "minimum": 0}
+          }
+        },
+        "bed": {
+          "type": "object",
+          "properties": {
+            "inductance": {"type": "number", "exclusiveMinimum": 0},
+            "rotor_inertia": {"type": "number", "minimum": 0},
+            "screw_inertia": {"type": "number", "minimum": 0},
+            "coupling_inertia": {"type": "number", "minimum": 0},
+            "screw_efficiency": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "friction": {"type": "number", "minimum": 0}
+          }
+        },
+        "arm": {
+          "type": "object",
+          "properties": {
+            "tube_outer_diameter": {"type": "number", "exclusiveMinimum": 0},
+            "tube_inner_diameter": {"type": "number", "minimum": 0},
+            "buckling_length": {"type": "number", "exclusiveMinimum": 0},
+            "youngs_modulus": {"type": "number", "exclusiveMinimum": 0}
+          }
+        },
+        "lumped_masses": {
+          "type": "array",
+          "items": {"type": "object", "required": ["parts", "body", "mass", "assumed"],
+                    "properties": {"parts": {"type": "string"}, "body": {"type": "string"}, "mass": {"type": "number", "minimum": 0},
+                                   "at": {"type": "string"}, "per_part": {"type": "boolean"}, "assumed": {"type": "boolean"}, "source": {"type": "string"}}}
+        }
+      }
+    },
     "placeholders": {"type": "array", "items": {"type": "object", "required": ["path", "reason"]}}
   }
 }

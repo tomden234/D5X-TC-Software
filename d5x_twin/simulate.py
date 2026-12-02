@@ -8,8 +8,12 @@ Input B - G-code subset: G0/G1 X Y Z E F (bed frame), A B = bed angles in deg (P
           T<n> tool change (no motion simulated), G90/G91, M82/M83 ignored. The head stays normal to the bed
           unless a comment '; D5X_AXIS nx ny nz' sets the tool axis (bed frame) for following moves.
 
-Time model: per segment a trapezoidal profile in bed coordinates (feed, acceleration) and for the bed
-angles (tilt rate/acceleration); the slower one defines the segment time. Sampling every dt seconds.
+Time model (DT2, default `planner: "klipper"`): look-ahead planning like Klipper (planner.py: square
+corner velocity, minimum cruise ratio, per-axis tilt limits, joint speed limits); samples every <= dt
+within each acceleration/cruise/deceleration phase. Joint velocities and accelerations (6 carriages,
+3 sliders) are exact chain-rule derivatives of the plan.
+DT1 time model (`planner: "trapezoid"`): per segment a trapezoidal profile with stop at every point;
+kept for comparison.
 Each sample: full machine state (RTCP), reachability with reasons, carriage and slider speeds against
 limits, optional collision check with the CAD scene.
 """
@@ -27,7 +31,8 @@ from .reach import Reachability
 # tilt_rate/slider_speed_max: conservative defaults below the bed motor corner speed (see bom_derived.json);
 # carriage_speed_max: below the delta motor corner speed. All assumptions, override with opts.
 DEFAULTS = {"accel": 3000.0, "feed": 100.0, "rapid": 300.0, "tilt_rate": 8.0, "tilt_accel": 80.0, "dt": 0.05,
-            "carriage_speed_max": 1000.0, "slider_speed_max": 50.0}
+            "carriage_speed_max": 1000.0, "slider_speed_max": 50.0, "planner": "klipper"}
+SPEED_TOLERANCE = 1.02      # joint speed limits are planned on sampled ratios; report only clear overshoots
 
 
 def parse_gcode(text: str, start=(0.0, 0.0, 10.0)) -> list[dict]:
@@ -90,6 +95,65 @@ def _trap_s(t: float, T: float, dist: float, v: float, a: float) -> float:
 
 def simulate(reach: Reachability, path: list[dict], collision: bool = False, printed_part=None, opts: dict | None = None) -> dict:
     o = dict(DEFAULTS, **(opts or {}))
+    if o.get("planner", "klipper") == "trapezoid":
+        return _simulate_trapezoid(reach, path, collision, printed_part, o)
+    return _simulate_planned(reach, path, collision, printed_part, dict(opts or {}), o)
+
+
+def joint_rates(kin, cfg, s: float, sd: float, sdd: float, tool: int, h: float = 0.02):
+    """Carriage and slider positions, velocities and accelerations (mm, mm/s, mm/s^2) at path parameter s."""
+    sts = [kin.state(*cfg(s + k * h), tool=tool) for k in (-1, 0, 1)]
+    out = []
+    for get in (lambda x: x.head.zc, lambda x: x.bed.slider):
+        qm, q0, qp = (np.asarray(get(x), float) for x in sts)
+        q1, q2 = (qp - qm) / (2 * h), (qp - 2 * q0 + qm) / h ** 2
+        out.append((q0, q1 * sd, q2 * sd * sd + q1 * sdd))
+    return sts[1], out[0], out[1]
+
+
+def _simulate_planned(reach: Reachability, path: list[dict], collision, printed_part, user_opts: dict, o: dict) -> dict:
+    from .planner import plan as make_plan
+
+    kin = reach.kin
+    pl = make_plan(path, kin, user_opts)
+    lim = pl.limits
+    samples = []
+    viol = {"reach": 0, "collision": 0, "carriage_speed": 0, "slider_speed": 0}
+    for smp in pl.samples(float(o["dt"])):
+        tool = pl.tool(smp.move)
+        cfg = (lambda s, k=smp.move: pl.config(k, s))
+        st, (zc, vc, ac), (sl, vs, as_) = joint_rates(kin, cfg, smp.s, smp.sd, smp.sdd, tool)
+        pt, nv, ba = cfg(smp.s)
+        r = reach.check_state(st, pt, collision, printed_part)
+        mv = pl.moves[smp.move] if smp.move >= 0 else None
+        rec = {"t": round(smp.t, 4), "segment": mv.segment if mv else 0, "line": pl.line(smp.move),
+               "point_bed": np.round(pt, 4).tolist(), "normal_bed": np.round(nv, 6).tolist(), "bed": np.round(ba, 4).tolist(),
+               "tool": tool, "tcp_world": st.tcp_world.round(3).tolist(), "head_tilt": round(st.head_tilt, 3),
+               "carriage_z": st.head.zc.round(3).tolist(), "slider": st.bed.slider.round(3).tolist(), "ok": r.ok,
+               "reasons": [x["code"] for x in r.reasons], "phase": smp.phase, "speed": round(smp.sd, 4),
+               "carriage_v": np.round(vc, 3).tolist(), "carriage_a": np.round(ac, 2).tolist(),
+               "slider_v": np.round(vs, 4).tolist(), "slider_a": np.round(as_, 3).tolist()}
+        if st.head.ok:
+            rec["carriage_speed"] = round(float(np.abs(vc).max()), 2)
+            rec["slider_speed"] = round(float(np.abs(vs).max()), 2)
+            if rec["carriage_speed"] > lim["carriage_speed_max"] * SPEED_TOLERANCE:
+                rec["reasons"].append("carriage_speed")
+                viol["carriage_speed"] += 1
+            if rec["slider_speed"] > lim["slider_speed_max"] * SPEED_TOLERANCE:
+                rec["reasons"].append("slider_speed")
+                viol["slider_speed"] += 1
+        if not r.ok:
+            viol["reach"] += 1
+            if any(x["code"] == "collision" for x in r.reasons):
+                viol["collision"] += 1
+        samples.append(rec)
+    o = dict(o, **{k: v for k, v in lim.items()})
+    return {"duration_s": round(pl.duration, 3), "samples": samples, "violations": viol,
+            "ok": all(v == 0 for v in viol.values()), "options": o, "plan": pl.to_json()}
+
+
+def _simulate_trapezoid(reach: Reachability, path: list[dict], collision: bool, printed_part, o: dict) -> dict:
+    """DT1 time model: trapezoid per segment with stop at every waypoint."""
     samples, t_now = [], 0.0
     prev = None
     viol = {"reach": 0, "collision": 0, "carriage_speed": 0, "slider_speed": 0}

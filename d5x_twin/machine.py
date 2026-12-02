@@ -29,6 +29,12 @@ def validate(d: dict) -> None:
     jsonschema.validate(d, schema)
 
 
+def _default_dynamics() -> dict:
+    from .machine_v12 import dynamics_v12
+
+    return dynamics_v12()
+
+
 class Machine:
     """Typed view on d5x_machine.json with the arrays the kinematics need."""
 
@@ -75,6 +81,8 @@ class Machine:
         self.tool_offsets = {int(t["index"]): np.array(t["offset"], float) for t in d["tools"]}
         self.drives = d["drives"]
         self.geometry = d.get("geometry", {})
+        # optional section (schema >= 1.1, DT2); older files fall back to the values of machine_v12.dynamics_v12()
+        self.dynamics = d.get("dynamics") or _default_dynamics()
 
     # ------------------------------------------------------------------ helpers
     def target_head_tilt(self, r: float) -> float:

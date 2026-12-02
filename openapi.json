@@ -1,0 +1,871 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "D5X-TC Digital Twin",
+    "description": "Reachability, collision, motion simulation, dynamics and live state of the D5X-TC (interface for the D5XSlicer). Units mm and deg (dynamics: N, Nm). Bed coordinates: origin at the bed centre on the print surface, z normal to the bed.",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/machine": {
+      "get": {
+        "summary": "Machine",
+        "operationId": "machine_machine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reachable": {
+      "post": {
+        "summary": "Reachable",
+        "operationId": "reachable_reachable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reachable_path": {
+      "post": {
+        "summary": "Reachable Path",
+        "operationId": "reachable_path_reachable_path_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PathRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/collision": {
+      "post": {
+        "summary": "Collision",
+        "operationId": "collision_collision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/simulate": {
+      "post": {
+        "summary": "Sim",
+        "operationId": "sim_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dynamics": {
+      "post": {
+        "summary": "Dynamics Endpoint",
+        "description": "Klipper-like planning + rigid-body inverse dynamics: carriage/slider forces, motor torques against the\nmotor curve, arm forces (tension + / compression -) at both joints, strut forces; peaks and limit violations.",
+        "operationId": "dynamics_endpoint_dynamics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DynamicsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/connect": {
+      "post": {
+        "summary": "Live Connect",
+        "operationId": "live_connect_live_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/disconnect": {
+      "post": {
+        "summary": "Live Disconnect",
+        "operationId": "live_disconnect_live_disconnect_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/state": {
+      "get": {
+        "summary": "Live State",
+        "description": "Printer status and the twin in the reported pose (joint positions -> forward kinematics, else commanded\nposition -> inverse kinematics), checked by the twin. transforms=true adds the body transforms for the viewer.",
+        "operationId": "live_state_live_state_get",
+        "parameters": [
+          {
+            "name": "transforms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Transforms"
+            }
+          },
+          {
+            "name": "collision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Collision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/dry_run": {
+      "post": {
+        "summary": "Live Dry Run",
+        "description": "Checks moves in the twin (dry run: no heating, no extrusion, conservative limits). Sends only if requested\nAND the service was started with dry-run sending enabled (`d5x-twin serve --allow-dry-run-send`).",
+        "operationId": "live_dry_run_live_dry_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DryRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/view": {
+      "get": {
+        "summary": "Live View",
+        "description": "Viewer page (same as the print preview) that follows the printer via /live/state.",
+        "operationId": "live_view_live_view_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CollisionRequest": {
+        "properties": {
+          "point_bed": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Point Bed",
+            "description": "point in bed coordinates (mm)"
+          },
+          "normal_bed": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Normal Bed",
+            "description": "tool axis in bed coordinates (points from nozzle up)",
+            "default": [
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          "bed_angles": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Bed Angles",
+            "description": "bed angles a (about X), b (about Y) in deg - provisional until I3",
+            "default": [
+              0.0,
+              0.0
+            ]
+          },
+          "tool": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Tool",
+            "default": 3
+          },
+          "bed_heave": {
+            "type": "number",
+            "title": "Bed Heave",
+            "default": 0.0
+          },
+          "head_yaw": {
+            "type": "number",
+            "title": "Head Yaw",
+            "default": 0.0
+          },
+          "collision": {
+            "type": "boolean",
+            "title": "Collision",
+            "default": true
+          },
+          "printed_part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mesh"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "already printed part, triangle mesh in bed coordinates"
+          },
+          "distances": {
+            "type": "boolean",
+            "title": "Distances",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "point_bed"
+        ],
+        "title": "CollisionRequest"
+      },
+      "DryRunRequest": {
+        "properties": {
+          "gcode": {
+            "type": "string",
+            "title": "Gcode",
+            "description": "moves only (G0/G1/G4/G90/G91/M400); heating, extrusion, tool change and homing are refused"
+          },
+          "send": {
+            "type": "boolean",
+            "title": "Send",
+            "description": "send after a successful check; only if the service was started with dry-run sending enabled",
+            "default": false
+          },
+          "collision": {
+            "type": "boolean",
+            "title": "Collision",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "gcode"
+        ],
+        "title": "DryRunRequest"
+      },
+      "DynamicsRequest": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "waypoints {p, n, bed, f, tool} like /simulate"
+          },
+          "gcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gcode",
+            "description": "G-code excerpt (same dialect as /simulate)"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options",
+            "description": "planner limits (max_accel, max_velocity, square_corner_velocity, minimum_cruise_ratio, tilt_rate_max, tilt_accel_max, head_tilt_rate_max, head_tilt_accel_max, carriage_speed_max, slider_speed_max) and dt (sampling, s)",
+            "default": {}
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Payload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nozzle_force": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nozzle Force",
+            "description": "external force on the nozzle (world, N); the bed gets the reaction"
+          },
+          "series": {
+            "type": "boolean",
+            "title": "Series",
+            "description": "return the time series per sample (large)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DynamicsRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LiveConnectRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Moonraker address (fixed address, H4)",
+            "default": "http://127.0.0.1:7125"
+          },
+          "websocket": {
+            "type": "boolean",
+            "title": "Websocket",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "LiveConnectRequest"
+      },
+      "Mesh": {
+        "properties": {
+          "vertices": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Vertices"
+          },
+          "faces": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Faces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vertices",
+          "faces"
+        ],
+        "title": "Mesh"
+      },
+      "PathRequest": {
+        "properties": {
+          "points_bed": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Points Bed"
+          },
+          "normals_bed": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normals Bed"
+          },
+          "bed_angles": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bed Angles"
+          },
+          "tool": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Tool",
+            "default": 3
+          },
+          "step": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Step",
+            "default": 1.0
+          },
+          "collision": {
+            "type": "boolean",
+            "title": "Collision",
+            "default": false
+          },
+          "stop_at_first": {
+            "type": "boolean",
+            "title": "Stop At First",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "points_bed"
+        ],
+        "title": "PathRequest"
+      },
+      "Payload": {
+        "properties": {
+          "mass": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Mass",
+            "description": "mass of the printed part / load on the bed, kg"
+          },
+          "com_bed": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Com Bed",
+            "description": "centre of mass in bed coordinates, mm",
+            "default": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "mass"
+        ],
+        "title": "Payload"
+      },
+      "ReachRequest": {
+        "properties": {
+          "point_bed": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Point Bed",
+            "description": "point in bed coordinates (mm)"
+          },
+          "normal_bed": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Normal Bed",
+            "description": "tool axis in bed coordinates (points from nozzle up)",
+            "default": [
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          "bed_angles": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Bed Angles",
+            "description": "bed angles a (about X), b (about Y) in deg - provisional until I3",
+            "default": [
+              0.0,
+              0.0
+            ]
+          },
+          "tool": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Tool",
+            "default": 3
+          },
+          "bed_heave": {
+            "type": "number",
+            "title": "Bed Heave",
+            "default": 0.0
+          },
+          "head_yaw": {
+            "type": "number",
+            "title": "Head Yaw",
+            "default": 0.0
+          },
+          "collision": {
+            "type": "boolean",
+            "title": "Collision",
+            "description": "also check collisions with the CAD geometry",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "point_bed"
+        ],
+        "title": "ReachRequest"
+      },
+      "SimulateRequest": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "gcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gcode"
+          },
+          "collision": {
+            "type": "boolean",
+            "title": "Collision",
+            "default": false
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "SimulateRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

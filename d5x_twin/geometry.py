@@ -31,6 +31,38 @@ from .kinematics import Kinematics, MachineState
 from .transforms import minimal_rotation
 
 
+def body_transforms(ref: MachineState, st: MachineState, arm_names) -> dict:
+    """Rigid transforms (R, t) of every moving body from the STEP reference pose `ref` to the state `st`:
+    a point x of a body in the reference pose is at R @ x + t. Used by the collision scene, the dynamics
+    (mass properties are given in the reference pose) and the preview."""
+    T = {}
+    r = ref
+    Rh = st.head.R @ r.head.R.T
+    T["head"] = (Rh, st.head.tcp - Rh @ r.head.tcp)
+    T["nozzle"] = T["head"]
+    for j, n in enumerate(arm_names):
+        T[f"carriage_{n}"] = (np.eye(3), np.array([0.0, 0.0, st.head.zc[j] - r.head.zc[j]]))
+        Ra = minimal_rotation(r.head.arm[j], st.head.arm[j])
+        ta = st.head.Bw[j] - Ra @ r.head.Bw[j]
+        T[f"arm_tube_{n}"] = (Ra, ta)
+        T[f"arm_end_{n}"] = (Ra, ta)
+    T["bed"] = (st.bed.R, st.bed.p)
+    for i, X in enumerate("ABC"):
+        T[f"slider_{X}"] = (np.eye(3), np.array([0.0, 0.0, st.bed.slider[i] - r.bed.slider[i]]))
+        d0 = r.bed.star[i] - r.bed.pivot[i]
+        d1 = st.bed.star[i] - st.bed.pivot[i]
+        Rs = minimal_rotation(d0, d1)
+        T[f"strut_{X}"] = (Rs, st.bed.pivot[i] - Rs @ r.bed.pivot[i])
+    T["static"] = (np.eye(3), np.zeros(3))
+    return T
+
+
+def reference_state(kin: Kinematics) -> MachineState:
+    """Machine state of the STEP reference pose (d5x_machine.json geometry.reference_pose)."""
+    ref = kin.m.geometry.get("reference_pose", {"tcp": [0.0, 0.0, 150.0], "tool": 3})
+    return kin.state(ref["tcp"], (0, 0, 1), (0.0, 0.0), int(ref.get("tool", 3)))
+
+
 def _bvh(v, f):
     import fcl
 
@@ -89,26 +121,7 @@ class Scene:
 
     # ------------------------------------------------------------------ poses
     def transforms(self, st: MachineState) -> dict:
-        T = {}
-        r = self.ref
-        Rh = st.head.R @ r.head.R.T
-        T["head"] = (Rh, st.head.tcp - Rh @ r.head.tcp)
-        T["nozzle"] = T["head"]
-        for j, n in enumerate(self.arm_names):
-            T[f"carriage_{n}"] = (np.eye(3), np.array([0.0, 0.0, st.head.zc[j] - r.head.zc[j]]))
-            Ra = minimal_rotation(r.head.arm[j], st.head.arm[j])
-            ta = st.head.Bw[j] - Ra @ r.head.Bw[j]
-            T[f"arm_tube_{n}"] = (Ra, ta)
-            T[f"arm_end_{n}"] = (Ra, ta)
-        T["bed"] = (st.bed.R, st.bed.p)
-        for i, X in enumerate("ABC"):
-            T[f"slider_{X}"] = (np.eye(3), np.array([0.0, 0.0, st.bed.slider[i] - r.bed.slider[i]]))
-            d0 = r.bed.star[i] - r.bed.pivot[i]
-            d1 = st.bed.star[i] - st.bed.pivot[i]
-            Rs = minimal_rotation(d0, d1)
-            T[f"strut_{X}"] = (Rs, st.bed.pivot[i] - Rs @ r.bed.pivot[i])
-        T["static"] = (np.eye(3), np.zeros(3))
-        return T
+        return body_transforms(self.ref, st, self.arm_names)
 
     def pairs(self, with_part: bool):
         arms = [f"arm_tube_{n}" for n in self.arm_names]

@@ -101,7 +101,117 @@ def cmd_simulate(a):
 def cmd_serve(a):
     from .service import main
 
-    main(a.host, a.port)
+    main(a.host, a.port, allow_dry_run_send=a.allow_dry_run_send)
+
+
+# ---------------------------------------------------------------------- DT2
+def _load_path(fn: str):
+    from .simulate import parse_gcode
+
+    src = Path(fn).read_text(encoding="utf-8")
+    return json.loads(src) if fn.lower().endswith(".json") else parse_gcode(src)
+
+
+def _write_json(fn, d):
+    Path(fn).write_bytes((json.dumps(d, indent=1, ensure_ascii=False, default=float) + "\n").encode("utf-8"))
+
+
+def cmd_mass_props(a):
+    from .machine import load_machine
+    from .massprops import load_mass_model
+
+    m = load_machine(a.machine)
+    mm = load_mass_model(m, a.cache)
+    d = mm.to_json()
+    if a.write:
+        from importlib import resources
+
+        if mm.source.get("kind") != "cad":
+            raise SystemExit("no converted CAD (parts.json) found - nothing to write")
+        d["source"]["file"] = "parts.json (geometry cache of d5x-twin convert-cad)"
+        d["source"]["note"] = "written by `d5x-twin mass-props --write`; used when no converted CAD is available"
+        out = Path(str(resources.files("d5x_twin") / "data" / "mass_v12.json"))
+        _write_json(out, d)
+        print(f"written {out}")
+    if a.out:
+        _write_json(a.out, d)
+    print(json.dumps(d["totals"], indent=1))
+
+
+def cmd_dynamics(a):
+    from . import Kinematics, load_machine
+    from .dynamics import Dynamics, run
+
+    kin = Kinematics(load_machine(a.machine))
+    dyn = Dynamics(kin, cache=a.cache)
+    payload = {"mass": a.payload[0], "com_bed": a.payload[1:]} if a.payload else None
+    res = run(kin, _load_path(a.input), {"dt": a.dt}, dyn, payload=payload, series=not a.summary)
+    _write_json(a.out, res)
+    print(json.dumps({k: res[k] for k in ("duration_s", "ok", "violations", "first_violation_t")}, indent=1))
+    for k in ("head.utilisation", "head.arm_tension_carriage", "head.arm_tension_effector", "head.belt_force",
+              "bed.screw_force", "bed.utilisation"):
+        p = res["peaks"].get(k)
+        if p:
+            print(f"{k:28s} min {p['min']:9.3f} (t {p['t_min']})  max {p['max']:9.3f} (t {p['t_max']})")
+
+
+def cmd_preview(a):
+    from . import Kinematics, Reachability, load_machine
+    from .preview import build_html
+    from .simulate import simulate
+
+    kin = Kinematics(load_machine(a.machine))
+    path = _load_path(a.input)
+    sc = None
+    if a.collision:
+        from .geometry import Scene
+        sc = Scene(kin, a.cache)
+        sc.distances_default = False
+    sim = simulate(Reachability(kin, sc), path, collision=a.collision, opts={"dt": a.dt})
+    dyn = None
+    if not a.no_dynamics:
+        from .dynamics import Dynamics, run
+        dyn = run(kin, path, {"dt": a.dt}, Dynamics(kin, cache=a.cache))
+    out = build_html(kin, sim, a.out, dyn=dyn, cache=a.cache, max_frames=a.frames, title=a.title)
+    print(f"written {out} ({out.stat().st_size / 1e6:.1f} MB); kinematics {sim['violations']}" + (f"; dynamics {dyn['violations']}" if dyn else ""))
+
+
+def cmd_mock(a):
+    from .moonraker_mock import main
+
+    main(a.port, a.time_scale)
+
+
+def cmd_live(a):
+    import time
+
+    from . import Kinematics, load_machine
+    from .live import LiveTwin
+
+    kin = Kinematics(load_machine(a.machine))
+    lt = LiveTwin(kin, a.url).connect(websocket=not a.no_ws)
+    t_end = time.time() + a.seconds
+    try:
+        while True:
+            s = lt.state()
+            tw = s.get("twin", {})
+            print(f"{s.get('source', '-'):9s} {str(s.get('printer', {}).get('state')):6s} bed {tw.get('point_bed')} "
+                  f"a/b {tw.get('bed_angles')} tilt {tw.get('head_tilt')} ok {tw.get('ok')} {','.join(tw.get('reasons', []))}", flush=True)
+            if time.time() >= t_end:
+                break
+            time.sleep(a.interval)
+    finally:
+        lt.close()
+
+
+def cmd_dry_run(a):
+    from . import Kinematics, load_machine
+    from .live import DryRunCommander, LiveTwin
+
+    kin = Kinematics(load_machine(a.machine))
+    lt = LiveTwin(kin, a.url).connect(websocket=False)
+    rep = DryRunCommander(lt, allow_send=a.send).execute(Path(a.gcode).read_text(encoding="utf-8"), send=a.send)
+    print(json.dumps(rep, indent=1, ensure_ascii=False, default=float))
 
 
 def main(argv=None):
@@ -119,7 +229,26 @@ def main(argv=None):
     x = s.add_parser("tilt-map"); x.add_argument("--out", default="tilt_map.json"); x.add_argument("--step", type=float, default=30.0); x.add_argument("--collision", action="store_true"); x.set_defaults(f=cmd_tilt_map)
     x = s.add_parser("simulate"); x.add_argument("input", help=".gcode or .json path list"); x.add_argument("--out", default="simulation.json")
     x.add_argument("--gif", default=None); x.add_argument("--dt", type=float, default=0.05); x.add_argument("--collision", action="store_true"); x.set_defaults(f=cmd_simulate)
-    x = s.add_parser("serve"); x.add_argument("--host", default="127.0.0.1"); x.add_argument("--port", type=int, default=8765); x.set_defaults(f=cmd_serve)
+    x = s.add_parser("serve"); x.add_argument("--host", default="127.0.0.1"); x.add_argument("--port", type=int, default=8765)
+    x.add_argument("--allow-dry-run-send", action="store_true", help="POST /live/dry_run may send checked dry-run moves to the printer")
+    x.set_defaults(f=cmd_serve)
+    x = s.add_parser("mass-props", help="mass properties of the moving bodies (CAD + BOM densities)")
+    x.add_argument("--out", default=None); x.add_argument("--write", action="store_true", help="update the packaged data/mass_v12.json"); x.set_defaults(f=cmd_mass_props)
+    x = s.add_parser("dynamics", help="Klipper-like planning + inverse dynamics (forces, motor torques)")
+    x.add_argument("input", help=".gcode or .json path list"); x.add_argument("--out", default="dynamics.json"); x.add_argument("--dt", type=float, default=0.02)
+    x.add_argument("--payload", type=float, nargs=4, metavar=("KG", "X", "Y", "Z"), help="load on the bed, COM in bed coordinates")
+    x.add_argument("--summary", action="store_true", help="no time series in the output"); x.set_defaults(f=cmd_dynamics)
+    x = s.add_parser("preview", help="interactive 3D preview as one HTML file (no installation needed to open)")
+    x.add_argument("input"); x.add_argument("--out", default="vorschau.html"); x.add_argument("--dt", type=float, default=0.05)
+    x.add_argument("--frames", type=int, default=300); x.add_argument("--title", default="D5X-TC Vorschau")
+    x.add_argument("--collision", action="store_true"); x.add_argument("--no-dynamics", action="store_true"); x.set_defaults(f=cmd_preview)
+    x = s.add_parser("moonraker-mock", help="local Moonraker test server (mock printer) on 127.0.0.1")
+    x.add_argument("--port", type=int, default=7125); x.add_argument("--time-scale", type=float, default=1.0); x.set_defaults(f=cmd_mock)
+    x = s.add_parser("live", help="show the live state of the printer in the twin (read-only)")
+    x.add_argument("--url", default="http://127.0.0.1:7125"); x.add_argument("--seconds", type=float, default=10.0)
+    x.add_argument("--interval", type=float, default=0.5); x.add_argument("--no-ws", action="store_true"); x.set_defaults(f=cmd_live)
+    x = s.add_parser("dry-run", help="check moves in the twin and (with --send) send them as a dry run (no heating, no extrusion)")
+    x.add_argument("gcode"); x.add_argument("--url", default="http://127.0.0.1:7125"); x.add_argument("--send", action="store_true"); x.set_defaults(f=cmd_dry_run)
     a = p.parse_args(argv)
     a.f(a)
 

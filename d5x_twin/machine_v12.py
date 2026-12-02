@@ -40,6 +40,79 @@ def effector_joints_v12():
     return out
 
 
+def _cyl_inertia(rho_g_cm3: float, d_mm: float, l_mm: float) -> float:
+    """Polar moment of inertia (kg m^2) of a solid cylinder (upper bound for pulleys, screws, couplings)."""
+    m = rho_g_cm3 * 1e-6 * math.pi * (d_mm / 2) ** 2 * l_mm
+    return 0.5 * m * (d_mm / 2 * 1e-3) ** 2
+
+
+def dynamics_v12() -> dict:
+    """Optional I1 section 'dynamics' (schema >= 1.1): data of the dynamic model and the motion planner (DT2).
+    Every value is either taken from a named source or marked assumed."""
+    j_pulley = _cyl_inertia(2.70, 21.0, 20.5) + _cyl_inertia(2.70, 21.0, 14.0)
+    j_screw = _cyl_inertia(7.85, 12.0, 316.0)
+    j_coupling = _cyl_inertia(2.70, 19.0, 25.0)
+    return {
+        "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, "
+                       "added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
+        "planner": {
+            "max_velocity": 300.0, "max_accel": 3000.0, "square_corner_velocity": 5.0, "minimum_cruise_ratio": 0.5,
+            "tilt_rate_max": 8.0, "tilt_accel_max": 80.0, "head_tilt_rate_max": 20.0, "head_tilt_accel_max": 200.0,
+            "angular_corner_rate": 1.0, "carriage_speed_max": 1000.0, "slider_speed_max": 50.0,
+            "assumed": True,
+            "source": "conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed "
+                      "(DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s "
+                      "(DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; "
+                      "angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)",
+        },
+        "safety_factor": 2.0,
+        "motor_model": {"dynamic_factor": 0.7,
+                        "source": "DYNAMIK_v12 / DT1 bom.py: usable torque = 0.7 x holding torque up to the corner speed "
+                                  "n_c = U / (2 L I steps_per_rev), above it proportional to 1/n"},
+        "delta": {
+            "inductance": 3.6e-3, "inductance_assumed": True,
+            "rotor_inertia": 8.2e-6, "rotor_inertia_assumed": True,
+            "pulley_inertia": round(j_pulley, 10), "pulley_inertia_assumed": True,
+            "pulley_inertia_source": "Al solid cylinders D 21.0 (pitch circle AT3 z22, UMBAU) x 20.5 (pulley, BOM BG1 pos. 45) "
+                                     "and x 14 (idler, BOM BG1 pos. 42); upper bound",
+            "belt_mass_per_m": 0.022, "belt_length": 2.2,
+            "belt_source": "BRECO AT3 10 mm steel cord 0.022 kg/m (CAD study kraft12.BELTS); cut length 2200 mm (BOM BG1 pos. 44); "
+                           "the whole belt moves with the carriage speed, gravity cancels in the loop",
+            "belt_force_max": 400.0, "belt_force_max_source": "BRECO AT3 10 mm F_Tzul 400 N (CAD study kraft12.BELTS)",
+            "friction": 3.0, "friction_assumed": True, "friction_source": "DYNAMIK_v12 (guide + belt, per carriage)",
+        },
+        "bed": {
+            "inductance": 2.8e-3, "inductance_assumed": True,
+            "rotor_inertia": 6.8e-6, "rotor_inertia_assumed": True,
+            "screw_inertia": round(j_screw, 10), "screw_inertia_assumed": True,
+            "screw_inertia_source": "steel solid cylinder D 12 (SFU1204 nominal) x 316 (thread length, BOM BG4a pos. 18); upper bound",
+            "coupling_inertia": round(j_coupling, 10), "coupling_inertia_assumed": True,
+            "coupling_inertia_source": "Al solid cylinder D 19 x 25 (clamp coupling, BOM BG4a pos. 16)",
+            "screw_efficiency": 0.9, "screw_efficiency_source": "DT1 bom.py (ETA_SCREW)",
+            "friction": 5.0, "friction_assumed": True, "friction_source": "2 x MGN15H + ball nut per slider, rough estimate",
+        },
+        "arm": {
+            "tube_outer_diameter": 10.0, "tube_inner_diameter": 8.0, "tube_source": "BOM BG2 pos. 3 (CFK tube 10 x 8, pultruded)",
+            "buckling_length": 570.0, "buckling_length_source": "joint centre to joint centre (hexapod.arm_length); conservative",
+            "youngs_modulus": 110000.0, "youngs_modulus_assumed": True,
+            "youngs_modulus_source": "CAD study kraft12.audit (E 110 GPa, N/mm^2 here)",
+        },
+        "lumped_masses": [
+            {"parts": "INDX_Smart_Head|Werkzeug_T4_am_Kopf", "body": "head", "mass": 0.345, "assumed": True,
+             "source": "CAD study kraft12 (INDX 345 g lt. Bondtech, smart head with tool); CAD meshes not closed, COM = bbox centre"},
+            {"parts": "Fuehrungsbogen_T4", "body": "head", "mass": 0.010, "assumed": True,
+             "source": "printed PA-CF guide bow; CAD mesh not closed"},
+            {"parts": "CPAP_Kanaele", "body": "head", "mass": 0.030, "assumed": True,
+             "source": "DYNAMIK_v12: CPAP parts incl. hose and holder 0.062 kg minus the modelled hose and holder; CAD mesh not closed"},
+            {"parts": "Kopfversorgung (share carried by the head)", "body": "head", "mass": 0.150, "at": "Schlauchhalter_Kopf", "assumed": True,
+             "source": "DYNAMIK_v12 (Kopfversorgung_Anteil_ANNAHME 0.150); the supply hose itself is only modelled in the reference pose"},
+            {"parts": "Fuehrungswagen_", "body": "carriage_*|slider_*", "mass": 0.100, "per_part": True, "assumed": True,
+             "source": "DYNAMIK_v12 M_CAR (MGN15H 0.100 kg); HIWIN catalogue to check; CAD mesh not closed"},
+        ],
+        "source": "DT2 (2026-12-02); densities per part name in d5x_twin/massprops.py (materials from the BOM)",
+    }
+
+
 def build_machine_dict() -> dict:
     joints = effector_joints_v12()
     tools = []
@@ -55,7 +128,7 @@ def build_machine_dict() -> dict:
         })
     return {
         "$schema": "./schema.json",
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "machine": "D5X-TC",
         "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
         "units": {"length": "mm", "angle": "deg", "mass": "kg", "time": "s"},
@@ -140,6 +213,7 @@ def build_machine_dict() -> dict:
             "clearance_min": 2.0,
             "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
         },
+        "dynamics": dynamics_v12(),
         "placeholders": [
             {"path": "/tools/*/offset", "reason": "real tool offsets unknown until calibration"},
             {"path": "/drives/*/microsteps", "reason": "microstepping not fixed yet (assumed 16)"},
@@ -147,5 +221,18 @@ def build_machine_dict() -> dict:
             {"path": "/drives/bed/rated_current", "reason": "bed motor datasheet missing (assumed 1.5 A)"},
             {"path": "/drives/bed/driver", "reason": "driver type on Octopus Pro not fixed"},
             {"path": "/hexapod/head_tilt_reference", "reason": "15 deg is only Tom's comparison value"},
-        ],
+        ] + DYNAMICS_PLACEHOLDERS,
     }
+
+
+DYNAMICS_PLACEHOLDERS = [
+    {"path": "/dynamics/planner", "reason": "planner limits are conservative start values, to be tuned on the printer (input shaper, tests)"},
+    {"path": "/dynamics/delta/inductance", "reason": "delta motor inductance not in the BOM (assumed 3.6 mH, DT1)"},
+    {"path": "/dynamics/delta/rotor_inertia", "reason": "rotor inertia of the 60 mm NEMA 17 not in the BOM (assumed 8.2e-6 kg m^2, DT1)"},
+    {"path": "/dynamics/delta/friction", "reason": "friction per carriage assumed 3 N (DYNAMIK_v12)"},
+    {"path": "/dynamics/bed/inductance", "reason": "bed motor datasheet missing (assumed 2.8 mH, DT1)"},
+    {"path": "/dynamics/bed/rotor_inertia", "reason": "bed motor datasheet missing (assumed 6.8e-6 kg m^2 without brake disc, DT1)"},
+    {"path": "/dynamics/bed/friction", "reason": "friction per bed slider assumed 5 N"},
+    {"path": "/dynamics/arm/youngs_modulus", "reason": "E of the CFK tube assumed 110 GPa (kraft12)"},
+    {"path": "/dynamics/lumped_masses", "reason": "masses of parts without closed CAD meshes (INDX, MGN15H, CPAP, supply share) assumed"},
+]
