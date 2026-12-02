@@ -1,0 +1,394 @@
+{
+  "$schema": "./schema.json",
+  "schema_version": "1.0.0",
+  "machine": "D5X-TC",
+  "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
+  "units": {
+    "length": "mm",
+    "angle": "deg",
+    "mass": "kg",
+    "time": "s"
+  },
+  "frame": {
+    "description": "World frame: origin = centre of the print surface with the bed flat, x right, y back (door at -y), z up. Bed frame: origin = bed centre on the print surface, z normal to the bed, fixed to the bed. Head frame: origin = nozzle tip of the reference tool, z along the tool axis pointing up, x/y like world at rest.",
+    "bed_angles": "a = rotation about world X, then b about world Y; bed normal n = Ry(b) Rx(a) ez. Provisional until I3 is fixed."
+  },
+  "build_volume": {
+    "shape": "cylinder",
+    "diameter": 420.0,
+    "height": 500.0,
+    "source": "KONTEXT.md; KONZEPT_v12 (round bed, D 420 over full height)"
+  },
+  "towers": [
+    {
+      "name": "A",
+      "angle": 210.0,
+      "axis_radius": 400.0,
+      "rail_radius": 365.0
+    },
+    {
+      "name": "B",
+      "angle": 330.0,
+      "axis_radius": 400.0,
+      "rail_radius": 365.0
+    },
+    {
+      "name": "C",
+      "angle": 90.0,
+      "axis_radius": 400.0,
+      "rail_radius": 365.0
+    }
+  ],
+  "towers_source": "machine7 TOW, TOW_R=400 (V9); rail R 365 from KONZEPT_v12 (Rundbett)",
+  "hexapod": {
+    "type": "linear hexapod delta: 6 independent carriages (2 per tower), one arm each; the effector itself tilts",
+    "arm_names": [
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "carriage_joint_radius": 290.0,
+    "carriage_joint_tangential_offset": 40.0,
+    "arm_length": 570.0,
+    "arm_tube_diameter": 10.0,
+    "arm_angle_max": 68.0,
+    "carriage_z_min": 425.0,
+    "carriage_z_max": 1299.0,
+    "joint_plane_height": 185.0,
+    "effector_joints": [
+      {
+        "name": "A1",
+        "x": -88.791651,
+        "y": 83.791651
+      },
+      {
+        "name": "A2",
+        "x": -23.791651,
+        "y": -28.791651
+      },
+      {
+        "name": "B1",
+        "x": 23.791651,
+        "y": -28.791651
+      },
+      {
+        "name": "B2",
+        "x": 88.791651,
+        "y": 83.791651
+      },
+      {
+        "name": "C1",
+        "x": 65.0,
+        "y": 125.0
+      },
+      {
+        "name": "C2",
+        "x": -65.0,
+        "y": 125.0
+      }
+    ],
+    "effector_cone_limit": 55.0,
+    "carriage_cone_limit": 40.0,
+    "cross_joint_stops": {
+      "axis1": 74.0,
+      "axis2": 60.0,
+      "note": "UMBAU 01.12.: stops of the arm cross joints (option C); cone limits above are stricter"
+    },
+    "error_amplification_max": 8.0,
+    "head_tilt_reference": 15.0,
+    "head_tilt_reference_assumed": true,
+    "target_head_tilt": [
+      {
+        "r_max": 1.0,
+        "tilt": 35.0
+      },
+      {
+        "r_max": 90.0,
+        "tilt": 30.0
+      },
+      {
+        "r_max": 175.0,
+        "tilt": 20.0
+      },
+      {
+        "r_max": 1000000000.0,
+        "tilt": 0.0
+      }
+    ],
+    "source": "machine5 (P_CAR, THETA_MAX, CONE_EFF/CAR, eff_joints), machine7 (TOW_R-C_OFF = 290, ARM_L 570, H_FRAME 185, E_OFF 60), frame12 (ZC_MIN 425, ZC_MAX 1299), KONZEPT_v12 (error amplification <= 8), kin12.spec (target tilts), BOM BG2 pos. 3 (arm 570)"
+  },
+  "bed": {
+    "kinematics": "3-PRS",
+    "description": "3 vertical ball-screw sliders in front of the towers, struts with revolute joint at the slider (tangential axis) and cross joint at the bed star; bed tilts in any direction and moves vertically",
+    "plate_diameter": 440.0,
+    "print_diameter": 420.0,
+    "star_joint_radius": 270.0,
+    "star_joint_z": -20.0,
+    "slider_pivot_radius": 262.0,
+    "strut_length": 90.0,
+    "tilt_max": 30.0,
+    "slider_stroke": [
+      -120.0,
+      150.2
+    ],
+    "slider_stroke_reference": "pivot height relative to the flat bed (z -109.6); BETT30: pivot z -229.5 / +40.5 = -119.9 / +150.1 at 30 deg, +0.1 rounding; real end stops not yet defined",
+    "strut_lean_limits": [
+      -31.5,
+      17.5
+    ],
+    "strut_lean_note": "range used at 30 deg in BETT_30GRAD (-31 ... +17, rounded) plus 0.5 deg rounding allowance",
+    "rotation_about_centre": {
+      "present": false,
+      "note": "no own drive; the 3-PRS mechanism causes a small parasitic rotation and a centre shift (computed)"
+    },
+    "spindle": {
+      "type": "SFU1204",
+      "lead": 4.0,
+      "thread_length": 316.0,
+      "radius": 322.0
+    },
+    "source": "machine7.patch_v5 (v12: BED_RR 262, BED_LS 90, BED_TILT 30, Q_MAX 150), machine5 (BED_RS 270, BED_ZS -20), BETT30, UMBAU, BOM BG4a"
+  },
+  "drives": {
+    "delta": {
+      "count": 6,
+      "motor": "Schrittmotor NEMA 17, 60 mm, 2 A, 83 Ncm, lange Welle 5 x 35 (mind. 32)",
+      "holding_torque": 0.83,
+      "rated_current": 2.0,
+      "transmission": "belt AT3, pulley 22 teeth",
+      "travel_per_rev": 66.0,
+      "supply_voltage": 48.0,
+      "driver": "BTT Kraken (TMC2160)",
+      "full_steps_per_rev": 200,
+      "microsteps": 16,
+      "microsteps_assumed": true,
+      "source": "BOM BG1 pos. 30/44/45, Elektrik A1, UMBAU (AT3 z22 = 66 mm/rev)"
+    },
+    "bed": {
+      "count": 3,
+      "motor": "Schrittmotor NEMA 17, 48 mm, mit Federkraftbremse 24 V (haelt das Bett stromlos)",
+      "holding_torque": 0.45,
+      "holding_torque_assumed": true,
+      "rated_current": 1.5,
+      "rated_current_assumed": true,
+      "transmission": "direct, clamp coupling 5/8, ball screw SFU1204",
+      "travel_per_rev": 4.0,
+      "supply_voltage": 24.0,
+      "driver": "BTT Octopus Pro (driver type open)",
+      "driver_assumed": true,
+      "full_steps_per_rev": 200,
+      "microsteps": 16,
+      "microsteps_assumed": true,
+      "source": "BOM BG4a pos. 16/17/18/27, Elektrik A2, G2 (24 V for bed drives with brakes); torque/current: typical 48 mm NEMA 17 (datasheet missing)"
+    }
+  },
+  "tools": [
+    {
+      "index": 0,
+      "name": "T0",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -175.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 1,
+      "name": "T1",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -125.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 2,
+      "name": "T2",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -75.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 3,
+      "name": "T3",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -25.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 4,
+      "name": "T4",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 25.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 5,
+      "name": "T5",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 75.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 6,
+      "name": "T6",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 125.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    },
+    {
+      "index": 7,
+      "name": "T7",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 175.0,
+        "y": -311.5,
+        "z_tip": 520.0,
+        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+      }
+    }
+  ],
+  "docks": {
+    "count": 8,
+    "pitch": 50.0,
+    "y_row": -311.5,
+    "z_tip": 520.0,
+    "safe_dx": 125.0,
+    "source": "machine7 (N_SLOTS 8, PITCH 50, Y_ROW, Z_TIP), machine5 SAFE_X"
+  },
+  "chamber": {
+    "temperature_max": 55.0,
+    "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
+  },
+  "geometry": {
+    "step_dir": "D5X-TC_v12_Detail-CAD_komplett_Stand_0112/STEP",
+    "reference_pose": {
+      "tcp": [
+        0.0,
+        0.0,
+        150.0
+      ],
+      "head_tilt": [
+        0.0,
+        0.0
+      ],
+      "bed": [
+        0.0,
+        0.0
+      ],
+      "tool": 3,
+      "source": "cad7.POSES['ref'] (STEP files are exported in this pose; checked by tools/convert_cad.py)"
+    },
+    "linear_deflection": 0.3,
+    "clearance_min": 2.0,
+    "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README)."
+  },
+  "placeholders": [
+    {
+      "path": "/tools/*/offset",
+      "reason": "real tool offsets unknown until calibration"
+    },
+    {
+      "path": "/drives/*/microsteps",
+      "reason": "microstepping not fixed yet (assumed 16)"
+    },
+    {
+      "path": "/drives/bed/holding_torque",
+      "reason": "bed motor datasheet missing (assumed 0.45 Nm, typical 48 mm NEMA 17)"
+    },
+    {
+      "path": "/drives/bed/rated_current",
+      "reason": "bed motor datasheet missing (assumed 1.5 A)"
+    },
+    {
+      "path": "/drives/bed/driver",
+      "reason": "driver type on Octopus Pro not fixed"
+    },
+    {
+      "path": "/hexapod/head_tilt_reference",
+      "reason": "15 deg is only Tom's comparison value"
+    }
+  ],
+  "inputs": {
+    "bom": {
+      "file": "D5X-TC_v12_Bauteilliste.xlsx",
+      "sha256_16": "c1e15cdfe0e66d25",
+      "mtime": "2026-12-01 17:40"
+    }
+  }
+}

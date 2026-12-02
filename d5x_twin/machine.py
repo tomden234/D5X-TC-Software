@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# D5X-TC digital twin - machine description (interface I1): loading, validation, derived arrays.
+from __future__ import annotations
+
+import copy
+import json
+import math
+from importlib import resources
+from pathlib import Path
+
+import numpy as np
+
+DATA = resources.files("d5x_twin") / "data"
+
+
+def default_machine_path() -> Path:
+    return Path(str(DATA / "d5x_machine.json"))
+
+
+def schema_path() -> Path:
+    return Path(str(DATA / "schema.json"))
+
+
+def validate(d: dict) -> None:
+    """Validate a machine dict against schema.json (raises jsonschema.ValidationError)."""
+    import jsonschema
+
+    schema = json.loads(schema_path().read_text(encoding="utf-8"))
+    jsonschema.validate(d, schema)
+
+
+class Machine:
+    """Typed view on d5x_machine.json with the arrays the kinematics need."""
+
+    def __init__(self, d: dict):
+        self.raw = copy.deepcopy(d)
+        hx = d["hexapod"]
+        self.arm_names = list(hx["arm_names"])
+        self.L = float(hx["arm_length"])
+        self.h = float(hx["joint_plane_height"])
+        self.theta_max = float(hx["arm_angle_max"])
+        self.zc_min = float(hx["carriage_z_min"])
+        self.zc_max = float(hx["carriage_z_max"])
+        self.cone_eff = float(hx["effector_cone_limit"])
+        self.cone_car = float(hx["carriage_cone_limit"])
+        self.amp_max = float(hx["error_amplification_max"])
+        self.target_tilt = [(float(t["r_max"]), float(t["tilt"])) for t in hx["target_head_tilt"]]
+        towers = {t["name"]: t for t in d["towers"]}
+        self.tower_names = [t["name"] for t in d["towers"]]
+        self.tower_angle = {n: float(t["angle"]) for n, t in towers.items()}
+        rc, pc = float(hx["carriage_joint_radius"]), float(hx["carriage_joint_tangential_offset"])
+        P = []
+        for name in self.arm_names:              # A1 = tower A, s = -1; A2 = tower A, s = +1
+            phi = math.radians(self.tower_angle[name[0]])
+            u = np.array([math.cos(phi), math.sin(phi), 0.0])
+            t = np.array([-u[1], u[0], 0.0])
+            s = -1.0 if name[1] == "1" else 1.0
+            P.append(rc * u + s * pc * t)
+        self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
+        self.B = np.array([[j["x"], j["y"], 0.0] for j in hx["effector_joints"]])
+        bed = d["bed"]
+        self.bed_rs = float(bed["star_joint_radius"])
+        self.bed_zs = float(bed["star_joint_z"])
+        self.bed_rr = float(bed["slider_pivot_radius"])
+        self.bed_ls = float(bed["strut_length"])
+        self.bed_tilt_max = float(bed["tilt_max"])
+        self.bed_stroke = tuple(float(v) for v in bed["slider_stroke"])
+        self.bed_lean = tuple(float(v) for v in bed["strut_lean_limits"])
+        self.bed_print_r = float(bed["print_diameter"]) / 2.0
+        self.bed_lead = float(bed["spindle"]["lead"])
+        self.bed_tower_angles = [self.tower_angle[n] for n in ("A", "B", "C")]
+        bv = d["build_volume"]
+        self.vol_r = float(bv["diameter"]) / 2.0
+        self.vol_h = float(bv["height"])
+        self.tool_offsets = {int(t["index"]): np.array(t["offset"], float) for t in d["tools"]}
+        self.drives = d["drives"]
+        self.geometry = d.get("geometry", {})
+
+    # ------------------------------------------------------------------ helpers
+    def target_head_tilt(self, r: float) -> float:
+        """Design target tilt over the bed (kin12.spec: first band strict '<', the others '<=')."""
+        for i, (r_max, tilt) in enumerate(self.target_tilt):
+            if (r < r_max) if i == 0 else (r <= r_max):
+                return tilt
+        return 0.0
+
+    def to_dict(self) -> dict:
+        return copy.deepcopy(self.raw)
+
+
+def load_machine(path: str | Path | None = None, validate_schema: bool = True) -> Machine:
+    p = Path(path) if path else default_machine_path()
+    d = json.loads(p.read_text(encoding="utf-8"))
+    if validate_schema:
+        validate(d)
+    return Machine(d)
