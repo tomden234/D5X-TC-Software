@@ -968,6 +968,12 @@ endif()
 
 target_link_libraries(libslic3r_gui libslic3r cereal::cereal imgui imguizmo minilzo libvgcode md4c-html glad ${_opengl_link_lib} hidapi mdns ${wxWidgets_LIBRARIES} glfw libcurl OpenSSL::SSL OpenSSL::Crypto LibDataChannel::LibDataChannel noise::noise pybind11::embed)
 
+# D5X: "5 Axes" tab (AP7) and its algorithm library d5x_fiveaxis (src/d5x), only with D5X_ENABLE=ON.
+if (D5X_ENABLE)
+    target_sources(libslic3r_gui PRIVATE ${CMAKE_SOURCE_DIR}/src/d5x/gui/FiveAxisPanel.cpp ${CMAKE_SOURCE_DIR}/src/d5x/gui/FiveAxisPanel.hpp)
+    target_link_libraries(libslic3r_gui d5x_fiveaxis)
+endif ()
+
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Linux finds wxWidgets in module mode, whose include dirs and definitions
     # only apply at src/ directory scope; export them from the target so wx

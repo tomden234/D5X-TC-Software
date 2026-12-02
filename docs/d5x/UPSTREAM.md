@@ -81,6 +81,9 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/slic3r/CMakeLists.txt` | nach `target_link_libraries(libslic3r_gui …)` | `target_sources(libslic3r_gui … src/d5x/gui/FiveAxisPanel.*)` und `target_link_libraries(libslic3r_gui d5x_fiveaxis)` nur wenn ON | Reiter „5 Achsen“ und seine Algorithmenbibliothek (`src/d5x/fiveaxis`); `target_sources` statt `SLIC3R_GUI_SOURCES`, weil `source_group(TREE …)` nur Dateien unter `src/slic3r` erlaubt | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/gui/FiveAxisPanel.hpp"` nur wenn ON | Reiter „5 Achsen“ | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, vor `//BBS add pages` (Device) | `m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(…), _L("5 Axes"), "tab_auxiliary_active")` nur wenn ON und Editor | eigener Reiter (E3) direkt nach Vorbereiten/Vorschau; Symbol vorläufig von „Project“ (AP3) | AP7 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
