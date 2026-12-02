@@ -1,0 +1,18 @@
+{
+  "schema": "d5x-i5-analysis",
+  "version": "0.1-stub",
+  "generator": {"name": "AP8 hand-written stub (AP7 pending)", "version": "0.1", "date": "2026-12-02"},
+  "model": {"file": "knee_45_door.stl", "units": "mm", "frame": "bed"},
+  "settings": {"tilt_enabled": true, "overhang_limit_deg": 45, "quality_vs_time": 0.5, "bed_tilt_max_deg": 30, "head_tilt_source": "I1 target_head_tilt"},
+  "objects": [
+    {
+      "id": 0,
+      "name": "knee 12 x 12 at (60, 40), 15 mm upright, 20 mm bent 45 deg towards the door (azimuth 250 deg)",
+      "verdict": "tilt",
+      "regions": [
+        {"id": 0, "build_direction": [0, 0, 1]},
+        {"id": 1, "tilt_deg": 45.0, "azimuth_deg": 250.0, "start": {"offset_mm": 11.6}, "transition": {"type": "fan"}}
+      ]
+    }
+  ]
+}
