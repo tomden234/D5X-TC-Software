@@ -71,3 +71,11 @@ Stand: 2026-12-02. Quelle: Toms Antworten im Projektchat (Text und Karten); Text
 - AP0-F6 (Fork-Build): "Beides" (lokal auf Toms Laptop und in CI/Cloud bauen).
 - G-F1 (Upload auf GitHub): Claude lädt hoch; Tom legt zwei leere private Repos `D5XSlicer` und `d5x-twin` an.
 - R1-F1 (Klipper-Variante): Eigener Fork auf Kalico main (ersetzt die frühere Annahme "Mainline mit eigenem Modul").
+- R1-F10 (Kinematik für Kipp-G-Code): Der Slicer gibt Maschinenposen aus (Slicer rechnet die Kinematik, Firmware setzt sie um). Wirkt auf I3, AP8, AP9.
+- R1-F9 (Neigungsverteilung): Das Bett übernimmt den Hauptwinkel, der Kopf (Effektor) den Rest. Wirkt auf AP7, AP8, AP10.
+- R1-F14 (Kippen in Stufen): Direkt dynamisch, ohne statische Vorstufe (ersetzt "erst statisch, dann dynamisch"). Wirkt auf AP8, AP9, AP10: AP10 rückt in den kritischen Pfad.
+- DT1-F1 (Bettwinkel im G-Code): Als Winkel A und B um die Achsen X und Y angegeben. Wirkt auf I3.
+- R1-F6 (KI-Teileerkennung): GeoSAM2 mit CGAL als CPU-Fallback. Wirkt auf AP5 und I2.
+- R1-F2 (Rechner am Drucker): Ein Intel-Mini-PC für alles (Klipper, Mainsail, Kameras, Obico); kein Pi 5 als Host.
+- R1-F13 (Firmware-Kinematik): Ja, Kinematik als C-Modul plus Python-Konfiguration (ersetzt "Koordinatentransformation in Python" aus C3, wegen Echtzeit). Wirkt auf AP9.
+- Repo-Struktur (Tom, 19:39): Alles möglichst im vorhandenen Repo `D5X-TC-Software`; der Digital Twin kommt als Unterordner `Digital Twin/code/` dorthin. Nur der Orca-Fork bekommt wegen der großen Orca-Historie ein eigenes privates Repo `D5XSlicer` (Tom legt es leer an). Ein Repo `d5x-twin` ist nicht nötig.
