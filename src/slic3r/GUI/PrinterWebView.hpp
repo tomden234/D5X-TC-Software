@@ -55,6 +55,13 @@ public:
 
     bool Show(bool show = true) override;
 
+#ifdef D5X_ENABLE
+    // D5X: hands one raw 3D mouse HID report to the device page while it is on screen, as
+    // window.d5xSpaceMouse([tx,ty,tz],[rx,ry,rz]) (the D5X twin page steers its 3D view with it;
+    // WebView2 offers no WebHID device chooser). Returns true when the page took it.
+    static bool d5x_forward_spacemouse(const unsigned char *data, int length);
+#endif
+
 private:
     friend class PrinterWebViewHandler;
 

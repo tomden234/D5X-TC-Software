@@ -1928,6 +1928,11 @@ void MainFrame::register_win32_callbacks()
         // multi-axis mouse (SpaceNavigator, etc.)
         devices[0].usUsagePage = 0x01;
         devices[0].usUsage = 0x08;
+#ifdef D5X_ENABLE
+        // D5X: deliver to the main window even while the device page (WebView2) has the focus
+        devices[0].dwFlags = RIDEV_INPUTSINK;
+        devices[0].hwndTarget = this->GetHWND();
+#endif
         if (! RegisterRawInputDevices(devices, device_count, sizeof(RAWINPUTDEVICE)))
             BOOST_LOG_TRIVIAL(error) << "RegisterRawInputDevices failed";
     }

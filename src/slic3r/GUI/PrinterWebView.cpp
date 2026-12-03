@@ -30,6 +30,7 @@
 #include <wx/utils.h>
 #include <wx/webview.h>
 
+#include <algorithm> // D5X: std::equal (SpaceMouse forwarding)
 #include <memory>
 #include <utility>
 
@@ -41,6 +42,36 @@ class wxWindow;
 
 namespace Slic3r {
 namespace GUI {
+
+#ifdef D5X_ENABLE
+// D5X: SpaceMouse for the device page (Tom 2026-12-03). Report 1 = translation (13 bytes: plus
+// rotation), report 2 = rotation, each axis little-endian int16, the same layout the page's WebHID
+// code reads. Only changes are sent, so a resting mouse costs nothing.
+bool PrinterWebView::d5x_forward_spacemouse(const unsigned char *data, int length)
+{
+    PrinterWebView *view = if_built();
+    if (view == nullptr || view->m_browser == nullptr || !view->IsShownOnScreen() || length < 7)
+        return false;
+    static int t[3] = {0, 0, 0}, r[3] = {0, 0, 0};
+    static int last[6] = {1, 1, 1, 1, 1, 1};
+    auto axis = [data](int i) { return int(int16_t(uint16_t(data[i]) | (uint16_t(data[i + 1]) << 8))); };
+    if (data[0] == 1) {
+        for (int i = 0; i < 3; ++i) t[i] = axis(1 + 2 * i);
+        if (length >= 13)
+            for (int i = 0; i < 3; ++i) r[i] = axis(7 + 2 * i);
+    } else if (data[0] == 2) {
+        for (int i = 0; i < 3; ++i) r[i] = axis(1 + 2 * i);
+    } else
+        return false;
+    const int now[6] = {t[0], t[1], t[2], r[0], r[1], r[2]};
+    if (std::equal(now, now + 6, last))
+        return true;
+    std::copy(now, now + 6, last);
+    view->m_browser->RunScript(wxString::Format("window.d5xSpaceMouse && window.d5xSpaceMouse([%d,%d,%d],[%d,%d,%d]);",
+                                                t[0], t[1], t[2], r[0], r[1], r[2]));
+    return true;
+}
+#endif
 
 #ifdef __linux__
 // Workaround for #7210: WebKitGTK crashes on vue-resize's hidden <object> probe used by

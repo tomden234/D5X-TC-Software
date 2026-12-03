@@ -836,7 +836,15 @@ static void register_win32_device_notification_event()
         auto main_frame = dynamic_cast<MainFrame*>(Slic3r::GUI::find_toplevel_parent(win));
         auto plater = (main_frame == nullptr) ? nullptr : main_frame->plater();
 //        if (wParam == RIM_INPUTSINK && plater != nullptr && main_frame->IsActive()) {
+#ifdef D5X_ENABLE
+        // D5X: RIM_INPUTSINK as well: while the web page of the device tab (a WebView2 child window of
+        // another process) has the keyboard focus, the input arrives as "sink" although our window is in front.
+        const bool d5x_front = wParam == RIM_INPUT || (wParam == RIM_INPUTSINK && main_frame != nullptr &&
+                                                      ::GetForegroundWindow() == (HWND) main_frame->GetHWND());
+        if (d5x_front && plater != nullptr) {
+#else
         if (wParam == RIM_INPUT && plater != nullptr && main_frame->IsActive()) {
+#endif
 #ifdef D5X_ENABLE
             // D5X: read the whole raw input block. A 3D mouse can deliver several HID reports in one
             // WM_INPUT (dwCount > 1); the fixed RAWINPUT struct is then too small, the call fails and the
@@ -851,9 +859,14 @@ static void register_win32_device_notification_event()
             if (rawp->header.dwType != RIM_TYPEHID)
                 return false;
             bool handled = false;
-            for (DWORD i = 0; i < rawp->data.hid.dwCount; ++i)
-                handled |= plater->get_mouse3d_controller().handle_raw_input_win32(rawp->data.hid.bRawData + i * rawp->data.hid.dwSizeHid,
-                                                                                   rawp->data.hid.dwSizeHid);
+            for (DWORD i = 0; i < rawp->data.hid.dwCount; ++i) {
+                const BYTE *report = rawp->data.hid.bRawData + i * rawp->data.hid.dwSizeHid;
+                // the device page (twin 3D view) gets the SpaceMouse while it is shown, the 3D scene otherwise
+                if (PrinterWebView::d5x_forward_spacemouse(report, int(rawp->data.hid.dwSizeHid)))
+                    handled = true;
+                else
+                    handled |= plater->get_mouse3d_controller().handle_raw_input_win32(report, rawp->data.hid.dwSizeHid);
+            }
             if (handled)
                 return true;
 #else
