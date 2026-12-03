@@ -1,6 +1,7 @@
 // D5X: colour tools dialog (AP4). License: AGPL-3.0.
 #include "ColorToolsDialog.hpp"
 
+#include "d5x/cmyk/DisplayColor.hpp"
 #include "d5x/color/ColorReduction.hpp"
 
 #include "libslic3r/Model.hpp"
@@ -592,6 +593,23 @@ void ColorToolsDialog::on_target_chosen()
     recompute();
 }
 
+// The AP12 wall model, which also sets the colours of Orca's mixed slots.
+static MixModel hybrid_model(MixModel model)
+{
+    model.predictor = [](const std::vector<Rgb8> &colors, const std::vector<double> &weights) {
+        std::vector<std::string> hex;
+        std::vector<int>         parts;
+        for (size_t i = 0; i < colors.size() && i < weights.size(); ++i) {
+            hex.push_back(to_hex(colors[i]));
+            parts.push_back(int(std::lround(weights[i]))); // recipe weights are whole layer counts
+        }
+        Rgb8 out;
+        parse_hex(Cmyk::display_color(hex, parts), out);
+        return out;
+    };
+    return model;
+}
+
 void ColorToolsDialog::store_recipes()
 {
     GUI::Plater *plater = GUI::wxGetApp().plater();
@@ -608,13 +626,16 @@ void ColorToolsDialog::store_recipes()
                 ext = m_recipe_doc.recipe_extensions_json[k];
         std::vector<Rgb8> tools;
         for (int id = 1; id <= kMaxTools; ++id) tools.push_back(filament_color(id));
-        r.predicted = predict_mix(r, tools, doc.model);
+        r.predicted = predict_mix(r, tools, hybrid_model(doc.model));
         if (r.has_target) r.delta_e = ciede2000(r.predicted, r.target);
         if (r.components.size() >= 2) {
             doc.recipes.push_back(r);
             doc.recipe_extensions_json.push_back(ext);
         }
     }
+    // The exchange format only knows "yule_nielsen"; same note as AP12 writes (CmykJson.cpp).
+    if (doc.extensions_json.empty())
+        doc.extensions_json = R"({"ap12":{"wall_model":"prusa_fdm"}})";
     store_mix_recipes(plater->model(), doc);
     m_recipe_doc = doc;
 }
@@ -688,6 +709,7 @@ void ColorToolsDialog::on_add_mix()
     FindOptions fo;
     fo.max_results    = 6;
     fo.include_single = false;
+    fo.model          = hybrid_model(fo.model);
     const std::vector<MixRecipe> found = find_mix_recipes(target, tools, fo, &enabled);
     if (found.empty()) return;
     wxArrayString choices;

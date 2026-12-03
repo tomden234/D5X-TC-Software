@@ -30,6 +30,8 @@ int MixRecipe::total_weight() const
 
 Rgb8 predict_mix(const std::vector<Rgb8> &colors, const std::vector<double> &weights, const MixModel &model)
 {
+    if (model.predictor)
+        return model.predictor(colors, weights);
     const double n = std::max(1e-3, model.yule_nielsen_n);
     double wsum = 0.;
     LinearRgb acc{ 0., 0., 0. };

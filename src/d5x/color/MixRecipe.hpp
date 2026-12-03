@@ -40,6 +40,9 @@ struct MixComponent
 
 struct MixModel
 {
+    // Optional prediction from outside (AP12: hybrid wall model, see ColorToolsDialog.cpp). Null = Yule-Nielsen with n.
+    using Predictor = Rgb8 (*)(const std::vector<Rgb8> &colors, const std::vector<double> &weights);
+    Predictor predictor = nullptr;
     double yule_nielsen_n = 3.0;
     std::string name() const; // "yule_nielsen"
 };
