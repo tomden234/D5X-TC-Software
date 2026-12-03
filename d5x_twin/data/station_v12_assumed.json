@@ -1,0 +1,22 @@
+{
+  "_license": "AGPL-3.0-or-later",
+  "note": "AP13 local extension, NOT part of I1. Every value is a placeholder until Tom designs the station and teaches the points. Wish for I1: section 'prime_station' (ERGEBNIS AP13).",
+  "assumed": true,
+  "variant": "C_right",
+  "variants": {
+    "A_front_low":  {"eject": [0.0, -262.0, 60.0],     "label": "vorn unten"},
+    "B_front_mid":  {"eject": [0.0, -300.0, 200.0],    "label": "vorn, halbe Hoehe"},
+    "C_right":      {"eject": [212.1, -212.1, 420.0],  "label": "vorn rechts, oben"},
+    "D_left":       {"eject": [-212.1, -212.1, 420.0], "label": "vorn links, oben"}
+  },
+  "lift": 10.0,
+  "wipe_length": 24.0,
+  "wipe_strokes": 2,
+  "wipe_speed": 100.0,
+  "travel_speed": 150.0,
+  "prime_speed": 5.0,
+  "prime_e": 4.4,
+  "box": {"size": [90.0, 50.0, 60.0], "top_gap": 3.0, "note": "block below the nozzle tip, long side tangential, top 3 mm below the tip"},
+  "bin": {"capacity_pellets": 10000, "pellet_mg": 13.0},
+  "light_channel": "light_station"
+}
