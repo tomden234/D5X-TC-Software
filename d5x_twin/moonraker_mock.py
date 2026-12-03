@@ -45,6 +45,7 @@ class MockPrinter:
         self.limits = {"max_velocity": 300.0, "max_accel": 3000.0, "square_corner_velocity": 5.0}
         self.heaters = {"extruder": {"temperature": 25.0, "target": 0.0}, "heater_bed": {"temperature": 24.0, "target": 0.0}}
         self.print_state = "standby"
+        self.filename = ""
         self.klippy_state = "ready"
         self.received: list[str] = []
         self.motions: list = []      # queued plans: (plan, wall-clock start)
@@ -124,6 +125,10 @@ class MockPrinter:
                         m = re.search(key + r"=([0-9.]+)", line)
                         if m:
                             self.limits[name] = float(m.group(1))
+                elif cmd == "M204":
+                    m = re.search(r"[SPT]([0-9.]+)", line[4:])
+                    if m:
+                        self.limits["max_accel"] = float(m.group(1))
                 elif re.match(r"T\d+$", cmd):
                     self.tool = int(cmd[1:])
             if moves:
@@ -137,7 +142,7 @@ class MockPrinter:
             st = self.kin.state(p, self.axis, b, self.tool)
             return {
                 "webhooks": {"state": self.klippy_state, "state_message": "Printer is ready (mock)"},
-                "print_stats": {"state": self.print_state, "filename": ""},
+                "print_stats": {"state": self.print_state, "filename": self.filename},
                 "toolhead": {"position": [float(p[0]), float(p[1]), float(p[2]), self.pos["E"], float(b[0]), float(b[1])],
                              "homed_axes": self.homed_axes, "extruder": "extruder", **self.limits},
                 "motion_report": {"live_position": [float(p[0]), float(p[1]), float(p[2]), self.pos["E"], float(b[0]), float(b[1])],

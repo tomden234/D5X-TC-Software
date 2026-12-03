@@ -14,7 +14,7 @@ def main(argv=None) -> int:
             s.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="d5x-soak", description="D5X-TC Dauerlauf im Digital Twin (nur Simulation)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("run", "serve", "report", "replay", "status", "stop"):
+    for n in ("run", "serve", "report", "replay", "status", "stop", "phantom"):
         p = sub.add_parser(n)
         p.add_argument("--config")
         p.add_argument("--workdir")
@@ -29,6 +29,10 @@ def main(argv=None) -> int:
             p.add_argument("--port", type=int, default=8766)
         if n == "replay":
             p.add_argument("--round", type=int, required=True)
+        if n == "phantom":
+            p.add_argument("--port", type=int, default=7125)
+            p.add_argument("--time-scale", type=float, default=20.0, help="so viel schneller als echt wird abgefahren")
+            p.add_argument("--dir", help="Ordner für Dateien und Berichte (Vorgabe: neben dem Dauerlauf-Ordner, phantom)")
     a = ap.parse_args(argv)
     from . import config, report
     from .store import Store
@@ -54,6 +58,10 @@ def main(argv=None) -> int:
         from .service import create_app
 
         uvicorn.run(create_app(cfg, a.config), host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "phantom":
+        from .phantom import main as phantom_main
+
+        phantom_main(cfg, a.port, a.time_scale, a.dir)
     elif a.cmd == "report":
         report.final(Store(cfg["workdir"]), cfg)
     elif a.cmd == "status":

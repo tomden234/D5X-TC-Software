@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Phantom printer: the slicer's Moonraker upload reaches the twin, which checks and plays the file back."""
+import io
+import time
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from d5x_soak import config, phantom
+
+GOOD = "G90\nM83\nT0\nPRINT_START TOOL=0\nM204 S5000\nG1 X-30 Y-30 Z0.3 F12000\n" + "".join(
+    f"G1 X{x} Y{y} Z0.3 E1.5 F3000\n" for x, y in ((30, -30), (30, 30), (-30, 30), (-30, -30))) + "G1 Z5 F600\n"
+BAD = GOOD + "G1 X260 Y0 Z5 E5 F3000\n"
+
+
+@pytest.fixture()
+def client(tmp_path):
+    app = phantom.create_app(config.load(), tmp_path, time_scale=50.0)
+    with TestClient(app) as c:
+        yield c, app.state.phantom
+
+
+def wait(ph, timeout=120):
+    t0 = time.time()
+    while ph.current is not None and time.time() - t0 < timeout:
+        time.sleep(0.1)
+    return ph.jobs[0]
+
+
+def test_server_info_like_moonraker(client):
+    c, _ = client
+    assert c.get("/server/info").json()["result"]["klippy_state"] == "ready"
+    assert c.get("/server/files/roots").json()["result"][0]["name"] == "gcodes"
+    assert "Phantom" in c.get("/").text
+
+
+def test_upload_and_print_like_orca(client):
+    c, ph = client
+    r = c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
+               files={"file": ("wuerfel.gcode", GOOD.encode(), "application/octet-stream")}).json()
+    assert r["item"]["path"] == "wuerfel.gcode" and r["print_started"] is True
+    j = wait(ph)
+    assert j["state"] == "fertig, keine Fehler", j
+    assert j["progress"] == 1.0 and j["moves"] >= 6
+    assert "keine Fehler" in c.get("/phantom/report/wuerfel.gcode").text
+    assert c.get("/printer/objects/query?print_stats").json()["result"]["status"]["print_stats"]["state"] == "complete"
+    sent = "\n".join(ph.pr.received)
+    assert not any(h in sent for h in ("M104", "M109", "M140", "M190"))      # nothing is heated
+
+
+def test_bad_file_is_reported_and_upload_without_print(client):
+    c, ph = client
+    r = c.post("/server/files/upload", data={"root": "gcodes", "print": "false"},
+               files={"file": ("..\\zu_weit.gcode", BAD.encode(), "application/octet-stream")}).json()
+    assert r["item"]["path"] == "zu_weit.gcode" and r["print_started"] is False and not ph.jobs
+    assert c.post("/printer/print/start", json={"filename": "zu_weit.gcode"}).json()["result"] == "ok"
+    j = wait(ph)
+    assert j["state"] == "fertig, Fehler gefunden" and "reach" in {f["kind"] for f in j["findings"]}
+    assert c.post("/printer/print/start", json={"filename": "fehlt.gcode"}).status_code == 404
+
+
+def test_gcode_3mf(client):
+    c, ph = client
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("Metadata/plate_2.gcode", GOOD)
+    r = c.post("/server/files/upload", data={"root": "gcodes", "print": "true", "plateindex": "2"},
+               files={"file": ("teil.gcode.3mf", b.getvalue(), "application/octet-stream")}).json()
+    assert r["print_started"]
+    assert wait(ph)["state"] == "fertig, keine Fehler"
