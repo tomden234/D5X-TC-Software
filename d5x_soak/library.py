@@ -33,15 +33,16 @@ BAD = {
                         {"dynamics"}, {"max_accel": 90000.0, "max_velocity": 1000.0}),
     # I1 1.2 (fixed bed, head held level): any tilt is refused
     "kippen_verboten": (_t("".join(f"G1 X0 Y0 Z100 A{a} B0 P0 Q0 E0.5 F600\n" for a in range(0, 16, 3))), {"reach"}, {}),
-    # delta-speed profile travel_acceleration 20000: the delta motors are over their limit (utilisation about 1.26)
+    # delta-speed profile travel_acceleration 20000: the delta motors are over their limit (utilisation about 1.26);
+    # the planner maximum is 12000 since I1 D5X 01.00.04.00, so the old limit 20000 is set here to keep the case
     "leerfahrt_20000": ("G90\nM83\nM204 S20000\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)),
-                        {"dynamics"}, {}),
+                        {"dynamics"}, {"max_accel": 20000.0}),
 }
 GOOD = {
     "quadrat_flach": (_sq(), {}),
     "zwei_werkzeuge": ("T1\nD5X_PRIME_STATION TOOL=1 MM3=10\n" + _sq() + "T2\nD5X_PRIME_STATION TOOL=2 MM3=10\n" + _sq(0.5), {}),
-    # Tom 2026-12-03: travel acceleration in the profile 14500 mm/s^2 (I1 printing.travel_acceleration)
-    "leerfahrt_14500": ("G90\nM83\nM204 S14500\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)), {}),
+    # Tom 2026-12-03 "Ja, 10 000": travel acceleration in the profile 10000 mm/s^2 (I1 printing.travel_acceleration)
+    "leerfahrt_10000": ("G90\nM83\nM204 S10000\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)), {}),
     # I1 1.2 speeds: walls 300 mm/s at 5000, travel 1000 mm/s at 10000 mm/s^2
     "schnell_flach": ("G90\nM83\nM204 S10000\nG1 X-140 Y-140 Z0.3 F60000\n"
                       + "".join(f"G1 X{x} Y{y} Z0.3 F60000\nG1 X{-x} Y{-y} Z0.3 E8 F18000\n" for x, y in ((140, 140), (-140, 140), (140, -140))), {}),
