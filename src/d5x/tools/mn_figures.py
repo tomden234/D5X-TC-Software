@@ -56,11 +56,11 @@ def parse(path):
                 layer_z.append(z)
             elif (comment.startswith("Z_HEIGHT:") or comment.startswith("Z:")) and layer >= 0:
                 layer_z[layer] = float(comment.split(":")[1])
-            elif comment.startswith("FEATURE:"):
+            elif comment.startswith(("FEATURE:", "TYPE:")):
                 role = comment.split(":", 1)[1].strip()
-            elif comment.startswith("LAYER_HEIGHT:"):
+            elif comment.startswith(("LAYER_HEIGHT:", "HEIGHT:")):
                 height = float(comment.split(":")[1])
-            elif comment.startswith("LINE_WIDTH:"):
+            elif comment.startswith(("LINE_WIDTH:", "WIDTH:")):
                 width = float(comment.split(":")[1])
             continue
         cmd = code.split()[0].upper()
@@ -123,7 +123,7 @@ def layer_plan(ax, ex, title, zmax=None):
                                    edgecolor=SURFACE, linewidth=1.0))
     ax.set_xlim(-0.6, len(tools) - 0.4)
     ax.set_xticks(range(len(tools)))
-    ax.set_xticklabels([TOOL_LABEL.get(t, f"T{t}").replace("  ", "\n", 1) for t in tools])
+    ax.set_xticklabels([TOOL_LABEL.get(t, f"T{t}").replace("  ", "\n", 1).replace(" (", "\n(").replace(", ", ",\n") for t in tools])
     top = zmax if zmax is not None else max(z for _t, _l, z, *_ in ex)
     ax.set_ylim(0, top)
     ax.set_ylabel("Höhe Z (mm)")
@@ -179,11 +179,10 @@ def fig_layer_plan(rep, out):
     cube, _ = parse(rep / "cube40_mixed_T6_1.0_0.20mm.gcode")
     sign, _ = parse(rep / "sign_mixed_T6_T7_0.12mm.gcode")
     fig, axes = plt.subplots(1, 2, figsize=(10, 5.6), gridspec_kw={"width_ratios": [2, 3]})
-    layer_plan(axes[0], cube, "Würfel 40 mm, 0,20-mm-Schichten (Ausschnitt 0–4 mm)", zmax=4.0)
+    layer_plan(axes[0], cube, "Würfel 40 mm, 0,20-mm-Schichten\n(Ausschnitt 0–4 mm)", zmax=4.0)
     layer_plan(axes[1], sign, "Schild mit Schrift, 0,12-mm-Schichten")
     axes[0].annotate("Füllung über 3 Schichten\n= 0,6 mm, gedruckt in der\nobersten Schicht der Gruppe",
-                     xy=(1, 1.8), xytext=(0.15, 3.35), fontsize=8, color=TEXT,
-                     arrowprops=dict(arrowstyle="-", color=TEXT2, linewidth=0.8))
+                     xy=(1, 1.8), xytext=(0.70, 2.12), fontsize=6.5, color=TEXT)
     fig.suptitle("AP11 Schichtplan: welches Werkzeug druckt in welcher Höhe (Balken = Extrusionshöhe)",
                  x=0.01, ha="left", fontsize=11, fontweight="bold", color=TEXT)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
@@ -239,11 +238,11 @@ def read_rows(path):
 
 def fig_compare(rep, out):
     rows = {r["case"]: r for r in read_rows(rep / "compare_single_vs_mixed.csv")}
-    cases = [("cube40_single_0.4_0.20mm", "Würfel\nEinzeldüse 0,4"),
-             ("cube40_single_0.4_0.20mm_orca_combination", "Würfel\n0,4 + Orca-Komb."),
-             ("cube40_mixed_T6_1.0_0.20mm", "Würfel\nMehrdüse T6 1,0"),
-             ("sign_single_0.4_0.12mm", "Schild\nEinzeldüse 0,4"),
-             ("sign_mixed_T6_T7_0.12mm", "Schild\nMehrdüse T6/T7")]
+    cases = [("cube40_single_0.4_0.20mm", "Würfel\nEinzeldüse\n0,4"),
+             ("cube40_single_0.4_0.20mm_orca_combination", "Würfel\n0,4 mit\nOrca-Komb."),
+             ("cube40_mixed_T6_1.0_0.20mm", "Würfel\nMehrdüse\nT6 1,0"),
+             ("sign_single_0.4_0.12mm", "Schild\nEinzeldüse\n0,4"),
+             ("sign_mixed_T6_T7_0.12mm", "Schild\nMehrdüse\nT6/T7")]
     cases = [(k, n) for k, n in cases if k in rows]
     names = [n for _k, n in cases]
     t_print = [(float(rows[k]["time_s"]) - float(rows[k]["tool_change_time_s"])) / 60 for k, _ in cases]
@@ -252,7 +251,7 @@ def fig_compare(rep, out):
     purge = [float(rows[k]["purge_g_assumed"]) for k, _ in cases]
     changes = [int(rows[k]["tool_changes"]) for k, _ in cases]
     xs = range(len(cases))
-    fig, axes = plt.subplots(1, 3, figsize=(12, 4.2))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.4))
     a = axes[0]
     a.bar(xs, t_print, width=0.6, color="#257de0", label="Drucken (Orca-Schätzung)")
     a.bar(xs, t_change, width=0.6, bottom=t_print, color="#f47230", label="Werkzeugwechsel (14 s je Wechsel)",
