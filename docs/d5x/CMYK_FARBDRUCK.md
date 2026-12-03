@@ -118,6 +118,23 @@ fast jede Schicht. AP12 rechnet Oberseiten nur als Vorhersage mit (TD-Modell); e
   der Farben; größeres `n` bildet ab, dass Licht durch die durchscheinenden Nachbarstreifen läuft
   (dunkler, „subtraktiver“, z. B. Cyan + Gelb → sattes Grün statt Graugrün). Startwert `n = 3`
   (Prusa ColorMix für Prusament PLA, R1 [Q54]); die Kalibrierung bestimmt `n` je Filamentsatz.
+- **Wandmodell `prusa_fdm` (Standard, „Hybrid“):** Auf das Yule-Nielsen-Ergebnis kommen die Korrekturen aus
+  [prusa-fdm-mixer](https://github.com/prusa3d/prusa-fdm-mixer) (MIT, Stand `bc3e3efb`): Helligkeit,
+  Sättigung und Farbton im Cyan-Bereich, angepasst an Colorimeter-Messungen gedruckter PLA-Mischungen
+  (Prusa XL). Im Filamentsatz steht `model.type` = `prusa_fdm` oder `yule_nielsen_rgb` (ältere Sätze).
+  Die Werte der Filamentfarben bleiben Annahmen, bis der eigene Satz kalibriert ist. Schwäche des
+  Originals, hier übernommen: Ein dritter Anteil nahe 0 schaltet die Korrektur fast ab.
+- **Vergleich mit Prusas Messdaten** (`d5x_cmyk_cli validate`, ΔE00 Median / Mittel / Max):
+
+  | Daten | Mischung | Anzahl | nur Mittelwert (n = 1) | Yule-Nielsen n = 3 | `prusa_fdm` |
+  | --- | --- | --- | --- | --- | --- |
+  | Anpassungssatz | 2 Farben | 106 | 14,5 / 14,8 / 36,0 | 8,1 / 9,3 / 25,0 | 6,4 / 7,2 / 20,1 |
+  | Anpassungssatz | 3 Farben | 15 | 15,8 / 18,2 / 26,3 | 13,0 / 11,8 / 20,3 | 10,4 / 9,9 / 17,4 |
+  | Kontrollsatz (nicht angepasst) | 2 Farben | 78 | 11,7 / 12,7 / 42,1 | 7,8 / 8,3 / 21,3 | 6,9 / 7,7 / 19,3 |
+  | Kontrollsatz (nicht angepasst) | 3 Farben | 19 | 15,1 / 18,7 / 33,4 | 10,7 / 12,0 / 22,1 | 10,2 / 10,3 / 19,3 |
+
+  Auf dem Kontrollsatz ist der Vorteil gegenüber Yule-Nielsen kleiner als auf dem Anpassungssatz.
+  Gemessen wurden flache Plättchen eines anderen Druckers, keine D5X-TC-Wände.
 - **Oberseite:** nur die letzten 5 Schichten sind sichtbar. Jede Schicht der Dicke h lässt
   `T = 10^(−h/TD)` des Lichts durch (TD = Dicke mit 10 % Durchlass), Stapel ohne Mehrfachreflexion:
   `R_neu = c·(1 − T²) + T²·R_darunter`, Start auf der Wandmischung. Ergebnis: Oberseiten weichen
@@ -166,7 +183,9 @@ bei 0,1 mm Schichten ≈ 4,7 h und 13 g je 100 mm Höhe. Orcas eigene Zeitschät
   gemeinsamen AP4-Format `d5x.mix_recipes` 0.1 (AP4 `mischrezept.schema.json`, I4-Entwurf):
   `d5x_cmyk_cli export-ap4` schreibt es, AP12-Zusatzdaten stehen unter `extensions.ap12`
   (Zyklus, Wechsel je Schicht, Oberseitenfehler, Filamentsatz, Regler). Gleiche Slot-Reihenfolge und
-  `orca_filament_id` wie `orca-config`. Beide Pakete nutzen dasselbe Farbmodell (Yule-Nielsen, n = 3).
+  `orca_filament_id` wie `orca-config`. AP4 rechnet mit Yule-Nielsen (n = 3), AP12 seit dem Hybrid mit `prusa_fdm`. Das Austauschformat kennt nur
+  `yule_nielsen`; das tatsächliche Modell steht in `extensions.ap12.wall_model`. Schnittstellenwunsch an I4:
+  `prediction.model` um `prusa_fdm` erweitern und AP4 auf dasselbe Modell umstellen.
   AP12-eigene Arbeitsformate: `filamentsatz.schema.json`, `farbloesung.schema.json` (Ergebnis des
   Lösers mit Pareto-Front). Die Planer-Toleranz ist ein zweiter Regler (Schichtfolge) neben der Rezeptwahl.
 - **AP11 (Mehrdüsen):** Mischungen nur aus Werkzeugen gleicher Düse und gleichen Materials

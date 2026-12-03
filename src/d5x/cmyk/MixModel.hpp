@@ -9,6 +9,9 @@
 // computed here on linear RGB (three-band approximation of the spectrum). n = 1 is plain averaging;
 // n is fitted by the calibration print (Calibration.hpp).
 //
+// WallModel::PrusaFdm (default) adds the lightness, chroma and hue corrections of prusa-fdm-mixer,
+// which were fitted to colorimeter measurements of printed PLA mixes (Prusa XL). See MixModel.cpp.
+//
 // Top surfaces: only the last few layers are seen from above. Each layer of thickness h is a
 // translucent sheet with transmission T = 10^(-h / TD) (TD = thickness with 10 % transmission) on top
 // of what is below (simple two-flux stack without inter-reflection):

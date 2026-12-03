@@ -13,7 +13,7 @@
     "model": {
       "type": "object",
       "properties": {
-        "type": {"const": "yule_nielsen_rgb"},
+        "type": {"enum": ["prusa_fdm", "yule_nielsen_rgb"]},
         "n": {"type": "number", "minimum": 1, "maximum": 10, "description": "Yule-Nielsen-Exponent der Wandmischung"},
         "n_assumed": {"type": "boolean"},
         "layer_height_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},

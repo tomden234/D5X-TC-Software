@@ -70,7 +70,7 @@
     "n": 3.0,
     "n_assumed": true,
     "top_layers": 5,
-    "type": "yule_nielsen_rgb"
+    "type": "prusa_fdm"
   },
   "name": "CMYKW Standard (Annahme, nicht kalibriert)",
   "schema": "d5x.cmyk.filamentsatz",
