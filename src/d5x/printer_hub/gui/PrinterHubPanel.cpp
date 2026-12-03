@@ -112,16 +112,19 @@ void PrinterHubPanel::build()
     top->Add(title, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 16);
     top->Add(m_address, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
     top->Add(m_link, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
-    top->Add(m_btn_connect, 0, wxRIGHT, 4);
-    top->Add(m_btn_disconnect, 0, wxRIGHT, 4);
-    top->Add(btn_conn, 0, wxRIGHT, 12);
-    top->Add(m_btn_anteach, 0, wxRIGHT, 4);
-    top->Add(btn_cams, 0, wxRIGHT, 4);
-    top->Add(btn_soak, 0, wxRIGHT, 4);
-    top->Add(btn_web, 0);
+    // buttons on their own row: the bar was too narrow at 1200 px and cut off the last one
+    auto *acts = new wxBoxSizer(wxHORIZONTAL);
+    acts->Add(m_btn_connect, 0, wxRIGHT, 4);
+    acts->Add(m_btn_disconnect, 0, wxRIGHT, 4);
+    acts->Add(btn_conn, 0, wxRIGHT, 12);
+    acts->Add(m_btn_anteach, 0, wxRIGHT, 4);
+    acts->Add(btn_cams, 0, wxRIGHT, 4);
+    acts->Add(btn_soak, 0, wxRIGHT, 4);
+    acts->Add(btn_web, 0);
     btn_cams->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ServiceDialog::open_cameras(this); });
     btn_soak->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ServiceDialog::open_soak(this); });
     root->Add(top, 0, wxEXPAND | wxALL, 8);
+    root->Add(acts, 0, wxLEFT | wxRIGHT | wxBOTTOM, 8);
 
     auto *main = new wxBoxSizer(wxHORIZONTAL);
 
