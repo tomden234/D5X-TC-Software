@@ -47,6 +47,8 @@ verloren (aktuell erfüllt).
 # Linux (VM): Kalico-Simulator, Wörterbuch atmega2560 (test/configs/atmega2560.config)
 DICTDIR=~/dict pytest test/klippy/d5x.test
 python scripts/d5x/run_sim.py test/d5x/i3_testpath.gcode ~/dict/atmega2560.dict out/
+# Bettschlitten > 268 s still (32-Bit-MCU-Takt, Rekonstruktion des Fernschritts)
+python scripts/d5x/run_sim.py test/d5x/sim_idle_bed.gcode ~/dict/atmega2560.dict out/
 # Windows oder Linux: C-Kinematik gegen den Twin (gcc, cffi, numpy, d5x_twin)
 python -m pytest test/d5x -p no:cacheprovider --noconftest
 python scripts/d5x/compare_sim.py out/i3_testpath --plot vergleich.png

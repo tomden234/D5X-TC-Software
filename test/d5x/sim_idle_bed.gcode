@@ -1,0 +1,72 @@
+; D5X-TC simulator test for scripts/d5x/run_sim.py (not an I3 test path):
+; the bed sliders stay idle for more than 2**32 MCU ticks (268 s at 16 MHz)
+; while the head moves, then the bed tilts. The first bed step after the
+; pause is a single far step whose 32-bit interval is truncated; run_sim.py
+; must unwrap it (compare_sim.py: all bed steps within the step tolerance).
+G28
+G90
+D5X_TILT ON
+G1 X0 Y0 Z50 F6000
+M400
+D5X_DUMP_TRAPQ
+; about 300 s of head moves with the bed flat (20 mm/s)
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X60 Y0 Z50 F1200
+G1 X-60 Y0 Z50
+G1 X0 Y0 Z50
+M400
+D5X_DUMP_TRAPQ
+; bed tilts after the pause (far step), then back
+G1 X0 Y0 Z50 A10 B0 F1800
+G1 X0 Y0 Z50 A10 B10
+G1 X0 Y0 Z50 A0 B0
+M400
+GET_POSITION
+D5X_DUMP_TRAPQ

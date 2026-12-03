@@ -45,7 +45,21 @@ def read_steppers(cfg_path):
 
 
 def reconstruct(decoded_lines, pins):
+    """Step positions and 64-bit step clocks from the decoded MCU commands.
+
+    The MCU clock is 32 bit (atmega2560: wraps after 268 s), the host
+    (stepcompress) works with 64-bit clocks: queue_step intervals are exact
+    differences, so summing them gives the 64-bit clock, except for a single
+    "far" step (stepper idle for 2**32 ticks or more, or the first step after
+    reset_step_clock), whose interval is truncated to 32 bit. Such a step is
+    unwrapped against the newest step block of all steppers (the message
+    stream is time-ordered within far less than 2**31 ticks). Not detectable:
+    all steppers idle for 2**32 ticks or more (e.g. G4 of > 268 s).
+    reset_step_clock sets the absolute host clock (stepcompress_reset); Kalico
+    sends it only with clock=0 after homing on a real MCU, not in batch mode.
+    """
     oid_name, state, samples = {}, {}, {}
+    newest = 0  # newest first-step clock of all steppers so far
     for line in decoded_lines:
         line = line.strip()
         if line.startswith("config_stepper "):
@@ -60,6 +74,8 @@ def reconstruct(decoded_lines, pins):
         elif line.startswith("reset_step_clock "):
             kv = dict(re.findall(r"(\w+)=(\S+)", line))
             if kv["oid"] in state:
+                # absolute host clock (stepcompress_reset); the following
+                # far step is unwrapped in queue_step below
                 state[kv["oid"]]["clock"] = int(kv["clock"])
         elif line.startswith("set_next_step_dir "):
             kv = dict(re.findall(r"(\w+)=(\S+)", line))
@@ -71,9 +87,13 @@ def reconstruct(decoded_lines, pins):
             if st is None:
                 continue
             interval, count, add = int(kv["interval"]), int(kv["count"]), int(kv["add"])
-            clock = st["clock"]
-            # steps at clock + interval, + interval + add, ...
-            clock += count * interval + add * count * (count - 1) // 2
+            # steps at first, first + interval + add, ... (MCU stepper.c)
+            first = st["clock"] + interval
+            while first < newest - (1 << 31):
+                first += 1 << 32  # truncated 32-bit interval of a far step
+            newest = max(newest, first)
+            clock = (first + (count - 1) * interval
+                     + add * count * (count - 1) // 2)
             st["clock"] = clock
             st["pos"] += st["dir"] * count
             samples[oid_name[kv["oid"]]].append([clock, st["pos"], st["dir"]])
