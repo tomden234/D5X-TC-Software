@@ -6,6 +6,7 @@
 #include "d5x/cmyk/CmykJson.hpp"
 #include "d5x/cmyk/ColorSpace.hpp"
 #include "d5x/cmyk/CostModel.hpp"
+#include "d5x/cmyk/DisplayColor.hpp"
 #include "d5x/cmyk/FilamentSet.hpp"
 #include "d5x/cmyk/MixModel.hpp"
 #include "d5x/cmyk/MixPlanner.hpp"
@@ -758,6 +759,26 @@ TEST(full_spectrum_primaries)
         threw = true;
     }
     CHECK(threw);
+}
+
+TEST(display_color_matches_prediction)
+{
+    // Same colour as the solver's prediction for the default set, equal colours are one filament.
+    const FilamentSet set = default_cmykw_set();
+    for (const char *r : {"T0:7 T1:1 T2:2", "T3:7 T4:3", "T1:1 T2:2 T4:2"}) {
+        const Recipe rec = recipe_from_text(r);
+        std::vector<std::string> hex;
+        std::vector<int> w;
+        for (const RecipeComponent &c : rec.components) {
+            hex.push_back(set.by_tool(c.tool)->color_hex);
+            w.push_back(c.weight);
+        }
+        CHECK(display_color(hex, w) == to_hex(predict(set, rec).wall_srgb));
+    }
+    CHECK(display_color({"#123456", "#123456"}, {1, 1}) == "#123456");
+    CHECK(display_color({"#FF0000", "#00FF00"}, {1, 0}) == "#FF0000");
+    CHECK(display_color({}, {}).empty());
+    CHECK(display_color({"red", "#00FF00"}, {1, 1}).empty());
 }
 
 TEST(full_spectrum_palette)
