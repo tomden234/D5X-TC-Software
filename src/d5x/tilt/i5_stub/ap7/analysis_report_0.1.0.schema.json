@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tomden234/D5XSlicer/resources/d5x/i5/analysis_report.schema.json",
+  "title": "D5X-TC analysis report (interface I5), DRAFT 0.1.0",
+  "description": "Result of the 5-axis analysis of one object in the D5XSlicer (AP7): overhangs, tilt proposal per segment with nominal machine pose (I3 words A, B, P, Q), feasibility verdict from the digital twin, and keyframes for the preview. Written by src/d5x/fiveaxis (Report.cpp), read by AP8 (tilted slicing, I3 G-code), AP10 and the twin tools. Draft by AP7 (2026-12-03) - to be fixed by Tom/Claude. Units mm, deg, mm2. Bed coordinates = I1 frame (origin at the bed centre on the print surface, z normal to the bed).",
+  "type": "object",
+  "required": ["schema", "schema_version", "created", "generator", "machine", "conventions", "settings", "object", "overhang", "tilt_plan", "feasibility"],
+  "properties": {
+    "schema": {"const": "d5x.i5.analysis_report"},
+    "schema_version": {"type": "string", "pattern": "^0\\.1\\.[0-9]+$", "description": "semantic version of this schema; minor/major bumps when fields change meaning"},
+    "status": {"enum": ["draft", "final"]},
+    "created": {"type": "string", "description": "ISO 8601 UTC time of the analysis"},
+    "generator": {
+      "type": "object",
+      "required": ["name", "module", "module_version"],
+      "properties": {
+        "name": {"type": "string"},
+        "module": {"type": "string"},
+        "module_version": {"type": "string"}
+      }
+    },
+    "machine": {
+      "type": "object",
+      "description": "machine the analysis was made for (from I1 d5x_machine.json)",
+      "required": ["name", "limits"],
+      "properties": {
+        "name": {"type": "string"},
+        "cad_revision": {"type": "string"},
+        "i1_schema_version": {"type": "string"},
+        "i1_source": {"type": "string"},
+        "limits": {
+          "type": "object",
+          "required": ["bed_tilt_max_deg", "head_tilt_bands"],
+          "properties": {
+            "build_diameter_mm": {"type": "number", "exclusiveMinimum": 0},
+            "build_height_mm": {"type": "number", "exclusiveMinimum": 0},
+            "bed_tilt_max_deg": {"type": "number", "minimum": 0, "maximum": 90},
+            "head_tilt_bands": {
+              "type": "array",
+              "description": "allowed head tilt over the world radius of the nozzle (CAD target, DT1-F9)",
+              "items": {
+                "type": "object",
+                "required": ["r_max_mm", "tilt_deg"],
+                "properties": {"r_max_mm": {"type": "number"}, "tilt_deg": {"type": "number", "minimum": 0}}
+              }
+            },
+            "clearance_min_mm": {"type": "number", "minimum": 0},
+            "plate_rule": {
+              "type": "object",
+              "description": "INDX body near the plate: allowed relative tilt nozzle axis / bed normal rises linearly from tilt_at_zero_deg at h = 0 to full_tilt_deg at full_height_mm",
+              "properties": {
+                "tilt_at_zero_deg": {"type": "number"},
+                "full_height_mm": {"type": "number"},
+                "full_tilt_deg": {"type": "number"},
+                "assumed": {"type": "boolean"}
+              }
+            },
+            "bed_centre_shift_max_mm": {"type": "object", "properties": {"value": {"type": "number"}, "assumed": {"type": "boolean"}}}
+          }
+        }
+      }
+    },
+    "conventions": {"type": "object", "description": "human readable statement of frames and angle conventions", "additionalProperties": true},
+    "settings": {
+      "type": "object",
+      "required": ["overhang_threshold_deg", "tilt_enabled", "supports_enabled", "quality"],
+      "properties": {
+        "overhang_threshold_deg": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90, "description": "E7, default 45"},
+        "tilt_enabled": {"type": "boolean", "description": "E7: tilting can be switched off"},
+        "supports_enabled": {"type": "boolean", "description": "E8: normal supports for what tilting cannot solve"},
+        "quality": {"type": "number", "minimum": 0, "maximum": 1, "description": "E6 slider: 0 = time (few tilt changes), 1 = quality"},
+        "band_height_mm": {"type": "number"},
+        "angle_step_deg": {"type": "number"},
+        "margin_deg": {"type": "number"},
+        "merge_tolerance_deg": {"type": "number"},
+        "min_segment_height_mm": {"type": "number"},
+        "residual_fraction": {"type": "number"},
+        "split_rule": {"enum": ["bed_first"], "description": "R1-F9: bed takes the main angle, head the rest"}
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": ["name", "triangles", "bbox_bed", "orientation"],
+      "properties": {
+        "name": {"type": "string"},
+        "source_file": {"type": "string"},
+        "triangles": {"type": "integer", "minimum": 0},
+        "bbox_bed": {"type": "object", "required": ["min", "max"], "properties": {"min": {"$ref": "#/$defs/vec3"}, "max": {"$ref": "#/$defs/vec3"}}},
+        "orientation": {
+          "type": "object",
+          "description": "automatic orientation (E9); the analysis refers to the part AFTER `rotation` if applied",
+          "required": ["mode", "applied"],
+          "properties": {
+            "mode": {"enum": ["none", "normal", "five_axis"]},
+            "applied": {"type": "boolean"},
+            "rotation": {"$ref": "#/$defs/mat3"},
+            "undo_rotation": {"$ref": "#/$defs/mat3"},
+            "improved": {"type": "boolean"},
+            "before": {"$ref": "#/$defs/orient_candidate"},
+            "after": {"$ref": "#/$defs/orient_candidate"},
+            "evaluated": {"type": "integer"}
+          }
+        }
+      }
+    },
+    "overhang": {
+      "type": "object",
+      "required": ["build_direction", "threshold_deg", "area_total_mm2", "area_critical_mm2", "max_angle_deg", "regions"],
+      "properties": {
+        "build_direction": {"$ref": "#/$defs/vec3"},
+        "threshold_deg": {"type": "number"},
+        "area_total_mm2": {"type": "number", "minimum": 0},
+        "area_critical_mm2": {"type": "number", "minimum": 0, "description": "over the threshold for the vertical build direction, faces resting on the plate excluded"},
+        "area_residual_after_tilt_mm2": {"type": "number", "minimum": 0},
+        "max_angle_deg": {"type": "number", "minimum": 0, "maximum": 90},
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "triangles", "area_mm2", "z_min_mm", "z_max_mm", "worst_angle_deg", "required_tilt"],
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "triangles": {"type": "integer", "minimum": 1},
+              "area_mm2": {"type": "number"},
+              "z_min_mm": {"type": "number"},
+              "z_max_mm": {"type": "number"},
+              "worst_angle_deg": {"type": "number"},
+              "mean_normal": {"$ref": "#/$defs/vec3"},
+              "centroid_bed": {"$ref": "#/$defs/vec3"},
+              "required_tilt": {
+                "type": "object",
+                "description": "smallest tilt that makes this region printable on its own",
+                "properties": {"theta_deg": {"type": "number"}, "phi_deg": {"type": "number"}, "solvable": {"type": "boolean"}}
+              }
+            }
+          }
+        },
+        "triangle_angles_deg": {"type": "array", "items": {"type": "number"}, "description": "optional, per triangle of the analysed mesh"},
+        "triangle_critical": {"type": "array", "items": {"enum": [0, 1]}}
+      }
+    },
+    "tilt_plan": {
+      "type": "object",
+      "required": ["segments", "tilt_changes", "max_bed_tilt_deg", "max_head_tilt_deg"],
+      "properties": {
+        "segment_count": {"type": "integer", "minimum": 0},
+        "tilt_changes": {"type": "integer", "minimum": 0},
+        "max_bed_tilt_deg": {"type": "number", "minimum": 0},
+        "max_head_tilt_deg": {"type": "number", "minimum": 0},
+        "segments": {
+          "type": "array",
+          "description": "contiguous, ordered by z; from z_from to z_to the layers are perpendicular to build_direction (exact layer decomposition and transitions: AP8)",
+          "items": {"$ref": "#/$defs/segment"}
+        }
+      }
+    },
+    "feasibility": {
+      "type": "object",
+      "required": ["level", "checked_with_twin", "twin", "reasons"],
+      "properties": {
+        "level": {"$ref": "#/$defs/level"},
+        "checked_with_twin": {"type": "boolean", "description": "green requires true"},
+        "twin": {
+          "type": "object",
+          "properties": {
+            "url": {"type": "string"},
+            "available": {"type": "boolean"},
+            "version": {"type": "string"},
+            "machine": {"type": "string"},
+            "cad_revision": {"type": "string"},
+            "path_printed_part": {"type": "boolean", "description": "twin accepted the printed part in /reachable_path (else /collision per point)"},
+            "error": {"type": "string"}
+          }
+        },
+        "verify": {"type": "object", "additionalProperties": true},
+        "requests": {"type": "integer", "minimum": 0},
+        "duration_s": {"type": "number", "minimum": 0},
+        "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}, "description": "summary over all segments (detail lists the segments)"},
+        "fallback_rule": {"type": "string"}
+      }
+    },
+    "animation": {
+      "type": "object",
+      "properties": {
+        "keyframes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["z_mm", "segment", "tcp_bed", "A", "B", "P", "Q", "checked", "ok", "codes"],
+            "properties": {
+              "z_mm": {"type": "number"},
+              "segment": {"type": "integer", "minimum": 0},
+              "tcp_bed": {"$ref": "#/$defs/vec3"},
+              "A": {"type": "number"}, "B": {"type": "number"}, "P": {"type": "number"}, "Q": {"type": "number"},
+              "checked": {"type": "boolean"},
+              "ok": {"type": "boolean"},
+              "codes": {"type": "array", "items": {"type": "string"}},
+              "twin": {
+                "type": "object",
+                "description": "exact pose from POST /reachable (with parasitic yaw and centre shift of the 3-PRS bed)",
+                "properties": {
+                  "head_tilt_deg": {"type": "number"},
+                  "yaw_parasitic_deg": {"type": "number"},
+                  "tcp_world": {"$ref": "#/$defs/vec3"},
+                  "bed_centre_world": {"$ref": "#/$defs/vec3"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "mat3": {"type": "array", "items": {"$ref": "#/$defs/vec3"}, "minItems": 3, "maxItems": 3},
+    "level": {"enum": ["green", "yellow", "red"], "description": "green = feasible (twin checked, no remarks); yellow = feasible with remarks (residual supports, near a limit, not checked by the twin); red = not feasible: the segment falls back to 0 deg with normal supports (I3 3.4)"},
+    "reason": {
+      "type": "object",
+      "required": ["code", "severity", "text", "source"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "twin codes (DT1, unchanged): build_volume, bed_tilt, bed_stroke, bed_strut, bed_singularity, angle_representation, arm_reach, arm_angle, carriage_stroke, joint_effector, joint_carriage, head_singularity, collision; slicer codes: overhang_residual, overhang_unresolved, tilt_conflict, tilt_limited, tilt_disabled, head_tilt_limit, indx_plate_clearance, bed_tilt_limit, build_volume_part, near_limit, manual_override, twin_unavailable, twin_error, printed_part_points, printed_part_skipped, no_section"
+        },
+        "severity": {"enum": ["error", "warning", "info"]},
+        "text": {"type": "string"},
+        "detail": {"type": "string"},
+        "source": {"enum": ["slicer", "twin"]},
+        "segment": {"type": "integer", "minimum": 0},
+        "point_bed": {"$ref": "#/$defs/vec3"},
+        "count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "orient_candidate": {
+      "type": "object",
+      "properties": {
+        "up": {"$ref": "#/$defs/vec3"},
+        "rotation": {"$ref": "#/$defs/mat3"},
+        "score": {"type": "number"},
+        "overhang_area_mm2": {"type": "number"},
+        "residual_area_mm2": {"type": "number"},
+        "height_mm": {"type": "number"},
+        "contact_area_mm2": {"type": "number"},
+        "mean_tilt_deg": {"type": "number"},
+        "tilt_changes": {"type": "integer"}
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": ["id", "z_from_mm", "z_to_mm", "source", "build_direction", "pose", "residual_area_mm2", "supports_needed"],
+      "properties": {
+        "id": {"type": "integer", "minimum": 0},
+        "z_from_mm": {"type": "number"},
+        "z_to_mm": {"type": "number"},
+        "source": {"enum": ["auto", "manual"], "description": "manual = changed by the user (E5)"},
+        "build_direction": {
+          "type": "object",
+          "required": ["vector", "theta_deg", "phi_deg"],
+          "properties": {
+            "vector": {"$ref": "#/$defs/vec3"},
+            "theta_deg": {"type": "number", "minimum": 0, "maximum": 90, "description": "tilt to the bed normal"},
+            "phi_deg": {"type": "number", "minimum": 0, "exclusiveMaximum": 360, "description": "azimuth in the bed frame, 0 = +X, CCW"}
+          }
+        },
+        "pose": {
+          "type": "object",
+          "description": "nominal machine pose in the words of I3 0.1 (A, B bed; P, Q head); exact RTCP pose is computed by AP8",
+          "required": ["A", "B", "P", "Q"],
+          "properties": {
+            "A": {"type": "number", "minimum": -90, "maximum": 90},
+            "B": {"type": "number", "minimum": -180, "maximum": 180},
+            "P": {"type": "number", "minimum": 0, "maximum": 90},
+            "Q": {"type": "number", "minimum": 0, "exclusiveMaximum": 360},
+            "bed_tilt_deg": {"type": "number", "minimum": 0},
+            "bed_azimuth_deg": {"type": "number"},
+            "tool_axis_world": {"$ref": "#/$defs/vec3"},
+            "nominal": {"type": "boolean"}
+          }
+        },
+        "critical_area_vertical_mm2": {"type": "number", "minimum": 0},
+        "residual_area_mm2": {"type": "number", "minimum": 0},
+        "supports_needed": {"type": "boolean"},
+        "residual_cause": {"enum": ["", "tilt_conflict", "tilt_limited", "tilt_disabled", "manual"]},
+        "transition_deg": {"type": "number", "minimum": 0, "description": "change of the build direction from the previous segment (first: from vertical)"},
+        "r_bed_max_mm": {"type": "number", "minimum": 0},
+        "verdict": {
+          "type": "object",
+          "required": ["level", "fallback", "reasons"],
+          "properties": {
+            "level": {"$ref": "#/$defs/level"},
+            "fallback": {"enum": ["none", "supports_at_0deg"]},
+            "twin_checked": {"type": "boolean"},
+            "checkpoints": {"type": "integer", "minimum": 0},
+            "samples": {"type": "integer", "minimum": 0},
+            "printed_part_mode": {"enum": ["none", "path", "points"]},
+            "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
+          }
+        }
+      }
+    }
+  }
+}
