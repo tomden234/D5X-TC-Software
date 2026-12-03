@@ -20,6 +20,7 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `d5x_core.hpp/.cpp` | Platzhalter, damit die Bibliothek eine Übersetzungseinheit hat |
 | `tests/test_app_identity.cpp` | Prüft, dass der Datenordner nie so heißt wie der von OrcaSlicer (CTest `d5x_app_identity`) |
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
+| `printer_hub/` | AP2: Druckerzentrale – Kern ohne wx (`d5x_printer_hub`: HTTP/WebSocket-Client, Statusmodell, Twin-Client, Anteach-Daten, Sicherheitsregeln `SafeMotion`), GUI in `gui/` (in `libslic3r_gui` kompiliert), Tests `d5x_printer_hub_test` (CTest `d5x_printer_hub`) und Werkzeug `d5x_hub_cli`; siehe `docs/d5x/DRUCKERZENTRALE.md` |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
 
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus

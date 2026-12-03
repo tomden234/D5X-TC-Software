@@ -10,6 +10,7 @@ OrcaSlicer und steht wie dieser unter der AGPL-3.0. „D5XSlicer“ ist ein vorl
 | `UPSTREAM.md` | Orca-Updates einspielen, Liste aller geänderten Orca-Dateien, CI-Hinweise |
 | `DRUCKERPROFIL.md` | Druckerprofil D5X-TC (AP1): Dateien, Werte mit Herkunft, Prüfung |
 | `KLIPPER_MAKROS.md` | Makronamen und Parameter, die das Profil aufruft (Vertrag mit AP9/AP2) |
+| `DRUCKERZENTRALE.md` | Druckerzentrale und Anteach-Assistent (AP2): Verbindung, Sicherheitsregeln, `d5x_anteach.json`, Tests, Testanleitung am Drucker |
 
 ## Ordnerstruktur des Forks
 | Ordner | Inhalt |
