@@ -145,6 +145,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/Widgets/WebView.cpp` | Include-Block, `CreateWebView()` | `add_web_theme()` | Farben und Startseite (D2-F7) | AP3 |
 | `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `handle_web_request()` | `handle_web_command()` | Karten der Startseite öffnen Reiter | AP3 |
 | `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `GUI_App::on_init_inner()` vor `preset_updater = new PresetUpdater()` | `#include "d5x/DefaultPrinter.hpp"` und `D5X::ensure_default_printer(*app_config)` nur wenn ON | D5X-TC immer installiert; fehlte er, wird er Standarddrucker (rundes Delta-Bett statt Orcas eckigem Standarddrucker), Tom 2026-12-03 | Delta-Tempo |
+| `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |
 | `src/CMakeLists.txt` | nach `configure_file(… OrcaSlicer.rc.in …)` | eigene `.rc`-Datei nur wenn ON | Programmsymbol | AP3 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
@@ -229,4 +230,3 @@ Eigene CI `.github/workflows/d5x_build_windows.yml`:
 - Kostenschätzung (nicht gemessen): kalter Lauf (ohne Caches) etwa 3–5 h Windows-Zeit
   ≈ 1,80–3,00 USD; Lauf mit warmen Caches etwa 0,5–1,5 h ≈ 0,30–0,90 USD.
   Mit 12 USD also grob 10–30 Läufe pro Monat.
-| `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |
