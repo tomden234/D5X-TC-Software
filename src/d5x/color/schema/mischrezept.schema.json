@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tomden234/D5XSlicer/schemas/mischrezept.schema.json",
+  "title": "D5X mixed colour recipes (I4 draft 0.1, AP4)",
+  "description": "Mixed colours made of 2 or more tools (T0..T7) printed in alternating layers or sub-layers. Stored in the 3MF project as model metadata item 'D5X_MixRecipes' in 3D/3dmodel.model (I4 draft; alternative: file Metadata/D5X/mix_recipes.json, see AP4-F5). Every recipe maps 1:1 onto an OrcaSlicer 2.5.3 'mixed filament' slot: filament_mixed_components = tool+1 joined by ',', filament_mixed_sublayer_ratios = weight/sum (4 decimals). Shared base for AP12 (CMYK-like printing): AP12 may add data under 'extensions' without changing the rest.",
+  "type": "object",
+  "required": ["format", "version", "recipes"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "d5x.mix_recipes" },
+    "version": {
+      "type": "string",
+      "pattern": "^0\\.[0-9]+$",
+      "description": "0.1 for this draft. Readers accept every 0.x and ignore unknown keys inside 'extensions'."
+    },
+    "tool_count": {
+      "type": "integer",
+      "const": 8,
+      "description": "Number of physical tools of the D5X-TC (T0..T7, D1-F4)."
+    },
+    "prediction": {
+      "type": "object",
+      "description": "Colour model used for predicted_color and delta_e2000.",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "enum": ["yule_nielsen"],
+          "description": "Yule-Nielsen modified mixing in linear sRGB: R = (sum w_i R_i^(1/n))^n per channel."
+        },
+        "n": { "type": "number", "exclusiveMinimum": 0, "default": 3.0 },
+        "calibrated": {
+          "type": "boolean",
+          "default": false,
+          "description": "true once the model was fitted to measured samples of the loaded filaments (AP12)."
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "description": "Snapshot of the tool colours the predictions refer to (optional).",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["tool", "color"],
+        "additionalProperties": false,
+        "properties": {
+          "tool": { "$ref": "#/$defs/tool" },
+          "color": { "$ref": "#/$defs/color" },
+          "filament": { "type": "string", "description": "OrcaSlicer filament preset name." },
+          "type": { "type": "string", "description": "Filament type, e.g. PLA." }
+        }
+      }
+    },
+    "recipes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/recipe" }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Free space for later packages (e.g. AP12), keyed by package, e.g. {\"ap12\": {...}}."
+    }
+  },
+  "$defs": {
+    "tool": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "0-based tool index: 0 = T0 = OrcaSlicer filament 1 ... 7 = T7 = filament 8."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "sRGB colour like OrcaSlicer's filament_colour."
+    },
+    "recipe": {
+      "type": "object",
+      "required": ["id", "predicted_color", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique inside the document, e.g. M1, M2 (shown in the filament list)."
+        },
+        "name": { "type": "string", "description": "User name, e.g. 'Hautton'." },
+        "target_color": {
+          "$ref": "#/$defs/color",
+          "description": "Colour the user asked for (absent for manual recipes)."
+        },
+        "predicted_color": {
+          "$ref": "#/$defs/color",
+          "description": "Predicted look of the blend (see prediction)."
+        },
+        "delta_e2000": {
+          "type": "number",
+          "minimum": 0,
+          "description": "CIEDE2000 between predicted_color and target_color."
+        },
+        "components": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "description": "Distinct tools with positive integer weights (G8: normally 2-3 components; AP12 may use up to 8).",
+          "items": {
+            "type": "object",
+            "required": ["tool", "weight"],
+            "additionalProperties": false,
+            "properties": {
+              "tool": { "$ref": "#/$defs/tool" },
+              "weight": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["alternate_layers", "sublayers"],
+          "default": "alternate_layers",
+          "description": "alternate_layers: whole layers alternate (OrcaSlicer default); sublayers: every layer is split into sub-layers (OrcaSlicer enable_mixed_color_sublayer)."
+        },
+        "layer_period": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tool" },
+          "description": "Informative: tool per layer for one period (length = sum of weights), weights spread evenly (largest remainder), e.g. 2:1 -> [a, b, a], 3:2 -> [a, b, a, b, a]."
+        },
+        "orca_filament_id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "1-based id of the OrcaSlicer mixed filament slot created for this recipe, 0/absent = not created."
+        },
+        "extensions": {
+          "type": "object",
+          "description": "Per-recipe data of later packages (e.g. AP12 dithering parameters)."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "format": "d5x.mix_recipes",
+      "version": "0.1",
+      "tool_count": 8,
+      "prediction": { "model": "yule_nielsen", "n": 3.0, "calibrated": false },
+      "tools": [
+        { "tool": 0, "color": "#FFFFFF", "filament": "Generic PLA @D5X-TC", "type": "PLA" },
+        { "tool": 3, "color": "#F2C230", "filament": "Generic PLA @D5X-TC", "type": "PLA" }
+      ],
+      "recipes": [
+        {
+          "id": "M1",
+          "name": "Hautton",
+          "target_color": "#F3D27E",
+          "predicted_color": "#F3D677",
+          "delta_e2000": 2.4,
+          "components": [ { "tool": 0, "weight": 2 }, { "tool": 3, "weight": 3 } ],
+          "mode": "alternate_layers",
+          "layer_period": [3, 0, 3, 0, 3],
+          "orca_filament_id": 9
+        }
+      ]
+    }
+  ]
+}

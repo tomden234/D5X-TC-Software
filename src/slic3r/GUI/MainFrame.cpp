@@ -123,6 +123,10 @@
 #include "NotificationManager.hpp"
 #include "MarkdownTip.hpp"
 #include "NetworkTestDialog.hpp"
+#ifdef D5X_ENABLE
+// D5X: AP4 colour tools dialog (Edit menu)
+#include "d5x/color/gui/ColorToolsDialog.hpp"
+#endif
 #include "SceneBenchmark.hpp"
 #include "ConfigWizard.hpp"
 #include "Widgets/WebView.hpp"
@@ -3404,6 +3408,15 @@ void MainFrame::init_menubar_as_editor()
                 }
                 m_plater->deselect_all(); },
             "", nullptr, [this](){return can_deselect(); }, this);
+#ifdef D5X_ENABLE
+        // D5X: AP4 colour tools: colour reduction to the tools, slider colour fidelity <-> tool changes,
+        // mixed colours, tool map for the printer.
+        editMenu->AppendSeparator();
+        append_menu_item(editMenu, wxID_ANY, _L("D5X colour tools") + dots, _L("Reduce model colours to the tools, merge colour islands, mixed colours"),
+            [this](wxCommandEvent&) { D5X::Color::ColorToolsDialog::show_dialog(this); },
+            "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
+        D5X::Color::ColorToolsDialog::schedule_screenshot(this); // only with D5X_COLOR_TOOLS_SCREENSHOT set
+#endif
         //editMenu->AppendSeparator();
         //append_menu_check_item(editMenu, wxID_ANY, _L("Show Model Mesh(TODO)"),
         //    _L("Display triangles of models."), [this](wxCommandEvent& evt) {

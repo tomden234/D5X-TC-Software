@@ -22,6 +22,7 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
 | `cmyk/` | AP12: CMYK-ähnlicher Farbdruck mit Wechselschichten – Bibliothek `d5x_cmyk` (Farbmodell, Rezeptlöser, Schichtplaner, Kosten, Kalibrierung, JSON), in libslic3r gelinkt (Einhängepunkt `ToolOrdering.cpp`), Tests `d5x_cmyk_test` (CTest `d5x_cmyk`), Kommandozeile `d5x_cmyk_cli`, Python-Werkzeuge in `cmyk/tools/`. Beschreibung: `docs/d5x/CMYK_FARBDRUCK.md` |
+| `color/` | AP4: Farbwerkzeuge (CIEDE2000, Farbreduktion, Inselzusammenfassung, Wechselschätzung, Mischrezepte, Werkzeugzuordnung, Dialog „D5X colour tools“), siehe `color/README.md`; Selbsttests `d5x_color`, `d5x_color_bridge` |
 
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
