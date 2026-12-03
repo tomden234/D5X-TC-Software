@@ -2714,7 +2714,7 @@ void MainFrame::update_side_button_style()
                             std::pair<wxColour, int>(wxColour("#FF6F00"), StateColor::Normal));
         btn->SetBackgroundColor(bg);
         btn->SetBorderColor(bg);
-        btn->SetTextColor(StateColor(std::pair<wxColour, int>(wxColour(0xAC, 0xAC, 0xAD), StateColor::Disabled),
+        btn->SetForegroundColor(StateColor(std::pair<wxColour, int>(wxColour(0xAC, 0xAC, 0xAD), StateColor::Disabled),
                                      std::pair<wxColour, int>(wxColour("#1D1A17"), StateColor::Normal)));
     }
 #endif
