@@ -32,9 +32,21 @@ class Move:
         self.move_d = move_d = math.sqrt(sum([d * d for d in axes_d[:3]]))
         # D5X: kinematics with synchronous extra axes (bed/head angles, see
         # kinematics/d5x.py) give moves without TCP travel a virtual length
-        sync_move_d = getattr(toolhead, "kin_sync_move_d", None)
-        if move_d < 0.000000001 and sync_move_d is not None:
-            self.move_d = move_d = sync_move_d(self.start_pos, self.end_pos)
+        # (AP9) and plan a move along the TCP path relative to the tilting
+        # bed (AP10, I3: F is the nozzle speed relative to the bed). Then the
+        # velocity profile, the junction angle and the extruder (E per mm,
+        # pressure advance) refer to the path on the part.
+        self.junction_r = None
+        move_length = getattr(toolhead, "kin_move_length", None)
+        if move_length is not None:
+            res = move_length(self.start_pos, self.end_pos, move_d)
+            if res is not None:
+                self.move_d = move_d = res[0]
+                self.junction_r = res[1]
+        else:
+            sync_move_d = getattr(toolhead, "kin_sync_move_d", None)
+            if move_d < 0.000000001 and sync_move_d is not None:
+                self.move_d = move_d = sync_move_d(self.start_pos, self.end_pos)
         if move_d < 0.000000001:
             # Extrude only move
             self.end_pos = (
@@ -101,6 +113,9 @@ class Move:
         # Find max velocity using "approximated centripetal velocity"
         axes_r = self.axes_r
         prev_axes_r = prev_move.axes_r
+        # D5X: junction angle of the path relative to the bed (unit vectors)
+        axes_r = self.junction_r or axes_r
+        prev_axes_r = getattr(prev_move, "junction_r", None) or prev_axes_r
         junction_cos_theta = -(
             axes_r[0] * prev_axes_r[0]
             + axes_r[1] * prev_axes_r[1]
@@ -253,6 +268,7 @@ class ToolHead:
     # D5X: class defaults of the optional kinematics hooks (subclasses such
     # as trad_rack's toolhead do not run ToolHead.__init__)
     kin_sync_move_d = None
+    kin_move_length = None
     kin_trapq_pose = None
     status_coord = None
 
@@ -320,6 +336,8 @@ class ToolHead:
         # D5X: optional hooks of kinematics with synchronous extra axes that
         # are interpolated in the trapq together with x/y/z (trapq_append_axes)
         self.kin_sync_move_d = getattr(self.kin, "calc_sync_move_d", None)
+        # D5X (AP10): planning length of a move (TCP path relative to the bed)
+        self.kin_move_length = getattr(self.kin, "calc_move_length", None)
         self.kin_trapq_pose = getattr(self.kin, "calc_trapq_pose", None)
         if self.kin_trapq_pose is not None:
             ffi_main, ffi_lib = chelper.get_ffi()

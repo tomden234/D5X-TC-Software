@@ -438,6 +438,38 @@ class D5XKinematics:
         d_bed, d_head = self._angle_deltas(start, end)
         return math.sqrt(d_bed * d_bed + d_head * d_head)
 
+    def calc_move_length(self, start_pos, end_pos, xyz_d):
+        """AP10: planning length of a move (toolhead hook kin_move_length).
+
+        I3: F is the speed of the nozzle relative to the bed. The move is
+        therefore planned along the TCP distance relative to the bed L_rel:
+        trapezoid, junction speeds, E per mm, pressure advance and the
+        extruder checks refer to the path on the part, also while the bed
+        rotates (dynamic tilting). Returns (move_d, junction direction in the
+        bed frame) or None for the plain world distance (flat bed)."""
+        start = self.pose_from_position(start_pos)
+        end = self.pose_from_position(end_pos)
+        if not (start[3] or start[4] or end[3] or end[4]):
+            # flat bed: bed frame = world frame
+            if xyz_d < 1e-9:
+                d = self.calc_sync_move_d(start_pos, end_pos)  # head tilt only
+                if d > 1e-9:
+                    return d, None
+            return None
+        geo = self.geo
+        b0 = geo.bed_world_to_bed(start[3], start[4], start[:3])
+        b1 = geo.bed_world_to_bed(end[3], end[4], end[:3])
+        dv = [v1 - v0 for v0, v1 in zip(b0, b1)]
+        l_rel = math.sqrt(sum(v * v for v in dv))
+        if l_rel > 1e-9:
+            return l_rel, [v / l_rel for v in dv]
+        # nozzle fixed on the part (bed tilts about the TCP): only the tilt
+        # limits apply (AP9-F4), virtual length in degrees
+        d = self.calc_sync_move_d(start_pos, end_pos)
+        if d > 1e-9:
+            return d, None
+        return None
+
     # ------------------------------------------------------------------ Klipper API
     def get_steppers(self):
         return [s for rail in self.rails for s in rail.get_steppers()]
@@ -538,6 +570,13 @@ class D5XKinematics:
                                   % (",".join(codes),))
         self.last_check = {"ok": True, "codes": []}
         move_d = move.move_d
+        # AP10: the move is planned along the path relative to the bed; the
+        # world TCP speed (bed rotation adds to it) keeps the toolhead limits
+        xyz_d = math.sqrt(sum(d * d for d in move.axes_d[:3]))
+        if xyz_d > move_d * (1.0 + 1e-9):
+            w_ratio = move_d / xyz_d
+            move.limit_speed(self.max_velocity * w_ratio,
+                             self.max_accel * w_ratio)
         # TCP z (like delta)
         if move.axes_d[2]:
             z_ratio = move_d / abs(move.axes_d[2])

@@ -224,7 +224,11 @@ class D5XKinematicsModule:
         cur = self.next_transform.get_position()
         if self.dry_run and len(pos) > 3:
             pos[3] = cur[3]  # no extrusion
-        if k is not None and len(pos) >= k + 4:
+        if (k is not None and len(pos) >= k + 4
+                and getattr(self.kin, "calc_move_length", None) is None):
+            # AP9 semantics (world move length): convert F. With AP10 the
+            # toolhead plans along the path relative to the bed and F is used
+            # as it is (kinematics/d5x.py calc_move_length).
             speed = self._world_speed(cur, pos, speed)
         self.next_transform.move(pos, speed)
 

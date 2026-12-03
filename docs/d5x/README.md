@@ -30,14 +30,42 @@ alles ist gegen den Digital Twin (`d5x_twin`) und im Kalico-Host-Simulator
 | `klippy/chelper/trapq.h`, `trapq.c` | `struct coord` mit 7 Achsen (x, y, z, a, b, i, j); `trapq_append_axes()`, `trapq_set_position_axes()`; `pull_move` mit Zusatzachsen. `trapq_append()`/`trapq_set_position()` unverändert im Verhalten (Zusatzachsen 0) |
 | `klippy/chelper/itersolve.h`, `itersolve.c` | Aktiv-Flags `AF_A/AF_B/AF_I/AF_J`, `itersolve_*_from_axes()` |
 | `klippy/chelper/__init__.py` | `kin_d5x.c` übersetzen, cdefs |
-| `klippy/toolhead.py` | optionale Kinematik-Haken `calc_trapq_pose()`, `calc_trapq_position()`, `calc_sync_move_d()` (Bewegungen nur in Winkeln); `toolhead.position` meldet Zusatzachsen |
+| `klippy/toolhead.py` | optionale Kinematik-Haken `calc_trapq_pose()`, `calc_trapq_position()`, `calc_sync_move_d()` (Bewegungen nur in Winkeln); `toolhead.position` meldet Zusatzachsen; **AP10:** Haken `calc_move_length()` (Planungslänge einer Bewegung = Weg der Düse relativ zum Bett, Richtung für den Eckwinkel im Bettsystem; `Move.junction_r`) |
 | `klippy/stepper.py` | `MCU_stepper.set_position_axes()`, `calc_position_from_axes()` |
 
 Alle anderen Kinematiken verhalten sich wie vorher (Kalico-Testsuite im Simulator:
 gleiche Ergebnisse wie die Basis, siehe ERGEBNIS AP9).
 
+## AP10: dynamisches Kippen (Look-ahead über die gekoppelten Achsen)
+Stand 2026-12-03, Branch `ap10-dynamisch` (Basis `ap9-kinematik` @ `6bc9fd12`).
+
+- **Planung entlang der Bahn relativ zum Bett** (`kinematics/d5x.py: calc_move_length`, Toolhead-Haken
+  `kin_move_length`): I3 legt fest, dass `F` die Düsengeschwindigkeit relativ zum Bett ist. AP9 hat dafür
+  F in eine Weltgeschwindigkeit umgerechnet, das Trapezprofil lief aber über den Weltweg. Seit AP10 ist die
+  Länge einer Bewegung `move_d` = Weg relativ zum Bett (L_rel); X/Y/Z (Welt) und A/B/i/j werden weiter
+  linear im selben Parameter interpoliert (trapq unverändert). Folgen:
+  - Geschwindigkeit relativ zum Teil ist an den Übergängen stetig (Look-ahead), auch wenn das Bett dreht;
+  - **Extrusion relativ zum Bett**: `E` pro mm (`axes_r[3]`), Pressure Advance (Extruder-trapq mit
+    `start_v·axes_r[3]` …), `instantaneous_corner_velocity` und die Prüfung `max_extrude_cross_section`
+    beziehen sich auf den Weg auf dem Teil. Mit der AP9-Semantik sprang die Extrusionsrate an jedem Übergang
+    mit dem Verhältnis Weltweg/Bettweg, und eine Bewegung mit sehr kleinem Weltweg (Bett dreht unter der
+    Düse) brach mit „Move exceeds maximum extrusion“ ab;
+  - Eckwinkel (Junction Deviation) aus den Richtungen im Bettsystem;
+  - die Weltgeschwindigkeit der Düse bleibt durch `max_velocity`/`max_accel` begrenzt (`check_move`:
+    Verhältnis Weltweg/Bettweg), Winkel-, Schlitten-, Wagen- und z-Grenzen wie in AP9 (Verhältnisse zu `move_d`);
+  - Bewegungen ohne Weg relativ zum Bett (Bett kippt um die Düsenspitze) haben wie bisher eine virtuelle
+    Länge in Grad, dann gelten nur die Kippgrenzen (AP9-F4).
+- `extras/d5x_kinematics.py`: die F-Umrechnung `_world_speed` wird nur noch ohne `calc_move_length` benutzt.
+- **Verlangsamung vor Grenzen**: Klippers Look-ahead (Rückwärts-/Vorwärtsdurchlauf, verzögertes Abarbeiten)
+  bremst vor Bewegungen, deren Kippanteil die Geschwindigkeit oder Beschleunigung begrenzt (`check_move`:
+  Kipprate/-beschleunigung skaliert wie z bei Klipper); der Sprung der Winkelrate an Übergängen ist durch
+  `angular_corner_velocity` begrenzt (AP9). Tests: `test/d5x/test_ap10_lookahead.py`.
+- `scripts/d5x/plan_i3.py`: plant eine I3-Datei mit Kalicos `Move`/`LookAheadQueue` (wie `ToolHead.move`,
+  inkl. verzögertem Abarbeiten), den D5X-Prüfungen, den Extruderregeln und `SET_VELOCITY_LIMIT`, Ausgabe
+  der geplanten Bewegungen (trapq-Inhalt) für die Twin-Auswertung des Slicers (`--ap9` = alte Semantik).
+
 ## Wechsel auf neuere Kalico/Klipper-Stände
-Die Kernänderung ist klein (≈ 240 Zeilen in den 7 Dateien oben). Beim Rebase auf einen
+Die Kernänderung ist klein (≈ 240 Zeilen in den 7 Dateien oben, AP10: + ≈ 20 Zeilen in `toolhead.py`). Beim Rebase auf einen
 neuen Kalico-Stand: die Dateien der zweiten Tabelle prüfen; `trapq_append` darf nur
 aus dem Toolhead mit dem Toolhead-trapq aufgerufen werden, sonst gehen die Zusatzachsen
 verloren (aktuell erfüllt).
@@ -51,5 +79,7 @@ python scripts/d5x/run_sim.py test/d5x/i3_testpath.gcode ~/dict/atmega2560.dict 
 python scripts/d5x/run_sim.py test/d5x/sim_idle_bed.gcode ~/dict/atmega2560.dict out/
 # Windows oder Linux: C-Kinematik gegen den Twin (gcc, cffi, numpy, d5x_twin)
 python -m pytest test/d5x -p no:cacheprovider --noconftest
+# AP10: I3-Datei mit dem Kalico-Look-ahead planen (Windows/Linux, venv mit jinja2/greenlet/cffi)
+python scripts/d5x/plan_i3.py teil.gcode teil_plan.json      # --ap9: alte Semantik zum Vergleich
 python scripts/d5x/compare_sim.py out/i3_testpath --plot vergleich.png
 ```
