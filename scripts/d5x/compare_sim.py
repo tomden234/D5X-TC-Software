@@ -15,20 +15,24 @@ a step where the commanded position crosses the middle between two steps,
 so the comparison uses the step position minus half a step in the step
 direction ("half-step corrected"); the raw difference is also reported.
 
-Step count -> mm: every toolhead.set_position() (homing, D5X_TILT OFF and
-D5X_PARK_BED with the angles already 0) restarts the itersolve step grid at
-the exact joint value of the new pose, so the offset between step count and
-joint position is constant only between two set_position markers of the
-trapq dump. The offset of each segment is the twin joint value at the marker
-pose minus the step count at the marker time; the last segment is checked
-against GET_POSITION ("offset_check_mm"). The remaining deviation is the
+Step count -> mm: a toolhead.set_position() (set_position marker in the
+trapq dump) can restart the itersolve step grid at the exact joint value of
+the new pose. In the D5X firmware the bookkeeping calls (D5X_TILT OFF and
+D5X_PARK_BED with the angles already 0, D5X_SET_TOOL) keep the grid of every
+joint within half a step of it; homing re-anchors (the first marker always,
+later homing markers are assumed to move the joints by more than half a
+step). The offset of a re-anchored segment is the twin joint value at the
+marker pose minus the step count at the marker time. Runs of the firmware
+before this rule (every set_position re-anchored, up to commit 6bc9fd12)
+need --reanchor-all. The last segment is checked against GET_POSITION
+("offset_check_mm", must be ~0). The remaining deviation is the
 step time tolerance of stepcompress (steps up to MAX_STEPCOMPRESS_ERROR =
 25 us, but at most half the step interval, early): it is also reported as
 time error = deviation / joint velocity ("step_time_error_us"), and it is
 never larger than half a step.
 
     python scripts/d5x/compare_sim.py <dir>/<name> [--plot out.png]
-        [--json out.json]
+        [--json out.json] [--reanchor-all]
 """
 
 import argparse
@@ -91,6 +95,9 @@ def main():
     ap.add_argument("base", help="path prefix <dir>/<name>")
     ap.add_argument("--plot", default=None)
     ap.add_argument("--json", default=None)
+    ap.add_argument("--reanchor-all", action="store_true",
+                    help="every set_position re-anchors the step grid"
+                    " (firmware up to commit 6bc9fd12)")
     a = ap.parse_args()
     from d5x_twin import Kinematics, load_machine
     kin = Kinematics(load_machine())
@@ -110,10 +117,16 @@ def main():
         times = [s[0] / freq for s in samples]
         # offset mm = joint position - step count * step_dist, per segment
         # between set_position markers (see module doc)
-        offsets = []
+        offsets, reanchored = [], 0
         for t_m, q_m in zip(mark_t, mark_q):
             k = bisect.bisect_right(times, t_m) - 1
-            offsets.append(q_m[jn] - (samples[k][1] if k >= 0 else 0) * sd)
+            steps = (samples[k][1] if k >= 0 else 0) * sd
+            if (offsets and not a.reanchor_all
+                    and abs(q_m[jn] - steps - offsets[-1]) <= 0.5 * sd + 1e-9):
+                offsets.append(offsets[-1])  # grid kept
+            else:
+                offsets.append(q_m[jn] - steps)
+                reanchored += 1
         gp_offset = gp["stepper"][name] - gp["mcu"][name] * sd
         if not offsets:
             offsets, mark_seg = [gp_offset], [-1e30]
@@ -149,6 +162,7 @@ def main():
             "step_time_error_us": [float(min(t_err)), float(max(t_err))]
             if t_err else None,
             "segment_offsets_steps": [(o - offsets[-1]) / sd for o in offsets],
+            "markers_reanchored": reanchored,
             "offset_check_mm": float(offsets[-1] - gp_offset),
             "final_count_matches_get_position": bool(final_ok),
         }

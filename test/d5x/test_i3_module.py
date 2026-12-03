@@ -132,9 +132,63 @@ def test_park_when_flat_needs_no_angle_move():
     m = make_module()
     th = m.toolhead
     th.pos = [10.0, 0.0, 30.0, 0.0, 0.0, 0.0, 0.0, 77.0]
+    flags = []
+    set_position = th.set_position
+
+    def recording_set_position(newpos, homing_axes=""):
+        flags.append(m.kin.keep_step_grid)
+        set_position(newpos, homing_axes)
+
+    th.set_position = recording_set_position
     m._go_flat(100.0, 50.0)
     assert th.set_positions[-1][4:] == [0.0, 0.0, 0.0, 0.0]
     assert [mv[0][2] for mv in th.moves] == [100.0]
+    # bookkeeping only: the kinematics keeps the step grid during the call
+    assert flags == [True] and m.kin.keep_step_grid is False
+
+
+class FakeStepper:
+    """Joint value = first trapq axis (test only)."""
+
+    def __init__(self, commanded, step_dist=0.02):
+        self.commanded, self.step_dist = commanded, step_dist
+        self.anchored = False
+
+    def calc_position_from_axes(self, arr):
+        return arr[0]
+
+    def get_commanded_position(self):
+        return self.commanded
+
+    def get_step_dist(self):
+        return self.step_dist
+
+    def set_position_axes(self, arr):
+        self.anchored = True
+        self.commanded = arr[0]
+
+
+def test_bookkeeping_set_position_keeps_step_grid():
+    steppers = []
+    kin = types.SimpleNamespace(
+        keep_step_grid=True, head_homed=False,
+        toolhead=types.SimpleNamespace(get_position=lambda: [0.0] * 8),
+        get_steppers=lambda: steppers,
+        calc_trapq_position=lambda pos: [10.0] + list(pos[1:7]))
+    set_position = types.MethodType(d5x_kin.D5XKinematics.set_position, kin)
+    # within half a step of the grid: kept; farther away: re-anchored
+    steppers[:] = [FakeStepper(10.0099), FakeStepper(10.0101)]
+    set_position([10.0, 0.0, 0.0], "")
+    assert [s.anchored for s in steppers] == [False, True]
+    assert steppers[0].commanded == 10.0099
+    # homing and all other callers (flag not set) always re-anchor
+    steppers[:] = [FakeStepper(10.005)]
+    set_position([10.0, 0.0, 0.0], "xyz")
+    assert steppers[0].anchored and kin.head_homed
+    kin.keep_step_grid = False
+    steppers[:] = [FakeStepper(10.005)]
+    set_position([10.0, 0.0, 0.0], "")
+    assert steppers[0].anchored
 
 
 def test_move_transform_tilt_off_and_dry_run():

@@ -52,4 +52,6 @@ python scripts/d5x/run_sim.py test/d5x/sim_idle_bed.gcode ~/dict/atmega2560.dict
 # Windows oder Linux: C-Kinematik gegen den Twin (gcc, cffi, numpy, d5x_twin)
 python -m pytest test/d5x -p no:cacheprovider --noconftest
 python scripts/d5x/compare_sim.py out/i3_testpath --plot vergleich.png
+# Läufe mit einem Firmware-Stand bis 6bc9fd12 (jedes set_position setzte das Schrittraster neu an):
+python scripts/d5x/compare_sim.py out/i3_testpath --reanchor-all
 ```
