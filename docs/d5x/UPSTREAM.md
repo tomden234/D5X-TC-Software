@@ -229,3 +229,4 @@ Eigene CI `.github/workflows/d5x_build_windows.yml`:
 - Kostenschätzung (nicht gemessen): kalter Lauf (ohne Caches) etwa 3–5 h Windows-Zeit
   ≈ 1,80–3,00 USD; Lauf mit warmen Caches etwa 0,5–1,5 h ≈ 0,30–0,90 USD.
   Mit 12 USD also grob 10–30 Läufe pro Monat.
+| `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |

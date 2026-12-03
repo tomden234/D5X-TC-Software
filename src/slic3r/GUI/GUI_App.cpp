@@ -837,11 +837,32 @@ static void register_win32_device_notification_event()
         auto plater = (main_frame == nullptr) ? nullptr : main_frame->plater();
 //        if (wParam == RIM_INPUTSINK && plater != nullptr && main_frame->IsActive()) {
         if (wParam == RIM_INPUT && plater != nullptr && main_frame->IsActive()) {
+#ifdef D5X_ENABLE
+            // D5X: read the whole raw input block. A 3D mouse can deliver several HID reports in one
+            // WM_INPUT (dwCount > 1); the fixed RAWINPUT struct is then too small, the call fails and the
+            // SpaceMouse seems dead. Each report is passed on separately (Tom 2026-12-03, SpaceMouse Compact).
+            UINT need = 0;
+            if (::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, nullptr, &need, sizeof(RAWINPUTHEADER)) != 0 || need == 0)
+                return false;
+            std::vector<BYTE> buf(need);
+            if (::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, buf.data(), &need, sizeof(RAWINPUTHEADER)) == (UINT)-1)
+                return false;
+            const RAWINPUT *rawp = reinterpret_cast<const RAWINPUT*>(buf.data());
+            if (rawp->header.dwType != RIM_TYPEHID)
+                return false;
+            bool handled = false;
+            for (DWORD i = 0; i < rawp->data.hid.dwCount; ++i)
+                handled |= plater->get_mouse3d_controller().handle_raw_input_win32(rawp->data.hid.bRawData + i * rawp->data.hid.dwSizeHid,
+                                                                                   rawp->data.hid.dwSizeHid);
+            if (handled)
+                return true;
+#else
         RAWINPUT raw;
 			UINT rawSize = sizeof(RAWINPUT);
 			::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, &raw, &rawSize, sizeof(RAWINPUTHEADER));
 			if (raw.header.dwType == RIM_TYPEHID && plater->get_mouse3d_controller().handle_raw_input_win32(raw.data.hid.bRawData, raw.data.hid.dwSizeHid))
 				return true;
+#endif
 		}
         return false;
     });

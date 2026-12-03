@@ -819,6 +819,9 @@ void Mouse3DController::init()
         BOOST_LOG_TRIVIAL(info) << "do not detect 3d Mouse";
     else
         m_device_str = detect_attached_device();
+#ifdef D5X_ENABLE
+    BOOST_LOG_TRIVIAL(info) << "D5X 3D mouse: " << (m_device_str.empty() ? std::string("no 3Dconnexion device found at start") : "found " + m_device_str);
+#endif
     if (!m_device_str.empty()) {
         m_connected = true;
         if (auto it_params = m_params_by_device.find(m_device_str); it_params != m_params_by_device.end())
@@ -1289,11 +1292,26 @@ bool Mouse3DController::handle_raw_input_win32(const unsigned char *data, const 
     if (! wxGetApp().IsActive())
         return false;
 
+#ifdef D5X_ENABLE
+    // D5X: the log shows once that the 3D mouse delivers data (diagnosis for Tom's SpaceMouse);
+    // reports of other lengths are named, so a new device shows up in the log instead of failing silently.
+    static bool d5x_logged_first = false;
+    if (!d5x_logged_first) {
+        d5x_logged_first = true;
+        BOOST_LOG_TRIVIAL(info) << "D5X 3D mouse: first raw input report, length " << packet_length << ", id " << (packet_length > 0 ? int(data[0]) : -1)
+                                << ", device " << m_device_str;
+    }
+#endif
     if (packet_length == 7 || packet_length == 13) {
         DataPacketRaw packet;
     	memcpy(packet.data(), data, packet_length);
         handle_packet(packet, packet_length, m_params, m_state);
         m_connected = true;
+#ifdef D5X_ENABLE
+        // D5X: redraw at once, also when no other event wakes the idle loop
+        wxGetApp().plater()->set_current_canvas_as_dirty();
+        wxWakeUpIdle();
+#endif
     }
 
     return true;
