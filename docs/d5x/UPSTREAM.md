@@ -85,6 +85,7 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/libslic3r/GCode/ToolOrdering.cpp` | `ToolOrdering::resolve_mixed_filaments()`, vor der Schichtschleife | `PickPolicy` mit `default_tolerance_layers()` (Umgebungsvariable `D5X_CMYK_TOLERANCE`, Standard 1), Werkzeuge der Vorschicht | weniger Werkzeugwechsel, wenn mehrere Mischbereiche in einer Schicht liegen (`docs/d5x/CMYK_FARBDRUCK.md` 4.3) | AP12 |
 | `src/libslic3r/GCode/ToolOrdering.cpp` | dieselbe Funktion, Anfang jeder Schicht | Liste der nicht gemischten Werkzeuge der Schicht | wie oben | AP12 |
 | `src/libslic3r/GCode/ToolOrdering.cpp` | dieselbe Funktion, Zweig „Deficit Round-Robin“ (ohne Unterschichten) | nach Orcas Wahl `sel` → `D5X::Cmyk::pick_component(...)` (nicht für Gradient-Slots); gewähltes Werkzeug merken; nach der Schicht `lt.extruders` als Vorschicht merken. Toleranz 0 = Orcas Wahl | wie oben; Mischverhältnis bleibt (Guthaben beschränkt), nur die Streifenfolge ändert sich | AP12 |
+| `src/libslic3r/FilamentMixer.cpp` | Include-Block und `blend_color_multi()`, nach Orcas Messwert-Tabelle | `D5X::Cmyk::display_color(...)` nur wenn ON, bei leerem Ergebnis weiter wie Orca | Mischfarben in Seitenleiste, 3D-Ansicht und Orcas Rezeptsuche zeigen die AP12-Vorhersage (Hybrid) statt Orcas Formel | AP12 |
 
 Verlinkung: `d5x_cmyk` wird aus `src/d5x/cmyk/CMakeLists.txt` mit
 `target_link_libraries(libslic3r PRIVATE d5x_cmyk)` an libslic3r gehängt (keine Änderung an Orcas

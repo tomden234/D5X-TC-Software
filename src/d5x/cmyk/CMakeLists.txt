@@ -20,6 +20,8 @@ add_library(d5x_cmyk STATIC
     CostModel.cpp
     Calibration.hpp
     Calibration.cpp
+    DisplayColor.hpp
+    DisplayColor.cpp
     OrcaMixedSlots.hpp
     OrcaMixedSlots.cpp
     FullSpectrum.hpp
@@ -28,7 +30,7 @@ add_library(d5x_cmyk STATIC
     CmykJson.cpp
 )
 # Usage requirements stay PRIVATE: libslic3r already has src/ on its include path (global) and only
-# includes d5x/cmyk/MixPlanner.hpp (standard library only), so linking d5x_cmyk into libslic3r does not
+# includes d5x/cmyk/MixPlanner.hpp and DisplayColor.hpp (standard library only), so linking d5x_cmyk into libslic3r does not
 # change how Orca's own files compile.
 set(D5X_CMYK_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_SOURCE_DIR}/deps_src)
 target_include_directories(d5x_cmyk PRIVATE ${D5X_CMYK_INCLUDES})

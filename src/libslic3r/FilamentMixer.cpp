@@ -23,6 +23,9 @@
 #include "format.hpp"
 #include "FilamentMixerModel.hpp"
 #include "LocalesUtils.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/cmyk/DisplayColor.hpp" // D5X: AP12, predicted colour of a mixed slot
+#endif
 
 namespace Slic3r {
 namespace {
@@ -129,6 +132,12 @@ std::string blend_color_multi(const std::vector<std::string> &hex_colors,
         if (!measured.empty())
             return measured;
     }
+#ifdef D5X_ENABLE
+    // D5X: AP12 - show the prediction of the AP12 wall model (hybrid) instead of Orca's pigment polynomial.
+    const std::string d5x_color = D5X::Cmyk::display_color(hex_colors, weights);
+    if (!d5x_color.empty())
+        return d5x_color;
+#endif
 
     if (hex_colors.empty())
         return "#000000";
