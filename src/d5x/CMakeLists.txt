@@ -19,6 +19,8 @@ add_subdirectory(color)
 # AP7: 5-axis module (algorithms, CLI, tests). The GUI tab (src/d5x/gui) is compiled into libslic3r_gui
 # by a marked hook in src/slic3r/CMakeLists.txt (see docs/d5x/UPSTREAM.md).
 add_subdirectory(fiveaxis)
+# AP3: theme colours and their hooks.
+add_subdirectory(theme)
 
 # AP0 only provides the scaffold: d5x_core is not linked into the OrcaSlicer executable yet.
 # The first work package that calls into it links it with one marked line, listed in docs/d5x/UPSTREAM.md.

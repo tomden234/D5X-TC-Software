@@ -292,6 +292,12 @@ std::string var(const std::string &file_name)
     if (boost::filesystem::exists(file_name, ec)) {
        return file_name;
     }
+#ifdef D5X_ENABLE
+    // D5X: AP3 - logo and splash from resources/d5x/images replace Orca's images of the same name.
+    auto d5x_file = (boost::filesystem::path(g_var_dir).parent_path() / "d5x" / "images" / file_name).make_preferred();
+    if (boost::filesystem::exists(d5x_file, ec))
+        return d5x_file.string();
+#endif
 
     auto file = (boost::filesystem::path(g_var_dir) / file_name).make_preferred();
     return file.string();
