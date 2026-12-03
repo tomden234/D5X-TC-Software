@@ -12621,6 +12621,11 @@ std::map<std::string, std::string> validate(const FullPrintConfig &cfg, bool und
             std::string key(widths[i]);
             double abs_width = cfg.get_abs_value(key, max_nozzle_diameter);
             double allowed_max = (key == "bridge_line_width") ? min_nozzle_diameter : MAX_LINE_WIDTH_MULTIPLIER * max_nozzle_diameter;
+#ifdef D5X_ENABLE
+            // D5X: a percentage is resolved with the nozzle of the printing tool, compare it with that nozzle (AP11)
+            if (key == "bridge_line_width" && cfg.bridge_line_width.percent)
+                allowed_max = max_nozzle_diameter;
+#endif
             if (abs_width > allowed_max) {
                 if (key == "bridge_line_width")
                     error_message.emplace(key, _u8L("Bridge line width must not exceed nozzle diameter: ") + std::to_string(abs_width));
