@@ -81,6 +81,10 @@
 #include "libslic3r/PresetBundle.hpp"
 
 #include "Tab.hpp"
+#ifdef D5X_ENABLE
+// D5X: AP2 printer hub tab "Druckerzentrale" (src/d5x/printer_hub/gui)
+#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"
+#endif
 #include "ProgressStatusBar.hpp"
 #include "3DScene.hpp"
 #include "ParamsDialog.hpp"
@@ -1632,6 +1636,10 @@ void MainFrame::init_tabpanel() {
     m_project_page = new LazyPage<ProjectPanel>(m_tabpanel, TAB_ID_PROJECT, 60);
     m_lazy_pages.push_back(m_project_page);
     m_tabpanel->AddPage(TAB_ID_PROJECT, m_project_page, _L("Project"), "tab_auxiliary_active");
+#ifdef D5X_ENABLE
+    // D5X: AP2 printer hub tab "Druckerzentrale", inserted after the Device tab (docs/d5x/UPSTREAM.md)
+    Slic3r::D5X::hub::gui::add_printer_hub_tab(m_tabpanel);
+#endif
 
     // show_device() removes this tab for printers without the Bambu device tab, and the page
     // then never builds its panel.

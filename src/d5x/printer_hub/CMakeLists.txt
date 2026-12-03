@@ -34,6 +34,24 @@ if (WIN32)
 endif ()
 set_target_properties(d5x_printer_hub PROPERTIES FOLDER "d5x")
 
+# GUI (tab "Druckerzentrale", anteach dialog): needs Orca's GUI, so it is compiled into libslic3r_gui.
+# The tab is added by one hook in src/slic3r/GUI/MainFrame.cpp (docs/d5x/UPSTREAM.md).
+if (TARGET libslic3r_gui)
+    target_sources(libslic3r_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/HubText.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/HubText.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/HubConnection.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/HubConnection.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/CameraView.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/CameraView.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/AnteachDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/AnteachDialog.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
+    )
+    target_link_libraries(libslic3r_gui d5x_printer_hub)
+endif ()
+
 # Unit tests without printer and without twin (fake transport, local sockets): ctest -R "^d5x_"
 add_executable(d5x_printer_hub_test tests/test_printer_hub.cpp)
 target_include_directories(d5x_printer_hub_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_SOURCE_DIR}/deps_src)

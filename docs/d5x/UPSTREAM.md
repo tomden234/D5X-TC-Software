@@ -81,6 +81,15 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"` nur wenn ON | Reiter „Druckerzentrale“ | AP2 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, nach dem Reiter „Project“ | `D5X::hub::gui::add_printer_hub_tab(m_tabpanel)` nur wenn ON | fügt den Reiter „Druckerzentrale“ nach Orcas Reiter „Gerät“ ein (`PositionAfter({"monitor_web", "monitor", "preview"})`); Orcas `show_device()` und die Plugin-Reiter lassen ihn unberührt | AP2 |
+
+Zusätzlich hängt `src/d5x/printer_hub/CMakeLists.txt` (D5X-Ordner) die GUI-Quellen `src/d5x/printer_hub/gui/*`
+mit `target_sources(libslic3r_gui …)` an Orcas GUI-Bibliothek und linkt die Kernbibliothek `d5x_printer_hub` hinein
+(AP2, nur bei `D5X_ENABLE=ON`). Bei Orca-Updates prüfen (Signaturen/Verhalten): `Notebook::InsertPage/PositionAfter/
+SelectPageByName`, Reiter-Namen `monitor`/`monitor_web`/`preview`, `Plater::send_gcode_legacy`, `PrintHost::get_print_host`,
+`Moonraker::upload` (Antwortformat, `print=true`), `PhysicalPrinterDialog`, `WebView::CreateWebView/LoadUrl`,
+`GUI_App::current_language_code_safe`, Optionen `print_host`, `printhost_apikey`, `host_type`.
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
