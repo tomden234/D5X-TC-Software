@@ -21,9 +21,18 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/test_app_identity.cpp` | Prüft, dass der Datenordner nie so heißt wie der von OrcaSlicer (CTest `d5x_app_identity`) |
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
+| `multinozzle/MultiNozzle.hpp/.cpp` | AP11: Mehrdüsen-Slicing – Schichthöhen je Düse, welche Werkzeuge die Schichthöhe begrenzen, Grenze und Gruppen der kombinierten Füllung, Warnungen (Bibliothek `d5x_multinozzle`, reines C++17, von `libslic3r` gelinkt) |
+| `multinozzle/ToolSequence.hpp/.cpp` | AP11: Werkzeugreihenfolge mit den wenigsten Wechseln (exakt, dynamische Programmierung), Zeit- und Abfallschätzung je Wechsel |
+| `multinozzle/GCodeTrace.hpp/.cpp` | AP11: G-Code-Leser (Werkzeuge, Schichten, Extrusionen, Orca-Statistik) und Höhenregel-Prüfung |
+| `multinozzle/OrcaAdapter.hpp` | AP11: Vorlagen, die Orcas Konfiguration in die Strukturen des Moduls übersetzen; nur von den `// D5X:`-Einhängepunkten in `PrintObject.cpp`/`Print.cpp` eingebunden |
+| `tools/d5x_multinozzle_report.cpp` | AP11: `d5x_multinozzle_report <datei.gcode>` – JSON-Bericht (Wechsel, Minimum, Zeit/Abfall, kombinierte Schichten je Werkzeug, Höhenregel) |
+| `tools/mn_cli_compare.py`, `tools/mn_figures.py` | AP11: Vergleich Einzeldüse/Mehrdüse über die Orca-Kommandozeile mit dem echten Profil; Bilder (Schichtplan, Vorschau-Schnitt, Vergleich) aus G-Code |
 
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
+
+`d5x_multinozzle` (AP11) wird von `libslic3r` gelinkt (markierte Zeile in `src/libslic3r/CMakeLists.txt`);
+seine Catch2-Tests liegen in `tests/d5x/multinozzle/` (Beschreibung: `docs/d5x/MEHRDUESEN.md`).
 
 ## Regeln für neue Module
 - Namensraum `Slic3r::D5X`, Includes als `#include "d5x/<Datei>.hpp"` (`src/` ist globaler Include-Pfad).
