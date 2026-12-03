@@ -177,6 +177,8 @@ $('sm').onclick = async () => { if (!navigator.hid) { alert('Dieser Browser kann
   try { const ds = await navigator.hid.requestDevice({filters:[{vendorId:0x256f},{vendorId:0x046d, usagePage:1, usage:8}]}); if (ds[0]) await smOpen(ds[0]); }
   catch (x) { alert('SpaceMouse nicht verbunden: ' + x); } };
 if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x => x.vendorId === 0x256f || x.vendorId === 0x046d); if (d) smOpen(d).catch(()=>{}); });
+// the slicer's device tab (WebView2 has no WebHID dialog) reads the SpaceMouse itself and passes the raw int16 values
+window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.dev = {host: true}; $('sm').textContent = 'SpaceMouse aktiv (Slicer)'; } };
 function smStep(dt){ if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz);
   pan(-tx * k * 3, ty * k * 3); zoom(Math.exp(tz * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }
