@@ -5,6 +5,11 @@
 #include <map>
 #include <tuple>
 #include <wx/string.h>
+#ifdef D5X_ENABLE
+// D5X: AP3 theme colours
+#include "d5x/theme/Theme.hpp"
+#include "libslic3r/Utils.hpp"
+#endif
 
 static bool gDarkMode = false;
 
@@ -192,8 +197,31 @@ std::map<wxColour, wxColour> const & StateColor::GetDarkMap()
 
 void StateColor::SetDarkMode(bool dark) { gDarkMode = dark; }
 
+#ifdef D5X_ENABLE
+// D5X: AP3 - the D5X theme is asked first, colours it does not know follow Orca's table as before.
+static bool d5x_theme_color(wxColour const &color, bool to_light, wxColour &out)
+{
+    static const int loaded = Slic3r::D5X::Theme::load(Slic3r::resources_dir() + "/d5x/themes/d5x_theme.json");
+    (void) loaded;
+    if (!color.IsOk() || color.Alpha() != 255)
+        return false;
+    const Slic3r::D5X::Theme::Rgb in = (color.Red() << 16) | (color.Green() << 8) | color.Blue();
+    const Slic3r::D5X::Theme::Rgb c  = to_light ? Slic3r::D5X::Theme::to_light(in) : Slic3r::D5X::Theme::map_color(in, gDarkMode);
+    if (c == in)
+        return false;
+    out = wxColour((c >> 16) & 255, (c >> 8) & 255, c & 255);
+    return true;
+}
+#endif
+
 inline wxColour darkModeColorFor2(wxColour const &color)
 {
+#ifdef D5X_ENABLE
+    // D5X: AP3
+    wxColour themed;
+    if (d5x_theme_color(color, false, themed))
+        return themed;
+#endif
     if (!gDarkMode)
         return color;
     auto iter = gDarkColors.find(color);
@@ -210,6 +238,12 @@ std::map<wxColour, wxColour> revert(std::map<wxColour, wxColour> const & map)
 
 wxColour StateColor::lightModeColorFor(wxColour const &color)
 {
+#ifdef D5X_ENABLE
+    // D5X: AP3
+    wxColour themed;
+    if (d5x_theme_color(color, true, themed))
+        return themed;
+#endif
     static std::map<wxColour, wxColour> gLightColors = revert(gDarkColors);
     auto iter = gLightColors.find(color);
     if (iter != gLightColors.end()) return iter->second;

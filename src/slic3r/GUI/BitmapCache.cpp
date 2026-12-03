@@ -23,6 +23,9 @@
 #include <vector>
 #include <cstdint>
 #include <imgui.h>
+#ifdef D5X_ENABLE
+#include "d5x/theme/Theme.hpp" // D5X: AP3 theme colours in icons
+#endif
 
 #ifdef __WXGTK2__
     // Broken alpha workaround
@@ -362,6 +365,9 @@ wxBitmap* BitmapCache::load_svg(const std::string &bitmap_name, unsigned target_
 
     if (strstr(bitmap_name.c_str(), "toggle_on") != NULL && dark_mode) // ORCA only replace color of toggle button
         replaces["#009688"] = "#00675b";
+#ifdef D5X_ENABLE
+    D5X::Theme::add_svg_replacements(replaces, dark_mode); // D5X: AP3
+#endif
 
     if (!new_color.empty())
         replaces["\"#009688\""] = "\"" + new_color + "\"";

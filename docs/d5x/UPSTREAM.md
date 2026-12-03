@@ -81,6 +81,11 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/slic3r/GUI/Widgets/StateColor.cpp` | Include-Block, vor und in `darkModeColorFor2()`, in `lightModeColorFor()` | erst D5X-Farbtabelle (`src/d5x/theme`), dann Orcas Tabelle | Farben des D5X-Themes hell und dunkel; Werte aus `resources/d5x/themes/d5x_theme.json` | AP3 |
+| `src/slic3r/GUI/BitmapCache.cpp` | Include-Block, `load_svg()` vor `new_color` | `D5X::Theme::add_svg_replacements()` | Akzentfarben in den Symbolen | AP3 |
+| `src/libslic3r/Color.hpp` | `ColorRGB::ORCA()`, `ColorRGBA::ORCA()` | Petrol statt Türkis | Akzent im 3D-Fenster | AP3 |
+| `src/slic3r/GUI/ImGuiWrapper.cpp` | `COL_GREEN_LIGHT`, `COL_ORCA_DARK`, `COL_ORCA_HOVER`, `COL_ORCA_HOVER_DARK` | Petrol statt Türkis | Akzent in den Fenstern über der 3D-Ansicht | AP3 |
+| `src/libslic3r/utils.cpp` | `var()` | Bild aus `resources/d5x/images/` hat Vorrang vor `resources/images/` | Logo und Startbild, ohne Orca-Dateien zu ändern | AP3 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 

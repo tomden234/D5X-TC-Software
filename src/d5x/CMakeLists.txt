@@ -14,6 +14,9 @@ add_library(d5x_core STATIC
 target_include_directories(d5x_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_target_properties(d5x_core PROPERTIES FOLDER "d5x")
 
+# AP3: theme colours and their hooks.
+add_subdirectory(theme)
+
 # AP0 only provides the scaffold: d5x_core is not linked into the OrcaSlicer executable yet.
 # The first work package that calls into it links it with one marked line, listed in docs/d5x/UPSTREAM.md.
 

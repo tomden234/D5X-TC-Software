@@ -1,0 +1,346 @@
+{
+  "format": "d5x-theme-tokens",
+  "format_version": "0.2",
+  "license": "AGPL-3.0-or-later",
+  "id": "d5x_theme",
+  "name": "D5XSlicer – V3 Luftig mit Petrol als Hauptakzent",
+  "summary": "Farben aus D2/V3, angepasst an die Antworten D2-F1 bis D2-F8: Petrol = Hauptakzent, Orange = zweiter Akzent, gebrochenes Weiß, dunkle Kopfleiste, hell und dunkel.",
+  "default_theme": "light",
+  "brand": {
+    "product_name": "D5XSlicer",
+    "wordmark_template": "{product_name}",
+    "logo_symbol": "V2_logo_B",
+    "note": "Der Name ist nie Teil der Symbolgrafik; er wird als Text mit font.heading gesetzt und ist frei austauschbar (Generator-Option --name)."
+  },
+  "accent_choice": {
+    "main": "petrol",
+    "second": "orange",
+    "note": "color.*.accent2 (Petrol) ersetzt Orcas Türkis, color.*.accent (Orange) Orcas zweite Farbe. Im Dunkelmodus nutzt der Slicer für Flächen color.light.accent2, weil Orca weiße Schrift darauf setzt."
+  },
+  "layout": {
+    "topbar": "dark",
+    "sidebar": "rail+split",
+    "five_axis": "process_tab",
+    "main_tabs": [
+      "Startseite",
+      "Vorbereiten",
+      "Vorschau",
+      "Gerät",
+      "Projekt"
+    ],
+    "process_tabs": [
+      "Qualität",
+      "Festigkeit",
+      "Stützen",
+      "5 Achsen",
+      "Mehr"
+    ],
+    "density": "airy"
+  },
+  "font": {
+    "ui": {
+      "family": "Hanken Grotesk",
+      "fallback": [
+        "Segoe UI",
+        "sans-serif"
+      ],
+      "license": "OFL-1.1",
+      "render_stand_in": "Hanken Grotesk",
+      "file_stand_in": "HankenGrotesk"
+    },
+    "heading": {
+      "family": "Hanken Grotesk",
+      "weight": 700,
+      "fallback": [
+        "Segoe UI",
+        "sans-serif"
+      ],
+      "license": "OFL-1.1",
+      "render_stand_in": "Hanken Grotesk",
+      "file_stand_in": "HankenGrotesk"
+    },
+    "mono": {
+      "family": "Cascadia Mono",
+      "fallback": [
+        "JetBrains Mono",
+        "Consolas",
+        "monospace"
+      ],
+      "license": "OFL-1.1",
+      "render_stand_in": "Cascadia Mono",
+      "file_stand_in": "CascadiaMono"
+    }
+  },
+  "font_size": {
+    "caption": 11.5,
+    "small": 12.5,
+    "body": 14,
+    "body_large": 15,
+    "title": 16.5,
+    "headline": 21,
+    "display": 30,
+    "numeric_large": 30
+  },
+  "font_weight": {
+    "regular": 400,
+    "medium": 500,
+    "semibold": 600,
+    "bold": 700
+  },
+  "label": {
+    "text_transform": "none",
+    "letter_spacing_px": 0,
+    "weight": 600
+  },
+  "space": {
+    "xxs": 3,
+    "xs": 6,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32
+  },
+  "size": {
+    "titlebar_height": 56,
+    "statusbar_height": 28,
+    "sidebar_width": 290,
+    "rightbar_width": 330,
+    "row_height": 32,
+    "control_height": 32,
+    "button_height": 34,
+    "button_height_large": 44,
+    "icon": 18,
+    "icon_large": 24,
+    "tab_height": 38,
+    "touch_target": 44,
+    "swatch": 18
+  },
+  "radius": {
+    "none": 0,
+    "sm": 7,
+    "md": 10,
+    "lg": 14,
+    "pill": 999
+  },
+  "border_width": {
+    "hairline": 1,
+    "strong": 1.5,
+    "focus": 2,
+    "tab_indicator": 3
+  },
+  "elevation": {
+    "style": "cards",
+    "note": "Karten auf hellerem Grund statt Linien; im wx nur über eigene Paint-Routinen (abgerundete Flächen), Schatten nur im 3D-Fenster."
+  },
+  "icon": {
+    "style": "line-soft",
+    "stroke": 1.8,
+    "linecap": "round",
+    "linejoin": "round",
+    "grid": 24
+  },
+  "color": {
+    "light": {
+      "bg_app": "#EFF1F0",
+      "bg_titlebar": "#FAFBFA",
+      "fg_titlebar": "#1D2223",
+      "fg_titlebar_muted": "#566060",
+      "bg_panel": "#FAFBFA",
+      "bg_panel_alt": "#F1F3F2",
+      "bg_input": "#F4F6F5",
+      "bg_hover": "#E9EDEC",
+      "bg_selected": "#D6EAEA",
+      "border": "#DCE1E0",
+      "border_strong": "#869291",
+      "text": "#1D2223",
+      "text_muted": "#566060",
+      "text_disabled": "#A3ABAA",
+      "accent": "#DE6A14",
+      "accent_hover": "#EA7A26",
+      "accent_pressed": "#C95E10",
+      "accent_soft": "#FCE7D5",
+      "accent_text": "#A24C0C",
+      "text_on_accent": "#1D1A17",
+      "accent2": "#0A7A80",
+      "accent2_soft": "#D9ECEC",
+      "accent2_text": "#07686D",
+      "text_on_accent2": "#FFFFFF",
+      "print_bg": "#DE6A14",
+      "print_fg": "#1D1A17",
+      "brand_a": "#0A7A80",
+      "brand_b": "#DE6A14",
+      "success": "#276F45",
+      "success_soft": "#DCEFE3",
+      "warning": "#875800",
+      "warning_soft": "#F6EACB",
+      "danger": "#B3322B",
+      "danger_soft": "#F7DEDB",
+      "info": "#2D62A0",
+      "info_soft": "#DDE7F4",
+      "focus_ring": "#0A7A80",
+      "statusbar_bg": "#EFF1F0",
+      "statusbar_fg": "#3E4747",
+      "scrim": "#1D2223"
+    },
+    "dark": {
+      "bg_app": "#141718",
+      "bg_titlebar": "#1A1E1F",
+      "fg_titlebar": "#E6EBEA",
+      "fg_titlebar_muted": "#9DA8A6",
+      "bg_panel": "#1D2122",
+      "bg_panel_alt": "#242A2B",
+      "bg_input": "#22282A",
+      "bg_hover": "#2A3233",
+      "bg_selected": "#173A3B",
+      "border": "#2F3637",
+      "border_strong": "#6E7A79",
+      "text": "#E2E7E6",
+      "text_muted": "#9DA8A6",
+      "text_disabled": "#5C6665",
+      "accent": "#F08C3A",
+      "accent_hover": "#F49D55",
+      "accent_pressed": "#DC7A2C",
+      "accent_soft": "#3A2817",
+      "accent_text": "#F5A262",
+      "text_on_accent": "#1A1410",
+      "accent2": "#3BB2B0",
+      "accent2_soft": "#193536",
+      "accent2_text": "#5CC6C3",
+      "text_on_accent2": "#0E1415",
+      "print_bg": "#F08C3A",
+      "print_fg": "#1A1410",
+      "brand_a": "#3BB2B0",
+      "brand_b": "#F08C3A",
+      "success": "#66C28C",
+      "success_soft": "#173025",
+      "warning": "#E5B04F",
+      "warning_soft": "#352B16",
+      "danger": "#F07A6E",
+      "danger_soft": "#3B1F1C",
+      "info": "#7FA9E0",
+      "info_soft": "#1B2A3D",
+      "focus_ring": "#5CC6C3",
+      "statusbar_bg": "#141718",
+      "statusbar_fg": "#A8B2B0",
+      "scrim": "#000000"
+    }
+  },
+  "accent_sets": {
+    "petrol": {
+      "light": {
+        "accent": "#0A7A80",
+        "accent_hover": "#08696E",
+        "accent_pressed": "#06595D",
+        "accent_soft": "#D9ECEC",
+        "accent_text": "#07686D",
+        "text_on_accent": "#FFFFFF",
+        "bg_selected": "#D6EAEA",
+        "focus_ring": "#0A7A80"
+      },
+      "dark": {
+        "accent": "#3BB2B0",
+        "accent_hover": "#52C2BF",
+        "accent_pressed": "#2C9C9A",
+        "accent_soft": "#193536",
+        "accent_text": "#5CC6C3",
+        "text_on_accent": "#0E1415",
+        "bg_selected": "#173A3B",
+        "focus_ring": "#5CC6C3"
+      }
+    },
+    "orange": {
+      "light": {
+        "accent": "#DE6A14",
+        "accent_hover": "#EA7A26",
+        "accent_pressed": "#C95E10",
+        "accent_soft": "#FCE7D5",
+        "accent_text": "#A24C0C",
+        "text_on_accent": "#1D1A17",
+        "bg_selected": "#D6EAEA",
+        "focus_ring": "#0A7A80"
+      },
+      "dark": {
+        "accent": "#F08C3A",
+        "accent_hover": "#F49D55",
+        "accent_pressed": "#DC7A2C",
+        "accent_soft": "#3A2817",
+        "accent_text": "#F5A262",
+        "text_on_accent": "#1A1410",
+        "bg_selected": "#173A3B",
+        "focus_ring": "#5CC6C3"
+      }
+    },
+    "fuchsia_orange": {
+      "light": {
+        "accent": "#D3345A",
+        "accent_hover": "#BD2C4F",
+        "accent_pressed": "#A52545",
+        "accent_soft": "#F9DEE5",
+        "accent_text": "#B42A4C",
+        "text_on_accent": "#FFFFFF",
+        "bg_selected": "#F6D9E0",
+        "focus_ring": "#D3345A"
+      },
+      "dark": {
+        "accent": "#F0617F",
+        "accent_hover": "#F47A93",
+        "accent_pressed": "#DE4F6E",
+        "accent_soft": "#3A1A22",
+        "accent_text": "#F47D96",
+        "text_on_accent": "#1A0F12",
+        "bg_selected": "#3F1D26",
+        "focus_ring": "#F47D96"
+      }
+    }
+  },
+  "viewport": {
+    "light": {
+      "bg_top": "#F4F6F5",
+      "bg_bottom": "#DCE1E0",
+      "grid": "#A9B2B1",
+      "bed_pei": "#C9A65A",
+      "bed_edge": "#8C9096",
+      "overhang_warn": "#E8962E",
+      "overhang_crit": "#D2453A",
+      "ok": "#3E9A68",
+      "selection": "#0E9AA0",
+      "selection_part": "#DE6A14",
+      "collision": "#E0342C",
+      "tilt_axis": "#0E9AA0"
+    },
+    "dark": {
+      "bg_top": "#282E30",
+      "bg_bottom": "#121516",
+      "grid": "#343C3D",
+      "bed_pei": "#C9A65A",
+      "bed_edge": "#5E6369",
+      "overhang_warn": "#EBA04A",
+      "overhang_crit": "#E85A48",
+      "ok": "#5CC08A",
+      "selection": "#3BB2B0",
+      "selection_part": "#F08C3A",
+      "collision": "#F0483E",
+      "tilt_axis": "#3BB2B0"
+    }
+  },
+  "tool_demo_colors": {
+    "note": "Nur Beispiel-Filamentfarben für die Entwürfe (T0–T7); echte Farben kommen aus Toms Filamentliste.",
+    "T0": "#F1EEE7",
+    "T1": "#232325",
+    "T2": "#C3362C",
+    "T3": "#EDBE2F",
+    "T4": "#2D5DA8",
+    "T5": "#3D8C4C",
+    "T6": "#6B4426",
+    "T7": "#BFC6CC"
+  },
+  "wx_notes": {
+    "topbar": "Helle, höhere Kopfleiste (56 px) mit Reitern als Text + Unterstrich; Orca-Tabbar mit eigenen Maßen.",
+    "rail": "Schmale Symbolleiste links (Objekte, Filament, Teile, Suche) klappt die linke Leiste auf/zu: neuer wx-Container, mittlerer Aufwand.",
+    "cards": "Karten mit 14-px-Radius: eigene Paint-Routine je Abschnitt (StaticBox ersetzen); höherer Aufwand als V1.",
+    "touch": "Zeilen 32 px und Knöpfe 44 px passen für das 13,3-Zoll-Display; auf dem Laptop zeigt die Leiste dafür weniger Einstellungen gleichzeitig.",
+    "viewport": "Auswahl-Kontur Petrol, Teilauswahl Orange."
+  },
+  "note_used": "Der Slicer liest derzeit: accent, accent2, accent2_soft, bg_panel, bg_panel_alt, bg_input, bg_hover, bg_selected, border, text (je light und dark). Alles andere ist Vorgabe für spätere Schritte."
+}
