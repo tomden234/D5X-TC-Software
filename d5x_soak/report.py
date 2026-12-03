@@ -6,6 +6,7 @@ import html
 import re
 import shutil
 import subprocess
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -163,7 +164,11 @@ def protocol(st: Store) -> dict:
                             st.path("PROTOKOLL.html").resolve().as_uri()], capture_output=True, timeout=90)
         except subprocess.TimeoutExpired:
             pass
-        shutil.rmtree(st.path("edge"), ignore_errors=True)
+        for _ in range(10):                                # Edge helpers need a moment to let go of the profile
+            shutil.rmtree(st.path("edge"), ignore_errors=True)
+            if not st.path("edge").exists():
+                break
+            time.sleep(1)
     return d
 
 
