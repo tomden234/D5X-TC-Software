@@ -49,9 +49,9 @@ HeightRuleParams tip_radii(const DynamicPrintConfig &config)
     return p;
 }
 
-LayerTools as_sets(const LayerTools &printed)
+Slic3r::D5X::MultiNozzle::LayerTools as_sets(const Slic3r::D5X::MultiNozzle::LayerTools &printed)
 {
-    LayerTools sets(printed);
+    Slic3r::D5X::MultiNozzle::LayerTools sets(printed);
     for (auto &s : sets) {
         std::sort(s.begin(), s.end());
         s.erase(std::unique(s.begin(), s.end()), s.end());
