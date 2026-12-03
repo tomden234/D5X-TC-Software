@@ -81,6 +81,14 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/libslic3r/CMakeLists.txt` | nach `if(SLIC3R_PROFILE) … endif()` | `target_link_libraries(libslic3r PUBLIC d5x_multinozzle)` nur wenn ON | die Mehrdüsen-Einhängepunkte rufen das reine D5X-Modul `src/d5x/multinozzle` auf (keine Rückabhängigkeit auf libslic3r) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | Mehrdüsen-Slicing (`docs/d5x/MEHRDUESEN.md`) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::update_slicing_parameters()` | Werkzeugliste für `SlicingParameters::create_from_config()` aus `layer_height_tools_of_object()` statt `object_extruders()` | ein Werkzeug, das nur kombinierte Füllung druckt (z. B. 1,0-mm-Düse), begrenzt die Schichthöhe nicht mehr (Orca: Schnittmenge aller Düsen) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::slicing_parameters()` (statisch, Schichthöhen-Editor) | zusätzlicher D5X-Block nach `sort_remove_duplicates(object_extruders)`: dieselbe Regel | Editor und adaptive Schichthöhe sehen dieselben Grenzen wie das Slicen | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::combine_infill()` | Grenze der kombinierten Schicht aus `region_combination_limit()` (Düse des Werkzeugs, das die kombinierte Fläche druckt; bei grober Düse höchstens deren `max_layer_height`) und Gruppierung aus `plan_infill_combination()` (gleiche Schleife wie Orca) | „infill combination“ werkzeugübergreifend: Orca nahm die kleinere Düse von Füllung und Massivfüllung (0,4 mm) – die 1,0-mm-Füllung wurde nie kombiniert. Bei gleichen Düsen identisch mit Orca | AP11 |
+| `src/libslic3r/Print.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | wie oben | AP11 |
+| `src/libslic3r/Print.cpp` | `Print::validate()` nach der Prüfung „No extrusions“ | Warnungen aus `check_assignment()` (Düse passt nicht zur Schichthöhe, grobe Füllung ohne Kombination, Kombination < 2 Schichten); nur Warnungen, kein Abbruch | Mehrdüsen-Einstellungen sichtbar prüfen | AP11 |
+| `tests/CMakeLists.txt` | nach `add_subdirectory(filament_group)` | `add_subdirectory(d5x/multinozzle)` nur wenn ON | Catch2-Tests des Mehrdüsen-Moduls mit Orcas Test-Fixtures | AP11 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
@@ -90,6 +98,8 @@ Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gel
 | `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil D5X-TC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
 | `resources/profiles/D5X/**` | Drucker-, Prozess-, Filamentprofile, Bettmodell, Textur, Cover (`docs/d5x/DRUCKERPROFIL.md`). Reine Daten: auch bei `D5X_ENABLE=OFF` im Programm sichtbar | AP1 |
 | `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+| `tests/d5x/multinozzle/**` | AP11: Catch2-Tests (`d5x_multinozzle_tests`, CTest `d5x_multinozzle`), nur mit `D5X_ENABLE=ON` gebaut; nutzt `tests/fff_print/test_helpers.cpp` | AP11 |
+| `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`D5X-TC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
 
 Hinweise zu den Profildateien bei Orca-Updates:
 - Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit

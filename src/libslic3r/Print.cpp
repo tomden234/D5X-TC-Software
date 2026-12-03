@@ -111,6 +111,10 @@
 #include "PlaceholderParser.hpp"
 #include "SurfaceCollection.hpp"
 #include "BeltBrim.hpp"
+#ifdef D5X_ENABLE
+// D5X: AP11 multi-nozzle slicing (src/d5x/multinozzle, docs/d5x/MEHRDUESEN.md)
+#include "d5x/multinozzle/OrcaAdapter.hpp"
+#endif
 
 namespace fs = boost::filesystem;
 
@@ -2088,6 +2092,23 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
 
     if (extruders.empty())
         return { L("No extrusions under current settings.") };
+
+#ifdef D5X_ENABLE
+    // D5X: AP11 multi-nozzle - warn when a tool's nozzle does not fit the layer height it prints with
+    // (warnings only, slicing goes on).
+    {
+        const std::vector<D5X::MultiNozzle::ToolNozzle> d5x_nozzles = D5X::MultiNozzle::nozzles_from_config(m_config, this->is_BBL_printer());
+        for (const PrintObject *object : m_objects) {
+            std::set<std::string> d5x_messages;
+            for (const PrintRegion &region : object->all_regions())
+                for (const D5X::MultiNozzle::AssignmentIssue &issue : D5X::MultiNozzle::check_assignment(
+                         D5X::MultiNozzle::region_use_from_config(region.config(), m_config.filament_diameter.size(), this->has_brim()),
+                         d5x_nozzles, object->config().layer_height.value, D5X::MultiNozzle::combination_setting_from_config(region.config())))
+                    if (d5x_messages.insert(issue.message).second)
+                        warn(issue.message, "layer_height", object);
+        }
+    }
+#endif
 
     // A flow ratio of 0 would extrude nothing, and a nil one would write NaN extrusion lengths.
     {

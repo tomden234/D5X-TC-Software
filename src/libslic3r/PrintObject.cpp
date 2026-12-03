@@ -38,6 +38,10 @@
 #include "AABBTreeIndirect.hpp"
 #include "AABBTreeLines.hpp"
 #include "libslic3r.h"
+#ifdef D5X_ENABLE
+// D5X: AP11 multi-nozzle slicing (src/d5x/multinozzle, docs/d5x/MEHRDUESEN.md)
+#include "d5x/multinozzle/OrcaAdapter.hpp"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -4486,8 +4490,15 @@ void PrintObject::update_slicing_parameters()
               object_height = hr.object_height / shrinkage_compensation.z();
               belt_floor    = hr.floor_params;
           }
+#ifdef D5X_ENABLE
+          // D5X: AP11 multi-nozzle - a tool that only prints combined sparse infill (e.g. a 1.0 mm nozzle)
+          // does not limit the per layer height; its limit applies to the combined layer (combine_infill()).
+          m_slicing_params = SlicingParameters::create_from_config(pcfg, m_config, object_height,
+                                                                   D5X::MultiNozzle::layer_height_tools_of_object(*this), shrinkage_compensation);
+#else
           m_slicing_params = SlicingParameters::create_from_config(pcfg, m_config, object_height,
                                                                    this->object_extruders(), shrinkage_compensation);
+#endif
           // Populate belt floor parameters into slicing params for support clipping.
           m_slicing_params.belt_floor_shear_factor = belt_floor.shear_factor;
           m_slicing_params.belt_floor_from_axis    = belt_floor.from_axis;
@@ -4536,6 +4547,29 @@ SlicingParameters PrintObject::slicing_parameters(const DynamicPrintConfig &full
 		}
     sort_remove_duplicates(object_extruders);
     //FIXME add painting extruders
+#ifdef D5X_ENABLE
+    // D5X: AP11 multi-nozzle - same rule as PrintObject::update_slicing_parameters(): a tool that only prints
+    // combined sparse infill does not limit the layer height (layer height editor, adaptive layer height).
+    {
+        const bool d5x_brim = object_config.brim_type != btNoBrim && object_config.brim_width > 0.;
+        std::vector<D5X::MultiNozzle::RegionUse> d5x_regions;
+        std::vector<unsigned int>                d5x_volume_tools;
+        for (const ModelVolume *model_volume : model_object.volumes)
+            if (model_volume->is_model_part()) {
+                d5x_regions.push_back(D5X::MultiNozzle::region_use_from_config(
+                    region_config_from_model_volume(default_region_config, nullptr, *model_volume, filament_extruders, variant_index),
+                    filament_extruders, d5x_brim));
+                for (const std::pair<const t_layer_height_range, ModelConfig> &range_and_config : model_object.layer_config_ranges)
+                    d5x_regions.push_back(D5X::MultiNozzle::region_use_from_config(
+                        region_config_from_model_volume(default_region_config, &range_and_config.second.get(), *model_volume, filament_extruders, variant_index),
+                        filament_extruders, d5x_brim));
+                for (int extruder : model_volume->get_extruders())
+                    if (extruder > 0)
+                        d5x_volume_tools.push_back(unsigned(extruder - 1));
+            }
+        object_extruders = D5X::MultiNozzle::layer_height_tools(object_extruders, d5x_regions, d5x_volume_tools);
+    }
+#endif
 
     BeltTransformPipeline::BeltFloorParams belt_floor;
     if (object_max_z <= 0.f) {
@@ -4980,15 +5014,34 @@ void PrintObject::combine_infill()
 
         // Limit the number of combined layers to the maximum height allowed by this regions' nozzle.
         //FIXME limit the layer height to max_layer_height
+#ifdef D5X_ENABLE
+        // D5X: AP11 multi-nozzle - the combined layer is limited by the nozzle of the tool that prints it
+        // (not by the smaller of the sparse and solid infill tools) and, for a coarse infill tool, by that
+        // tool's max layer height. Same value as the Orca rule below when the nozzles are equal.
+        const double nozzle_diameter = D5X::MultiNozzle::region_combination_limit(
+            D5X::MultiNozzle::region_use_from_config(region.config(), this->print()->config().filament_diameter.size(), this->print()->has_brim()),
+            D5X::MultiNozzle::nozzles_from_config(this->print()->config(), this->print()->is_BBL_printer()),
+            D5X::MultiNozzle::combination_setting_from_config(region.config()));
+#else
         double nozzle_diameter = std::min(
             nozzle_diameter_for_filament(this->print()->config(), region.config().sparse_infill_filament_id.value, this->print()->is_BBL_printer()),
             nozzle_diameter_for_filament(this->print()->config(), region.config().internal_solid_filament_id.value, this->print()->is_BBL_printer()));
-        
+
         //Orca: Limit combination of infill to up to infill_combination_max_layer_height
         const double infill_combination_max_layer_height = region.config().infill_combination_max_layer_height.get_abs_value(nozzle_diameter);
         nozzle_diameter = infill_combination_max_layer_height > 0 ? std::min(infill_combination_max_layer_height, nozzle_diameter) : nozzle_diameter;
-        
+#endif
+
         // define the combinations
+#ifdef D5X_ENABLE
+        // D5X: AP11 the same grouping as below, from the tested D5X planner (a group is printed in its top layer).
+        std::vector<D5X::MultiNozzle::PlanLayer> d5x_plan_layers;
+        d5x_plan_layers.reserve(m_layers.size());
+        for (const Layer *layer : m_layers)
+            d5x_plan_layers.push_back({layer->height, layer->id() == 0});
+        m_print->throw_if_canceled();
+        const std::vector<size_t> combine = D5X::MultiNozzle::plan_infill_combination(d5x_plan_layers, nozzle_diameter);
+#else
         std::vector<size_t> combine(m_layers.size(), 0);
         {
             double current_height = 0.;
@@ -5015,6 +5068,7 @@ void PrintObject::combine_infill()
             // Append lower layers (if any) to uppermost layer.
             combine[m_layers.size() - 1] = num_layers;
         }
+#endif
 
         // loop through layers to which we have assigned layers to combine
         for (size_t layer_idx = 0; layer_idx < m_layers.size(); ++ layer_idx) {
