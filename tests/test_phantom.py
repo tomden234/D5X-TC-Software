@@ -92,3 +92,21 @@ def test_device_page_live_data_and_toolpath(client):
 def test_report_page_while_printing(client):
     c, ph = client
     assert "noch keinen Bericht" in c.get("/phantom/report/unbekannt.gcode").text
+
+
+def test_view_script_parses():
+    """The device page is one inline script: a syntax error there leaves the whole window empty."""
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    html = (Path(__file__).parents[1] / "d5x_soak" / "phantom_view.html").read_text(encoding="utf-8")
+    js = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)[-1]
+    r = subprocess.run([node, "--check", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr

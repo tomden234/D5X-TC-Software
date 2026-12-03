@@ -344,6 +344,34 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     def ansicht_bodies():
         return bodies()
 
+    @app.get("/ansicht/indx")
+    def ansicht_indx():
+        """Bondtech INDX toolhead (reference geometry, GPL-3.0, github.com/BondtechAB/INDX), tessellated by
+        tools/indx_mesh.py. Split into the dark body and the small metal parts. Placed so that the middle of the
+        tool's underside sits 3 mm above the nozzle tip (assumption: the simplified model has no nozzle)."""
+        import base64
+        import os
+
+        if "indx" not in view:
+            fn = Path(os.environ.get("D5X_INDX_MESH", r"C:\dev\cad\bondtech_indx\indx_mesh.npz"))
+            if not fn.is_file():
+                view["indx"] = {"available": False}
+            else:
+                z = np.load(fn)
+                V, F, part = z["v"], z["f"], z["part"]
+                ext = {}
+                for k in np.unique(part):
+                    vv = V[np.unique(F[part == k])]
+                    ext[int(k)] = float(np.linalg.norm(vv.max(0) - vv.min(0)))
+                small = np.array([ext[int(k)] < 22.0 for k in part])
+                b = V[V[:, 2] < V[:, 2].min() + 0.2]
+                anchor = [float((b[:, 0].min() + b[:, 0].max()) / 2), float((b[:, 1].min() + b[:, 1].max()) / 2), float(V[:, 2].min())]
+                enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
+                view["indx"] = {"available": True, "anchor": anchor, "lift": 3.0, "v": enc(V, np.float32),
+                                "parts": [{"color": "#2a2c30", "f": enc(F[~small], np.int32)}, {"color": "#b9bcc2", "f": enc(F[small], np.int32)}],
+                                "source": "Bondtech INDX reference geometry (INDX_simplified_1.19.step), GPL-3.0"}
+        return view["indx"]
+
     @app.get("/phantom/live")
     def live():
         names = bodies()["moving"]

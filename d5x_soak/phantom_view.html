@@ -45,6 +45,8 @@ table{border-collapse:collapse;width:100%}td{padding:3px 0;vertical-align:top}td
     <label><input type="checkbox" id="showFrame"> Rahmen/Kammer</label>
     <label><input type="checkbox" id="showPart" checked> Gedrucktes</label>
     <label><input type="checkbox" id="follow"> Düse folgen</label>
+    <label><input type="checkbox" id="showIndx" checked> Bondtech INDX</label>
+    <label><input type="checkbox" id="showOld"> V12-Kopf</label>
     <button id="home">Ansicht zurück</button>
     <button id="sm">SpaceMouse verbinden</button>
   </div>
@@ -120,7 +122,13 @@ function cone(){ const V=[0,0,0], F=[], n=24, r=5, h=14; for(let i=0;i<n;i++){co
 const NOZ = cone();
 function disc(r){ const V=[0,0,0, 0,0,-6], F=[], n=96; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(r*Math.cos(a), r*Math.sin(a), 0, r*Math.cos(a), r*Math.sin(a), -6);}
   for(let i=0;i<n;i++){const j=(i+1)%n, a=2+2*i, b=2+2*j; F.push(0,a,b, 1,b+1,a+1, a,a+1,b+1, a,b+1,b);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
-let PLATE = null;
+let PLATE = null, INDX = null;
+async function loadIndx(){ const D = await (await fetch('/ansicht/indx')).json(); if (!D.available) { $('showIndx').parentNode.style.display = 'none'; $('showOld').checked = true; return; }
+  const V = b64(D.v, Float32Array); INDX = {anchor: D.anchor, lift: D.lift, parts: D.parts.map(p => ({...meshVAO(V, b64(p.f, Int32Array)), col: hex(p.color)}))}; }
+// real nozzle: brass cone 0.4 mm tip, 6 mm wide, 5 mm high
+function nozzle(){ const V=[0,0,0], F=[], n=32; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(0.2*Math.cos(a),0.2*Math.sin(a),0.05, 3*Math.cos(a),3*Math.sin(a),3, 3*Math.cos(a),3*Math.sin(a),5);} V.push(0,0,5);
+  for(let i=0;i<n;i++){const j=(i+1)%n, a=1+3*i, b=1+3*j; F.push(0,a,b, a,a+1,b+1, a,b+1,b, a+1,a+2,b+2, a+1,b+2,b+1, a+2,3*n+1,b+2);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
+const BRASS = nozzle();
 // ------------------------------------------------------------------ scene data
 let bodies = [], moving = [], ready = false;
 async function loadBodies(){
@@ -184,7 +192,8 @@ if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x =
 window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.dev = {host: true}; $('sm').textContent = 'SpaceMouse aktiv (Slicer)'; } };
 function smStep(dt){ if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz);
-  pan(tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02));   // 3Dconnexion: y = push/pull (zoom), z = up/down orbit(rz * k * 2.5, -rx * k * 2.5); }
+  pan(tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02));   // 3Dconnexion: y = push/pull (zoom), z = up/down
+  orbit(rz * k * 2.5, -rx * k * 2.5); }
 // ------------------------------------------------------------------ live data: smooth by interpolating between samples
 const buf = [];   // {t, T:[...], tcp, move}
 let cur = {tcp:[0,0,50], move:-1, T:null}, last = null, serverDt = 0;
@@ -255,6 +264,7 @@ function frame(){
     const opaque = bodies.filter(b => b.a >= 1 && !b.hide), glass = bodies.filter(b => b.a < 1 && $('showFrame').checked);
     if (PLATE) { gl.uniformMatrix4fv(U('Mo'), false, M.I); gl.uniform4f(U('col'), 0.36, 0.40, 0.44, 1); gl.bindVertexArray(PLATE.vao); gl.drawElements(gl.TRIANGLES, PLATE.n, gl.UNSIGNED_INT, 0); }
     for (const b of opaque.concat(glass)) {
+      if (b.group === 'head' && !$('showOld').checked) continue;
       if (b.a < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       const Mo = (b.k >= 0 && cur.T) ? M.fromRt(cur.T.slice(b.k * 12, b.k * 12 + 12)) : M.I.slice();
       if (headShift && b.group === 'head') { Mo[12] += headShift[0]; Mo[13] += headShift[1]; Mo[14] += headShift[2]; }
@@ -263,14 +273,19 @@ function frame(){
       if (b.a < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
     }
   }
-  // nozzle tip: bright cone, drawn on top so it is always visible
-  if (cur.tcp) { gl.disable(gl.DEPTH_TEST); const k = Math.max(0.4, Math.min(4, cam.dist / 600));
+  // Bondtech INDX toolhead and the brass nozzle, exactly at the nozzle tip
+  if (cur.tcp && INDX && $('showIndx').checked) { const a = INDX.anchor, t = cur.tcp;
+    const Mo = [1,0,0,0, 0,1,0,0, 0,0,1,0, t[0]-a[0], t[1]-a[1], t[2]-a[2]+INDX.lift+2, 1];
+    for (const p of INDX.parts) { gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), p.col[0], p.col[1], p.col[2], 1); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); }
+    gl.uniformMatrix4fv(U('Mo'), false, [1,0,0,0, 0,1,0,0, 0,0,1,0, t[0], t[1], t[2], 1]); gl.uniform4f(U('col'), 0.80, 0.62, 0.25, 1); gl.bindVertexArray(BRASS.vao); gl.drawElements(gl.TRIANGLES, BRASS.n, gl.UNSIGNED_INT, 0); }
+  // marker for the tip when zoomed out: bright cone, drawn on top so it is always visible
+  if (cur.tcp && cam.dist > 350) { gl.disable(gl.DEPTH_TEST); const k = Math.max(0.4, Math.min(4, cam.dist / 600));
     const Mo = [k,0,0,0, 0,k,0,0, 0,0,k,0, cur.tcp[0], cur.tcp[1], cur.tcp[2], 1];
     gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), 0.95, 0.15, 0.1, 1); gl.bindVertexArray(NOZ.vao); gl.drawElements(gl.TRIANGLES, NOZ.n, gl.UNSIGNED_INT, 0); }
   gl.bindVertexArray(null);
   requestAnimationFrame(frame);
 }
-loadBodies().catch(x => $('state').textContent = 'Modell nicht geladen: ' + x);
+loadIndx().catch(() => {}); loadBodies().catch(x => $('state').textContent = 'Modell nicht geladen: ' + x);
 poll(); requestAnimationFrame(frame);
 </script>
 </body>
