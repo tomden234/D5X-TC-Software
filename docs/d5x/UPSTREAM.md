@@ -99,6 +99,9 @@ CMake-Dateien, nur mit `D5X_ENABLE=ON`).
 | `src/libslic3r/Print.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | wie oben | AP11 |
 | `src/libslic3r/Print.cpp` | `Print::validate()` nach der Prüfung „No extrusions“ | Warnungen aus `check_assignment()` (Düse passt nicht zur Schichthöhe, grobe Füllung ohne Kombination, Kombination < 2 Schichten); nur Warnungen, kein Abbruch | Mehrdüsen-Einstellungen sichtbar prüfen | AP11 |
 | `tests/CMakeLists.txt` | nach `add_subdirectory(filament_group)` | `add_subdirectory(d5x/multinozzle)` nur wenn ON | Catch2-Tests des Mehrdüsen-Moduls mit Orcas Test-Fixtures | AP11 |
+| `src/slic3r/CMakeLists.txt` | nach `target_link_libraries(libslic3r_gui …)` | `target_sources(libslic3r_gui … src/d5x/gui/FiveAxisPanel.*)` und `target_link_libraries(libslic3r_gui d5x_fiveaxis)` nur wenn ON | Reiter „5 Achsen“ und seine Algorithmenbibliothek (`src/d5x/fiveaxis`); `target_sources` statt `SLIC3R_GUI_SOURCES`, weil `source_group(TREE …)` nur Dateien unter `src/slic3r` erlaubt | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/gui/FiveAxisPanel.hpp"` nur wenn ON | Reiter „5 Achsen“ | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, vor `//BBS add pages` (Device) | `m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(…), _L("5 Axes"), "tab_auxiliary_active")` nur wenn ON und Editor | eigener Reiter (E3); landet nach Vorbereiten/Vorschau/Gerät, weil `show_device()` „Gerät“ hinter „Vorschau“ neu einsetzt; Symbol vorläufig von „Project“ (AP3) | AP7 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 

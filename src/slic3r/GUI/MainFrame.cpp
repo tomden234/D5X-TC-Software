@@ -159,6 +159,9 @@
 #include "slic3r/GUI/Widgets/SideButton.hpp"
 #include "slic3r/plugin/host/PluginPages.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/gui/FiveAxisPanel.hpp" // D5X: "5 Axes" tab (AP7)
+#endif
 #include <wx/defs.h>
 #include <cassert>
 #include <wx/display.h>
@@ -1605,6 +1608,14 @@ void MainFrame::init_tabpanel() {
 #endif
 
     create_preset_tabs();
+
+#ifdef D5X_ENABLE
+    // D5X: "5 Axes" tab (AP7: overhang analysis, tilt proposal, orientation, twin verdict, preview).
+    // Ends up after Prepare/Preview/Device: update_layout() inserts Prepare/Preview after Home and
+    // show_device() re-inserts Device after Preview.
+    if (wxGetApp().is_editor())
+        m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(m_tabpanel), _L("5 Axes"), "tab_auxiliary_active");
+#endif
 
         //BBS add pages
     m_monitor_page = new LazyPage<MonitorPanel>(m_tabpanel, TAB_ID_MONITOR, 20);

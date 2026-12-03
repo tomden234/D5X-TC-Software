@@ -50,6 +50,11 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/data/` | Twin-Referenzdaten, exportierte Orca-Einstellungen des D5X-Profils (0,20 mm, PLA) |
 
 
+| `fiveaxis/` | AP7: Bibliothek `d5x_fiveaxis` (Überhanganalyse, Kippwinkel-Vorschlag je Abschnitt, Aufteilung Bett/Kopf nach R1-F9 → I3-Wörter A/B/P/Q, automatisches Orientieren, Prüfung im Digital Twin, Analysebericht I5), Kommandozeile `d5x_fiveaxis_cli`, Catch2-Tests (`d5x_fiveaxis`), Twin-Integrationstest `tests/test_twin_integration.py`, Bilder `tools/make_ap7_images.py`. Baut auch eigenständig in wenigen Minuten (siehe `fiveaxis/CMakeLists.txt`) |
+| `gui/FiveAxisPanel.*` | AP7: Reiter „5 Achsen“ (Platzhalter-Stil), in `libslic3r_gui` über einen markierten Eintrag in `src/slic3r/CMakeLists.txt`, eingehängt in `MainFrame::init_tabpanel()` |
+
+Die I5-Schnittstelle (Entwurf) liegt als JSON Schema in `resources/d5x/i5/analysis_report.schema.json`.
+
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
 
