@@ -12,6 +12,7 @@
 		"D5X-TC: abrasive material, use an abrasion-resistant INDX nozzle. Dry before use."
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle"
+		"D5X-TC 0.4 nozzle",
+		"D5X-TC Mixed nozzles"
 	]
 }

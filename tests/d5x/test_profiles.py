@@ -42,11 +42,13 @@ GCODE_CPP = REPO / "src" / "libslic3r" / "GCode.cpp"
 MATERIAL_CPP = REPO / "src" / "libslic3r" / "MaterialType.cpp"
 
 MACHINE = "D5X-TC 0.4 nozzle"
+MACHINE_MIXED = "D5X-TC Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
 MACHINE_MODEL = "D5X-TC"
 TOOLS = 8
 BED_MAX_TEMP = 120          # KONTEXT.md / AP1 prompt: heated bed up to 120 C (not part of I1)
 PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @D5X-TC": 0.12, "0.20mm Standard @D5X-TC": 0.20,
                          "0.28mm Extra Draft @D5X-TC": 0.28}
+PROCESS_MIXED = {"0.12mm Mixed Detail @D5X-TC": 0.12, "0.20mm Mixed Infill @D5X-TC": 0.20}   # AP11
 FILAMENT_TYPES = {"PLA", "PETG", "ABS", "ASA", "PA-CF"}
 CUSTOM_GCODE_KEYS = ("machine_start_gcode", "machine_end_gcode", "change_filament_gcode",
                      "before_layer_change_gcode", "layer_change_gcode", "machine_pause_gcode")
@@ -186,8 +188,8 @@ def test_inheritance_resolves(bundle, ofl):
 
 def test_expected_presets(bundle):
     assert set(bundle["machine_model"]) == {MACHINE_MODEL}
-    assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE}
-    assert {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"} == set(PROCESS_LAYER_HEIGHTS)
+    assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE, MACHINE_MIXED}
+    assert {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"} ==         set(PROCESS_LAYER_HEIGHTS) | set(PROCESS_MIXED)
     assert {n for n, d in bundle["filament"].items() if d.get("instantiation") == "true"} == {
         f"Generic {t} @D5X-TC" for t in FILAMENT_TYPES}
 
@@ -475,7 +477,7 @@ def test_filaments(bundle, ofl, i1, material_chamber_ranges):
         cfg = resolve(name, "filament", bundle, ofl)
         ftype = first(cfg["filament_type"])
         seen_types.add(ftype)
-        assert data["compatible_printers"] == [MACHINE]
+        assert data["compatible_printers"] == [MACHINE, MACHINE_MIXED]
         # temperatures come from Orca's generic profiles, D5X does not override them
         for key in ("nozzle_temperature", "nozzle_temperature_initial_layer", "hot_plate_temp",
                     "hot_plate_temp_initial_layer"):

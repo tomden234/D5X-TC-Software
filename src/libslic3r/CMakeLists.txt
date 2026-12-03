@@ -815,6 +815,11 @@ if(SLIC3R_PROFILE)
     target_link_libraries(libslic3r PRIVATE Shiny)
 endif()
 
+# D5X: AP11 multi-nozzle slicing module (src/d5x/multinozzle), called from the D5X hooks in libslic3r.
+if (D5X_ENABLE)
+    target_link_libraries(libslic3r PUBLIC d5x_multinozzle)
+endif ()
+
 if (WIN32)
     # Public, since BlacklistedLibraryCheck.hpp includes windows.h. Empty
     # WIN32_LEAN_AND_MEAN matches the sources that define it themselves; bare

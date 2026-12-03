@@ -91,6 +91,14 @@ Verlinkung: `d5x_cmyk` wird aus `src/d5x/cmyk/CMakeLists.txt` mit
 CMake-Dateien, nur mit `D5X_ENABLE=ON`).
 | `src/slic3r/GUI/MainFrame.cpp` | Include-Block (nach `NetworkTestDialog.hpp`) | `#include "d5x/color/gui/ColorToolsDialog.hpp"` nur wenn ON | Dialog „D5X colour tools“ | AP4 |
 | `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_menubar_as_editor()`, Menü „Bearbeiten“ nach „Deselect All“ | Trenner + Eintrag „D5X colour tools…“ → `D5X::Color::ColorToolsDialog::show_dialog(this)`, dazu `schedule_screenshot(this)` (wirkt nur mit Umgebungsvariable `D5X_COLOR_TOOLS_SCREENSHOT`, Doku-/Testaufnahmen) nur wenn ON | Farbwerkzeuge (Farbreduktion, Regler Farbtreue ↔ Wechsel, Mischfarben, Werkzeugzuordnung G9); Platzhalter-Ort bis AP3 (D2: im Mal-Gizmo) | AP4 |
+| `src/libslic3r/CMakeLists.txt` | nach `if(SLIC3R_PROFILE) … endif()` | `target_link_libraries(libslic3r PUBLIC d5x_multinozzle)` nur wenn ON | die Mehrdüsen-Einhängepunkte rufen das reine D5X-Modul `src/d5x/multinozzle` auf (keine Rückabhängigkeit auf libslic3r) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | Mehrdüsen-Slicing (`docs/d5x/MEHRDUESEN.md`) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::update_slicing_parameters()` | Werkzeugliste für `SlicingParameters::create_from_config()` aus `layer_height_tools_of_object()` statt `object_extruders()` | ein Werkzeug, das nur kombinierte Füllung druckt (z. B. 1,0-mm-Düse), begrenzt die Schichthöhe nicht mehr (Orca: Schnittmenge aller Düsen) | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::slicing_parameters()` (statisch, Schichthöhen-Editor) | zusätzlicher D5X-Block nach `sort_remove_duplicates(object_extruders)`: dieselbe Regel | Editor und adaptive Schichthöhe sehen dieselben Grenzen wie das Slicen | AP11 |
+| `src/libslic3r/PrintObject.cpp` | `PrintObject::combine_infill()` | Grenze der kombinierten Schicht aus `region_combination_limit()` (Düse des Werkzeugs, das die kombinierte Fläche druckt; bei grober Düse höchstens deren `max_layer_height`) und Gruppierung aus `plan_infill_combination()` (gleiche Schleife wie Orca) | „infill combination“ werkzeugübergreifend: Orca nahm die kleinere Düse von Füllung und Massivfüllung (0,4 mm) – die 1,0-mm-Füllung wurde nie kombiniert. Bei gleichen Düsen identisch mit Orca | AP11 |
+| `src/libslic3r/Print.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | wie oben | AP11 |
+| `src/libslic3r/Print.cpp` | `Print::validate()` nach der Prüfung „No extrusions“ | Warnungen aus `check_assignment()` (Düse passt nicht zur Schichthöhe, grobe Füllung ohne Kombination, Kombination < 2 Schichten); nur Warnungen, kein Abbruch | Mehrdüsen-Einstellungen sichtbar prüfen | AP11 |
+| `tests/CMakeLists.txt` | nach `add_subdirectory(filament_group)` | `add_subdirectory(d5x/multinozzle)` nur wenn ON | Catch2-Tests des Mehrdüsen-Moduls mit Orcas Test-Fixtures | AP11 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
@@ -112,6 +120,9 @@ Hinweise zu AP4 (Farbwerkzeuge, `src/d5x/color`):
   `bbs_3mf.cpp` schreibt/liest beliebige `model_info->metadata_items` schon heute (keine Änderung nötig).
 - Die Texte des Dialogs (`_L(...)`) stehen noch nicht in `localization/i18n/list.txt` (Orca-Datei; das
   OFF-Prüfskript würde die Änderung melden). Nachtragen zusammen mit den deutschen Übersetzungen (AP3).
+| `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+| `tests/d5x/multinozzle/**` | AP11: Catch2-Tests (`d5x_multinozzle_tests`, CTest `d5x_multinozzle`), nur mit `D5X_ENABLE=ON` gebaut; nutzt `tests/fff_print/test_helpers.cpp` | AP11 |
+| `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`D5X-TC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
 
 Hinweise zu den Profildateien bei Orca-Updates:
 - Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit

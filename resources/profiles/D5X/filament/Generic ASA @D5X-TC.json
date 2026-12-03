@@ -9,6 +9,7 @@
 		"50"
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle"
+		"D5X-TC 0.4 nozzle",
+		"D5X-TC Mixed nozzles"
 	]
 }
