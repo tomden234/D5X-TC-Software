@@ -31,8 +31,16 @@ struct Filament
     Rgb effective_linear() const;
 };
 
+// Model of the side-wall colour of a layer mix.
+enum class WallModel
+{
+    YuleNielsen, // plain Yule-Nielsen average
+    PrusaFdm     // Yule-Nielsen plus the corrections of prusa-fdm-mixer, fitted to measured prints
+};
+
 struct MixParameters
 {
+    WallModel wall_model = WallModel::PrusaFdm;
     // Yule-Nielsen exponent of the side-wall (stripe) model. 1 = purely additive (partitive) averaging
     // of the stripes, larger = light diffuses through neighbouring stripes, the result gets darker and
     // more "subtractive". 3 is the value Prusa ColorMix uses for Prusament PLA (R1 [Q54]); it is

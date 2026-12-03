@@ -41,7 +41,7 @@ Json filament_set_to_json(const FilamentSet &set)
     j["version"] = FORMAT_VERSION;
     j["id"] = set.id;
     j["name"] = set.name;
-    j["model"] = {{"type", "yule_nielsen_rgb"},
+    j["model"] = {{"type", set.params.wall_model == WallModel::PrusaFdm ? "prusa_fdm" : "yule_nielsen_rgb"},
                   {"n", set.params.n},
                   {"n_assumed", set.params.n_assumed},
                   {"layer_height_mm", set.params.layer_height_mm},
@@ -82,6 +82,10 @@ FilamentSet filament_set_from_json(const Json &j)
     s.name = get_or<std::string>(j, "name", "");
     if (j.contains("model")) {
         const Json &m = j["model"];
+        const std::string type = get_or<std::string>(m, "type", "yule_nielsen_rgb");
+        if (type != "prusa_fdm" && type != "yule_nielsen_rgb")
+            throw std::runtime_error("unknown colour model in the filament set: " + type);
+        s.params.wall_model = type == "prusa_fdm" ? WallModel::PrusaFdm : WallModel::YuleNielsen;
         s.params.n = get_or<double>(m, "n", s.params.n);
         s.params.n_assumed = get_or<bool>(m, "n_assumed", s.params.n_assumed);
         s.params.layer_height_mm = get_or<double>(m, "layer_height_mm", s.params.layer_height_mm);
@@ -396,6 +400,8 @@ Json ap4_mix_recipes_to_json(const FilamentSet &set, const std::vector<MixRecipe
              {{"ap12",
                {{"filament_set", set.id},
                 {"slider", slider},
+                // The exchange format only knows "yule_nielsen"; this is the model the colours come from.
+                {"wall_model", set.params.wall_model == WallModel::PrusaFdm ? "prusa_fdm" : "yule_nielsen_rgb"},
                 {"layer_height_mm", set.params.layer_height_mm},
                 {"calibration_date", set.calibration.date.empty() ? Json(nullptr) : Json(set.calibration.date)}}}}}};
 }

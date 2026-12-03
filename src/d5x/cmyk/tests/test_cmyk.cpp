@@ -249,6 +249,7 @@ TEST(mix_model_basics)
         const Rgb c = linear_to_srgb(mix_wall_linear(s, make_recipe({{f.tool, 1}})));
         CHECK(to_hex(c) == f.color_hex);
     }
+    s.params.wall_model = WallModel::YuleNielsen;
     // n = 1: plain average of linear RGB.
     s.params.n = 1.;
     const Rgb a = s.by_tool(0)->effective_linear(), b = s.by_tool(2)->effective_linear();
@@ -277,6 +278,55 @@ TEST(mix_model_basics)
         CHECK(L > last_L);
         last_L = L;
     }
+}
+
+// Reference values of cpp/test_prusa_fdm_mixer.cpp (prusa-fdm-mixer, MIT, commit bc3e3efb).
+TEST(mix_model_prusa_fdm_reference)
+{
+    struct Ref { const char *a; double ra; const char *b; const char *expected; };
+    const Ref refs[] = {
+        {"#009bc3", 0.50, "#f6b921", "#519e5f"}, {"#c9378c", 0.50, "#f6b921", "#cc6545"},
+        {"#009bc3", 0.50, "#c9378c", "#4a5e94"}, {"#252e2e", 0.50, "#e4e4e5", "#636363"},
+        {"#007a9d", 0.50, "#b32326", "#434446"}, {"#007a9d", 0.75, "#f6b921", "#1e7c6f"},
+        {"#347644", 0.75, "#e2deda", "#4f7e5a"},
+    };
+    for (const Ref &r : refs) {
+        FilamentSet s;
+        Filament a, b;
+        a.tool = 0;
+        a.color_hex = r.a;
+        b.tool = 1;
+        b.color_hex = r.b;
+        s.filaments = {a, b};
+        CHECK(s.params.wall_model == WallModel::PrusaFdm);
+        const Lab got = linear_to_lab(mix_wall_linear(s, {{0, r.ra}, {1, 1. - r.ra}}));
+        Rgb want;
+        CHECK(parse_hex(r.expected, want));
+        const double de = delta_e2000(got, srgb_to_lab(want));
+        CHECK_INFO(de < 1., std::string(r.a) + " + " + r.b + ": " + std::to_string(de));
+        // The same filament listed twice is one component.
+        const Lab split = linear_to_lab(mix_wall_linear(s, {{0, r.ra / 2}, {0, r.ra / 2}, {1, 1. - r.ra}}));
+        CHECK(delta_e2000(got, split) < 1e-6);
+        // Pure filament: unchanged.
+        CHECK(to_hex(linear_to_srgb(mix_wall_linear(s, {{0, 1.}, {1, 0.}}))) == to_hex(linear_to_srgb(a.effective_linear())));
+    }
+}
+
+TEST(wall_model_json)
+{
+    FilamentSet s = default_cmykw_set();
+    CHECK(filament_set_from_json(filament_set_to_json(s)).params.wall_model == WallModel::PrusaFdm);
+    s.params.wall_model = WallModel::YuleNielsen;
+    CHECK(filament_set_from_json(filament_set_to_json(s)).params.wall_model == WallModel::YuleNielsen);
+    auto j = filament_set_to_json(s);
+    j["model"]["type"] = "other";
+    bool threw = false;
+    try {
+        filament_set_from_json(j);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 TEST(mix_model_top_surface)

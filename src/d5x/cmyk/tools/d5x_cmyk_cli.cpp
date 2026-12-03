@@ -17,6 +17,7 @@
 //   d5x_cmyk_cli orca-config --set set.json --recipes result.json [--sublayers] --out orca.json
 //   d5x_cmyk_cli export-ap4  --set set.json --recipes result.json --out mix_recipes.json   (AP4 format)
 //   d5x_cmyk_cli cost        --set set.json --changes N
+//   d5x_cmyk_cli validate    --data fitting-set.jsonl   (wall models against measured mixes)
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/cmyk/Calibration.hpp"
 #include "d5x/cmyk/CmykJson.hpp"
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
@@ -326,6 +328,53 @@ int run(const Args &a)
             slot_list.push_back({{"filament_id", MAX_TOOLS + int(i) + 1}, {"recipe", slots[i].to_string()},
                                  {"colour", slot_colours[i]}});
         write_out(a, {{"physical_count", cfg.physical_count}, {"slots", slot_list}, {"options", opts}});
+        return 0;
+    }
+    if (a.command == "validate") {
+        // Compares the wall models with measured mixes (JSON lines of prusa-fdm-mixer/data:
+        // {"lab":{L,a,b},"combinations":[{"hex","ratio"},...]}). Pure filaments are skipped.
+        std::ifstream in(a.need("data"));
+        if (!in)
+            throw std::runtime_error("cannot open --data");
+        std::map<std::string, std::map<int, std::vector<double>>> errors; // model -> components -> dE00
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.find('{') == std::string::npos)
+                continue;
+            const Json j = Json::parse(line);
+            FilamentSet s;
+            std::vector<std::pair<int, double>> tf;
+            for (const Json &c : j.at("combinations")) {
+                Filament f;
+                f.tool = int(s.filaments.size());
+                f.color_hex = c.at("hex").get<std::string>();
+                s.filaments.push_back(f);
+                tf.emplace_back(f.tool, c.at("ratio").get<double>());
+            }
+            if (tf.size() < 2)
+                continue;
+            const Lab want{j["lab"]["L"].get<double>(), j["lab"]["a"].get<double>(), j["lab"]["b"].get<double>()};
+            auto add = [&](const char *name, WallModel m, double n) {
+                s.params.wall_model = m;
+                s.params.n = n;
+                errors[name][int(tf.size())].push_back(delta_e2000(linear_to_lab(mix_wall_linear(s, tf)), want));
+            };
+            add("linear_average", WallModel::YuleNielsen, 1.);
+            add("yule_nielsen_n3", WallModel::YuleNielsen, 3.);
+            add("prusa_fdm", WallModel::PrusaFdm, 3.);
+        }
+        Json out = Json::object();
+        for (auto &[name, groups] : errors)
+            for (auto &[k, v] : groups) {
+                std::sort(v.begin(), v.end());
+                double sum = 0.;
+                for (double e : v)
+                    sum += e;
+                const size_t h = v.size() / 2;
+                out[name][std::to_string(k) + "_components"] = {{"count", v.size()}, {"mean", sum / double(v.size())},
+                    {"median", v.size() % 2 ? v[h] : 0.5 * (v[h - 1] + v[h])}, {"max", v.back()}};
+            }
+        write_out(a, out);
         return 0;
     }
     if (a.command == "cost") {
