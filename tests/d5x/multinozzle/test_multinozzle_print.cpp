@@ -129,7 +129,10 @@ TEST_CASE("Mixed nozzles: line width of every feature comes from the nozzle of i
     Model       model = sign_model();
     Print       print;
     SliceOutput out;
-    slice(model, mixed_config(0.12), print, out);
+    DynamicPrintConfig config = mixed_config(0.12);
+    // Arachne varies the wall width next to the lettering (0.32..0.43 mm), the classic walls do not.
+    config.set_deserialize_strict({{"wall_generator", "classic"}});
+    slice(model, config, print, out);
     const GCodeTrace t = trace_of(out.gcode);
 
     std::map<int, std::set<std::string>> roles_per_tool;
@@ -203,7 +206,8 @@ TEST_CASE("Mixed nozzles: coarse infill is combined over 0.6 mm and printed in t
         const std::size_t object_layers = print.objects().front()->layers().size();
         const std::size_t infill_layers = object_layers - 3 - 4;
         INFO("layers " << object_layers << ", with T6 " << sparse_layers_t6.size() << ", combined " << combined_layers.size());
-        CHECK(sparse_layers_t6.size() <= infill_layers / group + 3);
+        // up to group - 1 layers next to each shell do not fill a whole group
+        CHECK(sparse_layers_t6.size() <= infill_layers / group + 2 * (group - 1));
         CHECK(combined_layers.size() >= infill_layers / group - 2);
         // height rule on the real G-code
         CHECK(check_height_rule(t.extrusions, tip_radii(config)).empty());
