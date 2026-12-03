@@ -131,7 +131,7 @@ private:
 };
 
 ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
-    : wxDialog(parent, wxID_ANY, _L("D5X colour tools"), wxDefaultPosition, wxSize(1100, 720),
+    : wxDialog(parent, wxID_ANY, _L("D5X colour tools"), wxDefaultPosition, wxSize(1180, 720),
                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
     SetBackgroundColour(wxColour(250, 250, 248));
@@ -397,8 +397,8 @@ void ColorToolsDialog::build_ui()
     row2->Add(m_use_mixes, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     auto *auto_btn = new wxButton(src_box->GetStaticBox(), wxID_ANY, _L("Assign automatically"));
     auto_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_auto_map(); });
-    row2->Add(auto_btn, 0);
     src_box->Add(row2, 0, wxEXPAND | wxALL, 4);
+    src_box->Add(auto_btn, 0, wxEXPAND | wxALL, 4); // own row: it was cut off in a narrow column
     m_sources_list->Bind(wxEVT_LIST_ITEM_SELECTED, [this](wxListEvent &e) {
         const long i = e.GetIndex();
         if (i < 0 || size_t(i) >= m_sources.size()) return;
@@ -406,6 +406,7 @@ void ColorToolsDialog::build_ui()
         auto it = std::find(ids.begin(), ids.end(), m_sources[size_t(i)].target);
         m_target_choice->SetSelection(it == ids.end() ? wxNOT_FOUND : int(it - ids.begin()));
     });
+    src_box->SetMinSize(wxSize(FromDIP(350), -1));
     cols->Add(src_box, 1, wxEXPAND | wxALL, 4);
 
     // --- Slider fidelity <-> changes (G7)
@@ -457,7 +458,7 @@ void ColorToolsDialog::build_ui()
     root->Add(btns, 0, wxEXPAND | wxALL, 8);
 
     SetSizer(root);
-    SetMinSize(wxSize(1000, 600));
+    SetMinSize(wxSize(1140, 600));
     Layout();
     CenterOnParent();
 }
