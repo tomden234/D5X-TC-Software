@@ -57,32 +57,6 @@ wxString level_text(FA::Level l)
 
 wxString num(double v, int prec = 1) { return wxString::Format("%.*f", prec, v); }
 
-// 2D convex hull (monotone chain) of points (x, y)
-std::vector<Eigen::Vector2d> hull2d(std::vector<Eigen::Vector2d> p)
-{
-    if (p.size() < 3)
-        return p;
-    std::sort(p.begin(), p.end(), [](const Eigen::Vector2d &a, const Eigen::Vector2d &b) {
-        return a.x() < b.x() || (a.x() == b.x() && a.y() < b.y());
-    });
-    std::vector<Eigen::Vector2d> h(2 * p.size());
-    size_t                       k     = 0;
-    auto                         cross = [](const Eigen::Vector2d &o, const Eigen::Vector2d &a, const Eigen::Vector2d &b) {
-        return (a.x() - o.x()) * (b.y() - o.y()) - (a.y() - o.y()) * (b.x() - o.x());
-    };
-    for (size_t i = 0; i < p.size(); ++i) {
-        while (k >= 2 && cross(h[k - 2], h[k - 1], p[i]) <= 0)
-            --k;
-        h[k++] = p[i];
-    }
-    for (size_t i = p.size() - 1, t = k + 1; i > 0; --i) {
-        while (k >= t && cross(h[k - 2], h[k - 1], p[i - 1]) <= 0)
-            --k;
-        h[k++] = p[i - 1];
-    }
-    h.resize(k - 1);
-    return h;
-}
 } // namespace
 
 // ---------------------------------------------------------------- schematic animation (side view)
@@ -135,13 +109,11 @@ private:
             return Eigen::Vector2d(hor.dot(w), w.z());
         };
         // part silhouette (vertices below the current layer darker = already printed)
-        std::vector<Eigen::Vector2d> all, printed;
+        std::vector<Eigen::Vector2d> all;
         const size_t step = std::max<size_t>(1, m_mesh->vertices.size() / 20000);
         const FA::Vec3d d = seg.pose.build_dir;
         for (size_t i = 0; i < m_mesh->vertices.size(); i += step) {
             all.push_back(proj(m_mesh->vertices[i]));
-            if (d.dot(m_mesh->vertices[i]) <= d.dot(kf.tcp_bed))
-                printed.push_back(proj(m_mesh->vertices[i]));
         }
         // view box: bed plate +-(part extent + margin), head length 90 mm
         double xmin = 1e300, xmax = -1e300, ymin = 1e300, ymax = -1e300;
@@ -156,8 +128,9 @@ private:
         xmax += 0.6 * span;
         ymin -= 0.3 * span;
         ymax += 0.9 * span;
-        const double s  = std::min((sz.x - 20) / (xmax - xmin), (sz.y - 40) / (ymax - ymin));
-        auto         px = [&](const Eigen::Vector2d &p) {
+        const int    top = 3 * (GetTextExtent("Ag").GetHeight() + 2) + 6; // room for the text lines
+        const double s   = std::min((sz.x - 20) / (xmax - xmin), (sz.y - top - 30) / (ymax - ymin));
+        auto         px  = [&](const Eigen::Vector2d &p) {
             return wxPoint(int(10 + (p.x() - xmin) * s), int(sz.y - 30 - (p.y() - ymin) * s));
         };
         // bed plate (radius from the part extent, the real plate is 440 mm)
@@ -165,19 +138,23 @@ private:
         dc.SetPen(wxPen(wxColour(120, 120, 120), 3));
         dc.DrawLine(px(proj(-r_bed * FA::Vec3d(std::cos(az), std::sin(az), 0))), px(proj(r_bed * FA::Vec3d(std::cos(az), std::sin(az), 0))));
         // part
-        auto draw_poly = [&](const std::vector<Eigen::Vector2d> &pts, const wxColour &c) {
-            auto h = hull2d(pts);
-            if (h.size() < 3)
-                return;
-            std::vector<wxPoint> w;
-            for (const auto &p : h)
-                w.push_back(px(p));
-            dc.SetPen(wxPen(c.ChangeLightness(80)));
+        // projected triangles: exact silhouette (also for concave parts); printed = below the current layer plane
+        const double cut   = d.dot(kf.tcp_bed);
+        const size_t fstep = std::max<size_t>(1, m_mesh->faces.size() / 30000);
+        const wxColour c_new(236, 236, 236), c_done(150, 170, 190);
+        for (int pass = 0; pass < 2; ++pass) {
+            const wxColour &c = pass == 0 ? c_new : c_done;
+            dc.SetPen(wxPen(c));
             dc.SetBrush(wxBrush(c));
-            dc.DrawPolygon(int(w.size()), w.data());
-        };
-        draw_poly(all, wxColour(215, 215, 215));
-        draw_poly(printed, wxColour(150, 170, 190));
+            for (size_t f = 0; f < m_mesh->faces.size(); f += fstep) {
+                const auto &t    = m_mesh->faces[f];
+                const bool  done = std::max({d.dot(m_mesh->vertices[t[0]]), d.dot(m_mesh->vertices[t[1]]), d.dot(m_mesh->vertices[t[2]])}) <= cut + 1e-6;
+                if (done != (pass == 1))
+                    continue;
+                wxPoint w[3] = {px(proj(m_mesh->vertices[t[0]])), px(proj(m_mesh->vertices[t[1]])), px(proj(m_mesh->vertices[t[2]]))};
+                dc.DrawPolygon(3, w);
+            }
+        }
         // nozzle + head body along the tool axis
         const Eigen::Vector2d tip  = proj(kf.tcp_bed);
         const FA::Vec3d       axw  = Rb * d;
@@ -187,7 +164,7 @@ private:
         std::vector<wxPoint>  body = {px(tip + 8 * ax2 + 25 * nrm2), px(tip + 8 * ax2 - 25 * nrm2), px(tip + 90 * ax2 - 25 * nrm2),
                                       px(tip + 90 * ax2 + 25 * nrm2)};
         dc.SetPen(wxPen(col, 2));
-        dc.SetBrush(wxBrush(col.ChangeLightness(170)));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH); // outline only: the printed part stays visible
         dc.DrawPolygon(int(body.size()), body.data());
         dc.SetPen(wxPen(col, 3));
         dc.DrawLine(px(tip), px(tip + 8 * ax2));
@@ -195,20 +172,21 @@ private:
         dc.SetTextForeground(*wxBLACK);
         wxString t = wxString::Format(_L("Check layer %d/%d, segment %d, z = %.1f mm"), m_frame + 1, int(m_verdict->keyframes.size()),
                                       kf.segment, kf.z);
+        const int lh = dc.GetTextExtent("Ag").GetHeight() + 2;
         dc.DrawText(t, 10, 6);
         wxString p = wxString::Format("A %.1f  B %.1f  P %.1f  Q %.1f", kf.a, kf.b, kf.p, kf.q);
         if (kf.twin_state)
             p += wxString::Format(_L("   (twin: head %.1f deg, bed yaw %.2f deg)"), kf.twin_head_tilt, kf.twin_yaw);
-        dc.DrawText(p, 10, 24);
+        dc.DrawText(p, 10, 6 + lh);
         if (!kf.codes.empty()) {
             wxString c;
             for (const auto &x : kf.codes)
                 c += (c.empty() ? "" : ", ") + wxString::FromUTF8(x);
             dc.SetTextForeground(wxColour(198, 40, 40));
-            dc.DrawText(c, 10, sz.y - 22);
+            dc.DrawText(c, 10, sz.y - lh - 4);
         } else if (!kf.checked) {
             dc.SetTextForeground(wxColour(110, 110, 110));
-            dc.DrawText(_L("not checked by the digital twin"), 10, sz.y - 22);
+            dc.DrawText(_L("not checked by the digital twin"), 10, sz.y - lh - 4);
         }
     }
 
@@ -341,7 +319,7 @@ void FiveAxisPanel::build_ui()
         edit->Add(b, 0, wxRIGHT, 4);
     s1->Add(edit, 0, wxALL, 4);
     p1->SetSizer(s1);
-    book->AddPage(p1, _L("Analysis & tilt"));
+    book->AddPage(p1, _L("Analysis and tilt"));
 
     // page 2: orientation (E9)
     auto *p2 = new wxPanel(book);
@@ -556,6 +534,9 @@ void FiveAxisPanel::on_analysis_done(std::shared_ptr<FA::Analysis> a, bool orien
     m_analysis    = *a;
     m_have_result = true;
     m_editor.reset(m_analysis.plan);
+    // GUI smoke test: D5X_FIVEAXIS_AUTOTEST_PAGE=<0..2> shows that sub-page after the automatic run
+    if (const char *pg = std::getenv("D5X_FIVEAXIS_AUTOTEST_PAGE"); pg != nullptr && *pg != 0 && m_book)
+        m_book->SetSelection(size_t(std::clamp(std::atoi(pg), 0, int(m_book->GetPageCount()) - 1)));
     if (orient) {
         const auto &o = m_analysis.orient;
         if (m_analysis.orientation_applied) {
@@ -567,6 +548,13 @@ void FiveAxisPanel::on_analysis_done(std::shared_ptr<FA::Analysis> a, bool orien
             m_orient_info->SetLabel(_L("The current orientation is already the best one found."));
     }
     show_result();
+    // GUI smoke test: D5X_FIVEAXIS_AUTOTEST_FRAME=<n> (-1 = last) shows that check layer in the preview
+    if (const char *fr = std::getenv("D5X_FIVEAXIS_AUTOTEST_FRAME"); fr != nullptr && *fr != 0 && !m_analysis.verdict.keyframes.empty()) {
+        const int n = int(m_analysis.verdict.keyframes.size());
+        const int f = std::clamp(std::atoi(fr) < 0 ? n + std::atoi(fr) : std::atoi(fr), 0, n - 1);
+        m_frame->SetValue(f);
+        m_preview->set_frame(f);
+    }
 }
 
 void FiveAxisPanel::reverify_plan()

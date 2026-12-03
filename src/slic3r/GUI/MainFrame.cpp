@@ -1607,7 +1607,8 @@ void MainFrame::init_tabpanel() {
 
 #ifdef D5X_ENABLE
     // D5X: "5 Axes" tab (AP7: overhang analysis, tilt proposal, orientation, twin verdict, preview).
-    // Added before Device, so it follows Prepare/Preview (inserted after Home in update_layout()).
+    // Ends up after Prepare/Preview/Device: update_layout() inserts Prepare/Preview after Home and
+    // show_device() re-inserts Device after Preview.
     if (wxGetApp().is_editor())
         m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(m_tabpanel), _L("5 Axes"), "tab_auxiliary_active");
 #endif
