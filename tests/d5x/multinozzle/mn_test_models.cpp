@@ -70,6 +70,9 @@ DynamicPrintConfig base_config(double layer_height, const std::string &nozzles, 
         {"support_line_width", "96%"},
         {"enable_support", "0"},
         {"gcode_comments", "1"},
+        // Orca's defaults (density 0, 2 mm3/s) would make weight and time meaningless.
+        {"filament_density", repeat("1.24", kTools)},
+        {"filament_max_volumetric_speed", repeat("12", kTools)},
     });
     Test::size_flush_to_nozzles(config);
     return config;
