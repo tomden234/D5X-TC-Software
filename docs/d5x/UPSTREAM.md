@@ -122,6 +122,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 `FacetsAnnotation::set`, `Plater::TakeSnapshot`, `Plater::changed_object`, `ObjectList::update_info_items`,
 `GLGizmosManager::reset_all_states`, `PluginHostUi::run_on_ui_thread` (Signaturen/Verhalten).
 | `src/slic3r/GUI/Widgets/StateColor.cpp` | Include-Block, vor und in `darkModeColorFor2()`, in `lightModeColorFor()` | erst D5X-Farbtabelle (`src/d5x/theme`), dann Orcas Tabelle | Farben des D5X-Themes hell und dunkel; Werte aus `resources/d5x/themes/d5x_theme.json` | AP3 |
+| `src/slic3r/GUI/Widgets/TabCtrl.cpp` | `doRender()`, Unterstrich des aktiven Reiters | Farbe über `StateColor::darkModeColorFor()` | Petrol statt Türkis | AP3 |
 | `src/slic3r/GUI/BitmapCache.cpp` | Include-Block, `load_svg()` vor `new_color` | `D5X::Theme::add_svg_replacements()` | Akzentfarben in den Symbolen | AP3 |
 | `src/libslic3r/Color.hpp` | `ColorRGB::ORCA()`, `ColorRGBA::ORCA()` | Petrol statt Türkis | Akzent im 3D-Fenster | AP3 |
 | `src/slic3r/GUI/ImGuiWrapper.cpp` | `COL_GREEN_LIGHT`, `COL_ORCA_DARK`, `COL_ORCA_HOVER`, `COL_ORCA_HOVER_DARK` | Petrol statt Türkis | Akzent in den Fenstern über der 3D-Ansicht | AP3 |
