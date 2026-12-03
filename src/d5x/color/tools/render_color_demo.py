@@ -66,7 +66,21 @@ def render(vertices, faces, face_rgb, size=(520, 640), azim=-25.0, elev=18.0, zo
         c = np.clip(cols[i] * shade[i], 0, 255).astype(int)
         pts = [(sx[k], sy[k]) for k in f[i]]
         d.polygon(pts, fill=tuple(c), outline=tuple(c))
-    return img.resize(size, Image.LANCZOS)
+    img = img.resize(size, Image.LANCZOS)
+    return crop(img)
+
+
+def crop(img, margin=10):
+    """Crops the background around the model."""
+    a = np.asarray(img).astype(int)
+    bg = np.array(hex_rgb(BG))
+    mask = np.abs(a - bg).sum(axis=2) > 12
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return img
+    x0, x1 = max(0, xs.min() - margin), min(img.width, xs.max() + margin)
+    y0, y1 = max(0, ys.min() - margin), min(img.height, ys.max() + margin)
+    return img.crop((x0, y0, x1, y1))
 
 
 def face_colors(labels, palette_hex):
@@ -242,7 +256,7 @@ def recipes_image(r, out):
     ax.text(0.0, 0.0, "Werkzeuge: T0 Weiß, T1 Schwarz, T2 Rot, T3 Gelb, T4 Blau, T5 Grün, T6 Braun, T7 Grau. Vorhersage Yule-Nielsen n = 3, "
                       "nicht kalibriert (AP12 misst).\nEin Rezept wird in Orca 2.5.3 als „Mixed Filament“ angelegt (Wechselschichten), "
                       "die D5X-Angaben (Name, Zielfarbe) liegen im 3MF (D5X_MixRecipes).", fontsize=8.5, transform=ax.transAxes, color="#444")
-    ax.set_title("AP4 Mischfarben-Rezepte (G8): beste Kombinationen aus 2–3 Werkzeugen", fontsize=13, loc="left")
+    ax.set_title("AP4 Mischfarben-Rezepte (G8): beste Kombinationen aus 2–3 Werkzeugen", fontsize=13, loc="left", pad=26)
     fig.savefig(os.path.join(out, "ap4_mischrezepte.png"), dpi=110, facecolor=BG, bbox_inches="tight")
     plt.close(fig)
 

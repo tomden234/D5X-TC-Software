@@ -254,7 +254,7 @@ int main(int argc, char **argv)
     {
         struct Want { const char *name; const char *hex; };
         const Want wants[] = { { "Hautton", "#F3D27E" }, { "Orange", "#E8731E" }, { "Rosa", "#E89AA8" },
-                               { "Hellblau", "#7FA6D9" }, { "Olivgruen", "#6B7A2E" }, { "Hellgrau", "#C4C6C8" } };
+                               { "Hellblau", "#7FA6D9" }, { "Olivgrün", "#6B7A2E" }, { "Hellgrau", "#C4C6C8" } };
         MixRecipeDocument doc;
         for (int t = 0; t < 8; ++t) doc.tools.push_back({ t, tools[size_t(t)], tool_names[size_t(t)], "PLA" });
         json alts = json::array();

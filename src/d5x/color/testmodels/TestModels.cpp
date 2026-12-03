@@ -155,8 +155,8 @@ std::vector<Rgb8> default_tool_palette()
 
 std::vector<std::string> default_tool_names()
 {
-    return { "PLA Basic Weiss", "PLA Basic Schwarz", "PLA Basic Rot", "PLA Matt Gelb",
-             "PLA Basic Blau", "PLA Basic Gruen", "PLA Holz Braun", "PLA Basic Grau" };
+    return { "PLA Basic Weiß", "PLA Basic Schwarz", "PLA Basic Rot", "PLA Matt Gelb",
+             "PLA Basic Blau", "PLA Basic Grün", "PLA Holz Braun", "PLA Basic Grau" };
 }
 
 ColoredModel minifigure(double speck_fraction, float cell, unsigned seed)
@@ -166,8 +166,8 @@ ColoredModel minifigure(double speck_fraction, float cell, unsigned seed)
     // label 0 unused (OrcaSlicer filament ids are 1-based).
     const std::vector<std::pair<const char *, const char *>> cols = {
         { "-", "#000000" },
-        { "Weiss", "#F4F4F2" },  { "Schwarz", "#1B1B1B" },     { "Rot", "#C62B2B" },      { "Gelb", "#F2C230" },
-        { "Blau", "#1F4E9C" },   { "Gruen", "#2E8540" },       { "Braun", "#6E4424" },    { "Grau", "#8C9096" },
+        { "Weiß", "#F4F4F2" },  { "Schwarz", "#1B1B1B" },     { "Rot", "#C62B2B" },      { "Gelb", "#F2C230" },
+        { "Blau", "#1F4E9C" },   { "Grün", "#2E8540" },       { "Braun", "#6E4424" },    { "Grau", "#8C9096" },
         { "Dunkelrot (Falten)", "#8E1C1C" }, { "Hellgelb (Glanz)", "#F8DE7E" }, { "Marine (Schuhe)", "#162E5C" },
         { "Hautton (Hals)", "#EFC79A" },     { "Orange (Logo)", "#E8731E" },
         { "Rot hell (Sprenkel)", "#D94A44" }, { "Blau hell (Sprenkel)", "#3366B8" },
