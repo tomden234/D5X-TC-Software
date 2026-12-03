@@ -39,7 +39,9 @@ def strip(gcode: str, first: int, last: int) -> str:
         word = code.split()[0].upper()
         if re.fullmatch(r"G[0-3]|G9[01]|M8[23]|T\d+", word):
             out.append(code)
-    return "\n".join(out) + "\n"
+    # the twin starts with its own default tool: select the first tool of the print before any move
+    tool = next((line for line in out if re.fullmatch(r"T\d+", line.split()[0])), None)
+    return "\n".join(([tool] if tool else []) + out) + "\n"
 
 
 def main():
@@ -64,7 +66,7 @@ def main():
     verdict = json.loads(result.read_text(encoding="utf-8"))
     tools = sorted({p.get("tool") for p in verdict.get("samples", []) if isinstance(p, dict) and "tool" in p})
     print(json.dumps({"file": str(src), "layers": [first, last], "duration_s": verdict.get("duration_s"),
-                      "violations": len(verdict.get("violations", [])), "ok": verdict.get("ok"),
+                      "violations": sum((verdict.get("violations") or {}).values()), "ok": verdict.get("ok"),
                       "tools_seen": tools}))
     return 0 if verdict.get("ok") else 2
 
