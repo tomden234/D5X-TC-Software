@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kameras einrichten</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f5,#171b1d);--pan:light-dark(#fff,#20262a);--tx:light-dark(#1b2327,#e6ebed);--mut:light-dark(#56656d,#9dacb3);--ln:light-dark(#d5dcdf,#364045);--ac:light-dark(#0f6f86,#52bdd4);--bad:light-dark(#a8480f,#f09a5f);--ok:light-dark(#2b7544,#7bc795)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 20px;background:var(--pan);border-bottom:1px solid var(--ln)}h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 6px}
+.mut{color:var(--mut)}button,input,select{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--ln);background:var(--bg);color:var(--tx)}button{cursor:pointer}
+button[aria-pressed=true],button.p{background:var(--ac);border-color:var(--ac);color:light-dark(#fff,#0c1a1e)}button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(340px,2fr);gap:14px;padding:14px 20px;align-items:start}section{background:var(--pan);border:1px solid var(--ln);border-radius:8px;padding:14px;margin-bottom:14px;min-width:0}
+#left{position:sticky;top:14px}#pic{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101416;border-radius:6px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.row input[type=url]{flex:1;min-width:220px}input[type=number]{width:90px}p{margin:6px 0;max-width:70ch}
+ul{margin:6px 0;padding-left:18px}.ok{color:var(--ok)}.bad{color:var(--bad)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:6px;font-size:13px;margin:6px 0}a{color:var(--ac)}label{display:inline-flex;gap:6px;align-items:center}
+#msg{min-height:1.5em}@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#left{position:static}}
+</style></head><body>
+<header><h1>Kameras einrichten</h1><div role="group" aria-label="Kamera"><button id="bK1">K1 Übersicht</button> <button id="bK2">K2 Druckbett</button></div><span id="msg" role="status"></span></header>
+<main><div id="left"><section><img id="pic" src="/api/K1/twin" alt="Kamerabild">
+<div class="row"><label><input type="checkbox" id="live"> Live</label><label>Soll-Ansicht <input type="range" id="op" min="0" max="1" step="0.05" value="0"></label>
+<label>Vergleich mit <select id="ref"><option value="cad">CAD-Soll</option><option value="measured">gemessener Lage</option></select></label></div>
+<div class="row"><button id="one">Bild holen</button><button id="twin">Nur Soll-Ansicht</button><button id="obico">Obico-Vorschau</button></div>
+<p class="mut" id="cap">Blau: Bett, grün: Druckbereich, rot: Kopf, violett: Station (Annahme), grau: Docks.</p></section></div>
+<div>
+<section><h2>1. Bildquelle</h2><p class="mut">Adresse aus Mainsail, zum Beispiel http://drucker.local/webcam/?action=snapshot. Nur Adressen im eigenen Netz.</p><div class="row"><input type="url" id="url" aria-label="Kameraadresse"><button class="p" id="save">Speichern</button></div></section>
+<section><h2>2. Bild prüfen</h2><p class="mut">Vorher im Drucker das Licht einschalten: <code>D5X_LIGHT_SCENE NAME=camera</code></p><button id="check">Prüfen</button><ul id="checks"></ul></section>
+<section><h2>3. Linse kalibrieren</h2><p class="mut">Tafel A4 drucken, auf eine ebene Platte kleben und 15-mal unterschiedlich geneigt aufnehmen, auch in den Bildecken.</p><div class="row"><button id="shot">Aufnehmen</button><span id="nshot">0 Aufnahmen</span><button id="clr">Verwerfen</button><button class="p" id="intr">Berechnen</button></div><p id="rintr"></p></section>
+<section><h2>4. Lage messen</h2><p class="mut">Tafel A3 in die Bettmitte legen, S an den hinteren Bettrand, S2 auf die Station. Bett auf 0°. Danach die Lage ausrechnen und die Kamera nachstellen.</p><div class="row"><button class="p" id="extr">Lage messen</button></div><p id="rextr"></p><ul id="adv"></ul></section>
+<section><h2>5. Einstellungen als Text</h2><p class="mut">Der Text wird nur angezeigt. Du kopierst ihn selbst in Mainsail.</p><div class="row"><label>Auflösung <select id="resolution"><option>1280x720</option><option selected>1920x1080</option><option>2560x1440</option><option>3840x2160</option></select></label><label>Bilder/s <input type="number" id="fps" value="15" min="1" max="30"></label><label>Helligkeit <input type="number" id="brightness"></label><label>Kontrast <input type="number" id="contrast"></label><label>Weißabgleich K <input type="number" id="white_balance_temperature" placeholder="4600"></label><label>Fokus <input type="number" id="focus_absolute"></label></div><button id="frag">Text erzeugen</button><div id="frs"></div></section>
+<section><h2>Kalibriertafeln</h2><p>Mit 100 % drucken und die 100-mm-Strecke nachmessen.</p><div id="tg"></div><p class="mut" id="store"></p><p><a href="/file/d5x_cameras.json">Gemessene Lagen herunterladen</a></p></section>
+</div></main>
+<script>
+const $ = i => document.getElementById(i); let cam = 'K1', S = null, busy = false;
+function say(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'bad' : 'ok'; }
+async function api(u, m = 'GET', b) {
+  const r = await fetch(u, {method: m, headers: m === 'GET' ? {} : {'Content-Type': 'application/json', 'X-D5X': '1'}, body: m === 'GET' ? undefined : JSON.stringify(b || {})});
+  const d = r.headers.get('content-type').includes('json') ? await r.json() : await r.blob();
+  if (!r.ok) throw Error(typeof d.detail === 'string' ? d.detail : 'Eingabe nicht zulässig'); return d;
+}
+function act(id, f) { $(id).onclick = async () => { const b = $(id); b.disabled = true; say('Einen Moment'); try { say(await f() || 'Fertig'); } catch (e) { say(e.message, 1); } b.disabled = false; }; }
+async function show(u) { const b = await api(u); const o = $('pic').src; $('pic').src = URL.createObjectURL(b); if (o.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(o), 500); }
+const live = () => show(`/api/${cam}/image?overlay=${$('op').value}&reference=${$('ref').value}`);
+function list(el, items) { el.replaceChildren(...items.map(([t, ok]) => { const l = document.createElement('li'); l.textContent = t; l.className = ok ? 'ok' : 'bad'; return l; })); }
+const de = (v, n = 1) => Number(v).toLocaleString('de', {maximumFractionDigits: n});
+function resI(r) { $('rintr').textContent = r ? (r.ok ? `Ampel ${r.ampel === 'gruen' ? 'grün' : r.ampel}: Restfehler ${de(r.rms_px, 2)} Pixel aus ${r.used} Bildern. ${r.reason}` : `Nicht gespeichert: ${r.reason || 'Restfehler zu groß'}`) : ''; }
+function resE(r) { $('rextr').textContent = r ? (r.ok ? `Abweichung zum CAD-Soll: ${de(Math.hypot(...r.delta_mm), 0)} mm und ${de(r.delta_deg)}°. Restfehler ${de(r.reprojection_px, 2)} Pixel, ${r.seen.length} Tafeln erkannt.` : `Nicht gespeichert: ${r.reason}`) : ''; list($('adv'), r && r.advice ? r.advice.map(a => [a, a.startsWith('Lage passt')]) : []); }
+async function load() {
+  S = await api('/api/state'); const c = S.cameras[cam]; for (const k of ['K1', 'K2']) $('b' + k).setAttribute('aria-pressed', k === cam);
+  $('url').value = c.url || ''; $('nshot').textContent = `${c.shots} Aufnahmen`; resI(c.intrinsics); resE(c.extrinsics); $('checks').replaceChildren(); $('frs').replaceChildren(); $('store').textContent = 'Gespeichert in ' + S.file;
+  for (const k of ['resolution', 'fps', 'brightness', 'contrast', 'white_balance_temperature', 'focus_absolute']) if (c.settings && c.settings[k] != null) $(k).value = c.settings[k];
+  try { c.url ? await live() : await show(`/api/${cam}/twin`); } catch (e) { say(e.message, 1); await show(`/api/${cam}/twin`); }
+}
+for (const k of ['K1', 'K2']) $('b' + k).onclick = () => { cam = k; say(''); load(); };
+act('save', async () => { await api(`/api/${cam}/source`, 'POST', {url: $('url').value.trim()}); await live(); return 'Adresse gespeichert'; });
+act('one', live); act('twin', () => show(`/api/${cam}/twin`)); act('obico', async () => { await show(`/api/${cam}/obico`); return 'So sieht Obico das Bild, alle 30 bis 60 Sekunden eines'; });
+act('check', async () => { const r = await api(`/api/${cam}/check`); list($('checks'), [...r.image.checks, ...r.view].map(c => [`${c.name}: ${c.text}`, c.ok])); return `Geprüft mit Lage: ${r.pose}`; });
+act('shot', async () => { const r = await api(`/api/${cam}/shot`, 'POST'); $('nshot').textContent = `${r.shots} Aufnahmen`; return `${r.corners} Punkte erkannt`; });
+act('clr', async () => { await api(`/api/${cam}/shots/clear`, 'POST'); $('nshot').textContent = '0 Aufnahmen'; });
+act('intr', async () => { resI(await api(`/api/${cam}/intrinsics`, 'POST')); }); act('extr', async () => { resE(await api(`/api/${cam}/extrinsics`, 'POST')); });
+act('frag', async () => {
+  const b = {resolution: $('resolution').value, fps: +$('fps').value}; for (const k of ['brightness', 'contrast', 'white_balance_temperature', 'focus_absolute']) if ($(k).value !== '') b[k] = +$(k).value;
+  const r = await api(`/api/${cam}/fragments`, 'POST', b); $('frs').replaceChildren(...Object.entries(r).flatMap(([n, t]) => { const h = document.createElement('strong'), p = document.createElement('pre'); h.textContent = n; p.textContent = t; return [h, p]; }));
+});
+$('tg').replaceChildren(...['A4', 'A3', 'S', 'S2'].flatMap(k => ['pdf', 'svg'].map(e => { const a = document.createElement('a'); a.href = `/targets/d5x_charuco_${k}.${e}`; a.target = '_blank'; a.textContent = `${k} (${e.toUpperCase()})`; a.style.marginRight = '14px'; return a; })));
+$('op').onchange = $('ref').onchange = () => live().catch(e => say(e.message, 1));
+setInterval(async () => { if (!$('live').checked || busy || document.hidden) return; busy = true; try { await live(); } catch (e) { say(e.message, 1); $('live').checked = false; } busy = false; }, 500);
+load();
+</script></body></html>

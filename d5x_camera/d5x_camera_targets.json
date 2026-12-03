@@ -1,0 +1,10 @@
+{
+  "_license": "AGPL-3.0-or-later",
+  "assumed": true,
+  "note": "Lage der Kalibriertafeln im Maschinen-Koordinatensystem (mm, Bett 0 Grad). Ursprung = innere Ecke der Tafel mit Marker 0 (linke obere Druckecke), x_axis entlang der langen Seite, y_axis entlang der kurzen Seite (im Druck nach unten). Tom misst nach dem Auflegen nach.",
+  "boards": {
+    "bett_mitte": {"board": "A3", "origin": [-157.5, 112.5, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0], "where": "Bettmitte, lange Seite entlang X, Marker 0 hinten links"},
+    "bett_rand":  {"board": "S", "origin": [-45.0, 198.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0], "where": "hinterer Bettrand, flach aufgelegt"},
+    "station":    {"board": "S2", "origin": [160.0, -230.0, 360.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0], "where": "waagerecht auf der Prime-Station (Platzhalter AP13)"}
+  }
+}
