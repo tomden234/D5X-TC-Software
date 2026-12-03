@@ -17,5 +17,11 @@ set_target_properties(d5x_theme d5x_theme_test PROPERTIES FOLDER "d5x")
 add_test(NAME d5x_theme COMMAND d5x_theme_test ${CMAKE_SOURCE_DIR}/resources/d5x/themes/d5x_theme.json)
 
 if (TARGET libslic3r_gui)
+    target_sources(libslic3r_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SidebarLayout.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SidebarLayout.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/WebTheme.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/WebTheme.cpp
+    )
     target_link_libraries(libslic3r_gui d5x_theme)
 endif ()

@@ -73,7 +73,11 @@ OG_CustomCtrl::OG_CustomCtrl(   wxWindow*            parent,
     m_font = Label::Body_14;
     SetFont(m_font);
     m_em_unit = em_unit(m_parent);
+#ifdef D5X_ENABLE
+    m_v_gap   = lround(1.6 * m_em_unit); // D5X: AP3, larger rows
+#else
     m_v_gap   = lround(1.2 * m_em_unit);
+#endif
     m_v_gap2  = lround(0.8 * m_em_unit);
     m_h_gap   = lround(0.2 * m_em_unit);
 
@@ -638,7 +642,11 @@ void OG_CustomCtrl::msw_rescale()
     m_font = Label::Body_14;
     SetFont(m_font);
     m_em_unit   = em_unit(m_parent);
+#ifdef D5X_ENABLE
+    m_v_gap     = lround(1.6 * m_em_unit); // D5X: AP3, larger rows
+#else
     m_v_gap     = lround(1.2 * m_em_unit);
+#endif
     m_v_gap2    = lround(0.8 * m_em_unit);
     m_h_gap     = lround(0.2 * m_em_unit);
 

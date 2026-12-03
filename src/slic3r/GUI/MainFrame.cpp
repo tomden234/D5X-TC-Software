@@ -2705,6 +2705,19 @@ void MainFrame::update_side_button_style()
     m_print_option_btn->SetIconOffset(FromDIP(2));
     m_print_option_btn->SetMinSize(wxSize(FromDIP(24), FromDIP(24)));
 
+#ifdef D5X_ENABLE
+    // D5X: AP3 - the print button is the orange second accent
+    for (SideButton *btn : {m_print_btn, m_print_option_btn}) {
+        const StateColor bg(std::pair<wxColour, int>(wxColour(0x6B, 0x6B, 0x6B), StateColor::Disabled),
+                            std::pair<wxColour, int>(wxColour("#F08C3A"), StateColor::Pressed),
+                            std::pair<wxColour, int>(wxColour("#EA7A26"), StateColor::Hovered),
+                            std::pair<wxColour, int>(wxColour("#FF6F00"), StateColor::Normal));
+        btn->SetBackgroundColor(bg);
+        btn->SetBorderColor(bg);
+        btn->SetTextColor(StateColor(std::pair<wxColour, int>(wxColour(0xAC, 0xAC, 0xAD), StateColor::Disabled),
+                                     std::pair<wxColour, int>(wxColour("#1D1A17"), StateColor::Normal)));
+    }
+#endif
     // Keep panel backgrounds in sync with SideButton's darkModeColorFor(#3B4446) bottom strip
     auto bg = StateColor::darkModeColorFor(wxColour("#3B4446"));
     m_slice_btn->GetParent()->SetBackgroundColour(bg);

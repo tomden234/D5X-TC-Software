@@ -73,7 +73,11 @@ wxAuiPaneInfo AuiMgr::sidebar_pane_info()
         .CloseButton(false)
         .TopDockable(false)
         .BottomDockable(false)
+#ifdef D5X_ENABLE
+        .BestSize(wxSize(44 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit())); // D5X: AP3, wider by the icon rail
+#else
         .BestSize(wxSize(39 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit()));
+#endif
 }
 
 wxAuiFloatingFrame* AuiMgr::CreateFloatingFrame(wxWindow* parent, const wxAuiPaneInfo& pane)

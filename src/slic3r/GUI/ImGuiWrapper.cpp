@@ -3012,6 +3012,14 @@ void ImGuiWrapper::init_font(bool compress)
         font_name_bold = "Sarabun-SemiBold.ttf";
         needs_glyph_fallback = true;
     }
+#ifdef D5X_ENABLE
+    // D5X: AP3 (D2-F6), Orca's font fills in the glyphs Source Sans does not have
+    if (!needs_glyph_fallback) {
+        font_name_regular    = "../d5x/fonts/SourceSansPro-Regular.ttf";
+        font_name_bold       = "../d5x/fonts/SourceSansPro-Bold.ttf";
+        needs_glyph_fallback = true;
+    }
+#endif
     default_font = io.Fonts->AddFontFromFileTTF((Slic3r::resources_dir() + "/fonts/" + font_name_regular).c_str(), m_font_size, &cfg, ranges.Data);
     if (default_font == nullptr) {
         default_font = io.Fonts->AddFontDefault();

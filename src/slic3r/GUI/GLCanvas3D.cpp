@@ -192,8 +192,14 @@ using namespace std::string_view_literals;
 
 static constexpr const float TRACKBALLSIZE = 0.8f;
 
+#ifdef D5X_ENABLE
+// D5X: AP3, between bg_top and bg_bottom of the viewport tokens
+static Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR      = { 0.910f, 0.922f, 0.918f, 1.0f };
+static Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR_DARK = { 0.157f, 0.180f, 0.188f, 1.0f };
+#else
 static Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR      = { 0.906f, 0.906f, 0.906f, 1.0f };
 static Slic3r::ColorRGBA DEFAULT_BG_LIGHT_COLOR_DARK = { 0.329f, 0.329f, 0.353f, 1.0f };
+#endif
 static Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR        = { 0.753f, 0.192f, 0.039f, 1.0f };
 static Slic3r::ColorRGBA ERROR_BG_LIGHT_COLOR_DARK   = { 0.753f, 0.192f, 0.039f, 1.0f };
 

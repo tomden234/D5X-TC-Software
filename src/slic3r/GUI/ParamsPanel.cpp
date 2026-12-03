@@ -274,8 +274,12 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
     if (dynamic_cast<Notebook*>(parent)) {
         // BBS: new layout
         m_top_panel = new StaticBox(this, wxID_ANY, wxDefaultPosition);
+#ifdef D5X_ENABLE
+        m_top_panel->SetBackgroundColor(*wxWHITE); // D5X: AP3, title bar in card colour
+#else
         m_top_panel->SetBackgroundColor(0xF8F8F8);
         m_top_panel->SetBackgroundColor2(0xF1F1F1);
+#endif
 
         m_process_icon = new ScalableButton(m_top_panel, wxID_ANY, "process");
 
