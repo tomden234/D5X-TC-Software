@@ -11,6 +11,7 @@ add_executable(d5x_multinozzle_tests
     test_multinozzle_print.cpp
     mn_test_models.hpp
     mn_test_models.cpp
+    nanosvg_impl.cpp
     # Orca's print fixtures (mesh(), gcode(), ...), shared with tests/fff_print.
     ${CMAKE_SOURCE_DIR}/tests/fff_print/test_helpers.cpp
     ${CMAKE_SOURCE_DIR}/tests/fff_print/test_helpers.hpp
