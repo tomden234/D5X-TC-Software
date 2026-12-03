@@ -1,0 +1,16 @@
+{
+	"type": "process",
+	"name": "0.20mm Mixed Infill @D5X-TC",
+	"inherits": "fdm_process_d5x_common",
+	"from": "system",
+	"setting_id": "0Gle3I9nmal06dLc",
+	"instantiation": "true",
+	"layer_height": "0.2",
+	"sparse_infill_filament_id": "7",
+	"infill_combination": "1",
+	"infill_combination_max_layer_height": "60%",
+	"notes": "D5X-TC mixed nozzles (AP11): sparse infill with T6 (1.0 mm), combined over 3 layers of 0.2 mm (0.6 mm = 60 % of the infill nozzle) and printed in the top layer of each group; walls, solid infill and surfaces with the object's tool (0.4 mm). For lettering with T7 (0.2 mm) use the 0.12 mm profile.",
+	"compatible_printers": [
+		"D5X-TC Mixed nozzles"
+	]
+}
