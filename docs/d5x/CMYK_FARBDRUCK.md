@@ -33,7 +33,8 @@ Eine Oberfläche (Farbeditor, Regler) baut AP4; AP12 liefert die Rechenkerne und
 ## 2. Schritt für Schritt: Filamentsatz kalibrieren
 Ohne Kalibrierung rechnet AP12 mit angenommenen Farben (Etikettfarben) und Modellwerten; die
 Vorhersage liegt dann laut Simulation im Mittel ~5 ΔE00 daneben. Nach der Kalibrierung < 1 ΔE00
-(Simulation mit Messrauschen ±1/255). Ablauf (≈ 2 h Druck, 20 min Messen):
+(Simulation mit Messrauschen ±1/255). Ablauf (Druck ≈ 5 h laut Orca-Schätzung mit Orca-Verhalten,
+davon ~2 h Werkzeugwechsel – 476 Wechsel, ≈ 6 g Prime-Abfall; 20–30 min Messen):
 
 1. **Filamentsatz anlegen.** Vorlage kopieren und Farben/Namen anpassen:
    `resources/d5x/cmyk/filamentsatz_cmykw_standard.json` → z. B. `meinsatz.json`
@@ -81,9 +82,10 @@ Vorhersage liegt dann laut Simulation im Mittel ~5 ΔE00 daneben. Nach der Kalib
 2. Orca-Slots erzeugen: `& $cli orca-config --set meinsatz.json --recipes rezepte.json --out orca_mixed.json`.
    Reine Farben (ein Filament) brauchen keinen Slot. Für den Farbeditor/3MF (AP4-Format):
    `& $cli export-ap4 --set meinsatz.json --recipes rezepte.json --out mix_recipes.json`.
-3. In D5XSlicer: die Slots wie in `orca_mixed.json` als „Mixed Filament“ anlegen (Orca 2.5.3:
-   Filamentliste → gemischtes Filament hinzufügen, Komponenten und Verhältnis eintragen) oder über die
-   Kommandozeile (`slice_with_orca.py`, Optionen `--filament-mixed-*`) und `--export-3mf`.
+3. In D5XSlicer: die Slots wie in `orca_mixed.json` anlegen – Orca 2.5.3, Filamentliste →
+   „Add Mixed Filament“ (Dialog „Select Mixed Materials“: höchstens 3 Materialien, nur gleicher
+   Filamenttyp, Verhältnis eintragen) – oder über die Kommandozeile (`slice_with_orca.py`, Optionen
+   `--filament-mixed-*=…`) und `--export-3mf`. Der Löser nutzt deshalb standardmäßig höchstens 3 Komponenten.
    Bauteile/Bemalung den Slots zuordnen. Schichthöhe 0,08–0,12 mm; „Mixed color sublayer“ aus.
 4. Nach dem Slicen: Orcas Vorschau zeigt Werkzeugwechsel und Zeit (das D5X-Profil rechnet 14 s je
    Wechsel). Genauer, mit Abfall: `python src\d5x\cmyk\tools\gcode_stats.py plate_1.gcode --set meinsatz.json`.
