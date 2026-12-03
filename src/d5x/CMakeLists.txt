@@ -24,3 +24,6 @@ target_link_libraries(d5x_app_identity_test PRIVATE d5x_core)
 target_compile_definitions(d5x_app_identity_test PRIVATE "ORCA_APP_KEY=\"${SLIC3R_APP_KEY}\"")
 set_target_properties(d5x_app_identity_test PROPERTIES FOLDER "d5x")
 add_test(NAME d5x_app_identity COMMAND d5x_app_identity_test)
+
+# AP2 (printer hub "Druckerzentrale"): core library, GUI sources for libslic3r_gui, tests.
+add_subdirectory(printer_hub)
