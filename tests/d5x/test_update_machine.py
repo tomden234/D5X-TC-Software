@@ -71,7 +71,7 @@ def test_new_parts_change_the_profile(um, i1):
     assert set(machine["machine_max_acceleration_travel"]) == {"15000"}
     assert set(machine["machine_max_jerk_y"]) == {"10"}
     process = values(t, "fdm_process_d5x_common.json")
-    assert process["travel_speed"] == "800" and process["travel_acceleration"] == "14500"
+    assert process["travel_speed"] == "800" and process["travel_acceleration"] == "10000"
     assert process["default_acceleration"] == "7500"
     assert process["inner_wall_speed"] == "340"  # 30 / (0.2 * 0.44) = 340.9
     assert values(t, "Generic PLA @D5X-TC.json")["filament_max_volumetric_speed"] == ["30"] * 6
@@ -93,8 +93,8 @@ def test_profile_speeds_reach_the_targets(i1):
 
 
 def test_travel_acceleration_from_printing(um, i1):
-    """Tom 2026-12-03: travel acceleration 14500 mm/s^2 until the motors are fixed; never above the planner."""
-    assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == "14500"
+    """Tom 2026-12-03: travel acceleration 10000 mm/s^2 after the twin motor check (was 14500); never above the planner."""
+    assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == "10000"
     i1["printing"]["travel_acceleration"] = 50000.0
     assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == num_max(i1)
     del i1["printing"]["travel_acceleration"]
