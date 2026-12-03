@@ -81,6 +81,8 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block (nach `NetworkTestDialog.hpp`) | `#include "d5x/color/gui/ColorToolsDialog.hpp"` nur wenn ON | Dialog „D5X colour tools“ | AP4 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_menubar_as_editor()`, Menü „Bearbeiten“ nach „Deselect All“ | Trenner + Eintrag „D5X colour tools…“ → `D5X::Color::ColorToolsDialog::show_dialog(this)`, dazu `schedule_screenshot(this)` (wirkt nur mit Umgebungsvariable `D5X_COLOR_TOOLS_SCREENSHOT`, Doku-/Testaufnahmen) nur wenn ON | Farbwerkzeuge (Farbreduktion, Regler Farbtreue ↔ Wechsel, Mischfarben, Werkzeugzuordnung G9); Platzhalter-Ort bis AP3 (D2: im Mal-Gizmo) | AP4 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
@@ -90,6 +92,18 @@ Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gel
 | `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil D5X-TC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
 | `resources/profiles/D5X/**` | Drucker-, Prozess-, Filamentprofile, Bettmodell, Textur, Cover (`docs/d5x/DRUCKERPROFIL.md`). Reine Daten: auch bei `D5X_ENABLE=OFF` im Programm sichtbar | AP1 |
 | `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+
+Hinweise zu AP4 (Farbwerkzeuge, `src/d5x/color`):
+- Kein Eingriff in libslic3r: Die Bemalung wird nur über öffentliche Orca-APIs gelesen und geschrieben
+  (`TriangleSelector::get_facets_strict`, `remap_triangle_state`, `bucket_fill_select_triangles`,
+  `seed_fill_apply_on_triangles`, `ModelVolume::mmu_segmentation_facets`). Ändert Orca diese Funktionen,
+  meldet es der Selbsttest `ctest -R "^d5x_color_bridge$"`.
+- Mischfarben nutzen Orcas „Mixed Filament“-Plätze (`filament_is_mixed`, `filament_mixed_components`,
+  `filament_mixed_sublayer_ratios`, `Sidebar::ensure_mixed_filament`) unverändert.
+- Rezept-Metadaten (I4-Entwurf) liegen als Modell-Metadatum `D5X_MixRecipes` in `3D/3dmodel.model`;
+  `bbs_3mf.cpp` schreibt/liest beliebige `model_info->metadata_items` schon heute (keine Änderung nötig).
+- Die Texte des Dialogs (`_L(...)`) stehen noch nicht in `localization/i18n/list.txt` (Orca-Datei; das
+  OFF-Prüfskript würde die Änderung melden). Nachtragen zusammen mit den deutschen Übersetzungen (AP3).
 
 Hinweise zu den Profildateien bei Orca-Updates:
 - Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit

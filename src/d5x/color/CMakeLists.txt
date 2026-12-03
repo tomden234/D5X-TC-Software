@@ -24,10 +24,17 @@ add_library(d5x_color STATIC
     ColorPlan.hpp       ColorPlan.cpp
     ColorJson.hpp       ColorJson.cpp
 )
-# Headers are included as "d5x/color/<file>.hpp" (<repo>/src).
-target_include_directories(d5x_color PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+# Headers are included as "d5x/color/<file>.hpp" (<repo>/src). Inside the OrcaSlicer build <repo>/src is a
+# global include directory already, so nothing is propagated to the consumers there: changing the compile
+# flags of libslic3r_gui would rebuild all of it.
+if (TARGET libslic3r)
+    set(D5X_COLOR_USAGE PRIVATE)
+else ()
+    set(D5X_COLOR_USAGE PUBLIC)
+endif ()
+target_include_directories(d5x_color ${D5X_COLOR_USAGE} ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 target_include_directories(d5x_color SYSTEM PRIVATE ${D5X_DEPS_SRC})
-target_compile_features(d5x_color PUBLIC cxx_std_17)
+target_compile_features(d5x_color ${D5X_COLOR_USAGE} cxx_std_17)
 if (MSVC)
     target_compile_options(d5x_color PRIVATE /utf-8)
 endif ()
@@ -35,6 +42,10 @@ set_target_properties(d5x_color PROPERTIES FOLDER "d5x")
 
 add_library(d5x_color_testmodels STATIC testmodels/TestModels.hpp testmodels/TestModels.cpp)
 target_link_libraries(d5x_color_testmodels PUBLIC d5x_color)
+target_include_directories(d5x_color_testmodels PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+if (MSVC)
+    target_compile_options(d5x_color_testmodels PRIVATE /utf-8)
+endif ()
 set_target_properties(d5x_color_testmodels PROPERTIES FOLDER "d5x")
 
 add_executable(d5x_color_test tests/test_color.cpp)
@@ -53,4 +64,20 @@ if (MSVC)
 endif ()
 set_target_properties(d5x_color_demo PROPERTIES FOLDER "d5x")
 
-# Parts that need OrcaSlicer (painting bridge, dialog) follow in the next commit.
+# Parts that need OrcaSlicer (only inside the full D5X_ENABLE build).
+if (TARGET libslic3r)
+    # Self-check of the painting bridge against real OrcaSlicer objects (TriangleSelector, 3MF).
+    add_executable(d5x_color_bridge_test tests/test_painting_bridge.cpp PaintingBridge.hpp PaintingBridge.cpp)
+    target_link_libraries(d5x_color_bridge_test PRIVATE libslic3r d5x_color d5x_color_testmodels)
+    set_target_properties(d5x_color_bridge_test PROPERTIES FOLDER "d5x")
+    add_test(NAME d5x_color_bridge COMMAND d5x_color_bridge_test)
+endif ()
+if (TARGET libslic3r_gui)
+    target_sources(libslic3r_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/PaintingBridge.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/PaintingBridge.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorToolsDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorToolsDialog.cpp
+    )
+    target_link_libraries(libslic3r_gui d5x_color)
+endif ()
