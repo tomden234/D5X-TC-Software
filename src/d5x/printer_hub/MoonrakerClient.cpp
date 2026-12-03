@@ -338,6 +338,12 @@ void StatusModel::derive()
         s.d5x_homed        = boolean(dk, "homed");
         s.chamber_temp_max = num(dk, "chamber_temp_max", 55.0);
     }
+    const json &sv = get("save_variables"); // AP13 pellet counter
+    if (sv.contains("variables") && sv["variables"].is_object()) {
+        const json &v   = sv["variables"];
+        s.station_count = long(num(v, "d5x_station_count", -1.0));
+        s.station_limit = long(num(v, "d5x_station_limit", 10000.0));
+    }
     m_status = std::move(s);
 }
 

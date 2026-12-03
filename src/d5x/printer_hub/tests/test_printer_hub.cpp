@@ -2,6 +2,7 @@
 // a fake transport answers like Moonraker and the twin; local sockets test offline/timeout.
 // Run: ctest -R "^d5x_" or d5x_printer_hub_test.exe
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "d5x/printer_hub/Station.hpp"
 #include "d5x/printer_hub/Anteach.hpp"
 #include "d5x/printer_hub/HttpTransport.hpp"
 #include "d5x/printer_hub/MoonrakerClient.hpp"
@@ -9,6 +10,7 @@
 #include "d5x/printer_hub/StatusStream.hpp"
 #include "d5x/printer_hub/TwinClient.hpp"
 
+#include <sstream>
 #include <boost/asio.hpp>
 #include <boost/filesystem.hpp>
 
@@ -246,7 +248,7 @@ static void test_machine_and_data()
     CHECK(!MachineNominal::load("Z:/does/not/exist.json").ok);
 
     AnteachData d = AnteachData::defaults(m);
-    CHECK(d.points.size() == 12);
+    CHECK(d.points.size() == 16);
     CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 175.0);
     CHECK(d.find("purge") && d.find("wiper_start") && d.find("wiper_end") && d.find("cal_ref"));
     CHECK(d.save_variables().empty());
@@ -277,7 +279,7 @@ static void test_machine_and_data()
 
     // JSON round trip, file round trip
     json j = d.to_json();
-    CHECK(j["schema"] == "d5x_anteach" && j["points"].size() == 12 && j["tool_offsets"].size() == 8);
+    CHECK(j["schema"] == "d5x_anteach" && j["points"].size() == 16 && j["tool_offsets"].size() == 8);
     auto back = AnteachData::from_json(j);
     CHECK(back.ok && back.value.find("dock_t3")->taught && back.value.find("dock_t3")->position[2] == 520.3);
     CHECK(back.value.save_variables() == d.save_variables());
@@ -565,6 +567,19 @@ static void test_network_errors()
     CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
 }
 
+static void test_station()
+{
+    std::istringstream g("T1\nD5X_PRIME_STATION TOOL=1 TEMP=220 MM3=10.5 TYPE=PLA\nG1 X1\n"
+                         "; D5X_PRIME_STATION MM3=99\nD5X_PRIME_STATION TOOL=0 MM3=15 TYPE=PETG\n");
+    const StationEstimate e = estimate_station(g);
+    CHECK(e.visits == 2 && !e.tower);
+    CHECK_NEAR(e.waste_mm3, 25.5, 1e-9);
+    CHECK_NEAR(e.waste_g, 25.5 * 1.24 / 1000., 1e-9);
+    CHECK(check_bin(2, 9998, 10000) == BinState::ok);
+    CHECK(check_bin(3, 9998, 10000) == BinState::too_full);
+    CHECK(check_bin(3, -1, 10000) == BinState::unknown);
+}
+
 int main()
 {
     test_urls();
@@ -576,6 +591,7 @@ int main()
     test_classify();
     test_scripts();
     test_safe_motion();
+    test_station();
     test_network_errors();
     std::printf("d5x_printer_hub_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

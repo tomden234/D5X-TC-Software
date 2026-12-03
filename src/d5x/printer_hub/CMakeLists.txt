@@ -17,6 +17,8 @@ add_library(d5x_printer_hub STATIC
     Anteach.cpp
     SafeMotion.hpp
     SafeMotion.cpp
+    Station.hpp
+    Station.cpp
 )
 # Usage requirements stay PRIVATE: libslic3r_gui already has boost, nlohmann_json and src/ (Orca's own
 # Moonraker agent uses the same libraries), so linking this library does not change how Orca compiles.
@@ -48,6 +50,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/AnteachDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.cpp
     )
     target_link_libraries(libslic3r_gui d5x_printer_hub)
 endif ()

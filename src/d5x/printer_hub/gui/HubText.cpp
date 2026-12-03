@@ -17,6 +17,23 @@ namespace gui {
 static const std::unordered_map<std::string, const char *> &german_table()
 {
     static const std::unordered_map<std::string, const char *> t = {
+        // AP13, AP14, DT3
+        {"Start service", "Dienst starten"},
+        {"Reload", "Neu laden"},
+        {"Open in browser", "Im Browser öffnen"},
+        {"Set up cameras", "Kameras einrichten"},
+        {"Endurance run (simulation only)", "Dauerlauf (nur Simulation)"},
+        {"Endurance run", "Dauerlauf"},
+        {"Prime station", "Prime-Station"},
+        {"pellets", "Pellets"},
+        {"counter not reported", "Zähler nicht gemeldet"},
+        {"The service could not be started.", "Der Dienst konnte nicht gestartet werden."},
+        {"Python of the D5X environment not found", "Python der D5X-Umgebung nicht gefunden"},
+        {"The waste bin does not have enough room for this print. Print anyway?", "Der Abfallbehälter reicht für diesen Druck nicht. Trotzdem drucken?"},
+        {"needed", "benötigt"},
+        {"free", "frei"},
+        {"This plate", "Diese Platte"},
+        {"changes", "Wechsel"},
         // hub tab
         {"Printer hub", "Druckerzentrale"},
         {"Connect", "Verbinden"},

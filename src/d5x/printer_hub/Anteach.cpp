@@ -43,13 +43,14 @@ const char *point_kind_name(PointKind k)
     case PointKind::wiper_start: return "wiper_start";
     case PointKind::wiper_end: return "wiper_end";
     case PointKind::calibration: return "calibration";
+    case PointKind::station: return "station";
     }
     return "?";
 }
 
 static bool kind_from_name(const std::string &s, PointKind &k)
 {
-    for (PointKind c : {PointKind::dock, PointKind::purge, PointKind::wiper_start, PointKind::wiper_end, PointKind::calibration})
+    for (PointKind c : {PointKind::dock, PointKind::purge, PointKind::wiper_start, PointKind::wiper_end, PointKind::calibration, PointKind::station})
         if (s == point_kind_name(c)) {
             k = c;
             return true;
@@ -157,6 +158,11 @@ AnteachData AnteachData::defaults(const MachineNominal &m)
     add("wiper_start", PointKind::wiper_start, {10.0, -240.0, 30.0}, "placeholder next to the purge position (assumed)");
     add("wiper_end", PointKind::wiper_end, {40.0, -240.0, 30.0}, "placeholder, AP9 wipe stroke 30 mm (assumed)");
     add("cal_ref", PointKind::calibration, {0.0, 0.0, 10.0}, "placeholder: reference mark 10 mm above the bed centre (assumed)");
+    // AP13: more points of the prime station (eject = "purge"); same placeholder area, all assumed
+    add("prime_in", PointKind::station, {0.0, -240.0, 40.0}, "placeholder above the eject position (AP13, assumed)");
+    add("bin_check", PointKind::station, {0.0, -240.0, 35.0}, "placeholder for looking into the chute (AP13, assumed)");
+    add("brush_start", PointKind::station, {-10.0, -240.0, 30.0}, "placeholder brass brush (AP13, assumed, optional)");
+    add("brush_end", PointKind::station, {-40.0, -240.0, 30.0}, "placeholder brass brush (AP13, assumed, optional)");
     d.created = d.updated = now_iso8601();
     return d;
 }
@@ -429,6 +435,7 @@ std::vector<std::pair<std::string, double>> AnteachData::save_variables() const
         case PointKind::wiper_start: add("d5x_wipe_start", p.position); break;              // new (Schnittstellenwunsch AP9)
         case PointKind::wiper_end: add("d5x_wipe_end", p.position); break;                  // new (Schnittstellenwunsch AP9)
         case PointKind::calibration: add("d5x_cal_ref", p.position); break;                 // informational
+        case PointKind::station: add("d5x_" + p.id, p.position); break;                     // read by DX_PRIME_STATION (AP13)
         }
     }
     for (int t = 0; t < 8; ++t)

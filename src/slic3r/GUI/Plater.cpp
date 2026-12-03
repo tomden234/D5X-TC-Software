@@ -1,4 +1,7 @@
 #include "Plater.hpp"
+#ifdef D5X_ENABLE // D5X: AP13
+#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"
+#endif
 #include "../Utils/NetworkAgent.hpp"
 #include "IPrinterAgent.hpp"
 #include "CalibUtils.hpp"
@@ -21041,6 +21044,15 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
     PrintHostJob upload_job(physical_printer_config);
     if (upload_job.empty())
         return;
+
+#ifdef D5X_ENABLE // D5X: AP13, warn when the waste bin of the prime station is too full
+    {
+        PartPlate *d5x_plate = plate_idx == PLATE_CURRENT_IDX ? get_partplate_list().get_curr_plate() : get_partplate_list().get_plate(plate_idx);
+        if (d5x_plate != nullptr && d5x_plate->get_slice_result() != nullptr &&
+            !Slic3r::D5X::hub::gui::confirm_station_bin(d5x_plate->get_slice_result()->filename))
+            return;
+    }
+#endif
 
     // Orca: the use_3mf printer option makes us send a .gcode.3mf to the printer
     const auto* use_3mf_opt = physical_printer_config->option<ConfigOptionBool>("use_3mf");

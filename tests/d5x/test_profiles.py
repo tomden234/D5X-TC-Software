@@ -317,7 +317,9 @@ def test_custom_gcode_only_macro_calls(machine):
     start = gcode_lines(machine["machine_start_gcode"])
     assert any(ln.startswith("PRINT_START ") for ln in start)
     assert gcode_lines(machine["machine_end_gcode"]) == ["PRINT_END"]
-    assert gcode_lines(machine["change_filament_gcode"]) == ["T{next_extruder}"]
+    change = gcode_lines(machine["change_filament_gcode"])
+    assert change[0] == "T{next_extruder}" and len(change) == 2
+    assert change[1].startswith("D5X_PRIME_STATION TOOL={next_extruder} ")  # AP13
     assert gcode_lines(machine["machine_pause_gcode"]) == ["PAUSE"]
 
 
@@ -440,8 +442,11 @@ def test_rendered_start_gcode(machine):
     rendered = render_template(machine["layer_change_gcode"], {"layer_num": 4, "layer_z": 1.0})
     assert "SET_PRINT_STATS_INFO CURRENT_LAYER=5" in rendered
     rendered = render_template(machine["change_filament_gcode"],
-                               {"previous_extruder": 0, "next_extruder": 3, "layer_num": 12, "toolchange_z": 2.6})
-    assert gcode_lines(rendered) == ["T3"]
+                               {"previous_extruder": 0, "next_extruder": 3, "layer_num": 12, "toolchange_z": 2.6,
+                                "first_layer_temperature": [220] * 8, "temperature": [215] * 8,
+                                "filament_minimal_purge_on_wipe_tower": [10.5] * 8, "filament_type": ["PETG"] * 8})
+    assert gcode_lines(rendered)[0] == "T3"
+    assert gcode_lines(rendered)[1] == "D5X_PRIME_STATION TOOL=3 TEMP=215 MM3=10.5 TYPE=PETG"
 
 
 # ------------------------------------------------------------------------------------------------
