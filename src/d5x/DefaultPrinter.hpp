@@ -11,6 +11,7 @@
 
 #include "libslic3r/AppConfig.hpp"
 
+#include <cstdio>
 #include <string>
 
 namespace Slic3r { namespace D5X {
@@ -19,6 +20,9 @@ inline constexpr const char *VENDOR        = "D5X";
 inline constexpr const char *MODEL         = "D5X-TC";
 inline constexpr const char *VARIANT       = "0.4";
 inline constexpr const char *DEFAULT_PRESET = "D5X-TC 0.4 nozzle";
+inline constexpr const char *DEFAULT_PROCESS  = "0.20mm Standard @D5X-TC";
+inline constexpr const char *DEFAULT_FILAMENT = "Generic PLA @D5X-TC";
+inline constexpr int         TOOL_COUNT       = 8;
 
 // Returns true when the D5X-TC was added (and selected).
 inline bool ensure_default_printer(AppConfig &config)
@@ -27,6 +31,21 @@ inline bool ensure_default_printer(AppConfig &config)
         return false;
     config.set_variant(VENDOR, MODEL, VARIANT, true);
     config.set("presets", "machine", DEFAULT_PRESET);
+    // the D5X filaments are offered in the filament lists (Orca keeps the installed ones in "filaments")
+    for (const char *f : {"Generic PLA @D5X-TC", "Generic PETG @D5X-TC", "Generic ABS @D5X-TC", "Generic ASA @D5X-TC",
+                          "Generic PA-CF @D5X-TC"})
+        config.set("filaments", f, "true");
+    // Start values: standard process and PLA in all 8 tools (Orca would take the first compatible
+    // filament otherwise). Only when the printer has no remembered selection yet.
+    if (!config.has_printer_settings(DEFAULT_PRESET)) {
+        config.set_printer_setting(DEFAULT_PRESET, "process", DEFAULT_PROCESS);
+        config.set_printer_setting(DEFAULT_PRESET, "filament", DEFAULT_FILAMENT);
+        for (int i = 1; i < TOOL_COUNT; ++i) {
+            char key[16];
+            std::snprintf(key, sizeof(key), "filament_%02d", i);
+            config.set_printer_setting(DEFAULT_PRESET, key, DEFAULT_FILAMENT);
+        }
+    }
     return true;
 }
 
