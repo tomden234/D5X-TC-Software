@@ -8,6 +8,8 @@
 #include <map>
 #include <sstream>
 
+#include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/TriangleMeshSlicer.hpp"
 
 namespace Slic3r {
@@ -265,6 +267,119 @@ bool build_transition(const indexed_triangle_set &remaining, const Vec3 &d_prev_
     }
     msg = "transition cannot be built: " + msg;
     return false;
+}
+
+bool build_transition_to(const indexed_triangle_set &remaining, const Vec3 &d_prev_in, const Vec3 &d_next_in, double c_delta,
+                         double margin, double h_nominal, double h_min, double h_max, double max_edge,
+                         const std::function<double(double)> &snap_down, FanFrame &fan, indexed_triangle_set &fan_volume,
+                         indexed_triangle_set &rest, double &c0, std::string &msg)
+{
+    const Vec3 d_prev = d_prev_in.normalized(), d_next = d_next_in.normalized();
+    const Vec3 cr     = d_prev.cross(d_next);
+    if (cr.norm() < 1e-9) {
+        msg = "build directions are parallel, no transition needed";
+        return false;
+    }
+    FanFrame base;
+    base.e_n   = d_prev;
+    base.e_l   = cr.normalized();
+    base.e_w   = base.e_l.cross(base.e_n);
+    base.delta = std::atan2(cr.norm(), d_prev.dot(d_next));
+    const double sd = std::sin(base.delta), cd = std::cos(base.delta);
+    // the part below the end plane decides where the hinge may lie (outside it, on the +e_w side)
+    double w_max = -1e30, w_min = 1e30, s_sum = 0;
+    size_t n = 0;
+    for (const stl_vertex &v : remaining.vertices) {
+        const Vec3 p = vd(v);
+        if (p.dot(d_next) > c_delta + 1e-6)
+            continue;
+        w_max = std::max(w_max, p.dot(base.e_w));
+        w_min = std::min(w_min, p.dot(base.e_w));
+        s_sum += p.dot(base.e_l);
+        ++n;
+    }
+    if (n == 0) {
+        msg = "no part below the end plane of the transition";
+        return false;
+    }
+    const double ratio = h_max / std::max(h_min, 1e-3);
+    if (margin < 0)
+        margin = std::max(2.0, 1.15 * (w_max - w_min) / std::max(ratio - 1.0, 0.1));
+    for (int attempt = 0; attempt < 12; ++attempt, margin *= 1.4) {
+        double w_h  = w_max + margin;
+        const double c0s = snap_down((c_delta - w_h * sd) / cd);
+        if (!std::isfinite(c0s)) {
+            std::ostringstream os;
+            os << "no room for the transition below the band: it would have to start at "
+               << (c_delta - w_h * sd) / cd << " mm along the previous direction (hinge margin " << margin << " mm)";
+            msg = os.str();
+            return false;
+        }
+        w_h = (c_delta - c0s * cd) / sd; // hinge exactly on both planes
+        const Vec3 p0 = c0s * d_prev;
+        double w_sec = -1e30;
+        for (const Vec3 &p : plane_section_points(remaining, p0, d_prev))
+            w_sec = std::max(w_sec, p.dot(base.e_w));
+        if (w_sec > w_h - 0.5)
+            continue; // hinge inside the start section: more margin
+        fan   = base;
+        fan.h = c0s * d_prev + w_h * base.e_w + (s_sum / double(n)) * base.e_l;
+        const indexed_triangle_set upper = cut_by_plane(remaining, p0, d_prev, true);
+        indexed_triangle_set       fs    = subdivided(cut_by_plane(upper, fan.h, d_next, false), max_edge);
+        if (fit_fan_layers(fan, fs, h_nominal, h_min, h_max, msg)) {
+            fan_volume = std::move(fs);
+            rest       = cut_by_plane(upper, fan.h, d_next, true);
+            c0         = c0s;
+            std::ostringstream os;
+            os << msg << ", starts at " << std::round(c0s * 100.0) / 100.0 << " mm, hinge margin "
+               << std::round((w_h - w_max) * 10.0) / 10.0 << " mm";
+            msg = os.str();
+            return true;
+        }
+    }
+    msg = "transition cannot be built: " + msg;
+    return false;
+}
+
+double band_end_offset(const indexed_triangle_set &part, double z_from, const Vec3 &d_prev, const Vec3 &d_next_in, std::string &rule)
+{
+    const Vec3 d_next = d_next_in.normalized();
+    const Vec3 cr     = d_prev.normalized().cross(d_next);
+    const Vec3 e_w    = cr.norm() > 1e-12 ? Vec3(cr.normalized().cross(d_prev.normalized())) : Vec3::UnitX();
+    // dense samples of the part just above z_from (section points of a subdivided copy + vertices)
+    const indexed_triangle_set sub = subdivided(part, 2.0, 2000000);
+    std::vector<Vec3>          up  = plane_section_points(sub, Vec3(0, 0, z_from + 0.05), Vec3::UnitZ());
+    for (const stl_vertex &v : sub.vertices)
+        if (v.z() >= z_from - 1e-4 && v.z() <= z_from + 0.3)
+            up.push_back(vd(v));
+    if (up.empty())
+        return std::numeric_limits<double>::quiet_NaN();
+    // support from below: section 0.5 mm under z_from, grown by 0.4 mm
+    const std::vector<ExPolygons> below = slice_mesh_ex(part, {float(z_from - 0.5)});
+    const ExPolygons grown = below.empty() ? ExPolygons() : offset_ex(below.front(), float(scaled(0.4)));
+    double c_over = std::numeric_limits<double>::max(), w_max = -1e30;
+    for (const Vec3 &q : up) {
+        w_max = std::max(w_max, q.dot(e_w));
+        const Point pt(scaled(q.x()), scaled(q.y()));
+        bool supported = false;
+        for (const ExPolygon &ex : grown)
+            if (ex.contains(pt)) {
+                supported = true;
+                break;
+            }
+        if (!supported)
+            c_over = std::min(c_over, q.dot(d_next));
+    }
+    if (c_over < std::numeric_limits<double>::max()) {
+        rule = "end plane through the lowest point of the overhang starting at z_from";
+        return c_over;
+    }
+    double c_lead = std::numeric_limits<double>::max();
+    for (const Vec3 &q : up)
+        if (q.dot(e_w) >= w_max - 0.5)
+            c_lead = std::min(c_lead, q.dot(d_next));
+    rule = "end plane through the leading edge of the section at z_from (no overhang starts there)";
+    return c_lead;
 }
 
 indexed_triangle_set fan_to_slab(const indexed_triangle_set &fan_volume, const FanFrame &fan)

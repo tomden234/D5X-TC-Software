@@ -703,6 +703,15 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
 
     const bool want_tilt = tilt_enabled && plan.regions.size() > 1 && plan.verdict != "support";
     std::string fallback_reason;
+    // the analysis (I5) already decided "0 deg with support" (e.g. a red segment, I3 3.4)
+    const bool i5_fallback = tilt_enabled && plan.regions.size() > 1 && plan.verdict == "support";
+    rep["plan"] = {{"regions", plan.regions.size()}, {"verdict", plan.verdict}, {"verdict_reason", plan.verdict_reason}};
+    nlohmann::json warnings = nlohmann::json::array();
+    for (size_t k = 1; k < plan.regions.size(); ++k)
+        if (plan.regions[k].supports_needed)
+            warnings.push_back("I5 region " + std::to_string(plan.regions[k].id) +
+                               ": residual overhang (supports_needed); tilted regions are printed without support");
+    rep["warnings"] = warnings;
 
     // ================================================================ build the pieces
     std::vector<Piece> pieces;
@@ -712,24 +721,47 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
         for (size_t k = 1; k < plan.regions.size() && fallback_reason.empty(); ++k) {
             const Vec3 d_prev = plan.regions[k - 1].build_direction.normalized();
             const Vec3 d_next = plan.regions[k].build_direction.normalized();
-            // snap the start plane to the layer grid of the previous region
-            double c = plan.regions[k].start_offset;
-            const double z_prev = c - d_prev.dot(h_prev);
-            double z_snap;
-            if (k == 1)
-                z_snap = first_h + std::max(0.0, std::round((z_prev - first_h) / h_nom)) * h_nom;
-            else
-                z_snap = std::max(1.0, std::round(z_prev / h_nom)) * h_nom;
-            c = d_prev.dot(h_prev) + z_snap;
-            const Vec3 p0 = c * d_prev;
             FanFrame  fan;
             std::string msg;
             indexed_triangle_set fan_vol, rest;
-            if (!build_transition(remaining, d_prev, d_next, c, plan.regions[k].hinge_margin, h_nom, h_min, h_max, opt.fan_max_edge, fan,
-                                  fan_vol, rest, msg)) {
-                fallback_reason = "region " + std::to_string(plan.regions[k].id) + ": " + msg;
-                break;
+            // layer grid of the previous region: offsets along d_prev measured from its origin h_prev
+            const double base_off = d_prev.dot(h_prev);
+            double c = 0.0;
+            if (plan.regions[k].start_z > 0.0) {
+                // AP7 band: from z_from on, the layers are perpendicular to d_next -> the transition ends
+                // below the overhang that starts at z_from (band_end_offset)
+                const double zf = plan.regions[k].start_z;
+                std::string  end_rule;
+                const double c_delta_v = band_end_offset(remaining, zf, d_prev, d_next, end_rule);
+                double       c_delta   = std::isfinite(c_delta_v) ? c_delta_v : std::numeric_limits<double>::max();
+                auto snap_down = [&](double cc) {
+                    const double z = cc - base_off;
+                    const double zs = (k == 1) ? first_h + std::floor((z - first_h) / h_nom + 1e-9) * h_nom
+                                               : std::floor(z / h_nom + 1e-9) * h_nom;
+                    const double z_min = (k == 1) ? first_h + h_nom : 2.0 * h_nom; // keep at least two layers
+                    return zs < z_min - 1e-9 ? std::numeric_limits<double>::quiet_NaN() : base_off + zs;
+                };
+                if (c_delta == std::numeric_limits<double>::max() ||
+                    !build_transition_to(remaining, d_prev, d_next, c_delta, plan.regions[k].hinge_margin, h_nom, h_min, h_max,
+                                         opt.fan_max_edge, snap_down, fan, fan_vol, rest, c, msg)) {
+                    fallback_reason = "region " + std::to_string(plan.regions[k].id) + " (I5 z_from " + fmt("%.2f", zf) + "): " + msg;
+                    break;
+                }
+                msg += "; " + end_rule;
+            } else {
+                // AP8 stub: the transition starts at the given layer plane, snapped to the layer grid
+                c = plan.regions[k].start_offset;
+                const double z_prev = c - base_off;
+                const double z_snap = (k == 1) ? first_h + std::max(0.0, std::round((z_prev - first_h) / h_nom)) * h_nom
+                                               : std::max(1.0, std::round(z_prev / h_nom)) * h_nom;
+                c = base_off + z_snap;
+                if (!build_transition(remaining, d_prev, d_next, c, plan.regions[k].hinge_margin, h_nom, h_min, h_max, opt.fan_max_edge,
+                                      fan, fan_vol, rest, msg)) {
+                    fallback_reason = "region " + std::to_string(plan.regions[k].id) + ": " + msg;
+                    break;
+                }
             }
+            const Vec3 p0 = c * d_prev;
             // piece k-1: the part below plane 0
             {
                 Piece pc;
@@ -741,10 +773,9 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
                 if (k == 1) {
                     pc.info.rigid = RigidFrame(); // bed frame
                 } else {
-                    const Piece &prev_fan = pieces.back();
                     pc.info.rigid.d = d_prev;
                     pc.info.rigid.R = rot_from_n(d_prev).transpose();
-                    pc.info.rigid.t = -(pc.info.rigid.R * prev_fan.info.fan.h);
+                    pc.info.rigid.t = -(pc.info.rigid.R * h_prev); // origin on the end plane of the previous transition
                 }
                 pc.local        = transformed(lower, pc.info.rigid.R, pc.info.rigid.t);
                 if (k > 1) {
@@ -758,7 +789,7 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
                 pieces.push_back(std::move(pc));
             }
             // fan piece
-            {
+            if (volume(fan_vol) > 0.5) {
                 Piece pc;
                 pc.is_fan          = true;
                 pc.info.kind       = "fan";
@@ -777,8 +808,8 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
             remaining = rest;
             h_prev    = fan.h;
         }
-        if (fallback_reason.empty()) {
-            // last rigid piece
+        if (fallback_reason.empty() && volume(remaining) > 0.5) {
+            // last rigid piece (empty when the transition already holds the rest of the part)
             Piece pc;
             const Vec3 d       = plan.regions.back().build_direction.normalized();
             pc.info.kind       = "rigid";
@@ -817,6 +848,8 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
             common_overrides(cfg, i == 0, i + 1 == ps.size());
             if (i > 0)
                 upper_piece_overrides(cfg, pc.layer_height);
+            if (i == 0 && ps.size() > 1 && !plan.regions.empty() && plan.regions[0].supports_needed)
+                cfg_set(cfg, "enable_support", "1"); // residual overhang in the upright region (normal bed support)
             if (with_support) {
                 cfg_set(cfg, "enable_support", "1");
                 cfg_set(cfg, "support_threshold_angle", std::to_string(int(std::lround(90.0 - opt.overhang_limit)) + 1));
@@ -1044,16 +1077,16 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
 
     // ================================================================ fallback / flat program
     if (!accepted) {
-        res.fallback        = want_tilt;
-        res.fallback_reason = want_tilt ? fallback_reason : "tilting not requested";
+        res.fallback        = want_tilt || i5_fallback;
+        res.fallback_reason = want_tilt ? fallback_reason : (i5_fallback ? plan.verdict_reason : "tilting not requested");
         std::vector<Piece> flat(1);
         flat[0].info.kind       = "rigid";
         flat[0].info.region     = 0;
         flat[0].info.volume_mm3 = mesh_volume;
-        flat[0].info.note       = want_tilt ? "fallback 0 deg with support" : "flat (no tilt)";
+        flat[0].info.note       = res.fallback ? "fallback 0 deg with support" : "flat (no tilt)";
         flat[0].local           = mesh_bed;
         flat[0].layer_height    = h_nom;
-        if (!slice_pieces(flat, want_tilt)) {
+        if (!slice_pieces(flat, res.fallback && opt.supports_enabled)) {
             res.error = fallback_reason;
             rep["error"] = res.error;
             return res;

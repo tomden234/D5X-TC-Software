@@ -15,6 +15,7 @@
 #include "d5x/tilt/OrcaRegionRunner.hpp"
 #include "d5x/tilt/TestModels.hpp"
 #include "d5x/tilt/TiltGeometry.hpp"
+#include "d5x/tilt/TiltPlan.hpp"
 #include "d5x/tilt/TiltSlicer.hpp"
 #include "libslic3r/Utils.hpp"
 
@@ -281,6 +282,51 @@ int main(int argc, char **argv)
         } else {
             CHECK(false, "material runs failed: %s / %s", t.error.c_str(), f.error.c_str());
         }
+    }
+
+    // ------------------------------------------------------------------ AP7 analysis report (I5 draft 0.1.0)
+    {
+        const std::string data = settings_json.substr(0, settings_json.find_last_of("/\\") + 1);
+        // ledge: column 20 x 20 x 46 with a 30 mm cantilever at z 40..46; AP7: from z 40 on 48 deg (phi 18)
+        const TiltPlan lp = TiltPlan::load(data + "ap7_ledge_i5.json");
+        CHECK(lp.format == "ap7-0.1" && lp.objects.size() == 1 && lp.objects[0].regions.size() == 2, "AP7 ledge plan");
+        CHECK(lp.objects[0].verdict == "tilt" && std::abs(lp.objects[0].regions[1].start_z - 40.0) < 1e-9, "AP7 ledge verdict/z_from");
+        TriangleMesh ledge;
+        CHECK(ledge.ReadSTLFile((data + "ap7_ledge.stl").c_str(), true), "read ledge");
+        const TiltSliceResult lr = tilt_slice(ledge.its, lp.objects[0], opt);
+        CHECK(lr.ok && lr.tilted, "ledge tilted (%s / %s)", lr.error.c_str(), lr.fallback_reason.c_str());
+        if (lr.ok && lr.tilted) {
+            // AP7 semantics: the overhang starting at z_from (the cantilever, x > 10) is printed with the band direction
+            const Vec3 d1 = lp.objects[0].regions[1].build_direction;
+            std::istringstream cl(lr.path_csv);
+            std::string        row;
+            std::getline(cl, row);
+            double worst = 0;
+            size_t n_above = 0;
+            while (std::getline(cl, row)) {
+                std::vector<std::string> c;
+                std::stringstream        cs(row);
+                std::string              tok;
+                while (std::getline(cs, tok, ','))
+                    c.push_back(tok);
+                if (c.size() < 18 || c[2] != "extrude" || std::atof(c[5].c_str()) < 40.0 + 0.3 || std::atof(c[3].c_str()) < 10.5)
+                    continue;
+                ++n_above;
+                const Vec3 n(std::atof(c[6].c_str()), std::atof(c[7].c_str()), std::atof(c[8].c_str()));
+                worst = std::max(worst, std::acos(std::clamp(n.normalized().dot(d1), -1.0, 1.0)) / kDeg);
+            }
+            std::printf("AP7 ledge: %zu pieces, %zu extrusions above z_from, max axis deviation from the band direction %.4f deg, %s\n",
+                        lr.pieces.size(), n_above, worst, lr.pieces.size() > 1 ? lr.pieces[1].note.c_str() : "");
+            CHECK(n_above > 100 && worst < 1e-3, "overhang above z_from printed with the band direction (%g deg)", worst);
+            CHECK(std::abs(lr.report["partition"]["relative_error"].get<double>()) < 1e-3, "ledge partition");
+        }
+        // yfork: AP7 marks segment 2 red (collision) -> the whole object falls back to 0 deg with support (I3 3.4)
+        const TiltPlan yp = TiltPlan::load(data + "ap7_yfork_i5.json");
+        CHECK(yp.objects[0].verdict == "support" && !yp.objects[0].verdict_reason.empty(), "yfork verdict %s", yp.objects[0].verdict.c_str());
+        TriangleMesh yfork;
+        CHECK(yfork.ReadSTLFile((data + "ap7_yfork.stl").c_str(), true), "read yfork");
+        const TiltSliceResult yr = tilt_slice(yfork.its, yp.objects[0], opt);
+        CHECK(yr.ok && !yr.tilted && yr.fallback, "yfork fallback (%s)", yr.fallback_reason.c_str());
     }
 
     std::printf(g_fail ? "d5x_tilt_test: %d FAILED\n" : "d5x_tilt_test: OK\n", g_fail);

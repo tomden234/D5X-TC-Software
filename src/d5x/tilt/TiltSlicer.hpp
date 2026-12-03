@@ -60,6 +60,7 @@ struct TiltSliceOptions
     // fallback (E7/E8): support for overhangs steeper than this angle from the vertical (plan setting,
     // default 45 deg) -> Orca support_threshold_angle = 90 - limit + 1
     double      overhang_limit  = 45.0;
+    bool        supports_enabled = true; // E8: normal supports allowed (I5 settings.supports_enabled)
 };
 
 struct PieceInfo

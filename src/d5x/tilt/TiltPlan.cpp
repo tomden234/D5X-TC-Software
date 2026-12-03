@@ -2,6 +2,7 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/tilt/TiltPlan.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -23,6 +24,68 @@ static Vec3 direction_from_json(const nlohmann::json &r)
     return rot_tilt(az, tilt) * Vec3::UnitZ();
 }
 
+// AP7 analysis report, draft 0.1.0 (one object per report)
+static TiltPlan from_ap7(const nlohmann::json &j)
+{
+    TiltPlan p;
+    p.schema  = j.value("schema", std::string());
+    p.version = j.value("schema_version", std::string());
+    p.format  = "ap7-0.1";
+    if (j.contains("settings")) {
+        const auto &s      = j.at("settings");
+        p.tilt_enabled     = s.value("tilt_enabled", true);
+        p.supports_enabled = s.value("supports_enabled", true);
+        p.overhang_limit   = s.value("overhang_threshold_deg", 45.0);
+        p.quality_vs_time  = s.value("quality", 0.5);
+    }
+    TiltObjectPlan op;
+    op.id = 0;
+    if (j.contains("object")) {
+        const auto &o = j.at("object");
+        op.name       = o.value("name", std::string());
+        if (o.contains("bbox_bed"))
+            for (const char *k : {"min", "max"})
+                for (const auto &v : o.at("bbox_bed").at(k))
+                    op.bbox_bed.push_back(v.get<double>());
+    }
+    std::string red;
+    const auto &segs = j.at("tilt_plan").at("segments");
+    for (const auto &sg : segs) {
+        TiltRegionPlan rp;
+        rp.id                   = sg.value("id", int(op.regions.size()));
+        const auto &bd          = sg.at("build_direction").at("vector");
+        rp.build_direction      = Vec3(bd[0].get<double>(), bd[1].get<double>(), bd[2].get<double>()).normalized();
+        rp.start_z              = sg.value("z_from_mm", 0.0);
+        rp.supports_needed      = sg.value("supports_needed", false);
+        if (sg.contains("verdict")) {
+            const auto &v = sg.at("verdict");
+            rp.level      = v.value("level", std::string());
+            rp.verdict    = rp.level;
+            if (v.value("fallback", std::string("none")) != "none" && red.empty())
+                red = "I5 segment " + std::to_string(rp.id) + ": verdict " + rp.level + ", fallback " + v.value("fallback", std::string());
+        }
+        // consecutive bands with (almost) the same direction form one region
+        if (!op.regions.empty() && std::acos(std::clamp(rp.build_direction.dot(op.regions.back().build_direction), -1.0, 1.0)) < 0.5 * kDeg) {
+            op.regions.back().supports_needed = op.regions.back().supports_needed || rp.supports_needed;
+            continue;
+        }
+        if (op.regions.empty())
+            rp.start_z = -1.0;
+        op.regions.push_back(rp);
+    }
+    if (op.regions.empty())
+        op.regions.push_back(TiltRegionPlan{});
+    const std::string level = j.contains("feasibility") ? j.at("feasibility").value("level", std::string()) : std::string();
+    if (!red.empty() || level == "red") {
+        op.verdict        = "support";
+        op.verdict_reason = red.empty() ? "I5 feasibility level red" : red;
+    } else {
+        op.verdict = op.regions.size() > 1 ? "tilt" : "support";
+    }
+    p.objects.push_back(op);
+    return p;
+}
+
 TiltPlan TiltPlan::load(const std::string &path)
 {
     std::ifstream f(path, std::ios::binary);
@@ -34,13 +97,27 @@ TiltPlan TiltPlan::load(const std::string &path)
     } catch (const std::exception &e) {
         throw std::runtime_error("D5X: invalid JSON in tilt plan " + path + ": " + e.what());
     }
+    if (j.value("schema", std::string()) == "d5x.i5.analysis_report") {
+        TiltPlan p;
+        try {
+            p = from_ap7(j);
+        } catch (const std::exception &e) {
+            throw std::runtime_error("D5X: AP7 analysis report " + path + ": " + e.what());
+        }
+        p.source_file     = path;
+        const std::string err = p.validate();
+        if (!err.empty())
+            throw std::runtime_error("D5X: AP7 analysis report " + path + ": " + err);
+        return p;
+    }
     TiltPlan p;
     p.source_file = path;
+    p.format      = "ap8-stub";
     try {
         p.schema  = j.value("schema", std::string());
         p.version = j.value("version", std::string());
         if (p.schema != "d5x-i5-analysis")
-            throw std::runtime_error("schema is '" + p.schema + "', expected 'd5x-i5-analysis'");
+            throw std::runtime_error("schema is '" + p.schema + "', expected 'd5x.i5.analysis_report' (AP7) or 'd5x-i5-analysis' (AP8 stub)");
         if (j.contains("settings")) {
             const auto &s     = j.at("settings");
             p.tilt_enabled    = s.value("tilt_enabled", true);
@@ -115,8 +192,8 @@ std::string TiltPlan::validate() const
                 err << "object " << o.id << " region " << r.id << ": build direction points downwards or sideways";
                 return err.str();
             }
-            if (r.start_offset <= 0.0) {
-                err << "object " << o.id << " region " << r.id << ": start offset must be > 0";
+            if (r.start_offset <= 0.0 && r.start_z <= 0.0) {
+                err << "object " << o.id << " region " << r.id << ": start offset (stub) or z_from (AP7) must be > 0";
                 return err.str();
             }
         }

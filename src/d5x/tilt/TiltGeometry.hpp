@@ -15,6 +15,7 @@
 // these three pieces are disjoint and cover the part).
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "d5x/kinematics/D5XKinematics.hpp"
@@ -89,6 +90,21 @@ bool fit_fan_layers(FanFrame &fan, const indexed_triangle_set &fan_volume, doubl
 bool build_transition(const indexed_triangle_set &remaining, const Vec3 &d_prev, const Vec3 &d_next, double start_offset,
                       double margin, double h_nominal, double h_min, double h_max, double max_edge, FanFrame &fan,
                       indexed_triangle_set &fan_volume, indexed_triangle_set &rest, std::string &msg);
+// Same, but with the END plane given (AP7 semantics: from z_from on the layers are perpendicular to
+// d_next): the fan ends on the plane x . d_next = c_delta and starts on a layer plane of the previous
+// region below it; snap_down(c) returns the largest allowed start offset <= c on the layer grid of
+// the previous region (NaN when there is no room). Returns the start offset in c0.
+bool build_transition_to(const indexed_triangle_set &remaining, const Vec3 &d_prev, const Vec3 &d_next, double c_delta,
+                         double margin, double h_nominal, double h_min, double h_max, double max_edge,
+                         const std::function<double(double)> &snap_down, FanFrame &fan, indexed_triangle_set &fan_volume,
+                         indexed_triangle_set &rest, double &c0, std::string &msg);
+// AP7 band start z_from: offset of the transition END plane along d_next. The plane passes through
+// the lowest point (along d_next) of the overhang that starts at z_from, i.e. of the part section just
+// above z_from that is not supported by the section just below it; every overhang face above is
+// then printed completely with the band direction. Without such points (overhang growing
+// gradually) the plane passes through the leading edge of the section (max along e_w).
+// Returns NaN when the part does not reach z_from.
+double band_end_offset(const indexed_triangle_set &part, double z_from, const Vec3 &d_prev, const Vec3 &d_next, std::string &rule);
 // Maps a (subdivided) fan volume into the slab frame.
 indexed_triangle_set fan_to_slab(const indexed_triangle_set &fan_volume, const FanFrame &fan);
 

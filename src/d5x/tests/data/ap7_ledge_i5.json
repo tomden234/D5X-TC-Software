@@ -1,0 +1,575 @@
+{
+ "schema": "d5x.i5.analysis_report",
+ "schema_version": "0.1.0",
+ "status": "draft",
+ "created": "2026-12-03T00:00:00Z",
+ "generator": {
+  "name": "D5XSlicer",
+  "module": "d5x_fiveaxis",
+  "module_version": "0.1.0"
+ },
+ "machine": {
+  "name": "D5X-TC",
+  "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
+  "i1_schema_version": "1.0.0",
+  "i1_source": "resources/d5x/machine/d5x_machine.json",
+  "limits": {
+   "build_diameter_mm": 420.0,
+   "build_height_mm": 500.0,
+   "bed_tilt_max_deg": 30.0,
+   "head_tilt_bands": [
+    {
+     "r_max_mm": 1.0,
+     "tilt_deg": 35.0
+    },
+    {
+     "r_max_mm": 90.0,
+     "tilt_deg": 30.0
+    },
+    {
+     "r_max_mm": 175.0,
+     "tilt_deg": 20.0
+    },
+    {
+     "r_max_mm": 1000000000.0,
+     "tilt_deg": 0.0
+    }
+   ],
+   "clearance_min_mm": 2.0,
+   "plate_rule": {
+    "tilt_at_zero_deg": 9.0,
+    "full_height_mm": 24.0,
+    "full_tilt_deg": 30.0,
+    "assumed": true
+   },
+   "bed_centre_shift_max_mm": {
+    "value": 28.0,
+    "assumed": true
+   }
+  }
+ },
+ "conventions": {
+  "frame": "bed coordinates: origin at the bed centre on the print surface, z normal to the bed (I1 frame)",
+  "units": {
+   "length": "mm",
+   "angle": "deg",
+   "area": "mm2"
+  },
+  "build_direction": "unit vector in bed coordinates; tool axis (nozzle -> up) along it; layers perpendicular to it",
+  "bed_angles": "A about world X, then B about world Y: n_bed = Ry(B) Rx(A) ez (I3 0.1, DT1-F1)",
+  "head": "P = tool axis to world vertical (>= 0), Q = azimuth of the tilt, 0 = +X, counter-clockwise (I3 0.1)",
+  "split_rule": "R1-F9: bed takes min(theta, bed_tilt_max), head the rest",
+  "pose_nominal": "parasitic yaw and centre shift of the 3-PRS bed neglected; exact values from the twin in animation.keyframes[].twin",
+  "overhang_angle": "0 = vertical wall, 90 = horizontal downward face (from the vertical, like Orca's support threshold)"
+ },
+ "settings": {
+  "overhang_threshold_deg": 45.0,
+  "tilt_enabled": true,
+  "supports_enabled": true,
+  "quality": 0.5,
+  "band_height_mm": 2.5,
+  "angle_step_deg": 3.0,
+  "margin_deg": 2.5,
+  "merge_tolerance_deg": 9.0,
+  "min_segment_height_mm": 5.0,
+  "residual_fraction": 0.025,
+  "split_rule": "bed_first"
+ },
+ "object": {
+  "name": "ledge",
+  "source_file": "ledge.stl",
+  "triangles": 20,
+  "bbox_bed": {
+   "min": [
+    -10.0,
+    -10.0,
+    0.0
+   ],
+   "max": [
+    40.0,
+    10.0,
+    46.0
+   ]
+  },
+  "orientation": {
+   "mode": "none",
+   "applied": false
+  }
+ },
+ "overhang": {
+  "build_direction": [
+   0.0,
+   0.0,
+   1.0
+  ],
+  "threshold_deg": 45.0,
+  "area_total_mm2": 6040.0,
+  "area_critical_mm2": 600.0,
+  "area_residual_after_tilt_mm2": 0.0,
+  "max_angle_deg": 90.0,
+  "regions": [
+   {
+    "id": 0,
+    "triangles": 2,
+    "area_mm2": 600.0,
+    "z_min_mm": 40.0,
+    "z_max_mm": 40.0,
+    "worst_angle_deg": 90.0,
+    "mean_normal": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "centroid_bed": [
+     25.0,
+     0.0,
+     40.0
+    ],
+    "required_tilt": {
+     "theta_deg": 45.0,
+     "phi_deg": 0.0,
+     "solvable": true
+    }
+   }
+  ],
+  "triangle_angles_deg": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   90.0,
+   90.0,
+   0.0,
+   0.0,
+   90.0,
+   90.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangle_critical": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "tilt_plan": {
+  "segment_count": 2,
+  "tilt_changes": 1,
+  "max_bed_tilt_deg": 30.0,
+  "max_head_tilt_deg": 18.0,
+  "segments": [
+   {
+    "id": 0,
+    "z_from_mm": 0.0,
+    "z_to_mm": 40.0,
+    "source": "auto",
+    "build_direction": {
+     "vector": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "theta_deg": 0.0,
+     "phi_deg": 0.0
+    },
+    "pose": {
+     "A": 0.0,
+     "B": 0.0,
+     "P": 0.0,
+     "Q": 0.0,
+     "bed_tilt_deg": 0.0,
+     "bed_azimuth_deg": 0.0,
+     "tool_axis_world": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "nominal": true
+    },
+    "critical_area_vertical_mm2": 0.0,
+    "residual_area_mm2": 0.0,
+    "supports_needed": false,
+    "residual_cause": "",
+    "transition_deg": 0.0,
+    "r_bed_max_mm": 14.14,
+    "verdict": {
+     "level": "green",
+     "fallback": "none",
+     "twin_checked": true,
+     "checkpoints": 4,
+     "samples": 60,
+     "printed_part_mode": "points",
+     "reasons": [
+      {
+       "code": "printed_part_points",
+       "severity": "info",
+       "text": "Gedrucktes Teil nur an Konturpunkten geprueft (POST /collision)",
+       "detail": "",
+       "source": "slicer",
+       "segment": 0,
+       "count": 1
+      }
+     ]
+    }
+   },
+   {
+    "id": 1,
+    "z_from_mm": 40.0,
+    "z_to_mm": 46.0,
+    "source": "auto",
+    "build_direction": {
+     "vector": [
+      0.706773,
+      0.229644,
+      0.669131
+     ],
+     "theta_deg": 48.0,
+     "phi_deg": 18.0
+    },
+    "pose": {
+     "A": 8.888,
+     "B": -28.771,
+     "P": 18.0,
+     "Q": 18.0,
+     "bed_tilt_deg": 30.0,
+     "bed_azimuth_deg": 198.0,
+     "tool_axis_world": [
+      0.293893,
+      0.095492,
+      0.951057
+     ],
+     "nominal": true
+    },
+    "critical_area_vertical_mm2": 600.0,
+    "residual_area_mm2": 0.0,
+    "supports_needed": false,
+    "residual_cause": "",
+    "transition_deg": 48.0,
+    "r_bed_max_mm": 41.23,
+    "verdict": {
+     "level": "green",
+     "fallback": "none",
+     "twin_checked": true,
+     "checkpoints": 4,
+     "samples": 54,
+     "printed_part_mode": "points",
+     "reasons": [
+      {
+       "code": "printed_part_points",
+       "severity": "info",
+       "text": "Gedrucktes Teil nur an Konturpunkten geprueft (POST /collision)",
+       "detail": "",
+       "source": "slicer",
+       "segment": 1,
+       "count": 1
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "feasibility": {
+  "level": "green",
+  "checked_with_twin": true,
+  "twin": {
+   "url": "http://127.0.0.1:8771",
+   "available": true,
+   "version": "0.2.0",
+   "machine": "D5X-TC",
+   "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
+   "path_printed_part": false,
+   "error": ""
+  },
+  "verify": {
+   "collision": true,
+   "printed_part": true,
+   "checkpoints_per_segment": 4,
+   "points_per_checkpoint": 12,
+   "part_points": 6,
+   "step_mm": 10.0,
+   "part_radius_mm": 150.0
+  },
+  "requests": 52,
+  "duration_s": 17.62,
+  "reasons": [
+   {
+    "code": "printed_part_points",
+    "severity": "info",
+    "text": "Gedrucktes Teil nur an Konturpunkten geprueft (POST /collision)",
+    "detail": "Abschnitte 0, 1",
+    "source": "slicer",
+    "count": 2
+   }
+  ],
+  "fallback_rule": "I3 3.4: segments with level red are printed at 0 deg with normal supports"
+ },
+ "animation": {
+  "keyframes": [
+   {
+    "z_mm": 0.2,
+    "segment": 0,
+    "tcp_bed": [
+     2.478,
+     0.002,
+     0.2
+    ],
+    "A": 0.0,
+    "B": 0.0,
+    "P": 0.0,
+    "Q": 0.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 0.0,
+     "yaw_parasitic_deg": 0.0,
+     "tcp_world": [
+      10.0,
+      -10.0,
+      0.2
+     ],
+     "bed_centre_world": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 13.4,
+    "segment": 0,
+    "tcp_bed": [
+     1.043,
+     0.109,
+     13.4
+    ],
+    "A": 0.0,
+    "B": 0.0,
+    "P": 0.0,
+    "Q": 0.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 0.0,
+     "yaw_parasitic_deg": 0.0,
+     "tcp_world": [
+      10.0,
+      -10.0,
+      13.4
+     ],
+     "bed_centre_world": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 26.6,
+    "segment": 0,
+    "tcp_bed": [
+     -0.391,
+     0.217,
+     26.6
+    ],
+    "A": 0.0,
+    "B": 0.0,
+    "P": 0.0,
+    "Q": 0.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 0.0,
+     "yaw_parasitic_deg": 0.0,
+     "tcp_world": [
+      10.0,
+      -10.0,
+      26.6
+     ],
+     "bed_centre_world": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 39.8,
+    "segment": 0,
+    "tcp_bed": [
+     -1.826,
+     0.324,
+     39.8
+    ],
+    "A": 0.0,
+    "B": 0.0,
+    "P": 0.0,
+    "Q": 0.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 0.0,
+     "yaw_parasitic_deg": 0.0,
+     "tcp_world": [
+      10.0,
+      -10.0,
+      39.8
+     ],
+     "bed_centre_world": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 40.2,
+    "segment": 1,
+    "tcp_bed": [
+     14.198,
+     -1.401,
+     40.2
+    ],
+    "A": 8.888,
+    "B": -28.771,
+    "P": 18.0,
+    "Q": 18.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 18.0,
+     "yaw_parasitic_deg": -0.0,
+     "tcp_world": [
+      -16.751,
+      14.11,
+      43.761
+     ],
+     "bed_centre_world": [
+      1.121,
+      11.542,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 42.067,
+    "segment": 1,
+    "tcp_bed": [
+     10.433,
+     -0.95,
+     42.067
+    ],
+    "A": 8.888,
+    "B": -28.771,
+    "P": 18.0,
+    "Q": 18.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 18.0,
+     "yaw_parasitic_deg": -0.0,
+     "tcp_world": [
+      -18.378,
+      14.183,
+      42.881
+     ],
+     "bed_centre_world": [
+      1.121,
+      11.542,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 43.933,
+    "segment": 1,
+    "tcp_bed": [
+     6.668,
+     -0.499,
+     43.933
+    ],
+    "A": 8.888,
+    "B": -28.771,
+    "P": 18.0,
+    "Q": 18.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 18.0,
+     "yaw_parasitic_deg": -0.0,
+     "tcp_world": [
+      -20.005,
+      14.256,
+      42.0
+     ],
+     "bed_centre_world": [
+      1.121,
+      11.542,
+      0.0
+     ]
+    }
+   },
+   {
+    "z_mm": 45.8,
+    "segment": 1,
+    "tcp_bed": [
+     2.903,
+     -0.048,
+     45.8
+    ],
+    "A": 8.888,
+    "B": -28.771,
+    "P": 18.0,
+    "Q": 18.0,
+    "checked": true,
+    "ok": true,
+    "codes": [],
+    "twin": {
+     "head_tilt_deg": 18.0,
+     "yaw_parasitic_deg": -0.0,
+     "tcp_world": [
+      -21.632,
+      14.329,
+      41.12
+     ],
+     "bed_centre_world": [
+      1.121,
+      11.542,
+      0.0
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -177,7 +177,22 @@ int main(int argc, char **argv)
                     op = o;
             if (!plan.tilt_enabled)
                 no_tilt = true;
-            opt.overhang_limit = plan.overhang_limit;
+            opt.overhang_limit   = plan.overhang_limit;
+            opt.supports_enabled = plan.supports_enabled;
+            // the plan refers to the part at its bed position: warn if the model does not match
+            if (op.bbox_bed.size() == 6) {
+                float mn[3] = {1e30f, 1e30f, 1e30f}, mx[3] = {-1e30f, -1e30f, -1e30f};
+                for (const auto &v : mesh.vertices)
+                    for (int q = 0; q < 3; ++q) {
+                        mn[q] = std::min(mn[q], v[q]);
+                        mx[q] = std::max(mx[q], v[q]);
+                    }
+                double dev = 0;
+                for (int q = 0; q < 3; ++q)
+                    dev = std::max({dev, std::abs(mn[q] - op.bbox_bed[q]), std::abs(mx[q] - op.bbox_bed[3 + q])});
+                if (dev > 0.5)
+                    std::cerr << "warning: model bounding box differs from the I5 object by " << dev << " mm\n";
+            }
         } else {
             plan = TiltPlan::flat();
             op   = plan.objects.front();

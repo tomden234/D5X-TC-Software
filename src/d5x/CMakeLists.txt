@@ -33,6 +33,8 @@ add_library(d5x_kinematics STATIC
     kinematics/D5XKinematics.cpp
 )
 target_include_directories(d5x_kinematics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# nlohmann headers are included as "nlohmann/json.hpp" (as in libslic3r)
+target_include_directories(d5x_kinematics SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/deps_src)
 target_link_libraries(d5x_kinematics PUBLIC Eigen3::Eigen nlohmann_json)
 set_target_properties(d5x_kinematics PROPERTIES FOLDER "d5x")
 

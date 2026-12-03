@@ -4,9 +4,15 @@ Stand: 2026-12-02. Code: `src/d5x/kinematics/`, `src/d5x/tilt/`, `src/d5x/tools/
 Tests `src/d5x/tests/`. Lizenz AGPL-3.0. Nur mit `-DD5X_ENABLE=ON` gebaut; keine Orca-Datei geändert.
 
 ## Ablauf
-1. **Plan (I5, Stub):** Je Objekt eine Kette von Kippbereichen (`src/d5x/tilt/i5_stub/`). Bereich 0
-   steht auf dem Bett (Aufbaurichtung `[0,0,1]`), Bereich k beginnt an der Schichtebene
-   `x · d(k-1) = start.offset_mm` von Bereich k-1. AP7 liefert das später; bis dahin Stub-Dateien.
+1. **Plan (I5):** Je Objekt eine Kette von Kippbereichen. Gelesen werden
+   - der **AP7-Analysebericht** (Entwurf 0.1.0, `schema: d5x.i5.analysis_report`): `tilt_plan.segments[]`
+     sind Höhenbänder `z_from…z_to`, in denen die Schichten senkrecht auf `build_direction` stehen.
+     AP8 legt den Übergang deshalb **unter** `z_from`: Die Endebene des Fächers geht durch den tiefsten
+     Punkt (entlang der neuen Richtung) des Teils oberhalb `z_from`, sodass das ganze Band mit seiner
+     Richtung gedruckt wird. Bänder mit gleicher Richtung werden zusammengefasst; ein Segment mit
+     `verdict.fallback = supports_at_0deg` oder `feasibility.level = red` führt zum Rückfall (0° + Support).
+   - der ältere **AP8-Stub** (`schema: d5x-i5-analysis`, `src/d5x/tilt/i5_stub/`): Bereich k beginnt an
+     der Schichtebene `x · d(k-1) = start.offset_mm` von Bereich k-1 (der Übergang beginnt dort).
 2. **Zerlegen ohne Lücke und ohne Doppelmaterial:** Zwischen zwei Bereichen liegt ein **Fächer**:
    alle Schichtebenen enthalten eine Scharnierlinie L außerhalb des Teils (in der letzten Schicht
    von Bereich k-1, auf der Seite, zu der sich das Teil neigt). Ebene ψ = Ebene 0 um ψ um L gedreht,
@@ -56,7 +62,7 @@ C:\dev\venvs\d5x\Scripts\d5x-twin.exe serve
 build\src\Release\d5x_tilt_slice.exe --settings settings.json --machine resources\d5x\machine\d5x_machine.json `
   --knee 12,15,20,45,0 --plan src\d5x\tilt\i5_stub\examples\knee_45_x.i5.json `
   --out knie.gcode --report knie.json --path-csv knie.csv --write-model knie.stl
-# eigenes Modell: --model teil.stl --plan plan.i5.json ; ohne Kippen: --no-tilt
+# eigenes Modell mit AP7-Bericht: --model teil.stl --plan teil_i5.json ; ohne Kippen: --no-tilt
 # Rundlauf gegen den Twin
 C:\dev\venvs\d5x\Scripts\python.exe src\d5x\tests\i3_roundtrip.py knie.gcode knie.csv --simulate
 ```
