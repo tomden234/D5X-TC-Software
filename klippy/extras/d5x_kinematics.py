@@ -327,13 +327,23 @@ class D5XKinematicsModule:
             # angles already 0 (Q may be any value): no motion needed
             for idx in range(k, k + 4):
                 pos[idx] = 0.0
-            toolhead.set_position(pos)
+            self._set_position_keep_grid(pos)
         # 3) final height (flat bed: no build volume limit for travel moves)
         if z_target and pos[2] < z_target:
             pos[2] = z_target
             toolhead.move(list(pos), speed)
         gcode_move = self.printer.lookup_object("gcode_move")
         gcode_move.reset_last_position()
+
+    def _set_position_keep_grid(self, pos):
+        """toolhead.set_position() for bookkeeping only (the joints do not
+        move): the kinematics keeps the step grid of the steppers (no shift
+        of up to half a step per call, see D5XKinematics.set_position)."""
+        self.kin.keep_step_grid = True
+        try:
+            self.toolhead.set_position(pos)
+        finally:
+            self.kin.keep_step_grid = False
 
     cmd_D5X_PARK_BED_help = "Bed and head to 0 deg, TCP at a safe height"
 
@@ -407,7 +417,7 @@ class D5XKinematicsModule:
         newpos = kin.calc_position(spos)
         pos = toolhead.get_position()
         pos[:3] = newpos[:3]
-        toolhead.set_position(pos)
+        self._set_position_keep_grid(pos)
         self.printer.lookup_object("gcode_move").reset_last_position()
         gcmd.respond_info("D5X tool T%d active, offset %s"
                           % (tool, self.tool_offsets.get(tool)))

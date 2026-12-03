@@ -82,4 +82,6 @@ python -m pytest test/d5x -p no:cacheprovider --noconftest
 # AP10: I3-Datei mit dem Kalico-Look-ahead planen (Windows/Linux, venv mit jinja2/greenlet/cffi)
 python scripts/d5x/plan_i3.py teil.gcode teil_plan.json      # --ap9: alte Semantik zum Vergleich
 python scripts/d5x/compare_sim.py out/i3_testpath --plot vergleich.png
+# Läufe mit einem Firmware-Stand bis 6bc9fd12 (jedes set_position setzte das Schrittraster neu an):
+python scripts/d5x/compare_sim.py out/i3_testpath --reanchor-all
 ```

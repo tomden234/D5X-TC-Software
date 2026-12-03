@@ -379,6 +379,7 @@ class D5XKinematics:
         # State
         self.head_homed = self.bed_homed = False
         self.homing = False
+        self.keep_step_grid = False  # see set_position()
         self.axis_index = None  # index of A in the toolhead position
         self.sync_axes = [D5XSyncAxis(self, c) for c in SYNC_AXES]
         self.bed_homing = D5XBedHoming(self, config)
@@ -492,7 +493,19 @@ class D5XKinematics:
         pos = list(self.toolhead.get_position())
         pos[:3] = newpos[:3]
         arr = self.calc_trapq_position(pos)
+        keep = self.keep_step_grid and not homing_axes
         for s in self.get_steppers():
+            # Bookkeeping set_position of the D5X commands (angles reset at
+            # P = 0 by D5X_TILT OFF / D5X_PARK_BED, tool offset by
+            # D5X_SET_TOOL): a joint within half a step of its step grid
+            # keeps the grid. Re-anchoring it at the exact joint value would
+            # shift it by up to half a step on every call, and the shifts
+            # add up over many tool changes. Homing is not affected.
+            if keep:
+                q = s.calc_position_from_axes(arr)
+                if (abs(q - s.get_commanded_position())
+                        <= 0.5 * s.get_step_dist() + 1e-9):
+                    continue
             s.set_position_axes(arr)
         if homing_axes == "xyz":
             self.head_homed = True
