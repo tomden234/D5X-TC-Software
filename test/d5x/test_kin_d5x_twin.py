@@ -25,10 +25,18 @@ from d5x_twin.transforms import EZ, rot_tilt  # noqa: E402
 TOL = 0.01  # mm, requirement AP9
 
 
+def load_tilt_machine():
+    """The 3-PRS tilt machine the C kinematics models. Since I1 1.2 (2026-12-03) the twin's
+    default machine has a fixed bed; it keeps the tilt machine as d5x_machine_v12_tilt.json."""
+    from pathlib import Path
+    tilt = Path(d5x_twin.__file__).parent / "data" / "d5x_machine_v12_tilt.json"
+    return load_machine(tilt) if tilt.exists() else load_machine()
+
+
 @pytest.fixture(scope="module")
 def env():
     mod, geo = make_geometry()
-    m = load_machine()
+    m = load_tilt_machine()
     kin = Kinematics(m)
     return dict(mod=mod, geo=geo, kin=kin, reach=reach.Reachability(kin))
 
@@ -313,7 +321,7 @@ def test_head_hull_matches_twin_collision(env):
 
 def test_tool_offset_matches_twin(env):
     geo = env["geo"]
-    m = load_machine()
+    m = load_tilt_machine()
     raw = m.to_dict()
     raw["tools"][5]["offset"] = [1.5, -2.0, 3.0]
     from d5x_twin.machine import Machine

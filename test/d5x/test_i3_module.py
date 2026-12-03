@@ -20,6 +20,10 @@ pytest.importorskip("greenlet")
 if sys.platform.startswith("win"):
     for _name in ("fcntl", "termios", "pty", "tty", "grp", "resource", "pwd"):
         sys.modules.setdefault(_name, types.ModuleType(_name))
+try:
+    import serial  # noqa: F401  (pyserial, only used when talking to a MCU)
+except ImportError:
+    sys.modules["serial"] = types.ModuleType("serial")
 
 from d5x_testlib import ROOT, make_geometry  # noqa: E402
 
@@ -204,3 +208,59 @@ def test_move_transform_tilt_off_and_dry_run():
     m.dry_run = True
     m.move([6.0, 0.0, 50.0, 3.0, 0.0, 0.0, 0.0, 0.0], 30.0)
     assert th.moves[-1][0][3] == 2.0  # no extrusion in dry run
+
+
+class MoveError(Exception):
+    pass
+
+
+def fixed_kin(bed_fixed, head_tilt_enabled):
+    kin = types.SimpleNamespace(
+        axis_index=4, head_homed=True, bed_homed=True, homing=False,
+        home_pos=[0.0, 0.0, 400.0], bed_fixed=bed_fixed,
+        head_tilt_enabled=head_tilt_enabled)
+    for name in ("pose_from_position", "position_angles", "_angle_deltas"):
+        setattr(kin, name, types.MethodType(
+            getattr(d5x_kin.D5XKinematics, name), kin))
+    return types.MethodType(d5x_kin.D5XKinematics.check_move, kin)
+
+
+def fake_move(end):
+    return types.SimpleNamespace(
+        start_pos=[0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 0.0], end_pos=end,
+        axes_d=[e for e in end[:4]], move_d=1.0,
+        move_error=lambda msg: MoveError(msg))
+
+
+@pytest.mark.parametrize("end, bed_fixed, head_on, word", [
+    ([0.0, 0.0, 50.0, 0.0, 5.0, 0.0, 0.0, 0.0], True, True, "bed is fixed"),
+    ([0.0, 0.0, 50.0, 0.0, 0.0, -1.0, 0.0, 0.0], True, True, "bed is fixed"),
+    ([0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 10.0, 0.0], True, False, "head tilt is off"),
+    ([0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 90.0], False, False, "head tilt is off"),
+])
+def test_fixed_bed_and_level_head_reject_angles(end, bed_fixed, head_on, word):
+    """2026-12-03 (Tom): bed_kinematics fixed keeps A/B at 0,
+    head_tilt_enabled False keeps P/Q at 0 (I1 1.2)."""
+    check_move = fixed_kin(bed_fixed, head_on)
+    with pytest.raises(MoveError, match=word):
+        check_move(fake_move(end))
+
+
+def test_tilt_on_refused_when_nothing_can_tilt():
+    m = make_module()
+    m.kin.bed_fixed, m.kin.head_tilt_enabled = True, False
+    m.tilt_enabled = False
+
+    class Cmd:
+        def get(self, name, default=None):
+            return "ON" if name == "MODE" else default
+
+        def error(self, msg):
+            return MoveError(msg)
+
+        def respond_info(self, msg):
+            pass
+
+    with pytest.raises(MoveError, match="bed fixed and head tilt off"):
+        m.cmd_D5X_TILT(Cmd())
+    assert not m.tilt_enabled
