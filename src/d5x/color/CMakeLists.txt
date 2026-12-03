@@ -67,7 +67,7 @@ set_target_properties(d5x_color_demo PROPERTIES FOLDER "d5x")
 # Parts that need OrcaSlicer (only inside the full D5X_ENABLE build).
 if (TARGET libslic3r)
     # Self-check of the painting bridge against real OrcaSlicer objects (TriangleSelector, 3MF).
-    add_executable(d5x_color_bridge_test tests/test_painting_bridge.cpp PaintingBridge.hpp PaintingBridge.cpp)
+    add_executable(d5x_color_bridge_test tests/test_painting_bridge.cpp PaintingBridge.hpp PaintingBridge.cpp tests/nanosvg_impl.cpp)
     target_link_libraries(d5x_color_bridge_test PRIVATE libslic3r d5x_color d5x_color_testmodels)
     set_target_properties(d5x_color_bridge_test PROPERTIES FOLDER "d5x")
     add_test(NAME d5x_color_bridge COMMAND d5x_color_bridge_test)
