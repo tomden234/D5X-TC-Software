@@ -24,3 +24,25 @@ target_link_libraries(d5x_app_identity_test PRIVATE d5x_core)
 target_compile_definitions(d5x_app_identity_test PRIVATE "ORCA_APP_KEY=\"${SLIC3R_APP_KEY}\"")
 set_target_properties(d5x_app_identity_test PROPERTIES FOLDER "d5x")
 add_test(NAME d5x_app_identity COMMAND d5x_app_identity_test)
+
+# ---------------------------------------------------------------------------------------------------
+# AP11: multi-nozzle slicing (different nozzle sizes in one print), see docs/d5x/MEHRDUESEN.md.
+# Pure C++17, no libslic3r types: libslic3r links it (src/libslic3r/CMakeLists.txt, # D5X: hook) and
+# calls it from the D5X hooks in PrintObject.cpp / Print.cpp through multinozzle/OrcaAdapter.hpp.
+add_library(d5x_multinozzle STATIC
+    multinozzle/MultiNozzle.hpp
+    multinozzle/MultiNozzle.cpp
+    multinozzle/ToolSequence.hpp
+    multinozzle/ToolSequence.cpp
+    multinozzle/GCodeTrace.hpp
+    multinozzle/GCodeTrace.cpp
+    multinozzle/OrcaAdapter.hpp
+)
+target_include_directories(d5x_multinozzle PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+set_target_properties(d5x_multinozzle PROPERTIES FOLDER "d5x")
+
+# Report tool: tool changes, layer plan, height rule and change cost of a G-code file (JSON).
+add_executable(d5x_multinozzle_report tools/d5x_multinozzle_report.cpp)
+target_link_libraries(d5x_multinozzle_report PRIVATE d5x_multinozzle)
+set_target_properties(d5x_multinozzle_report PROPERTIES FOLDER "d5x")
+# The Catch2 tests are in tests/d5x/multinozzle (they need Orca's test fixtures and Catch2).
