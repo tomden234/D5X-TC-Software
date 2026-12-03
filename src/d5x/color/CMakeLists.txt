@@ -69,7 +69,8 @@ if (TARGET libslic3r)
     # Self-check of the painting bridge against real OrcaSlicer objects (TriangleSelector, 3MF).
     add_executable(d5x_color_bridge_test tests/test_painting_bridge.cpp PaintingBridge.hpp PaintingBridge.cpp tests/nanosvg_impl.cpp)
     target_link_libraries(d5x_color_bridge_test PRIVATE libslic3r d5x_color d5x_color_testmodels)
-    set_target_properties(d5x_color_bridge_test PROPERTIES FOLDER "d5x")
+    # next to orca-slicer(.exe), where the runtime DLLs of libslic3r are
+    set_target_properties(d5x_color_bridge_test PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src)
     add_test(NAME d5x_color_bridge COMMAND d5x_color_bridge_test)
 endif ()
 if (TARGET libslic3r_gui)
