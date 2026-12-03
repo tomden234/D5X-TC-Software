@@ -270,5 +270,8 @@ def test_orca_slice_matches_simulation(models, tmp_path):
         # A plain Orca build ignores D5X_CMYK_TOLERANCE; then only tolerance 0 can match.
         if tol == "1" and os.environ.get("D5X_ORCA_IS_D5X", "1") != "1":
             continue
-        assert st["total_changes"] == plan["orca_order_changes"]
+        # The tools of each layer must match exactly. Their order inside a layer is chosen by Orca
+        # (reorder_extruders_for_minimum_flush_volume); it lies between the optimum and the simple
+        # ascending order of the simulation.
+        assert plan["total_changes"] <= st["total_changes"] <= plan["orca_order_changes"]
         assert [sorted(t) for t in st["per_layer_tools"]] == [sorted(l["tools"]) for l in plan["layers"]]

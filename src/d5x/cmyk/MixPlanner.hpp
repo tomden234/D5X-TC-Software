@@ -81,7 +81,7 @@ struct PlanResult
     std::vector<LayerPlan> layers;
     std::vector<SlotStats> slots;
     int    total_changes = 0;          // best order per layer (lower bound for these tool sets)
-    int    orca_order_changes = 0;     // Orca's order: previous layer's last tool first, then ascending
+    int    orca_order_changes = 0;     // upper bound: previous layer's last tool first, then ascending (Orca may reorder better)
     double mean_tools_per_layer = 0.;
 };
 
