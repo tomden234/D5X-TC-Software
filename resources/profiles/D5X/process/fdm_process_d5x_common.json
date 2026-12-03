@@ -61,7 +61,7 @@
 	"outer_wall_acceleration": "5000",
 	"inner_wall_acceleration": "10000",
 	"top_surface_acceleration": "5000",
-	"travel_acceleration": "20000",
+	"travel_acceleration": "14500",
 	"initial_layer_acceleration": "2000",
 	"filename_format": "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode",
 	"compatible_printers": []

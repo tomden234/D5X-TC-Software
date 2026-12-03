@@ -135,6 +135,8 @@ def profile_targets(i1):
             p["initial_layer_infill_speed"] = num(min(vmax, 2 * first))
         if "first_layer_acceleration" in printing:
             p["initial_layer_acceleration"] = num(min(amax, float(printing["first_layer_acceleration"])))
+        if "travel_acceleration" in printing:
+            p["travel_acceleration"] = num(min(amax, float(printing["travel_acceleration"])))
     targets[PROCESS_COMMON] = p
 
     if printing:
