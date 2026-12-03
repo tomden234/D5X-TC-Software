@@ -31,14 +31,14 @@
 	"host_type": "moonraker",
 	"printer_notes": "D5X-TC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFlat-bed (3-axis) profile from AP1: no bed or head tilting.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).",
 	"nozzle_type": [
-		"undefine",
-		"undefine",
-		"undefine",
-		"undefine",
-		"undefine",
-		"undefine",
-		"undefine",
-		"undefine"
+		"brass",
+		"brass",
+		"brass",
+		"brass",
+		"brass",
+		"brass",
+		"brass",
+		"brass"
 	],
 	"retraction_length": [
 		"0.8",

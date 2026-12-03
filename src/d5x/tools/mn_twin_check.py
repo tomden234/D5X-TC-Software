@@ -33,7 +33,7 @@ def strip(gcode: str, first: int, last: int) -> str:
                 break
             continue
         if not code or layer < first:
-            if code.upper() in ("G90", "G91", "M82", "M83"):
+            if re.fullmatch(r"G9[01]|M8[23]|T\d+", code.upper()):
                 out.append(code)
             continue
         word = code.split()[0].upper()
