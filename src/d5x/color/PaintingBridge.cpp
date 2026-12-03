@@ -168,7 +168,8 @@ std::vector<int> used_filaments(const std::vector<const ModelObject *> &objects)
             if (!vol->is_model_part()) continue;
             const int base = vol->extruder_id() > 0 ? vol->extruder_id() : 1;
             const auto &data = vol->mmu_segmentation_facets.get_data();
-            bool has_none = data.bitstream.empty();
+            // Only painted or split triangles are serialized; a triangle that is missing has the base filament.
+            bool has_none = data.bitstream.empty() || data.triangles_to_split.size() < vol->mesh().facets_count();
             if (!data.bitstream.empty())
                 for (EnforcerBlockerType st : TriangleSelector::extract_used_facet_states(data)) {
                     if (st == EnforcerBlockerType::NONE) has_none = true;
