@@ -27,6 +27,7 @@
 #ifdef D5X_ENABLE
 #include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
 #include "d5x/theme/gui/WebTheme.hpp" // D5X: AP3
+#include "d5x/DefaultPrinter.hpp" // D5X: D5X-TC always installed, default printer
 #endif
 #include "BuildCommit.hpp"
 #include "Downloader.hpp"
@@ -3504,6 +3505,11 @@ bool GUI_App::on_init_inner()
             associate_files(L"gcode");
 #endif // __WXMSW__
 
+#ifdef D5X_ENABLE
+        // D5X: the D5X-TC is always installed and, when it was missing, selected (Tom 2026-12-03).
+        // Before the PresetUpdater, which copies the enabled vendor bundles from resources.
+        D5X::ensure_default_printer(*app_config);
+#endif
         preset_updater = new PresetUpdater();
         Bind(EVT_SLIC3R_VERSION_ONLINE, [this](const wxCommandEvent& evt) {
             if (this->plater_ != nullptr) {
