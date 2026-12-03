@@ -177,6 +177,15 @@ TEST(map_to_palette_nearest_and_limit)
     CHECK(r.weighted_mean_delta_e >= 0. && r.weighted_mean_delta_e <= r.max_delta_e + 1e-9);
 }
 
+TEST(colour_without_area_does_not_count_as_error)
+{
+    const std::vector<WeightedColor> src{ { hx("#FF0000"), 10. }, { hx("#0000FF"), 0. } };
+    const ReductionResult            res = map_to_palette(src, { hx("#FF0000") });
+    CHECK(res.max_delta_e < 1e-9);
+    CHECK(res.weighted_mean_delta_e < 1e-9);
+    CHECK(res.delta_e[1] > 10.);
+}
+
 TEST(suggest_palette_picks_one_per_cluster)
 {
     // Three clusters (reds, greens, blues), plus heavy weights; expect one medoid per cluster.

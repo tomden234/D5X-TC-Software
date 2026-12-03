@@ -120,7 +120,8 @@ ReductionResult map_to_palette(const std::vector<WeightedColor> &sources, const 
         res.delta_e[i] = d[i][size_t(asg[i])];
         res.weighted_mean_delta_e += w[i] * res.delta_e[i];
         wsum += w[i];
-        res.max_delta_e = std::max(res.max_delta_e, res.delta_e[i]);
+        if (w[i] > 0.) // a colour without area is not printed and must not look like an error
+            res.max_delta_e = std::max(res.max_delta_e, res.delta_e[i]);
     }
     if (wsum > 0.) res.weighted_mean_delta_e /= wsum;
     for (size_t j = 0; j < used.size(); ++j)
