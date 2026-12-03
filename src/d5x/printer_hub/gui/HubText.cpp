@@ -95,7 +95,6 @@ static const std::unordered_map<std::string, const char *> &german_table()
          "Obico (lokal) wertet beide Kameras auf dem Drucker-PC aus;\nkein Abo, keine Cloud."},
         {"Connected", "Verbunden"},
         {"Not connected", "Nicht verbunden"},
-        {"Placeholder style until the design is chosen (AP3)", "Platzhalter-Stil bis zur Designauswahl (AP3)"},
         {"No camera", "Keine Kamera"},
         {"Web view not available. Stream:", "Webansicht nicht verfügbar. Stream:"},
         // anteach

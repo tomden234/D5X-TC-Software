@@ -7,6 +7,7 @@
 #include "ServiceDialog.hpp"
 
 #include "d5x/printer_hub/Station.hpp"
+#include "d5x/theme/gui/RestartHint.hpp"
 
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -204,6 +205,7 @@ void PrinterHubPanel::build()
     m_footer = new wxStaticText(this, wxID_ANY, "");
     root->Add(m_footer, 0, wxEXPAND | wxALL, 8);
     SetSizer(root);
+    Theme::add_restart_hint(this);
 
     // --- actions
     m_btn_connect->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { connect_from_settings(); });
@@ -448,8 +450,7 @@ void PrinterHubPanel::refresh(bool force)
     }
     m_footer->SetLabel((connected ? tr("Connected") + ": " + wxString::FromUTF8(s.address) : tr("Not connected")) +
                        (s.moonraker_version.empty() ? wxString() : "  |  Moonraker " + wxString::FromUTF8(s.moonraker_version)) +
-                       (s.hostname.empty() ? wxString() : "  |  " + wxString::FromUTF8(s.hostname)) + "  |  " +
-                       tr("Placeholder style until the design is chosen (AP3)"));
+                       (s.hostname.empty() ? wxString() : "  |  " + wxString::FromUTF8(s.hostname)));
     Layout();
 }
 
@@ -482,7 +483,7 @@ void add_printer_hub_tab(::Notebook *book)
     auto *panel = new PrinterHubPanel(book);
     // Right after Orca's Device tab (Mainsail web view for Klipper printers), like Bambu's "Device".
     book->InsertPage(book->PositionAfter({"monitor_web", "monitor", "preview"}), PrinterHubPanel::TAB_ID, panel, tr("Printer hub"),
-                     "tab_monitor_active");
+                     "d5x_tab_hub");
     // Screenshots/tests: D5X_PRINTER_HUB_SELECT=1 selects the tab after start, D5X_PRINTER_HUB_ANTEACH=<step> opens the assistant.
     if (const char *sel = std::getenv("D5X_PRINTER_HUB_SELECT"); sel != nullptr && *sel == '1') {
         auto *t = new wxTimer();

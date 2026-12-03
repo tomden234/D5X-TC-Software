@@ -2,6 +2,8 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "FiveAxisPanel.hpp"
 
+#include "d5x/theme/gui/RestartHint.hpp"
+
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -9,6 +11,7 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/Widgets/TabCtrl.hpp"
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -16,7 +19,7 @@
 #include <wx/dataview.h>
 #include <wx/dcbuffer.h>
 #include <wx/filedlg.h>
-#include <wx/notebook.h>
+#include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/slider.h>
 #include <wx/spinctrl.h>
@@ -293,8 +296,16 @@ void FiveAxisPanel::build_ui()
     top->Add(m_verdict, 0, wxLEFT | wxRIGHT, 8);
 
     // --- pages
-    auto *book = new wxNotebook(this, wxID_ANY);
+    // OrcaSlicer's tab control, because the native one stays black in the dark theme
+    m_tabs     = new TabCtrl(this, wxID_ANY);
+    m_tabs->SetBackgroundColor(*wxWHITE);
+    auto *book = new wxSimplebook(this, wxID_ANY);
     m_book     = book;
+    m_tabs->Bind(wxEVT_TAB_SEL_CHANGED, [this](wxCommandEvent &) {
+        if (const int sel = m_tabs->GetSelection(); sel >= 0 && sel < int(m_book->GetPageCount()))
+            m_book->SetSelection(size_t(sel));
+    });
+    top->Add(m_tabs, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
 
     // page 1: analysis & tilt
     auto *p1  = new wxPanel(book);
@@ -354,6 +365,9 @@ void FiveAxisPanel::build_ui()
     p3->SetSizer(s3);
     book->AddPage(p3, _L("Preview"));
 
+    for (size_t i = 0; i < book->GetPageCount(); ++i)
+        m_tabs->AppendItem(book->GetPageText(i));
+    m_tabs->SelectItem(0);
     top->Add(book, 1, wxEXPAND | wxALL, 8);
 
     // --- reasons + report
@@ -362,6 +376,7 @@ void FiveAxisPanel::build_ui()
     m_save = new wxButton(this, wxID_ANY, _L("Save analysis report (I5)..."));
     top->Add(m_save, 0, wxALL, 8);
     SetSizer(top);
+    Theme::add_restart_hint(this);
 
     // --- events
     m_analyse->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start_analysis(false, FA::OrientMode::Normal); });
@@ -536,7 +551,7 @@ void FiveAxisPanel::on_analysis_done(std::shared_ptr<FA::Analysis> a, bool orien
     m_editor.reset(m_analysis.plan);
     // GUI smoke test: D5X_FIVEAXIS_AUTOTEST_PAGE=<0..2> shows that sub-page after the automatic run
     if (const char *pg = std::getenv("D5X_FIVEAXIS_AUTOTEST_PAGE"); pg != nullptr && *pg != 0 && m_book)
-        m_book->SetSelection(size_t(std::clamp(std::atoi(pg), 0, int(m_book->GetPageCount()) - 1)));
+        m_tabs->SelectItem(int(std::clamp(std::atoi(pg), 0, int(m_book->GetPageCount()) - 1)));
     if (orient) {
         const auto &o = m_analysis.orient;
         if (m_analysis.orientation_applied) {

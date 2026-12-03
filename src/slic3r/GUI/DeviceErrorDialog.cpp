@@ -50,7 +50,12 @@ static std::unordered_set<std::string> message_containing_retry{
 DeviceErrorDialog::DeviceErrorDialog(MachineObject* obj, wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style)
     :DPIDialog(parent, id, title, pos, size, style), m_obj(obj)
 {
+#ifdef D5X_ENABLE
+    // D5X: AP3 - own program icon
+    std::string icon_path = (boost::format("%1%/d5x/images/D5XSlicer.ico") % resources_dir()).str();
+#else
     std::string icon_path = (boost::format("%1%/images/OrcaSlicerTitle.ico") % resources_dir()).str();
+#endif
     SetIcon(wxIcon(encode_path(icon_path.c_str()), wxBITMAP_TYPE_ICO));
     SetBackgroundColour(*wxWHITE);
 

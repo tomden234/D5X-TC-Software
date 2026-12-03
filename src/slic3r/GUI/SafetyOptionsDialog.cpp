@@ -39,7 +39,12 @@ SafetyOptionsDialog::SafetyOptionsDialog(wxWindow* parent)
     : DPIDialog(parent, wxID_ANY, _L("Safety Options"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
 {
     this->SetDoubleBuffered(true);
+#ifdef D5X_ENABLE
+    // D5X: AP3 - own program icon
+    std::string icon_path = (boost::format("%1%/d5x/images/D5XSlicer.ico") % resources_dir()).str();
+#else
     std::string icon_path = (boost::format("%1%/images/OrcaSlicerTitle.ico") % resources_dir()).str();
+#endif
     SetIcon(wxIcon(encode_path(icon_path.c_str()), wxBITMAP_TYPE_ICO));
     SetBackgroundColour(*wxWHITE);
     SetSize(FromDIP(480),FromDIP(320));

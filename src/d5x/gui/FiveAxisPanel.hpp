@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+class TabCtrl; // OrcaSlicer widget, global namespace
 class wxBookCtrlBase;
 class wxButton;
 class wxCheckBox;
@@ -67,6 +68,7 @@ private:
     wxButton         *m_analyse    = nullptr;
     wxStaticText     *m_status     = nullptr;
     wxBookCtrlBase   *m_book       = nullptr;
+    TabCtrl          *m_tabs       = nullptr;
     // page "Analysis & tilt"
     wxDataViewListCtrl *m_segments = nullptr;
     wxSpinCtrlDouble   *m_theta    = nullptr;

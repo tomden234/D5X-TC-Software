@@ -101,5 +101,6 @@
   "Process": "Prozess",
   "Printer": "Drucker",
   "Search": "Suchen",
-  "Preferences": "Einstellungen"
+  "Preferences": "Einstellungen",
+  "The theme was changed. Please restart the program so that this page is readable.": "Das Farbschema wurde geändert. Bitte das Programm neu starten, damit diese Seite lesbar ist."
 }

@@ -103,7 +103,8 @@ CMake-Dateien, nur mit `D5X_ENABLE=ON`).
 | `tests/CMakeLists.txt` | nach `add_subdirectory(filament_group)` | `add_subdirectory(d5x/multinozzle)` nur wenn ON | Catch2-Tests des Mehrdüsen-Moduls mit Orcas Test-Fixtures | AP11 |
 | `src/slic3r/CMakeLists.txt` | nach `target_link_libraries(libslic3r_gui …)` | `target_sources(libslic3r_gui … src/d5x/gui/FiveAxisPanel.*)` und `target_link_libraries(libslic3r_gui d5x_fiveaxis)` nur wenn ON | Reiter „5 Achsen“ und seine Algorithmenbibliothek (`src/d5x/fiveaxis`); `target_sources` statt `SLIC3R_GUI_SOURCES`, weil `source_group(TREE …)` nur Dateien unter `src/slic3r` erlaubt | AP7 |
 | `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/gui/FiveAxisPanel.hpp"` nur wenn ON | Reiter „5 Achsen“ | AP7 |
-| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, vor `//BBS add pages` (Device) | `m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(…), _L("5 Axes"), "tab_auxiliary_active")` nur wenn ON und Editor | eigener Reiter (E3); landet nach Vorbereiten/Vorschau/Gerät, weil `show_device()` „Gerät“ hinter „Vorschau“ neu einsetzt; Symbol vorläufig von „Project“ (AP3) | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, vor `//BBS add pages` (Device) | `m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(…), _L("5 Axes"), "d5x_tab_five_axis")` nur wenn ON und Editor | eigener Reiter (E3) | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::update_layout()`, nach dem Einfügen von „Preview“ | Reiter „5 Axes“ zwischen „Prepare“ und „Preview“ verschieben, nur wenn ON | Reiterfolge (D2-F4, K14) | AP3 |
 | `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"` nur wenn ON | Reiter „Druckerzentrale“ | AP2 |
 | `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, nach dem Reiter „Project“ | `D5X::hub::gui::add_printer_hub_tab(m_tabpanel)` nur wenn ON | fügt den Reiter „Druckerzentrale“ nach Orcas Reiter „Gerät“ ein (`PositionAfter({"monitor_web", "monitor", "preview"})`); Orcas `show_device()` und die Plugin-Reiter lassen ihn unberührt | AP2 |
 | `src/slic3r/GUI/Plater.cpp` | Include-Block | `#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"` nur wenn ON | Behälterwarnung | AP13 |
@@ -137,6 +138,10 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/OG_CustomCtrl.cpp` | `m_v_gap` (2 Stellen) | 1,6 statt 1,2 em | größere Zeilen (D2-F1) | AP3 |
 | `src/slic3r/GUI/GLCanvas3D.cpp` | `DEFAULT_BG_LIGHT_COLOR(_DARK)` | Hintergrund der 3D-Ansicht | Farben aus V3 | AP3 |
 | `src/slic3r/GUI/MainFrame.cpp` | `update_side_button_style()` | Druckknopf orange | D2-F3 | AP3 |
+| `src/slic3r/GUI/AMSDryControl.cpp` | Fenstersymbol | `d5x/images/D5XSlicer.ico` statt `images/OrcaSlicerTitle.ico`, nur wenn ON | eigenes Programmsymbol | AP3 |
+| `src/slic3r/GUI/AmsMappingPopup.cpp` | Fenstersymbol | `d5x/images/D5XSlicer.ico` statt `images/OrcaSlicerTitle.ico`, nur wenn ON | eigenes Programmsymbol | AP3 |
+| `src/slic3r/GUI/DeviceErrorDialog.cpp` | Fenstersymbol | `d5x/images/D5XSlicer.ico` statt `images/OrcaSlicerTitle.ico`, nur wenn ON | eigenes Programmsymbol | AP3 |
+| `src/slic3r/GUI/SafetyOptionsDialog.cpp` | Fenstersymbol | `d5x/images/D5XSlicer.ico` statt `images/OrcaSlicerTitle.ico`, nur wenn ON | eigenes Programmsymbol | AP3 |
 | `src/slic3r/GUI/Widgets/WebView.cpp` | Include-Block, `CreateWebView()` | `add_web_theme()` | Farben und Startseite (D2-F7) | AP3 |
 | `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `handle_web_request()` | `handle_web_command()` | Karten der Startseite öffnen Reiter | AP3 |
 | `src/CMakeLists.txt` | nach `configure_file(… OrcaSlicer.rc.in …)` | eigene `.rc`-Datei nur wenn ON | Programmsymbol | AP3 |

@@ -2128,7 +2128,12 @@ void AmsReplaceMaterialDialog::create()
     SetMaxSize(wxSize(FromDIP(445), -1));
 
     // set icon for dialog
+#ifdef D5X_ENABLE
+    // D5X: AP3 - own program icon
+    std::string icon_path = (boost::format("%1%/d5x/images/D5XSlicer.ico") % resources_dir()).str();
+#else
     std::string icon_path = (boost::format("%1%/images/OrcaSlicerTitle.ico") % resources_dir()).str();
+#endif
     SetIcon(wxIcon(encode_path(icon_path.c_str()), wxBITMAP_TYPE_ICO));
 
     m_main_sizer = new wxBoxSizer(wxVERTICAL);

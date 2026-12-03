@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<!-- D5XSlicer (D5X-TC) - touch printer hub for the 13.3" display (AP2 extension, D2-F9), layout "V3 Luftig".
+     License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+     One file without dependencies. Put it next to Mainsail on the printer PC (see README.md).
+     Options: ?printer=http://host:port  ?lang=en  ?theme=light|dark
+     On purpose without moves, homing and heating: those stay in Mainsail and in the anteach assistant. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D5X-TC</title>
+<style>
+:root{--app:#EFF1F0;--panel:#FAFBFA;--input:#F1F3F2;--border:#DCE1E0;--text:#1D2223;--muted:#566060;--off:#A3ABAA;
+--accent:#DE6A14;--accentSoft:#FCE7D5;--accentText:#A24C0C;--petrol:#0A7A80;--petrolSoft:#D9ECEC;--petrolText:#07686D;
+--ok:#276F45;--okSoft:#DCEFE3;--danger:#B3322B;--dangerSoft:#F7DEDB;--warn:#875800;--warnSoft:#F6EACB}
+:root.dark{--app:#141718;--panel:#1D2122;--input:#22282A;--border:#2F3637;--text:#E2E7E6;--muted:#9DA8A6;--off:#5C6665;
+--accent:#F08C3A;--accentSoft:#3A2817;--accentText:#F5A262;--petrol:#0A7A80;--petrolSoft:#193536;--petrolText:#5CC6C3;
+--ok:#66C28C;--okSoft:#173025;--danger:#F07A6E;--dangerSoft:#3B1F1C;--warn:#E5B04F;--warnSoft:#352B16}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--app);color:var(--text);font:18px/1.35 'Source Sans 3','Source Sans Pro','Segoe UI',sans-serif;
+display:grid;grid-template-rows:auto 1fr auto;gap:14px;padding:14px;user-select:none;touch-action:manipulation}
+.card{background:var(--panel);border-radius:14px;padding:14px 18px}
+.num{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace}
+.muted{color:var(--muted)}
+header{display:flex;align-items:center;gap:14px}
+header b{font-size:22px}
+header .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{border-radius:99px;padding:6px 16px;background:var(--input);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--okSoft);color:var(--ok)}.pill.bad{background:var(--dangerSoft);color:var(--danger)}
+.pill.warn{background:var(--warnSoft);color:var(--warn)}
+button{font:inherit;font-size:20px;font-weight:600;min-height:64px;padding:0 24px;border-radius:12px;border:1px solid var(--border);
+background:var(--panel);color:var(--text);cursor:pointer}
+button:active{filter:brightness(.92)}
+button:disabled{color:var(--off);background:var(--input);border-color:transparent}
+button.main{background:var(--accent);color:#1D1A17;border:0}button.main:disabled{background:var(--input);color:var(--off)}
+button.stop{border-color:var(--danger);color:var(--danger)}button.stop:disabled{border-color:transparent;color:var(--off)}
+#estop{background:#B3322B;color:#fff;border:0}#estop:disabled{background:var(--input);color:var(--off)}
+main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(360px,1fr);gap:14px;min-height:0}
+#cams{display:grid;grid-template-columns:1fr 1fr;gap:14px;min-height:0}
+.cam{background:#0D0F10;border-radius:14px;position:relative;overflow:hidden;display:grid;place-items:center;color:#9DA8A6;min-height:0;text-align:center}
+.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cam span{position:absolute;left:12px;top:10px;background:#000A;color:#fff;border-radius:8px;padding:4px 12px;font-size:16px}
+.cam.big{position:fixed;inset:14px;z-index:5}
+#right{display:grid;grid-template-rows:auto minmax(0,1fr);gap:14px;min-height:0}
+#heat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#heat div{background:var(--input);border-radius:12px;padding:10px 12px}
+#heat span{font-size:28px;font-weight:700}
+#heat small{display:block;color:var(--muted);font-size:15px}
+#tools{overflow:auto}
+.tool{display:grid;grid-template-columns:54px 1fr auto;gap:12px;align-items:center;min-height:44px;padding:0 10px;border-radius:10px}
+.tool.active{background:var(--petrolSoft);color:var(--petrolText);font-weight:600}
+#state{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-size:17px}
+#state .num{text-align:right}
+footer{display:grid;gap:12px}
+#file{font-size:22px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#line{display:flex;justify-content:space-between;gap:20px}
+#bar{height:12px;border-radius:6px;background:var(--border);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--accent)}
+#acts{display:flex;gap:12px;flex-wrap:wrap}#acts .grow{flex:1}
+#shade{position:fixed;inset:0;background:#000A;display:none;place-items:center;z-index:10}
+#shade.on{display:grid}
+#box{width:min(900px,92vw);max-height:88vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px}
+#box h2{font-size:24px}#body{overflow:auto;white-space:pre-line}
+#body button{display:block;width:100%;text-align:left;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#boxacts{display:flex;justify-content:flex-end;gap:12px}
+body.stale main,body.stale #line,body.stale #file{opacity:.45}
+@media(max-height:760px){body{font-size:16px;gap:10px;padding:10px}button{min-height:52px;font-size:18px}.tool{min-height:32px}#heat span{font-size:22px}}
+</style>
+</head>
+<body class="stale">
+<header class="card"><b>D5X-TC</b><span id="link" class="pill"></span><span id="msg" class="grow muted"></span>
+<button id="theme" aria-label="Hell/Dunkel">◐</button><button id="mainsail">Mainsail</button><button id="estop"></button></header>
+<main><div id="cams"></div><div id="right"><section class="card" id="heat"></section>
+<section class="card" id="tools"><div id="toollist"></div><div id="state"></div></section></div></main>
+<footer class="card"><div id="file"></div><div id="line"><span id="job" class="muted"></span><span id="time" class="num"></span></div>
+<div id="bar"><i></i></div><div id="acts"><button id="pick" class="main"></button><button id="pause"></button><button id="resume"></button>
+<span class="grow"></span><button id="cancel" class="stop"></button></div></footer>
+<div id="shade"><div id="box" class="card" role="dialog"><h2></h2><div id="body"></div><div id="boxacts"></div></div></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
+const de = q.get("lang") !== "en", t = (g, e) => de ? g : e;
+document.documentElement.lang = de ? "de" : "en";
+let base = location.origin;
+const wanted = q.get("printer");
+if (wanted && /^https?:\/\/[^\s]+$/.test(wanted)) base = wanted.replace(/\/+$/, "");
+
+// Same Klipper names as ObjectNames in src/d5x/printer_hub/HubCore.hpp.
+const HEAT = [["heater_bed", t("Bett innen", "Bed inner")], ["heater_generic bed_outer", t("Bett außen", "Bed outer")],
+              ["heater_generic chamber", t("Kammer", "Chamber")]];
+const TOOLS = [0, 1, 2, 3, 4, 5, 6, 7].map(i => i ? "extruder" + i : "extruder");
+const OBJECTS = ["webhooks", "print_stats", "virtual_sdcard", "display_status", "toolhead", "d5x_kinematics", "save_variables",
+                 ...HEAT.map(h => h[0]), ...TOOLS];
+const PRINT = {standby: t("Bereit", "Standby"), printing: t("Druckt", "Printing"), paused: t("Pausiert", "Paused"),
+               complete: t("Fertig", "Complete"), cancelled: t("Abgebrochen", "Cancelled"), error: t("Fehler", "Error")};
+
+let st = {}, connected = false, klippy = false, busy = false, ws = null, delay = 1000, lastMessage = 0;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function num(v, d = 0) { return Number.isFinite(v) ? v.toFixed(d).replace("-", "−") : "--"; }
+function obj(n) { return st[n] || {}; }
+function merge(s) { for (const k in s) st[k] = Object.assign(st[k] || {}, s[k]); }
+function say(text, bad) { $("msg").textContent = text; $("msg").style.color = bad ? "var(--danger)" : ""; }
+
+async function call(path, body) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(base + path, body === undefined ? {signal: ctl.signal} :
+      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), signal: ctl.signal});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+    return j.result;
+  } finally { clearTimeout(timer); }
+}
+async function action(name, path, body) {
+  if (busy) return;
+  busy = true; say(name + " …"); show();
+  try { await call(path, body || {}); say(name + ": " + t("gesendet", "sent")); }
+  catch (e) { say(name + ": " + (e.name === "AbortError" ? t("keine Antwort", "no answer") : e.message), true); }
+  busy = false; show();
+}
+
+function dialog(title, body, yes, onYes) {
+  const acts = $("boxacts");
+  $("box").querySelector("h2").textContent = title;
+  $("body").replaceChildren(...[].concat(body)); acts.replaceChildren();
+  const no = el("button", "", yes ? t("Nein", "No") : t("Schließen", "Close")); no.onclick = close; acts.append(no);
+  if (yes) { const b = el("button", "main", yes); b.onclick = () => { close(); onYes(); }; acts.append(b); }
+  $("shade").className = "on";
+}
+function close() { $("shade").className = ""; }
+
+async function pickFile() {
+  let files;
+  try { files = await call("/server/files/list?root=gcodes"); } catch (e) { return say(e.message, true); }
+  files = (Array.isArray(files) ? files : []).sort((a, b) => b.modified - a.modified).slice(0, 60);
+  dialog(t("Datei drucken", "Print file"), files.length ? files.map(f => {
+    const b = el("button", "", f.path); b.onclick = () => askPrint(f.path); return b;
+  }) : el("p", "muted", t("Keine Dateien auf dem Drucker.", "No files on the printer.")));
+}
+function pellets() {
+  const v = obj("save_variables").variables || {};
+  return Number.isFinite(v.d5x_station_count) ? [v.d5x_station_count, Number.isFinite(v.d5x_station_limit) ? v.d5x_station_limit : 10000] : null;
+}
+function askPrint(path) {
+  const p = pellets();
+  dialog(t("Diesen Druck starten?", "Start this print?"), el("p", "", path + "\n\n" +
+    t("Ist das Bett leer und sauber?", "Is the bed empty and clean?") + (p ? "\n" + t("Platz im Abfallbehälter: ", "Room in the waste bin: ") +
+      Math.max(0, p[1] - p[0]) + t(" Kügelchen. Ob das reicht, prüft nur der Slicer.", " pellets. Only the slicer checks whether that is enough.") : "")),
+    t("Drucken", "Print"), () => {
+      if (!canStart()) return say(t("Der Drucker ist nicht bereit.", "The printer is not ready."), true);
+      action(t("Druck", "Print"), "/printer/print/start", {filename: path});
+    });
+}
+
+function canStart() { const s = obj("print_stats").state; return connected && klippy && !busy && s !== "printing" && s !== "paused"; }
+function clock(s) { s = Math.max(0, Math.round(s / 60)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " h"; }
+
+function heatText(h) { return [num(h.temperature), h.target > 0 ? "/ " + num(h.target) + " °C" : t("/ aus", "/ off")]; }
+function show() {
+  const ps = obj("print_stats"), state = ps.state || "", printing = state === "printing", paused = state === "paused";
+  const kl = obj("webhooks").state;
+  $("link").className = "pill " + (connected ? (klippy ? "ok" : "warn") : "bad");
+  $("link").textContent = connected ? (klippy ? t("Verbunden", "Connected") : "Klipper: " + (kl || "?")) : t("Keine Verbindung", "Not connected");
+  document.body.className = connected && klippy ? "" : "stale";
+
+  $("heat").replaceChildren(...HEAT.map(([name, label]) => {
+    const h = st[name], d = el("div"), x = h ? heatText(h) : ["--", t("nicht vorhanden", "not present")];
+    d.append(el("small", "", label), el("span", "num", x[0]), el("small", "num", x[1])); return d;
+  }));
+  const k = obj("d5x_kinematics"), tool = Number.isInteger(k.tool) ? k.tool : -1;
+  $("toollist").replaceChildren(...TOOLS.map((name, i) => {
+    const row = el("div", "tool" + (i === tool ? " active" : "")), h = st[name];
+    row.append(el("span", "num", "T" + i), el("span", "", i === tool ? t("im Kopf", "in head") : ""),
+               el("span", "num", h ? heatText(h).join(" ") : "--")); return row;
+  }));
+  const p = obj("toolhead").position || [], rows = [["X / Y / Z", [0, 1, 2].map(i => num(p[i], 1)).join(" / ")],
+    [t("Bett A / B", "Bed A / B"), [4, 5].map(i => num(p[i], 1) + "°").join(" / ")],
+    [t("Kopf P / Q", "Head P / Q"), [6, 7].map(i => num(p[i], 1) + "°").join(" / ")]], b = pellets();
+  if (b) rows.push([t("Abfallbehälter", "Waste bin"), b[0] + " / " + b[1]]);
+  $("state").replaceChildren(...rows.flatMap(r => [el("span", "muted", r[0]), el("span", "num", r[1])]));
+
+  const prog = Math.min(1, Math.max(0, obj("virtual_sdcard").progress || obj("display_status").progress || 0));
+  $("file").textContent = ps.filename || t("Kein Druckauftrag", "No print job");
+  $("job").textContent = (PRINT[state] || state || "--") + (printing || paused ? " · " + num(prog * 100) + " %" : "") +
+    (ps.message ? " · " + ps.message : "");
+  $("time").textContent = (printing || paused) && prog > 0.02 && ps.print_duration > 0 ?
+    t("Rest etwa ", "about ") + clock(ps.print_duration * (1 / prog - 1)) + t("", " left") : "";
+  $("bar").firstChild.style.width = (printing || paused || state === "complete" ? prog * 100 : 0) + "%";
+  $("pick").disabled = !canStart();
+  $("pause").disabled = !(connected && klippy && printing && !busy);
+  $("resume").disabled = !(connected && klippy && paused && !busy);
+  $("cancel").disabled = !(connected && klippy && (printing || paused) && !busy);
+  $("estop").disabled = !connected;
+}
+
+function cameraUrl(u) { try { const x = new URL(u, base + "/"); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (e) { return ""; } }
+async function cameras() {
+  let list = [];
+  try { list = ((await call("/server/webcams/list")).webcams || []).filter(c => c.enabled !== false); } catch (e) { /* shown as "no camera" */ }
+  $("cams").replaceChildren(...[0, 1].map(i => {
+    const c = list[i], d = el("div", "cam", c ? "" : t("Keine Kamera", "No camera"));
+    if (!c) return d;
+    const url = cameraUrl(c.stream_url);
+    if (/^mjpeg/.test(c.service || "mjpeg") && url) {
+      const img = el("img"); img.alt = ""; img.src = url;
+      img.style.transform = (c.flip_horizontal ? "scaleX(-1) " : "") + (c.flip_vertical ? "scaleY(-1) " : "") + "rotate(" + (Number(c.rotation) || 0) + "deg)";
+      img.onerror = () => { img.remove(); d.prepend(t("Kein Bild", "No picture")); };
+      d.append(img);
+    } else d.textContent = t("Dieses Kameraformat zeigt nur Mainsail.", "Only Mainsail shows this camera format.");
+    d.append(el("span", "", c.name || "K" + (i + 1)));
+    d.onclick = () => d.classList.toggle("big");
+    return d;
+  }));
+}
+
+function subscribe() { ws.send(JSON.stringify({jsonrpc: "2.0", method: "printer.objects.subscribe", id: 1,
+  params: {objects: Object.fromEntries(OBJECTS.map(o => [o, null]))}})); }
+function connect() {
+  const me = ws = new WebSocket(base.replace(/^http/, "ws") + "/websocket");
+  const giveUp = setTimeout(() => me.close(), 6000);
+  me.onopen = () => { clearTimeout(giveUp); lastMessage = Date.now(); subscribe(); };
+  me.onmessage = ev => {
+    lastMessage = Date.now();
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.id === 1) {
+      const first = !connected; connected = true; delay = 1000;
+      if (m.result) { st = {}; merge(m.result.status || {}); klippy = obj("webhooks").state === "ready"; }
+      else { klippy = false; setTimeout(() => { if (ws === me && me.readyState === 1) subscribe(); }, 3000); }
+      if (first) cameras();
+    } else if (m.method === "notify_status_update") {
+      merge((m.params || [])[0] || {}); if (obj("webhooks").state) klippy = obj("webhooks").state === "ready";
+    } else if (m.method === "notify_klippy_ready") subscribe();
+    else if (m.method === "notify_klippy_shutdown" || m.method === "notify_klippy_disconnected") {
+      klippy = false; merge({webhooks: {state: m.method.slice(14)}});
+    } else return;
+    show();
+  };
+  me.onclose = () => { clearTimeout(giveUp); if (ws !== me) return; connected = klippy = false; show(); setTimeout(connect, delay); delay = Math.min(delay * 2, 15000); };
+}
+// A cut network cable sends no close frame: Moonraker reports at least once per second, so 10 s of silence means "lost".
+setInterval(() => { if (connected && Date.now() - lastMessage > 10000) { const old = ws; ws = null; old.close(); connected = klippy = false; show(); connect(); } }, 2000);
+
+function theme(d) { document.documentElement.className = d ? "dark" : ""; }
+let dark = q.get("theme") ? q.get("theme") === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+theme(dark);
+$("theme").onclick = () => theme(dark = !dark);
+$("mainsail").onclick = () => { location.href = base + "/"; };
+$("estop").textContent = t("NOT-STOPP", "EMERGENCY STOP");
+$("pick").textContent = t("Datei drucken", "Print file"); $("pause").textContent = "Pause";
+$("resume").textContent = t("Fortsetzen", "Resume"); $("cancel").textContent = t("Abbrechen", "Cancel print");
+$("pick").onclick = pickFile;
+$("pause").onclick = () => action("Pause", "/printer/print/pause");
+$("resume").onclick = () => action(t("Fortsetzen", "Resume"), "/printer/print/resume");
+$("cancel").onclick = () => dialog(t("Druck wirklich abbrechen?", "Really cancel the print?"), el("p", "", obj("print_stats").filename || ""),
+  t("Ja, abbrechen", "Yes, cancel"), () => action(t("Abbrechen", "Cancel"), "/printer/print/cancel"));
+$("estop").onclick = () => { busy = false; action(t("NOT-STOPP", "EMERGENCY STOP"), "/printer/emergency_stop"); }; // at once, no question
+show(); cameras(); connect();
+</script>
+</body>
+</html>

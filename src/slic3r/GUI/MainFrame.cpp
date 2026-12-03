@@ -1258,6 +1258,15 @@ void MainFrame::update_layout()
 #endif
         m_tabpanel->InsertPage(prepare_pos, TAB_ID_PREPARE, m_plater, _L("Prepare"), "tab_3d_active");
         m_tabpanel->InsertPage(prepare_pos + 1, TAB_ID_PREVIEW, m_plater, _L("Preview"), "tab_preview_active");
+#ifdef D5X_ENABLE
+        // D5X: tab order along the workflow: Prepare, 5 Axes, Preview, Device, Printer hub (D2-F4, AP7-F12)
+        if (const int idx = m_tabpanel->FindPageByName(D5X::TAB_ID_FIVE_AXIS); idx != wxNOT_FOUND) {
+            wxWindow *page = m_tabpanel->GetPage(size_t(idx));
+            page->Show(false);
+            m_tabpanel->RemovePage(size_t(idx));
+            m_tabpanel->InsertPage(prepare_pos + 1, D5X::TAB_ID_FIVE_AXIS, page, _L("5 Axes"), "d5x_tab_five_axis");
+        }
+#endif
         m_main_sizer->Add(m_tabpanel, 1, wxEXPAND | wxTOP, 0);
 
         m_tabpanel->Bind(wxCUSTOMEVT_NOTEBOOK_SEL_CHANGED, [this](wxCommandEvent& evt)
@@ -1615,10 +1624,9 @@ void MainFrame::init_tabpanel() {
 
 #ifdef D5X_ENABLE
     // D5X: "5 Axes" tab (AP7: overhang analysis, tilt proposal, orientation, twin verdict, preview).
-    // Ends up after Prepare/Preview/Device: update_layout() inserts Prepare/Preview after Home and
-    // show_device() re-inserts Device after Preview.
+    // update_layout() moves it between Prepare and Preview.
     if (wxGetApp().is_editor())
-        m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(m_tabpanel), _L("5 Axes"), "tab_auxiliary_active");
+        m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(m_tabpanel), _L("5 Axes"), "d5x_tab_five_axis");
 #endif
 
         //BBS add pages
