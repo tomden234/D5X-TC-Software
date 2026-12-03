@@ -94,6 +94,10 @@ add_subdirectory(slic3rutils)
 add_subdirectory(fff_print)
 add_subdirectory(sla_print)
 add_subdirectory(filament_group)
+# D5X: AP11 Catch2 tests of the multi-nozzle module (src/d5x/multinozzle), only with D5X_ENABLE=ON.
+if (D5X_ENABLE)
+    add_subdirectory(d5x/multinozzle)
+endif ()
 
 # End-to-end checks of the orca-slicer binary. Linux only: they read result.json, which the CLI
 # writes on Linux only. src/ is added before tests/, so the target is known here.
