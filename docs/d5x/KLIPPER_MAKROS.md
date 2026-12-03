@@ -84,6 +84,19 @@ Was das Makro tun soll (Soll für AP9/AP2):
 Zeit je Wechsel im Profil: `machine_tool_change_time` = 14 s (nur für die Zeitschätzung;
 Annahme aus R1: 12–14 s inkl. Aufheizen, plus Wege beim Delta).
 
+## 3a. `D5X_PRIME_STATION` (AP13)
+
+Steht im Wechsel-G-Code direkt nach `T<n>`:
+
+```
+D5X_PRIME_STATION TOOL=3 TEMP=215 MM3=10.5 TYPE=PETG
+```
+
+`TOOL` Werkzeug im Kopf, `TEMP` Drucktemperatur in °C, `MM3` Prime-Menge (Filamentwert
+`filament_minimal_purge_on_wipe_tower`), `TYPE` Material (Wischstriche, Bürste). Nutzt der Druck nur
+ein Werkzeug, ruft Orca den Wechsel-G-Code nicht auf; dann steht der Aufruf am Ende des Start-G-Codes.
+Klipper-Seite: `d5x_station.cfg` (AP13), das alte `_PRIME_STATION` aus AP9 ist dort abgeschaltet.
+
 ## 4. `PRINT_END` und `PAUSE`
 
 - `PRINT_END`: Werkzeug ablegen, Kopf parken, alle Heizungen (Düsen, Bett, Kammer) aus, Lüfter

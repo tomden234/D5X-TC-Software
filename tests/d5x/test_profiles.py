@@ -420,7 +420,8 @@ def start_values(**overrides):
     values = {"total_layer_count": 250, "bed_temperature_initial_layer_single": 55,
               "overall_chamber_temperature": 0, "initial_tool": 0, "first_layer_temperature": temps,
               "is_extruder_used": used, "first_layer_print_min": [-40.5, -35.2],
-              "first_layer_print_max": [40.5, 35.2]}
+              "first_layer_print_max": [40.5, 35.2],
+              "filament_minimal_purge_on_wipe_tower": [10.5] * 8, "filament_type": ["PLA"] * 8}
     values.update(overrides)
     return values
 
@@ -435,6 +436,10 @@ def test_rendered_start_gcode(machine):
     # The example of docs/d5x/KLIPPER_MAKROS.md: PLA on T0, PETG on T3.
     assert print_start_line(machine) == ("PRINT_START BED_TEMP=55 CHAMBER_TEMP=0 TOOL=0 TOOL_TEMP=220 "
                                          "T0_TEMP=220 T3_TEMP=255 PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2")
+    # AP13: one tool only = primed in the start G-code; with more tools the change G-code does it.
+    assert "D5X_PRIME_STATION" not in render_template(machine["machine_start_gcode"], start_values())
+    one = render_template(machine["machine_start_gcode"], start_values(is_extruder_used=[True] + [False] * 7))
+    assert gcode_lines(one)[-1] == "D5X_PRIME_STATION TOOL=0 TEMP=220 MM3=10.5 TYPE=PLA"
     # Unused tools get no Tn_TEMP; the limits clamp too hot requests (user-edited filaments).
     line = print_start_line(machine, bed_temperature_initial_layer_single=130, overall_chamber_temperature=70)
     assert "BED_TEMP=120 " in line and "CHAMBER_TEMP=55 " in line
