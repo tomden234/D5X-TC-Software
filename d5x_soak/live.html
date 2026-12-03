@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D5X Dauerlauf</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f5,#171b1d);--pan:light-dark(#fff,#20262a);--tx:light-dark(#1b2327,#e6ebed);--mut:light-dark(#56656d,#9dacb3);--ln:light-dark(#d5dcdf,#364045);--ac:light-dark(#0f6f86,#52bdd4);--bad:light-dark(#a8480f,#f09a5f);--ok:light-dark(#2b7544,#7bc795)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 20px;background:var(--pan);border-bottom:1px solid var(--ln)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}.mut{color:var(--mut)}#status{font-weight:600}
+.ctl{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,input[type=number]{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--ln);background:var(--bg);color:var(--tx)}
+button{cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.p{background:var(--ac);border-color:var(--ac);color:light-dark(#fff,#0c1a1e)}button:disabled{opacity:.45;cursor:default}input[type=number]{width:76px}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;padding:14px 20px}
+section{background:var(--pan);border:1px solid var(--ln);border-radius:8px;padding:14px;min-width:0}
+.wide{grid-column:1/-1}canvas{width:100%;display:block}#view{height:430px;touch-action:none}.chart{height:120px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0 0 12px}dt{color:var(--mut)}dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+progress{width:100%;height:10px;accent-color:var(--ac)}.scroll{overflow:auto;max-height:420px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--ln);vertical-align:top;min-width:70px}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--pan)}td{overflow-wrap:anywhere}
+td:first-child{font-variant-numeric:tabular-nums;white-space:nowrap}.bad{color:var(--bad)}.ok{color:var(--ok)}a{color:var(--ac)}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}}
+</style></head><body>
+<header><h1>Dauerlauf im Digital Twin</h1><span id="status">wird geladen</span><span class="mut">Nur Simulation</span>
+<div class="ctl"><label>Stunden <input id="hours" type="number" min="0.1" max="72" step="0.1" value="12"></label><label><input id="demo" type="checkbox"> Demo-Fehler</label>
+<button class="p" id="start">Starten</button><button id="pause">Pause</button><button id="stop">Stoppen</button></div></header>
+<main>
+<section><h2 id="jobt">Kein Auftrag</h2><canvas id="view" aria-label="Twin-Ansicht: Bett, Kopf und Bahn des laufenden Auftrags"></canvas><div class="mut" id="viewt"></div></section>
+<section><dl id="nums"></dl><progress id="prog" max="1" value="0" aria-label="Fortschritt"></progress><p class="mut" id="rest"></p>
+<h2>Fehlerrate der letzten 20 Runden</h2><canvas class="chart" id="c1"></canvas><h2>Abweichung Twin und Firmware in mm</h2><canvas class="chart" id="c2"></canvas></section>
+<section class="wide"><h2>Fehlerliste</h2><div class="scroll"><table><thead><tr><th>Uhrzeit</th><th>Auftrag</th><th>Fehler</th><th>Ursache</th><th>Was getan wurde</th><th>Branch</th><th>Prüfung</th><th>Wiederholt</th></tr></thead><tbody id="errs"></tbody></table></div></section>
+<section class="wide"><h2>Berichte</h2><div id="files" class="mut"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let live = {frames: []}, jobId = null, fi = 0, yaw = .6, drag = null, C = {};
+function colors() { for (const k of ['tx', 'mut', 'ln', 'ac', 'bad', 'ok']) { const d = document.createElement('i'); d.style.color = `var(--${k})`; document.body.append(d); C[k] = getComputedStyle(d).color; d.remove(); } }
+colors(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colors);
+async function post(u, b) {
+  const r = await fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-D5X': '1'}, body: JSON.stringify(b || {})});
+  if (!r.ok) { const e = await r.json().catch(() => ({})); alert(typeof e.detail === 'string' ? e.detail : 'Die Eingabe wurde nicht angenommen.'); }
+  tick();
+}
+$('start').onclick = () => { const h = +$('hours').value; if (confirm(`Dauerlauf über ${h.toLocaleString('de')} Stunden starten? Es läuft nur die Simulation.`)) post('/api/start', {hours: h, demo_fault: $('demo').checked}); };
+$('pause').onclick = () => post('/api/pause');
+$('stop').onclick = () => { if (confirm('Dauerlauf stoppen? Die laufende Runde wird beendet, danach entsteht das Protokoll.')) post('/api/stop'); };
+const hm = s => { s = Math.max(0, Math.round(s / 60)); return `${Math.floor(s / 60)} h ${String(s % 60).padStart(2, '0')} min`; };
+function cell(tr, t, c) { const d = document.createElement('td'); d.textContent = t; if (c) d.className = c; tr.append(d); return d; }
+function canvas(c) {
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); g.font = '12px Segoe UI'; return [g, w, h];
+}
+function chart(c, ys, max, fmt, lim) {
+  const [g, w, h] = canvas(c), y = v => h - 14 - (h - 28) * v / max, x = i => 54 + (ys.length < 2 ? 0 : (w - 62) * i / (ys.length - 1));
+  g.strokeStyle = C.ln; g.fillStyle = C.mut;
+  for (const t of [0, max / 2, max]) { g.beginPath(); g.moveTo(52, y(t)); g.lineTo(w, y(t)); g.stroke(); g.fillText(fmt(t), 0, y(t) + 4); }
+  if (lim != null) { g.strokeStyle = C.bad; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(52, y(lim)); g.lineTo(w, y(lim)); g.stroke(); g.setLineDash([]); g.fillStyle = C.bad; g.fillText('Grenze', w - 44, y(lim) - 4); }
+  if (!ys.length) return;
+  g.strokeStyle = C.ac; g.lineWidth = 2; g.beginPath(); ys.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke(); g.lineWidth = 1;
+  g.fillStyle = C.ac; g.beginPath(); g.arc(x(ys.length - 1), y(ys.at(-1)), 3, 0, 7); g.fill();
+}
+const KIND = {box: 'Quader', cylinder: 'Zylinder', mushroom: 'Pilz mit Überhang', cone: 'Kegel mit Überhang', bridge: 'Brücke', multitool: 'Mehrere Werkzeuge', knee: 'Knie mit Kippen (5 Achsen)', cmyk: 'CMYK-Farbverlauf'};
+async function tick() {
+  let d, l;
+  try { d = await (await fetch('/api/state')).json(); l = await (await fetch('/api/live')).json(); } catch { $('status').textContent = 'Dienst nicht erreichbar'; $('status').className = 'bad'; return; }
+  const s = d.state || {}, run = d.running;
+  $('status').textContent = run ? (d.stopping ? 'Stopp angefordert' : d.paused ? 'Pause' : 'Läuft') : s.status === 'beendet' ? 'Beendet' : 'Nicht gestartet';
+  $('status').className = run ? 'ok' : 'mut';
+  $('start').disabled = run; $('pause').disabled = $('stop').disabled = !run; $('pause').textContent = d.paused ? 'Fortsetzen' : 'Pause';
+  const inj = s.injection, hb = d.heartbeat.t ? Math.round(d.now - d.heartbeat.t) : null;
+  const L = [['Schritt', s.step || '-'], ['Runden', s.round ?? 0], ['Fehler gesamt', s.errors ?? 0], ['davon neu', s.new ?? 0], ['wiederholt', s.repeated ?? 0], ['mit Vorschlag behoben', s.fixed ?? 0],
+    ['Fehlerinjektion', inj ? `${inj.detected} von ${inj.bad} erkannt` : '-'], ['Regressionsfälle', s.regression ? s.regression.cases : '-'], ['Herzschlag', run && hb != null ? `vor ${hb} s` : 'kein Lauf'],
+    ['Prüfnotizen der Aufsicht', Object.keys(d.reviews).length]];
+  if (s.stop_reason) L.push(['Grund des Endes', s.stop_reason]);
+  $('nums').replaceChildren(...L.flatMap(([a, b]) => { const t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; return [t, v]; }));
+  if (s.start_t) {
+    const tot = s.end_t - s.start_t; $('prog').value = run ? Math.min(1, (d.now - s.start_t) / tot) : 1;
+    $('rest').textContent = run ? `Noch ${hm(s.end_t - d.now)} von ${hm(tot)}` : `Gestartet ${s.start.slice(0, 16).replace('T', ' ')}` + (s.end ? `, beendet ${s.end.slice(0, 16).replace('T', ' ')}` : '');
+  }
+  const H = s.history || [], e = H.map(x => x.err > 0 ? 1 : 0);
+  chart($('c1'), e.map((_, i) => { const a = e.slice(Math.max(0, i - 19), i + 1); return 100 * a.reduce((p, q) => p + q, 0) / a.length; }), 100, v => v + ' %');
+  chart($('c2'), H.filter(x => x.dev != null).map(x => Math.log10(Math.max(x.dev, 1e-16)) + 16), 16, v => '1e' + (v - 16), Math.log10(.00625) + 16);
+  $('errs').replaceChildren(...d.errors.map(x => {
+    const r = document.createElement('tr'); cell(r, x.zeit.slice(11, 19)); cell(r, x.auftrag || 'Prüfsatz');
+    cell(r, x.text + (x.code ? ` (${x.code})` : '') + (x.detail ? `: ${x.detail.slice(0, 140)}` : ''), 'bad'); cell(r, x.ursache); cell(r, x.aktion.wie); cell(r, x.aktion.branch || '-');
+    cell(r, d.reviews[x.signatur] || 'offen'); cell(r, x.wiederholt ? `ja (${x.anzahl}.)` : 'nein'); return r;
+  }));
+  if (!d.errors.length) { const r = document.createElement('tr'); cell(r, 'Noch keine Fehler in diesem Lauf.').colSpan = 8; $('errs').append(r); }
+  const docs = d.files.filter(f => !f.endsWith('.png'));
+  $('files').replaceChildren(...docs.flatMap(f => { const a = document.createElement('a'); a.href = '/files/' + f; a.target = '_blank'; a.textContent = f; return [a, '   ']; }));
+  if (!docs.length) $('files').textContent = 'Berichte entstehen während des Laufs und am Ende.';
+  const j = l.job, id = j && j.id + (l.demo || '') + s.run;
+  if (id !== jobId) { jobId = id; live = l; fi = 0; }
+  $('jobt').textContent = j ? `Auftrag ${j.id}: ${KIND[j.kind] || j.kind}${j.kind === 'multitool' ? ` (${j.tools})` : ''}, ${j.material}${l.demo ? ' (mit Demo-Fehler)' : ''}` : 'Kein Auftrag';
+}
+function draw() {
+  requestAnimationFrame(draw);
+  const [g, w, h] = canvas($('view')), F = live.frames || [];
+  if (!F.length) { g.fillStyle = C.mut; g.fillText('Nach dem ersten geprüften Auftrag erscheint hier die Bewegung.', 16, 28); return; }
+  const sc = Math.min(w / 800, h / 1330), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const pr = p => [w / 2 + (cy * p[0] - sy * p[1]) * sc, h * .9 - (p[2] * .93 - (sy * p[0] + cy * p[1]) * -.3) * sc];
+  const line = (a, b) => { g.beginPath(); g.moveTo(...pr(a)); g.lineTo(...pr(b)); g.stroke(); };
+  const n = Math.floor(fi) % F.length, f = F[n], R = f.bn, bp = f.bp;
+  const bed = (r, t) => [0, 1, 2].map(i => bp[i] + R[i][0] * r * Math.cos(t) + R[i][1] * r * Math.sin(t));
+  g.strokeStyle = C.ln; g.lineWidth = 3; for (const t of f.top) line([t[0], t[1], -40], [t[0], t[1], 1250]);
+  g.strokeStyle = C.mut; g.lineWidth = 2;
+  for (const r of [220, 110]) { g.beginPath(); for (let i = 0; i <= 48; i++) { const q = pr(bed(r, i / 48 * 2 * Math.PI)); i ? g.lineTo(...q) : g.moveTo(...q); } g.stroke(); g.lineWidth = 1; }
+  g.strokeStyle = C.ac; g.lineWidth = 1.5; g.beginPath(); F.slice(0, n + 1).forEach((q, i) => i ? g.lineTo(...pr(q.tcp)) : g.moveTo(...pr(q.tcp))); g.stroke();
+  for (const q of F) { g.fillStyle = q.ok ? C.ac : C.bad; g.beginPath(); g.arc(...pr(q.tcp), q.ok ? 1.6 : 4, 0, 7); g.fill(); }
+  g.strokeStyle = C.tx; g.lineWidth = 2;
+  for (let k = 0; k < 6; k++) { line(f.top[k], f.eff[k]); line(f.eff[k], f.eff[(k + 1) % 6]); if (k % 2 === 0) line(f.eff[k], f.tcp); }
+  g.fillStyle = C.ok; g.beginPath(); g.arc(...pr(f.tcp), 4, 0, 7); g.fill();
+  $('viewt').textContent = `Geprüfte Pose ${n + 1} von ${F.length}. Orange Punkte sind Fehlerstellen. Zum Drehen ziehen.`;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) fi += .12;
+}
+const v = $('view');
+v.onpointerdown = e => { drag = e.clientX; v.setPointerCapture(e.pointerId); };
+v.onpointermove = e => { if (drag != null) { yaw += (e.clientX - drag) / 150; drag = e.clientX; } };
+v.onpointerup = () => { drag = null; };
+fetch('/api/state').then(r => r.json()).then(d => { $('hours').value = d.default_hours; });
+tick(); setInterval(tick, 1500); draw();
+</script></body></html>

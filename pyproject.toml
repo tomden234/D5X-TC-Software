@@ -26,16 +26,21 @@ dependencies = [
 cad = ["cadquery-ocp>=7.7"]
 preview = ["plotly>=5.20", "fast-simplification>=0.1"]
 live = ["websockets>=12"]
+cameras = ["opencv-python-headless>=4.8"]
+soak = ["cffi>=1.16"]
 test = ["pytest>=8", "httpx>=0.27", "plotly>=5.20", "websockets>=12"]
 
 [project.scripts]
 d5x-twin = "d5x_twin.cli:main"
+d5x-soak = "d5x_soak.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["d5x_twin*"]
+include = ["d5x_twin*", "d5x_soak*", "d5x_camera*"]
 
 [tool.setuptools.package-data]
 d5x_twin = ["data/*.json"]
+d5x_soak = ["*.toml", "*.html", "firmware/*"]
+d5x_camera = ["*.json", "*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

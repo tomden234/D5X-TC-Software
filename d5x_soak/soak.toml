@@ -1,0 +1,39 @@
+# D5X-TC Dauerlauf (DT3): Vorgaben. Nur Simulation.
+mode = "twin"                 # jeder andere Wert bricht den Lauf ab
+hours = 12.0
+seed = 1
+stage = 1                     # 0 beobachten, 1 Parameter-Vorschlag auf auto/-Branch, 2 Code-Vorschlag (Geruest)
+workdir = 'C:\dev\soak'
+bundle_dir = 'C:\Users\tomde\Nextcloud\Projektarbeit\Software\Backups'
+report_dir = ''               # optional: Kopie der Berichte hierhin
+python = ''                   # leer = laufender Interpreter
+
+[slicer]
+orca = 'C:\dev\wt\int\build\src\Release\orca-slicer.exe'
+tilt = 'C:\dev\wt\int\build\src\Release\d5x_tilt_slice.exe'
+repo = 'C:\dev\wt\int'
+tilt_settings = 'C:\dev\tmp\ap10\settings.json'
+cmyk_model = 'C:\dev\tmp\ap12\m\farbverlauf'
+timeout_s = 600
+parallel = 2
+
+[check]
+twin_poses = 150              # Posen je Auftrag im Twin (Erreichbarkeit, Gelenke)
+collision_poses = 25          # davon mit CAD-Kollision
+dynamics_moves = 25           # zusammenhaengender Ausschnitt fuer die Dynamik
+deviation_max_mm = 0.00625    # halber Vollschritt-Microstep (1/2 x 0.0125 mm, Annahme wie AP9)
+angle_jump_deg = 10.0         # groesster Winkelsprung in einem G1
+mass_tolerance = 0.5          # Filament zu Volumen: erlaubt 0.5 x Huellvolumen darueber
+max_round_s = 900
+bin_limit = 10000
+
+[stop]
+error_rate = 0.5
+error_window = 20
+same_signature = 3            # nach Korrekturversuchen
+disk_free_gb = 10
+mem_free_gb = 2
+service_failures = 5
+workdir_max_gb = 30
+keep_rounds = 200
+injection_every = 10          # Fehlerinjektion und Regression alle n Runden (und vor dem Start)
