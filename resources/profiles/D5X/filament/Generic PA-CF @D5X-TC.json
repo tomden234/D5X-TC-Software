@@ -12,6 +12,11 @@
 		"D5X-TC: abrasive material, use an abrasion-resistant INDX nozzle. Dry before use."
 	],
 	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
 		"10.5"
 	],
 	"compatible_printers": [

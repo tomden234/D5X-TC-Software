@@ -9,6 +9,11 @@
 		"50"
 	],
 	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
 		"10.5"
 	],
 	"compatible_printers": [
