@@ -72,7 +72,10 @@ def preview_meshes(cache: str | Path, budget: dict | None = None, rebuild: bool 
         F = np.vstack([f + o for (_, f), o in zip(items, offs)])
         mesh = trimesh.Trimesh(V, F, process=True)
         if name == "static":
-            comps = mesh.split(only_watertight=False)
+            try:
+                comps = mesh.split(only_watertight=False)
+            except Exception:                                  # networkx missing: keep the context in one piece
+                comps = [mesh]
             keep = [c for c in comps if float(np.linalg.norm(c.extents)) > 40.0]
             if keep:
                 mesh = trimesh.util.concatenate(keep)
