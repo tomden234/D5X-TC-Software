@@ -7,7 +7,7 @@
 - **Kopf gerade:** `hexapod.head_tilt_enabled` = `false`. Die 6 Wagen bleiben (Tom, P1). Mit `true` schaltet
   der Slicer die Kipp-Funktionen wieder ein (Reiter „5 Achsen“, Leistenknopf, Startseiten-Karte,
   Winkelanzeige in der Druckerzentrale), siehe `src/d5x/MachineFeatures.hpp`.
-- **Tempo:** `dynamics.planner` (Leerfahrt 1000 mm/s, 20 000 mm/s², angenommen) und der neue Abschnitt
+- **Tempo:** `dynamics.planner` (Leerfahrt 1000 mm/s, 12 000 mm/s², Leerfahrt 10 000 mm/s² nach der Twin-Motorprüfung, angenommen) und der neue Abschnitt
   `printing` (Hotend-Fluss INDX 40 mm³/s, Fluss je Material, Obergrenzen für Außenwand und Oberfläche).
 
 ## Neue Teile eintragen: ein Befehl
