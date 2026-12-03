@@ -40,6 +40,8 @@ BAD = {
 GOOD = {
     "quadrat_flach": (_sq(), {}),
     "zwei_werkzeuge": ("T1\nD5X_PRIME_STATION TOOL=1 MM3=10\n" + _sq() + "T2\nD5X_PRIME_STATION TOOL=2 MM3=10\n" + _sq(0.5), {}),
+    # Tom 2026-12-03: travel acceleration in the profile 14500 mm/s^2 (I1 printing.travel_acceleration)
+    "leerfahrt_14500": ("G90\nM83\nM204 S14500\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)), {}),
     # I1 1.2 speeds: walls 300 mm/s at 5000, travel 1000 mm/s at 10000 mm/s^2
     "schnell_flach": ("G90\nM83\nM204 S10000\nG1 X-140 Y-140 Z0.3 F60000\n"
                       + "".join(f"G1 X{x} Y{y} Z0.3 F60000\nG1 X{-x} Y{-y} Z0.3 E8 F18000\n" for x, y in ((140, 140), (-140, 140), (140, -140))), {}),

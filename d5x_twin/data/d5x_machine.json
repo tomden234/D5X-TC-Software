@@ -444,6 +444,8 @@
     "top_surface_speed_max": 250.0,
     "first_layer_speed": 60.0,
     "first_layer_acceleration": 2000.0,
+    "travel_acceleration": 14500.0,
+    "travel_acceleration_source": "Tom 2026-12-03 19:27 (decision card): travel acceleration in the profile 14500 mm/s^2 until the motors are fixed; the planner limit stays the machine maximum",
     "assumed": true,
     "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s, printing after material flow; quality caps assumed"
   },
@@ -507,6 +509,10 @@
     {
       "path": "/printing/outer_wall_speed_max",
       "reason": "quality caps for outer wall and top surface assumed (300 / 250 mm/s)"
+    },
+    {
+      "path": "/printing/travel_acceleration",
+      "reason": "14500 mm/s^2 until the final motors are known (Tom 2026-12-03)"
     }
   ],
   "inputs": {

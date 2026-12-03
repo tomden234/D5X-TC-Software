@@ -509,6 +509,11 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "mm/s^2"
+        },
+        "travel_acceleration": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "mm/s^2 for travel moves in the profile; missing: dynamics.planner.max_accel"
         }
       }
     },
