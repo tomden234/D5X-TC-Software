@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d5x-tc.local/schemas/d5x.cmyk.farbloesung.schema.json",
+  "title": "D5X-TC Farblösung (AP12): Ergebnis des Rezeptlösers",
+  "description": "Ergebnis von d5x_cmyk_cli solve: je Zielfarbe bestes Rezept, Pareto-Front (dE00 gegen Wechsel) und Oberseitenfehler. Arbeitsformat von AP12. Ausgetauscht (3MF, Farbeditor) werden Rezepte im gemeinsamen AP4-Format d5x.mix_recipes 0.1 (AP4/mischrezept.schema.json), erzeugt mit d5x_cmyk_cli export-ap4. License: AGPL-3.0.",
+  "type": "object",
+  "required": ["schema", "version", "set_id", "slider", "results"],
+  "$defs": {
+    "recipe": {
+      "type": "object",
+      "required": ["components"],
+      "properties": {
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["tool", "weight"],
+            "properties": {
+              "tool": {"type": "integer", "minimum": 0, "maximum": 7},
+              "weight": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Schichten dieses Werkzeugs je Zyklus"}
+            }
+          }
+        },
+        "cycle": {"type": "integer", "minimum": 1, "maximum": 10},
+        "ratios": {"type": "array", "items": {"type": "number"}},
+        "text": {"type": "string"},
+        "sequence": {"type": "array", "items": {"type": "integer"}},
+        "changes_per_layer": {"type": "number", "minimum": 0}
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["recipe", "predicted", "de00"],
+      "properties": {
+        "recipe": {"$ref": "#/$defs/recipe"},
+        "predicted": {"type": "string", "pattern": "^#[0-9A-F]{6}$"},
+        "lab": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+        "de00": {"type": "number", "minimum": 0},
+        "changes_per_layer": {"type": "number", "minimum": 0},
+        "cost": {"type": "number"}
+      }
+    }
+  },
+  "properties": {
+    "schema": {"const": "d5x.cmyk.farbloesung"},
+    "version": {"const": 1},
+    "set_id": {"type": "string"},
+    "slider": {"type": "number", "minimum": 0, "maximum": 1, "description": "G7: 0 = Farbtreue, 1 = wenig Wechsel"},
+    "lambda": {"type": "number"},
+    "candidates": {"type": "integer"},
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target", "best"],
+        "properties": {
+          "name": {"type": "string"},
+          "target": {"type": "string"},
+          "best": {"$ref": "#/$defs/candidate"},
+          "most_faithful": {"$ref": "#/$defs/candidate"},
+          "fewest_changes": {"$ref": "#/$defs/candidate"},
+          "top_de00_mean": {"type": "number"},
+          "top_de00_max": {"type": "number"},
+          "pareto": {"type": "array", "items": {"$ref": "#/$defs/candidate"}}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "calibration": {
+    "date": null,
+    "max_de00": null,
+    "mean_de00": null,
+    "patches": 0
+  },
+  "costs": {
+    "filament_eur_per_kg": 25.0,
+    "prime_wipe_s": 3.0,
+    "purge_mg_per_change": 13.0,
+    "tool_change_s": 14.0
+  },
+  "filaments": [
+    {
+      "color": "#0091D0",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Cyan",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 3.0,
+      "tool": 0
+    },
+    {
+      "color": "#D4007A",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Magenta",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 2.5,
+      "tool": 1
+    },
+    {
+      "color": "#F5D400",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Yellow",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 4.0,
+      "tool": 2
+    },
+    {
+      "color": "#1C1C1C",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Black",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 0.6,
+      "tool": 3
+    },
+    {
+      "color": "#F0F0F0",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "White",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 2.0,
+      "tool": 4
+    },
+    {
+      "color": "#C8102E",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Red",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 2.5,
+      "tool": 5
+    },
+    {
+      "color": "#009A44",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Green",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 2.5,
+      "tool": 6
+    },
+    {
+      "color": "#0047AB",
+      "material": "PLA",
+      "measured_color": null,
+      "name": "Blue",
+      "nozzle_diameter": 0.4,
+      "td_assumed": true,
+      "td_mm": 2.0,
+      "tool": 7
+    }
+  ],
+  "id": "cmykw-rgb-default",
+  "model": {
+    "layer_height_mm": 0.1,
+    "min_layer_height_mm": 0.08,
+    "n": 3.0,
+    "n_assumed": true,
+    "top_layers": 5,
+    "type": "yule_nielsen_rgb"
+  },
+  "name": "CMYKW + RGB (Annahme, nicht kalibriert)",
+  "schema": "d5x.cmyk.filamentsatz",
+  "version": 1
+}
