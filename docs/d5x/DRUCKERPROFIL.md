@@ -47,7 +47,7 @@ python src/d5x/tools/make_profile_assets.py --check  # nur prüfen
 | Prime-Tower | aus (`enable_prime_tower = 0`, `purge_in_prime_tower = 0`) | R1 Abschnitt 6 |
 | `machine_tool_change_time` | 14 s | R1 (12–14 s inkl. Aufheizen), nur Zeitschätzung |
 | `extruder_clearance_height_to_rod/lid` | 3 mm | DT1: INDX-Körper 3,2–3,8 mm über der Düse → „Nacheinander drucken“ nur für sehr flache Teile (streng = sicher) |
-| `nozzle_type` | `undefine` | Düsenmaterial der INDX-Werkzeuge unbekannt (offene Frage) |
+| `nozzle_type` | `brass` (alle 8) | AP1-F4: Messing (ANTWORTEN.md §10); Orca warnt damit bei abrasiven Filamenten wie PA-CF |
 | Rückzug | 0,8 mm, 30 mm/s, Z-Hub 0,4 (Slope), beim Wechsel 0 | Orca-Klipper-Standard; Wechsel-Rückzug 0 wie Prusa INDX |
 | Maschinengrenzen | XY 500 mm/s, Z 200 mm/s, Beschl. 5000 (Z 1000) mm/s² | **Platzhalter** (DT1 rechnet ≈ 550 mm/s an der Düse); maßgeblich ist Klipper `printer.cfg` (AP9) |
 | Prozesswerte | Geschwindigkeiten/Linienbreiten wie Orca `fdm_process_klipper_common`/`fdm_process_common` (Custom-Bündel), Beschleunigung ≤ 5000 | Orca-Standard |

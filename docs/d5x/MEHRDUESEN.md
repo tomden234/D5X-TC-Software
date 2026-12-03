@@ -99,6 +99,6 @@ python src/d5x/tools/mn_figures.py build\tests\d5x\multinozzle\report <bilderord
 - Eine Schichthöhe je Objekt für alle Werkzeuge (Orca-Grundprinzip). Feinere Schichten nur dort, wo
   T7 druckt, gehen mit Orcas Höhenbereichs-Modifizierer, werden aber nicht automatisch gesetzt.
 - Restflächen der Füllung (nicht in allen Schichten einer Gruppe) druckt T6 in normaler Schichthöhe.
-- Düsenmaterial, Düsenspitzen-Geometrie und maximaler Volumenstrom der INDX-Werkzeuge sind unbekannt
-  (AP1-F4); die Zeitschätzung nutzt denselben Volumenstrom (12 mm³/s Generic PLA) für alle Düsen.
+- Düsenmaterial Messing (AP1-F4); Düsenspitzen-Geometrie und maximaler Volumenstrom der INDX-Werkzeuge
+  sind unbekannt; die Zeitschätzung nutzt denselben Volumenstrom (12 mm³/s Generic PLA) für alle Düsen.
 - Kein eigener Bedienreiter („Teile & Düsen“, D1-F5) – Bedienung über die Orca-Felder.
