@@ -655,7 +655,7 @@ void FiveAxisPanel::apply_orientation(const FA::Mat3d &R)
     ModelObject   *obj  = plater->model().objects[m_obj_idx];
     ModelInstance *inst = obj->instances.front();
     m_orient_undo_stack.push_back({m_obj_idx, inst->get_transformation()});
-    Plater::TakeSnapshot snapshot(plater, "D5X: automatic orientation");
+    GUI::Plater::TakeSnapshot snapshot(plater, "D5X: automatic orientation");
     const Slic3r::Vec3d c0 = obj->instance_bounding_box(0).center();
     Matrix3d            Rm;
     for (int i = 0; i < 3; ++i)
@@ -680,7 +680,7 @@ void FiveAxisPanel::undo_orientation()
     if (u.obj_idx < 0 || u.obj_idx >= int(plater->model().objects.size()))
         return;
     ModelObject         *obj = plater->model().objects[u.obj_idx];
-    Plater::TakeSnapshot snapshot(plater, "D5X: undo automatic orientation");
+    GUI::Plater::TakeSnapshot snapshot(plater, "D5X: undo automatic orientation");
     obj->instances.front()->set_transformation(u.before);
     obj->invalidate_bounding_box();
     obj->ensure_on_bed();
