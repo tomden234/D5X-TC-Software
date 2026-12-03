@@ -297,6 +297,12 @@ class D5XKinematics:
                 "kinematics 'd5x' needs a [d5x_kinematics] section"
             )
         dcfg = config.getsection("d5x_kinematics")
+        # D5X 2026-12-03 (Tom): fixed bed and level head. "fixed" needs no
+        # [stepper_bed_*] sections; A/B stay 0. head_tilt_enabled: False
+        # keeps P/Q at 0 until the head tilt is wanted again (I1 1.2).
+        self.bed_fixed = dcfg.getchoice(
+            "bed_kinematics", {"3-PRS": False, "fixed": True}, "3-PRS")
+        self.head_tilt_enabled = dcfg.getboolean("head_tilt_enabled", True)
         # Rails: 6 carriages (joint height, world z), 3 bed sliders (pivot
         # height relative to the flat bed; position_min/max = slider stroke)
         self.head_rails = [
@@ -305,7 +311,7 @@ class D5XKinematics:
             )
             for name in d5xg.ARM_NAMES
         ]
-        self.bed_rails = [
+        self.bed_rails = [] if self.bed_fixed else [
             stepper.LookupMultiRail(config.getsection("stepper_bed_" + name))
             for name in d5xg.LEG_NAMES
         ]
@@ -502,7 +508,8 @@ class D5XKinematics:
         self.homing = True
         try:
             homing_state.home_rails(self.head_rails, forcepos, self.home_pos)
-            self.bed_homing.home(getattr(homing_state, "gcmd", None))
+            if not self.bed_fixed:
+                self.bed_homing.home(getattr(homing_state, "gcmd", None))
         finally:
             self.homing = False
         self.bed_homed = True
@@ -530,6 +537,13 @@ class D5XKinematics:
             return
         start = self.pose_from_position(move.start_pos)
         end = self.pose_from_position(move.end_pos)
+        angles = self.position_angles(move.end_pos)
+        if self.bed_fixed and any(abs(v) > 1e-9 for v in angles[:2]):
+            raise move.move_error("D5X: the bed is fixed, A and B must be 0")
+        if not self.head_tilt_enabled and any(
+                abs(v) > 1e-9 for v in angles[2:]):
+            raise move.move_error("D5X: head tilt is off, P and Q must be 0"
+                                  " (head_tilt_enabled)")
         d_bed, d_head = self._angle_deltas(start, end)
         xyz_d = math.sqrt(sum(d * d for d in move.axes_d[:3]))
         samples = max(

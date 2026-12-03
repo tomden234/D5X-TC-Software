@@ -18,7 +18,7 @@ def known_options():
     for path in SRC:
         text = path.read_text(encoding="utf-8")
         names |= set(re.findall(
-            r'\.get(?:float|int|boolean)?\(\s*"([a-z0-9_]+)"', text))
+            r'\.get(?:float|int|boolean|choice)?\(\s*"([a-z0-9_]+)"', text))
         names |= set(re.findall(r'_floatlist\(cfg, "([a-z0-9_]+)"', text))
     names |= {"tool_offset_t%d" % t for t in range(8)}
     return names
@@ -63,3 +63,14 @@ def test_head_hull_file():
     pts = data["points"]
     assert 100 < len(pts) <= 1024  # D5X_HULL_MAX in kin_d5x.c
     assert min(p[2] for p in pts) >= 3.0  # nozzle zone left out
+
+
+def test_delta_fest_cfg():
+    """2026-12-03: fixed bed, level head, no bed steppers, I1 1.2 planner limits."""
+    cp = read_cfg(ROOT / "config" / "d5x" / "printer_delta_fest.cfg")
+    assert not sorted(set(cp.options("d5x_kinematics")) - known_options())
+    assert cp.get("d5x_kinematics", "bed_kinematics") == "fixed"
+    assert cp.get("d5x_kinematics", "head_tilt_enabled") == "False"
+    assert not [s for s in cp.sections() if s.startswith("stepper_bed")]
+    assert float(cp.get("printer", "max_velocity")) == 1000
+    assert len([s for s in cp.sections() if s.startswith("stepper_") and not s.startswith("stepper_bed")]) == 6

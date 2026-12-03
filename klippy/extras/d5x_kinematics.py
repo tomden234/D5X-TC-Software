@@ -288,6 +288,9 @@ class D5XKinematicsModule:
         if mode not in ("ON", "OFF", "1", "0"):
             raise gcmd.error("D5X_TILT needs ON or OFF")
         enable = mode in ("ON", "1")
+        if enable and self.kin.bed_fixed and not self.kin.head_tilt_enabled:
+            raise gcmd.error("D5X_TILT ON: bed fixed and head tilt off"
+                             " (bed_kinematics / head_tilt_enabled)")
         if enable:
             self.tilt_enabled = True
             # C7/C8: keep the bed (tilt) motors energized
