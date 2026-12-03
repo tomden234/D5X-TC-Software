@@ -202,6 +202,28 @@ def test_plan_reduces_changes(models):
         assert max(s["max_fraction_error"] for s in res[tol]["slots"]) < 0.02
 
 
+def test_full_spectrum(models):
+    """Full Spectrum palette -> 24 Orca mixed slots; primaries choice is sorted and improves with more tools."""
+    cli, out = models
+    d = out / "vollspektrum"
+    pal = json.loads((d / "recipes.json").read_text(encoding="utf-8"))
+    orca = json.loads((d / "orca_mixed.json").read_text(encoding="utf-8"))
+    asm = json.loads((d / "assemble_list.json").read_text(encoding="utf-8"))
+    assert len(pal["results"]) == len(orca["slots"]) == pal["max_mixed_slots"] == 24
+    ids = [o["filaments"][0] for o in asm["plates"][0]["objects"]]
+    assert ids == list(range(9, 33))  # OrcaSlicer: at most 32 filaments
+    means = []
+    for k in (3, 4, 5):
+        r = subprocess.run([str(cli), "primaries", "--set", str(out / "filamentsatz.json"), "--targets",
+                            str(out / "farbverlauf" / "targets.json"), "--count", str(k)],
+                           check=True, capture_output=True, text=True)
+        c = json.loads(r.stdout)["choices"]
+        assert all(len(x["tools"]) == k for x in c)
+        assert [x["mean_de00"] for x in c] == sorted(x["mean_de00"] for x in c)
+        means.append(c[0]["mean_de00"])
+    assert means == sorted(means, reverse=True)
+
+
 def test_calibration_files(models):
     cli, out = models
     d = out / "kalibrierung"

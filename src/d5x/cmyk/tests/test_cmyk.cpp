@@ -1,6 +1,7 @@
 // D5XSlicer (D5X-TC) - AP12 unit tests of the CMYK library (no Catch2 needed, runs with BUILD_TESTS=OFF).
 // Run: ctest --test-dir <build> -C Release -R "^d5x_cmyk" --output-on-failure
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "d5x/cmyk/FullSpectrum.hpp"
 #include "d5x/cmyk/Calibration.hpp"
 #include "d5x/cmyk/CmykJson.hpp"
 #include "d5x/cmyk/ColorSpace.hpp"
@@ -682,6 +683,51 @@ TEST(json_roundtrip)
     CHECK(in.layer_slots[5].empty());
     CHECK(in.layer_tools[2].empty());
     CHECK(in.layer_tools[3] == std::vector<int>({3}));
+}
+
+TEST(full_spectrum_primaries)
+{
+    const FilamentSet set = default_cmykw_rgb_set();
+    SolveOptions opt;
+    opt.max_cycle = 4;
+    // Targets made from T0, T2 and T4 only: exactly these three tools must win with dE00 = 0.
+    std::vector<Rgb> targets;
+    for (const char *r : {"T0:1 T2:1", "T2:1 T4:3", "T0:1 T2:1 T4:2"})
+        targets.push_back(linear_to_srgb(mix_wall_linear(set, recipe_from_text(r))));
+    const std::vector<PrimaryChoice> c = select_primaries(set, targets, 3, opt);
+    CHECK(c.size() == 5);
+    CHECK(c[0].tools == std::vector<int>({0, 2, 4}));
+    CHECK(c[0].mean_de00 < 1e-4);
+    CHECK(c[1].mean_de00 >= c[0].mean_de00);
+    // More primaries never get worse.
+    CHECK(select_primaries(set, targets, 4, opt)[0].mean_de00 <= c[0].mean_de00 + 1e-9);
+    bool threw = false;
+    try {
+        select_primaries(set, {}, 3, opt);
+    } catch (const std::exception &) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+TEST(full_spectrum_palette)
+{
+    const FilamentSet set = default_cmykw_set();
+    SolveOptions opt;
+    opt.max_run_layers = 4;
+    const RecipeTable table(set, opt);
+    const std::vector<Candidate> pal = make_palette(table, MAX_MIXED_SLOTS, 3.0);
+    CHECK(MAX_MIXED_SLOTS == 24);
+    CHECK(pal.size() == 24);
+    for (size_t i = 0; i < pal.size(); ++i) {
+        CHECK(!pal[i].recipe.is_pure());
+        CHECK(pal[i].recipe.longest_run() <= 4);
+        CHECK(i == 0 || pal[i].de00 <= pal[i - 1].de00 + 0.011); // farthest point: shrinking distances
+        for (size_t j = 0; j < i; ++j)
+            CHECK(delta_e2000(pal[i].lab, pal[j].lab) >= 3.0);
+    }
+    // An impossible distance ends the selection early instead of returning duplicates.
+    CHECK(make_palette(table, 24, 60.0).size() < 24);
 }
 
 int main()

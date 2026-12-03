@@ -461,6 +461,52 @@ def fig_regler_wirkung(cli, models, out, tmp):
     return rows
 
 
+def fig_vollspektrum(cli, models, out, tmp):
+    """Full Spectrum palette (24 mixed slots) and the choice of the primaries for the ColorChecker."""
+    rec = json.loads((models / "vollspektrum" / "recipes.json").read_text(encoding="utf-8"))
+    rgbset = cli.run("default-set", "--rgb", out=tmp / "set8.json")
+    names = {f["tool"]: f["name"] for f in rgbset["filaments"]}
+    (tmp / "cc_targets.json").write_text(json.dumps(
+        {"targets": [{"name": n, "color": c} for n, c in COLORCHECKER]}), encoding="utf-8")
+    best = {}
+    for k in range(2, 9):
+        best[k] = cli.run("primaries", "--set", tmp / "set8.json", "--targets", tmp / "cc_targets.json",
+                          "--count", k, out=tmp / "prim.json")["choices"][0]
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(13.5, 5.4), gridspec_kw={"width_ratios": [1.5, 1]})
+    ax.set_xlim(0, 6)
+    ax.set_ylim(-0.05, 4.05)
+    ax.axis("off")
+    seq_col = {f["tool"]: f["color"] for f in
+               json.loads((models / "filamentsatz.json").read_text(encoding="utf-8"))["filaments"]}
+    for n, r in enumerate(rec["results"]):
+        x, y = n % 6, 3 - n // 6
+        b = r["best"]
+        swatch(ax, x + 0.04, y + 0.36, 0.92, 0.56, b["predicted"], f"{r['name']}\n{b['predicted']}", fs=7)
+        seq = b["recipe"]["sequence"]
+        for i, t in enumerate(seq):  # one cycle, left = first layer
+            ax.add_patch(Rectangle((x + 0.04 + 0.92 * i / len(seq), y + 0.2), 0.92 / len(seq), 0.14,
+                                   facecolor=seq_col[t], edgecolor="white", linewidth=0.3))
+        ax.text(x + 0.5, y + 0.1, b["recipe"]["text"], ha="center", va="center", fontsize=6.5)
+    ax.set_title(f"{len(rec['results'])} Mischfarben aus 5 Grundfilamenten (Balken: Schichtfolge eines Zyklus)", fontsize=10)
+    ks = list(best)
+    bx.plot(ks, [best[k]["mean_de00"] for k in ks], "o-", color="#00838F", label="Mittel")
+    bx.plot(ks, [best[k]["max_de00"] for k in ks], "s--", color="#F28C28", label="Maximum")
+    for k in ks:
+        bx.annotate("\n".join(names[t] for t in best[k]["tools"]), (k, best[k]["max_de00"]), fontsize=6,
+                    xytext=(0, 6), textcoords="offset points", ha="center")
+    bx.set_xlabel("Anzahl Grundfilamente (beste Auswahl aus 8)")
+    bx.set_ylabel("ΔE00 zu ColorChecker (24 Farben)")
+    bx.set_ylim(0, max(best[k]["max_de00"] for k in ks) * 1.35)
+    bx.grid(alpha=0.3)
+    bx.legend(fontsize=8)
+    fig.suptitle("AP12 – Full Spectrum: Mischpalette und Auswahl der Grundfarben")
+    note(fig, SOURCE)
+    fig.savefig(out / "AP12_vollspektrum.png", dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
+    return {str(k): {"tools": best[k]["tools"], "mean": round(best[k]["mean_de00"], 2),
+                     "max": round(best[k]["max_de00"], 2), "recipes": best[k]["recipes"]} for k in ks}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cli", required=True)
@@ -491,6 +537,7 @@ def main():
     fig_zeit_abfall(models, out, plans, measured)
     fig_kalibrierplatte(cli, models, out)
     summary["slider_tolerance"] = fig_regler_wirkung(cli, models, out, tmp)
+    summary["full_spectrum"] = fig_vollspektrum(cli, models, out, tmp)
     summary["measured"] = measured
     (out.parent / "ap12_bilder_zahlen.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False),
                                                         encoding="utf-8")

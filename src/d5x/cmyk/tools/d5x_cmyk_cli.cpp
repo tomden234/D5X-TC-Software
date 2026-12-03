@@ -6,6 +6,9 @@
 //   d5x_cmyk_cli solve       --set set.json --targets targets.json [--slider 0.3] [--max-components 3]
 //                            [--max-cycle 10] [--max-run 0] [--lambda0 4] [--tools 0,1,2,4] --out result.json
 //   d5x_cmyk_cli table       --set set.json [--max-components 3] [--max-cycle 10] --out table.json
+//   d5x_cmyk_cli primaries   --set set.json --targets targets.json [--count 5] --out choice.json
+//   d5x_cmyk_cli palette     --set set.json [--count 24] [--min-de 3] [--max-run 4] [--tools 0,1,2,3,4] --out result.json
+//                            (Full Spectrum palette; result like "solve", input for orca-config/export-ap4)
 //   d5x_cmyk_cli plan        --set set.json --input plan.json [--tolerance 1] [--no-shared] [--no-previous]
 //                            [--sublayers] --out result.json
 //   d5x_cmyk_cli calib-plan  --set set.json --out kalibrierplan.json
@@ -18,11 +21,13 @@
 #include "d5x/cmyk/Calibration.hpp"
 #include "d5x/cmyk/CmykJson.hpp"
 #include "d5x/cmyk/CostModel.hpp"
+#include "d5x/cmyk/FullSpectrum.hpp"
 #include "d5x/cmyk/MixModel.hpp"
 #include "d5x/cmyk/MixPlanner.hpp"
 #include "d5x/cmyk/OrcaMixedSlots.hpp"
 #include "d5x/cmyk/RecipeSolver.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -211,6 +216,46 @@ int run(const Args &a)
                       {"lambda", change_penalty(slider, solve_options(a).lambda0)},
                       {"candidates", table.entries().size()},
                       {"results", results}});
+        return 0;
+    }
+    if (a.command == "primaries") {
+        const FilamentSet set = load_set(a);
+        std::vector<Rgb> targets;
+        const Json targets_json = load_json_file(a.need("targets")); // keep alive: at() returns a reference
+        for (const Json &t : targets_json.at("targets")) {
+            Rgb c;
+            const std::string hex = t.at("color").get<std::string>();
+            if (!parse_hex(hex, c))
+                throw std::runtime_error("invalid target colour " + hex);
+            targets.push_back(c);
+        }
+        Json choices = Json::array();
+        for (const PrimaryChoice &pc : select_primaries(set, targets, int(a.num("count", 5)), solve_options(a)))
+            choices.push_back({{"tools", pc.tools}, {"mean_de00", pc.mean_de00}, {"max_de00", pc.max_de00}, {"recipes", pc.recipes}});
+        write_out(a, {{"set_id", set.id}, {"targets", targets.size()}, {"choices", choices}});
+        return 0;
+    }
+    if (a.command == "palette") {
+        const FilamentSet set = load_set(a);
+        SolveOptions opt = solve_options(a);
+        if (!a.has("max-run"))
+            opt.max_run_layers = 4; // thin stripes: at most 0.4 mm of one colour at 0.1 mm layers
+        const RecipeTable table(set, opt);
+        const int count = std::min(int(a.num("count", MAX_MIXED_SLOTS)), MAX_MIXED_SLOTS);
+        Json results = Json::array();
+        for (const Candidate &c : make_palette(table, count, a.num("min-de", 3.0))) {
+            const Prediction p = predict(set, c.recipe);
+            Candidate exact = c; // the target is the predicted colour itself
+            exact.de00 = 0.;
+            results.push_back({{"name", "FS" + std::to_string(results.size() + 1)},
+                               {"target", to_hex(c.srgb)},
+                               {"best", candidate_to_json(exact)},
+                               {"distance_de00", c.de00},
+                               {"top_de00_mean", p.top_de00_mean},
+                               {"top_de00_max", p.top_de00_max}});
+        }
+        write_out(a, {{"schema", SOLUTION_SCHEMA}, {"version", FORMAT_VERSION}, {"set_id", set.id}, {"slider", 0.},
+                      {"candidates", table.entries().size()}, {"max_mixed_slots", MAX_MIXED_SLOTS}, {"results", results}});
         return 0;
     }
     if (a.command == "plan") {

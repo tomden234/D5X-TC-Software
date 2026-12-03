@@ -18,6 +18,8 @@ Output (<dir>):
      kalibrierplan.json             patches (d5x_cmyk_cli calib-plan)
      patch_*.stl, assemble_list.json, orca_mixed.json
      messwerte_vorlage.json         template for the measured colours (fill in "color")
+  vollspektrum/                     "Full Spectrum" swatch card: 24 mixed colours as far apart as possible
+     recipes.json, orca_mixed.json, mix_recipes.json, swatch_*.stl, assemble_list.json
 
 Slicing with OrcaSlicer: see slice_with_orca.py. Units mm, bed origin in the bed centre.
 """
@@ -146,6 +148,26 @@ def make_calibration(cli, set_path, out):
     return plan
 
 
+def make_full_spectrum(cli, set_path, out):
+    """Swatch card of the palette (d5x_cmyk_cli palette): 4 rows x 6 blocks, 12 x 8 x 12 mm."""
+    out.mkdir(parents=True, exist_ok=True)
+    recipes = cli.run("palette", "--set", set_path, out=out / "recipes.json")
+    orca = cli.run("orca-config", "--set", set_path, "--recipes", out / "recipes.json", out=out / "orca_mixed.json")
+    cli.run("export-ap4", "--set", set_path, "--recipes", out / "recipes.json", out=out / "mix_recipes.json")
+    slot_index_of = {s["recipe"]: i for i, s in enumerate(orca["slots"])}
+    objects = []
+    for n, r in enumerate(recipes["results"]):
+        stl = out / f"swatch_{r['name']}.stl"
+        write_stl(stl, box_triangles(0, 0, 0, 12.0, 8.0, 12.0), name=f"swatch {r['name']}")
+        objects.append({"path": str(stl.resolve()), "count": 1,
+                        "filaments": [filament_id_for(r["best"]["recipe"], slot_index_of)],
+                        "pos_x": [(n % 6 - 3) * 16.0], "pos_y": [(1 - n // 6) * 14.0], "pos_z": [0.0],
+                        "assemble_index": [200 + n]})
+    assemble = {"plates": [{"plate_name": "AP12 Full Spectrum", "need_arrange": True, "objects": objects}]}
+    (out / "assemble_list.json").write_text(json.dumps(assemble, indent=2), encoding="utf-8")
+    return recipes
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cli", required=True, help="path of d5x_cmyk_cli(.exe)")
@@ -164,8 +186,10 @@ def main():
         cli.run("default-set", out=set_path)
     recipes, orca = make_gradient(cli, set_path, out / "farbverlauf", args.slider)
     plan = make_calibration(cli, set_path, out / "kalibrierung")
+    palette = make_full_spectrum(cli, set_path, out / "vollspektrum")
     print(f"farbverlauf: {len(recipes['results'])} bands, {len(orca['slots'])} mixed slots")
     print(f"kalibrierung: {len(plan['patches'])} patches")
+    print(f"vollspektrum: {len(palette['results'])} mixed colours")
 
 
 if __name__ == "__main__":

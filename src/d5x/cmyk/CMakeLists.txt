@@ -22,6 +22,8 @@ add_library(d5x_cmyk STATIC
     Calibration.cpp
     OrcaMixedSlots.hpp
     OrcaMixedSlots.cpp
+    FullSpectrum.hpp
+    FullSpectrum.cpp
     CmykJson.hpp
     CmykJson.cpp
 )

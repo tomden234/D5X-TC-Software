@@ -12,6 +12,7 @@ Filament-Slot aus 2–n echten Filamenten mit Verhältnis). AP12 baut darauf auf
 | Rezeptlöser | `src/d5x/cmyk/RecipeSolver.*` | Zielfarbe → Rezept, Regler „Farbtreue ↔ wenig Wechsel“ (G7) |
 | Schichtplaner | `src/d5x/cmyk/MixPlanner.*` + Einhängepunkt in `ToolOrdering.cpp` | Welches Werkzeug druckt welche Schicht; weniger Werkzeugwechsel |
 | Kosten | `src/d5x/cmyk/CostModel.*` | Zeit (14 s je Wechsel + 3 s Priming) und Abfall (13 mg je Wechsel) |
+| Full Spectrum | `src/d5x/cmyk/FullSpectrum.*` | Welche Grundfilamente? Palette aus bis zu 24 möglichst verschiedenen Mischfarben |
 | Kalibrierung | `src/d5x/cmyk/Calibration.*` | Kalibrierdruck erzeugen, Messwerte einlesen, Modell anpassen |
 | Orca-Anbindung | `src/d5x/cmyk/OrcaMixedSlots.*` | Rezepte → Orca-Optionen `filament_mixed_*` |
 | Kommandozeile | `src/d5x/cmyk/tools/d5x_cmyk_cli.cpp` | alle Funktionen ohne Oberfläche (JSON rein, JSON raus) |
@@ -90,6 +91,26 @@ davon ~2 h Werkzeugwechsel – 476 Wechsel, ≈ 6 g Prime-Abfall; 20–30 min Me
 4. Nach dem Slicen: Orcas Vorschau zeigt Werkzeugwechsel und Zeit (das D5X-Profil rechnet 14 s je
    Wechsel). Genauer, mit Abfall: `python src\d5x\cmyk\tools\gcode_stats.py plate_1.gcode --set meinsatz.json`.
 
+## 3a. „Full Spectrum“: viele Farben aus wenigen Grundfilamenten
+Das ist derselbe Druckmodus (dünne Wechselschichten), nur ohne vorgegebene Zielfarben:
+1. **Grundfarben wählen.** Alle vorhandenen Filamente (bis 8) als Filamentsatz eintragen, Farben des Modells
+   als Ziele; das Programm prüft jede Auswahl und nennt die besten fünf mit Farbfehler:
+   `& $cli primaries --set meinsatz.json --targets ziele.json --count 5`
+   Faustregel: Cyan, Magenta, Gelb, Weiß, Schwarz sind die Basis; Rot, Grün, Blau auf T5–T7 machen kräftige Farben satter.
+2. **Palette erzeugen.** `& $cli palette --set meinsatz.json --out rezepte.json` liefert bis zu 24 Mischfarben, die
+   untereinander möglichst verschieden sind (OrcaSlicer erlaubt höchstens 32 Filamente: 8 echte + 24 gemischte).
+   `--count`, `--min-de` (Mindestabstand ΔE00), `--max-run` (längster Streifen einer Farbe, Standard 4 Schichten),
+   `--tools 0,1,2,4` (nur diese Werkzeuge). Die ersten Farben decken den Farbraum grob ab, spätere verfeinern ihn.
+3. **In den Slicer bringen** wie in Abschnitt 3 ab Schritt 2 (`orca-config`, `export-ap4`). Die Reihenfolge der
+   Schichten je Farbe steht im Feld `sequence`, unten zuerst; gedruckt wird sie mit `T0` bis `T7`.
+4. **Musterkarte drucken.** `make_cmyk_testmodels.py` legt `vollspektrum/` an (24 Klötzchen 12 × 8 × 12 mm); slicen mit
+   `slice_with_orca.py --model …\vollspektrum`. Vorschau am Bildschirm: Bild `AP12_vollspektrum.png` und in Orca die
+   Anzeigefarbe der Mixed-Slots (= vorhergesagte Wandfarbe).
+
+Unterschied zu **HueForge**: HueForge schichtet von unten nach oben für ein Relief, das man von oben ansieht (Farbe
+durch Lichtdurchlass, wenige Wechsel im ganzen Druck). Full Spectrum mischt an den **Seitenwänden** mit einem Wechsel
+fast jede Schicht. AP12 rechnet Oberseiten nur als Vorhersage mit (TD-Modell); ein eigener HueForge-Reliefmodus fehlt noch.
+
 ## 4. Algorithmen
 ### 4.1 Farbmodell
 - **Wand (Streifen):** Yule-Nielsen-Mittel je Kanal im linearen RGB:
@@ -165,7 +186,7 @@ bei 0,1 mm Schichten ≈ 4,7 h und 13 g je 100 mm Höhe. Orcas eigene Zeitschät
 
 ## 7. Tests
 ```powershell
-ctest --test-dir build -C Release -R "^d5x_cmyk" --output-on-failure        # 19 C++-Tests
+ctest --test-dir build -C Release -R "^d5x_cmyk" --output-on-failure        # 21 C++-Tests
 $env:D5X_CMYK_CLI = "build\src\d5x\cmyk\Release\d5x_cmyk_cli.exe"
 $env:D5X_ORCA_EXE = "build\src\Release\orca-slicer.exe"                      # optional: echter Slicer
 python -m pytest -p no:cacheprovider tests\d5x\test_cmyk_tools.py
