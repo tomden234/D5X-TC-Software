@@ -130,7 +130,7 @@ class Move:
 
     def finalize(self, lim: dict):
         self.delta_v2 = 2.0 * self.move_d * self.accel
-        base = lim["max_accel"] if self.kind == "linear" else self.accel
+        base = (getattr(self, "cmd_accel", None) or lim["max_accel"]) if self.kind == "linear" else self.accel
         self.smooth_delta_v2 = min(2.0 * self.move_d * base * (1.0 - lim["minimum_cruise_ratio"]), self.delta_v2)
 
     # ------------------------------------------------------------------ configuration along the move
@@ -296,6 +296,8 @@ def make_moves(path: list[dict], lim: dict, kin=None) -> list[Move]:
             kind, move_d = "linear", L
             speed = min(float(w.get("f") or lim["max_velocity"]), lim["max_velocity"])
             accel = lim["max_accel"]
+            if w.get("a"):                               # acceleration commanded for this move (M204 / SET_VELOCITY_LIMIT)
+                accel = min(accel, float(w["a"]))
         elif max(dang_b, dang_n) > EPS_ANG:
             kind, move_d = "angular", max(dang_b, dang_n)
             speed, accel = math.inf, math.inf
@@ -303,6 +305,7 @@ def make_moves(path: list[dict], lim: dict, kin=None) -> list[Move]:
             continue                                     # no motion (e.g. tool change only)
         mv = Move(len(moves), p0, p1, b0, b1, n0, n1, tool, w.get("line"), kind, move_d, accel, speed * speed)
         mv.segment = i
+        mv.cmd_accel = accel if kind == "linear" else None
         mv.axes_r = dp / move_d if kind == "linear" else np.zeros(3)
         mv.ang_r = np.r_[db, rv] / move_d
         if dang_b > EPS_ANG:

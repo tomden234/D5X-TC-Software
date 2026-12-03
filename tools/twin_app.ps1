@@ -1,0 +1,13 @@
+# D5X Twin als App: startet den Phantom-Drucker (falls er nicht schon laeuft) unsichtbar im Hintergrund und
+# oeffnet die Live-Ansicht in einem eigenen Edge-App-Fenster. Nur Simulation, nur 127.0.0.1.
+$ErrorActionPreference = "SilentlyContinue"
+$twin = Split-Path -Parent $PSScriptRoot
+$py = if ($env:D5X_PYTHON) { $env:D5X_PYTHON -replace 'python\.exe$', 'pythonw.exe' } else { "C:\dev\venvs\d5x\Scripts\pythonw.exe" }
+$url = "http://127.0.0.1:7125/"
+function Test-Phantom { try { (Invoke-WebRequest "$($url)server/info" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+if (-not (Test-Phantom)) {
+    Start-Process -FilePath $py -ArgumentList "-m", "d5x_soak", "phantom" -WorkingDirectory $twin -WindowStyle Hidden
+    for ($i = 0; $i -lt 60 -and -not (Test-Phantom); $i++) { Start-Sleep -Milliseconds 500 }
+}
+$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($edge) { Start-Process $edge -ArgumentList "--app=$url", "--window-size=1500,900" } else { Start-Process $url }

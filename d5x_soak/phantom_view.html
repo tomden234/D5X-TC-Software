@@ -48,7 +48,7 @@ table{border-collapse:collapse;width:100%}td{padding:3px 0;vertical-align:top}td
     <button id="home">Ansicht zurück</button>
     <button id="sm">SpaceMouse verbinden</button>
   </div>
-  <div id="hint">Linke Maustaste: drehen · rechte oder mittlere: verschieben · Rad: zoomen · Doppelklick: auf Düse zentrieren</div>
+  <div id="hint"><span id="fps"></span> · Linke Maustaste: drehen · rechte oder mittlere: verschieben · Rad: zoomen · Doppelklick: auf Düse zentrieren</div>
 </div>
 <aside>
   <h2>Druck</h2>
@@ -118,17 +118,20 @@ function meshVAO(V, F){ const vao = gl.createVertexArray(); gl.bindVertexArray(v
 function cone(){ const V=[0,0,0], F=[], n=24, r=5, h=14; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(r*Math.cos(a), r*Math.sin(a), h);} V.push(0,0,h);
   for(let i=0;i<n;i++){const j=(i+1)%n; F.push(0,1+i,1+j, n+1,1+j,1+i);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
 const NOZ = cone();
+function disc(r){ const V=[0,0,0, 0,0,-6], F=[], n=96; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(r*Math.cos(a), r*Math.sin(a), 0, r*Math.cos(a), r*Math.sin(a), -6);}
+  for(let i=0;i<n;i++){const j=(i+1)%n, a=2+2*i, b=2+2*j; F.push(0,a,b, 1,b+1,a+1, a,a+1,b+1, a,b+1,b);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
+let PLATE = null;
 // ------------------------------------------------------------------ scene data
 let bodies = [], moving = [], ready = false;
 async function loadBodies(){
   const D = await (await fetch('/ansicht/bodies')).json();
-  moving = D.moving;
+  moving = D.moving; PLATE = disc((D.print_r || 210) + 10);
   bodies = D.bodies.map(b => { const g = b.group; const m = meshVAO(b64(b.v, Float32Array), b64(b.f, Int32Array));
     return {...m, name: b.name, group: g, col: hex(b.color), a: g === 'static' ? 0.12 : 1.0, k: moving.indexOf(b.name),
-            hide: g === 'slider' || g === 'strut'}; });
+            hide: g === 'slider' || g === 'strut' || g === 'bed'}; });
   ready = true; }
 // printed part: ribbons from the G-code (x0 y0 z0 x1 y1 z1 move tool) -> triangles, sorted by move
-let part = {vao:null, n:0, moves:null, key:''};
+let part = {vao:null, n:0, moves:null, key:''}, ENDS = null;
 function buildPart(S){
   const ns = S.length / 8, W = 0.45, H = 0.2;
   const pos = new Float32Array(ns * 18 * 3), col = new Float32Array(ns * 18 * 3), mv = new Int32Array(ns);
@@ -181,17 +184,18 @@ if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x =
 window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.dev = {host: true}; $('sm').textContent = 'SpaceMouse aktiv (Slicer)'; } };
 function smStep(dt){ if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz);
-  pan(-tx * k * 3, ty * k * 3); zoom(Math.exp(tz * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }
+  pan(tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02));   // 3Dconnexion: y = push/pull (zoom), z = up/down orbit(rz * k * 2.5, -rx * k * 2.5); }
 // ------------------------------------------------------------------ live data: smooth by interpolating between samples
 const buf = [];   // {t, T:[...], tcp, move}
 let cur = {tcp:[0,0,50], move:-1, T:null}, last = null, serverDt = 0;
 const DELAY = 0.25;
 async function poll(){
   try { const s = await (await fetch('/phantom/live', {cache:'no-store'})).json(); last = s;
-    const now = performance.now()/1000; buf.push({t: now, T: s.transforms.flat(), tcp: s.tcp, move: s.move});
+    const now = performance.now()/1000; buf.push({t: now, T: s.transforms.flat(), tcp: s.tcp, move: s.move_f || 0});
     while (buf.length > 30) buf.shift();
     if (s.job && s.job.key !== part.key) { part.key = s.job.key; part.moves = null; part.n = 0;
-      const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key)); if (r.ok) buildPart(new Float32Array(await r.arrayBuffer())); }
+      const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key)); if (r.ok) buildPart(new Float32Array(await r.arrayBuffer()));
+      const q = await fetch('/phantom/moves?key=' + encodeURIComponent(s.job.key)); ENDS = q.ok ? new Float32Array(await q.arrayBuffer()) : null; }
     panel(s);
   } catch (x) { $('state').textContent = 'keine Verbindung zum Phantom-Drucker'; }
   setTimeout(poll, 100); }
@@ -226,7 +230,7 @@ $('pp').onclick = () => fetch(paused ? '/phantom/resume' : '/phantom/pause', {me
 $('cancel').onclick = () => fetch('/phantom/stop', {method:'POST'});
 $('speed').onchange = e => fetch('/phantom/speed?x=' + e.target.value, {method:'POST'});
 // ------------------------------------------------------------------ render loop
-let tPrev = performance.now();
+let tPrev = performance.now(), fpsN = 0, fpsT = performance.now();
 function frame(){
   const tn = performance.now(), dt = Math.min(0.1, (tn - tPrev) / 1000); tPrev = tn; smStep(dt);
   const w = cv.clientWidth * devicePixelRatio | 0, h = cv.clientHeight * devicePixelRatio | 0;
@@ -234,17 +238,26 @@ function frame(){
   gl.viewport(0, 0, w, h); gl.clearColor(0.957, 0.945, 0.925, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   const s = sample(); if (s) cur = s;
+  // nozzle exactly on the G-code line: position from the move number, the head follows it
+  let headShift = null;
+  if (ENDS && cur.move > 0 && last && last.state === 'printing') { const n = ENDS.length / 3 - 1, mf = Math.min(cur.move, n), k = Math.min(n - 1, Math.floor(mf)), f = mf - k;
+    const p = [0,1,2].map(i => ENDS[3*k+i] + (ENDS[3*(k+1)+i] - ENDS[3*k+i]) * f);
+    if (cur.tcp) headShift = [p[0]-cur.tcp[0], p[1]-cur.tcp[1], p[2]-cur.tcp[2]];
+    if (headShift && Math.hypot(...headShift) > 60) headShift = null; else if (headShift) cur = {...cur, tcp: p}; }
+  fpsN++; if (tn - fpsT > 1000) { $('fps').textContent = fpsN + ' Bilder/s'; fpsN = 0; fpsT = tn; }
   if ($('follow').checked && cur.tcp) cam.tgt = cur.tcp.slice();
   const e = eye(), VP = M.mul(M.persp(0.75, w / Math.max(1, h), Math.max(1, cam.dist * 0.01), cam.dist * 20), M.look(e, cam.tgt, [0,0,1]));
   // printed part
-  if ($('showPart').checked && part.vao && part.n) { const n = segsUpTo(cur.move);
+  if ($('showPart').checked && part.vao && part.n) { const n = last && last.state === 'complete' ? part.n : segsUpTo(Math.floor(cur.move) - 1);
     if (n) { gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e); gl.bindVertexArray(part.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 18); } }
   gl.useProgram(P); gl.uniformMatrix4fv(U('VP'), false, VP); gl.uniform3fv(U('eye'), e);
   if (ready) {
     const opaque = bodies.filter(b => b.a >= 1 && !b.hide), glass = bodies.filter(b => b.a < 1 && $('showFrame').checked);
+    if (PLATE) { gl.uniformMatrix4fv(U('Mo'), false, M.I); gl.uniform4f(U('col'), 0.36, 0.40, 0.44, 1); gl.bindVertexArray(PLATE.vao); gl.drawElements(gl.TRIANGLES, PLATE.n, gl.UNSIGNED_INT, 0); }
     for (const b of opaque.concat(glass)) {
       if (b.a < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
-      const Mo = (b.k >= 0 && cur.T) ? M.fromRt(cur.T.slice(b.k * 12, b.k * 12 + 12)) : M.I;
+      const Mo = (b.k >= 0 && cur.T) ? M.fromRt(cur.T.slice(b.k * 12, b.k * 12 + 12)) : M.I.slice();
+      if (headShift && b.group === 'head') { Mo[12] += headShift[0]; Mo[13] += headShift[1]; Mo[14] += headShift[2]; }
       gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), b.col[0], b.col[1], b.col[2], b.a);
       gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
       if (b.a < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }

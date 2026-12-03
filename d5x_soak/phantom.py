@@ -71,7 +71,7 @@ def toolpath(lines: list[str]):
     import numpy as np
 
     pos, e_abs, rel, erel, tool, m = [0.0, 0.0, 10.0], 0.0, False, True, 0, -1
-    out = []
+    out, ends = [], [[0.0, 0.0, 10.0]]
     for s in lines:
         u = s.upper()
         if u.startswith(("G0", "G1")) and not u[2:3].isdigit():
@@ -85,6 +85,7 @@ def toolpath(lines: list[str]):
             if de > 0 and (new[0] != pos[0] or new[1] != pos[1]):
                 out.append(pos + new + [m, tool])
             pos = new
+            ends.append(new)
         elif u.startswith("G90"):
             rel = False
         elif u.startswith("G91"):
@@ -95,6 +96,7 @@ def toolpath(lines: list[str]):
             erel = True
         elif re.fullmatch(r"T\d+", u):
             tool = int(u[1:])
+    toolpath.ends = np.asarray(ends, np.float32)        # start point + end point of every move (smooth playback)
     return np.asarray(out, np.float32).reshape(-1, 8), m + 1
 
 
@@ -189,10 +191,10 @@ class Phantom:
                      and (not s.upper().startswith(("G0 ", "G1 ")) or XYZ.search(s.upper()))]
             lines = [s for s in lines if not (s.upper() in ("G0", "G1"))]
             seg, nmoves = toolpath(lines)
-            self.paths = {job["key"]: (seg, nmoves)}
+            self.paths = {job["key"]: (seg, nmoves, toolpath.ends)}
             job["moves_play"] = nmoves
             with pr.lock:
-                pr.print_state, pr.filename, pr.move_no = "printing", job["name"], -1
+                pr.print_state, pr.filename, pr.move_no, pr.move_f = "printing", job["name"], -1, 0.0
                 pr.paused_at = None
             move = 0
             for i in range(0, len(lines), 200):
@@ -326,7 +328,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         if "d" not in view:
             s = {"t": 0.0, "point_bed": [0.0, 0.0, 50.0], "bed": [0.0, 0.0], "ok": True, "reasons": [], "tool": 3}
             d = build_data(kin, {"samples": [s], "duration_s": 0.0}, None, None, 1, "D5X Phantom")
-            view["d"] = {"moving": d["moving"], "bodies": d["bodies"], "cad": d["cad"]}
+            view["d"] = {"moving": d["moving"], "bodies": d["bodies"], "cad": d["cad"], "print_r": d["print_r"]}
         return view["d"]
 
     @app.get("/", response_class=HTMLResponse)
@@ -349,6 +351,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
             pr._heat()
             p, b, v = pr._current()
             tool, axis, move, paused = pr.tool, pr.axis, pr.move_no, pr.paused_at is not None
+            move_f = pr.move_f
             heaters = {k: dict(x) for k, x in pr.heaters.items()}
             state, scale = pr.print_state, pr.time_scale
         st = kin.state(p, axis, b, tool)
@@ -359,7 +362,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
                   "temperature": heaters[k]["temperature"], "target": heaters[k]["target"]}
                  for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters and (i >= 8 or i == tool or heaters[k]["target"] > 0
                                                                                    or heaters[k]["temperature"] > 30)]
-        return {"state": state, "paused": paused, "time_scale": scale, "tool": tool, "move": move, "progress": round(prog, 4),
+        return {"state": state, "paused": paused, "time_scale": scale, "tool": tool, "move": move, "move_f": round(move_f, 4),
+                "progress": round(prog, 4),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
                 "transforms": live_transforms(kin, ref, names, st), "temps": temps,
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "moves_play")},
@@ -372,6 +376,15 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         if key not in ph.paths:
             raise HTTPException(404, "kein Werkzeugweg")
         return Response(ph.paths[key][0].tobytes(), media_type="application/octet-stream")
+
+    @app.get("/phantom/moves")
+    def moves_bin(key: str):
+        """Start point and end point of every played move, float32 x y z (the viewer moves the nozzle along them)."""
+        from fastapi.responses import Response
+
+        if key not in ph.paths:
+            raise HTTPException(404, "kein Werkzeugweg")
+        return Response(ph.paths[key][2].tobytes(), media_type="application/octet-stream")
 
     @app.post("/phantom/pause")
     def pause():

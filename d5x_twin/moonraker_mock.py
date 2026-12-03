@@ -62,6 +62,7 @@ class MockPrinter:
         self.t0 = time.time()
         self.tags: dict = {}         # id(plan) -> number of the plan's first G-code move (phantom printer)
         self.move_no = -1            # number of the move being executed (tagged scripts only)
+        self.move_f = 0.0            # the same with the fraction done: 12.4 = 40 % of move 12
         self.paused_at: float | None = None
         self.next_tag: int | None = None
 
@@ -76,6 +77,7 @@ class MockPrinter:
                 tag = self.tags.pop(id(pl), None)
                 if tag is not None:
                     self.move_no = tag[0] + tag[1] - 1
+                    self.move_f = float(tag[0] + tag[1])
                 self.motions.pop(0)
                 continue
             if t < 0:                                  # queued, not started: rest at its start point
@@ -84,7 +86,10 @@ class MockPrinter:
             smp = pl.at(t)
             tag = self.tags.get(id(pl))
             if tag is not None:
-                self.move_no = tag[0] + min(int(smp.move), tag[1] - 1)
+                mv0 = pl.moves[smp.move]
+                k = min(int(getattr(mv0, "segment", smp.move + 1)) - 1, tag[1] - 1)   # path index 0 is the start point
+                self.move_no = tag[0] + k
+                self.move_f = tag[0] + k + (min(1.0, max(0.0, smp.s / mv0.move_d)) if mv0.move_d > 0 else 1.0)
             p, n, b = pl.config(smp.move, smp.s)
             mv = pl.moves[smp.move]
             d = (mv.p1 - mv.p0) / mv.move_d if mv.kind == "linear" else np.zeros(3)
