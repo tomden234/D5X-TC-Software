@@ -60,6 +60,7 @@ struct BedGeometry
     std::array<double, 2> stroke{{-120.0, 150.2}};
     std::array<double, 2> lean{{-31.5, 17.5}};
     double print_r   = 210.0;
+    bool   fixed     = false; // I1 bed.kinematics = "fixed": only the flat pose (0, 0) exists
 };
 
 struct MachineDesc

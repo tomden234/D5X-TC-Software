@@ -175,9 +175,10 @@ function show() {
     row.append(el("span", "num", "T" + i), el("span", "", i === tool ? t("im Kopf", "in head") : ""),
                el("span", "num", h ? heatText(h).join(" ") : "--")); return row;
   }));
-  const p = obj("toolhead").position || [], rows = [["X / Y / Z", [0, 1, 2].map(i => num(p[i], 1)).join(" / ")],
-    [t("Bett A / B", "Bed A / B"), [4, 5].map(i => num(p[i], 1) + "°").join(" / ")],
-    [t("Kopf P / Q", "Head P / Q"), [6, 7].map(i => num(p[i], 1) + "°").join(" / ")]], b = pellets();
+  // angles only when the firmware reports tilt axes (a plain delta reports x, y, z, e; bed fixed since 2026-12-03)
+  const p = obj("toolhead").position || [], rows = [["X / Y / Z", [0, 1, 2].map(i => num(p[i], 1)).join(" / ")]], b = pellets();
+  if (p.length > 5) rows.push([t("Bett A / B", "Bed A / B"), [4, 5].map(i => num(p[i], 1) + "°").join(" / ")]);
+  if (p.length > 7) rows.push([t("Kopf P / Q", "Head P / Q"), [6, 7].map(i => num(p[i], 1) + "°").join(" / ")]);
   if (b) rows.push([t("Abfallbehälter", "Waste bin"), b[0] + " / " + b[1]]);
   $("state").replaceChildren(...rows.flatMap(r => [el("span", "muted", r[0]), el("span", "num", r[1])]));
 

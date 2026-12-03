@@ -1,6 +1,6 @@
 {
 	"name": "D5X",
-	"version": "01.00.01.00",
+	"version": "01.00.02.00",
 	"force_update": "0",
 	"description": "D5X-TC delta tool changer (8 Bondtech INDX tools, Klipper, round bed 420 mm). Flat-bed profile without bed tilting. Project D5X-TC, AGPL-3.0.",
 	"machine_model_list": [

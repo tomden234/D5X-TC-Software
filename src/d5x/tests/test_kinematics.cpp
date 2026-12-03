@@ -144,6 +144,18 @@ int main(int argc, char **argv)
         CHECK(!rtcp.bed().pose(ab31.first, ab31.second).ok, "31 deg at az %d must be refused", az);
     }
 
+    // ---- optional third file: current machine with fixed bed and level head (I1 1.2, 2026-12-03)
+    if (argc > 3) {
+        const MachineDesc fixed = MachineDesc::load(argv[3]);
+        const Rtcp        r2(fixed);
+        CHECK(fixed.bed.fixed && fixed.bed.tilt_max == 0.0, "fixed bed read from I1");
+        CHECK(r2.bed().pose(0.0, 0.0).ok, "flat pose of the fixed bed");
+        CHECK(!r2.bed().pose(5.0, 0.0).ok && !r2.bed().pose(0.0, -1.0).ok, "fixed bed refuses tilting");
+        CHECK(fixed.head_tilt_target(0.0) == 0.0 && fixed.head_tilt_target(150.0) == 0.0, "head held level");
+        const MachinePose mp = r2.pose(Vec3(10, 20, 30), Vec3::UnitZ(), 0.0, 0.0);
+        CHECK((mp.tcp_world - Vec3(10, 20, 30)).norm() < 1e-9 && mp.P == 0.0, "fixed bed: world = bed frame");
+    }
+
     std::printf(g_fail ? "d5x_kinematics_test: %d FAILED\n" : "d5x_kinematics_test: OK\n", g_fail);
     return g_fail ? 1 : 0;
 }

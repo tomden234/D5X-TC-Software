@@ -2,6 +2,8 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "WebTheme.hpp"
 
+#include "d5x/MachineFeatures.hpp"
+
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -46,7 +48,8 @@ std::string build_script()
         return {};
     }
     const std::string fonts = GUI::into_u8(GUI::file_url_from_path(boost::filesystem::path(resources_dir()) / "d5x/fonts"));
-    if (!replace_once(js, "/*D5X_COLORS*/{}", tokens["color"].dump()) || !replace_once(js, "/*D5X_FONTS*/\"\"", nlohmann::json(fonts).dump()))
+    if (!replace_once(js, "/*D5X_COLORS*/{}", tokens["color"].dump()) || !replace_once(js, "/*D5X_FONTS*/\"\"", nlohmann::json(fonts).dump()) ||
+        !replace_once(js, "/*D5X_TILTING*/false", MachineFeatures::current().tilting() ? "true" : "false"))
         return {};
     return js;
 }

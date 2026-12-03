@@ -128,23 +128,25 @@ set_target_properties(d5x_tilt_slice PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRE
 add_executable(d5x_kinematics_test tests/test_kinematics.cpp)
 target_link_libraries(d5x_kinematics_test PRIVATE d5x_kinematics)
 set_target_properties(d5x_kinematics_test PROPERTIES FOLDER "d5x")
+# The tilt modules are tested with the archived tilting machine (v12) and once with the current fixed bed.
 add_test(NAME d5x_kinematics COMMAND d5x_kinematics_test
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kinematics_reference.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_machine_v12_tilt.json
     ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json)
 
 add_executable(d5x_dynamics_test tests/test_dynamics.cpp)
 target_link_libraries(d5x_dynamics_test PRIVATE d5x_dynamics)
 set_target_properties(d5x_dynamics_test PROPERTIES FOLDER "d5x")
 add_test(NAME d5x_dynamics COMMAND d5x_dynamics_test
-    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
-    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_tilt_limits.json)
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_machine_v12_tilt.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_tilt_limits_v12.json)
 
 add_executable(d5x_tilt_test tests/test_tilt.cpp tools/nanosvg_impl.cpp)
 target_link_libraries(d5x_tilt_test PRIVATE d5x_tilt OpenSSL::SSL OpenSSL::Crypto)
 target_compile_definitions(d5x_tilt_test PRIVATE "D5X_SOURCE_RESOURCES=\"${CMAKE_SOURCE_DIR}/resources\"")
 set_target_properties(d5x_tilt_test PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${D5X_RUNTIME_DIR})
 add_test(NAME d5x_tilt COMMAND d5x_tilt_test
-    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_machine_v12_tilt.json
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_settings_0.20mm_pla.json)
 # AP2 (printer hub "Druckerzentrale"): core library, GUI sources for libslic3r_gui, tests.
 add_subdirectory(printer_hub)

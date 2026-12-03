@@ -1,5 +1,9 @@
 # Kipp-Slicing und I3-G-Code (AP8)
 
+> **Ruht seit 2026-12-03.** Tom hat das Bettkippen verworfen und den Kopf vorerst gerade gestellt (Delta auf Tempo).
+> Der Code bleibt gebaut und getestet (mit der archivierten I1 `src/d5x/tests/data/d5x_machine_v12_tilt.json`),
+> die Oberfläche zeigt ihn nur, wenn I1 Kippen erlaubt (`src/d5x/MachineFeatures.hpp`). Stand davor: Branch `archiv-kippen`.
+
 Stand: 2026-12-02. Code: `src/d5x/kinematics/`, `src/d5x/tilt/`, `src/d5x/tools/d5x_tilt_slice.cpp`,
 Tests `src/d5x/tests/`. Lizenz AGPL-3.0. Nur mit `-DD5X_ENABLE=ON` gebaut; keine Orca-Datei geändert.
 

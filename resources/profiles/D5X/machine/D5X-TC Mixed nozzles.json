@@ -136,5 +136,5 @@
 		"210x0"
 	],
 	"printable_height": "500",
-	"printer_notes": "D5X-TC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFlat-bed (3-axis) profile from AP1: no bed or head tilting.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).\nMixed nozzles (AP11): T0-T5 0.4 mm, T6 1.0 mm (coarse sparse infill, combined over layers), T7 0.2 mm (lettering and fine details). Nozzle sizes are an example setup (assumed), change them to the tools that are mounted."
+	"printer_notes": "D5X-TC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFixed flat bed, head held level (since 2026-12-03). Built for speed: travel up to 1000 mm/s;\nprinting follows the material flow (filament max volumetric speed, INDX up to 40 mm3/s).\nLimits come from resources/d5x/machine/d5x_machine.json via src/d5x/tools/update_machine.py.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).\nMixed nozzles (AP11): T0-T5 0.4 mm, T6 1.0 mm (coarse sparse infill, combined over layers), T7 0.2 mm (lettering and fine details). Nozzle sizes are an example setup (assumed), change them to the tools that are mounted."
 }

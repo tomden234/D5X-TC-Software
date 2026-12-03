@@ -61,14 +61,21 @@ bool MachineLimits::load_i1(const std::string &path, MachineLimits &out, std::st
             m.build_diameter = j["build_volume"].value("diameter", m.build_diameter);
             m.build_height   = j["build_volume"].value("height", m.build_height);
         }
-        if (j.contains("bed"))
+        if (j.contains("bed")) {
             m.bed_tilt_max = j["bed"].value("tilt_max", m.bed_tilt_max);
+            if (j["bed"].value("kinematics", std::string()) == "fixed")
+                m.bed_tilt_max = 0.0;
+        }
         if (j.contains("hexapod") && j["hexapod"].contains("target_head_tilt")) {
             std::vector<HeadTiltBand> bands;
             for (const auto &b : j["hexapod"]["target_head_tilt"])
                 bands.push_back({b.at("r_max").get<double>(), b.at("tilt").get<double>()});
             if (!bands.empty())
                 m.head_tilt = bands;
+        }
+        if (j.contains("hexapod") && !j["hexapod"].value("head_tilt_enabled", true)) {
+            m.head_tilt_enabled = false;
+            m.head_tilt         = {{1e9, 0.0}};
         }
         if (j.contains("geometry"))
             m.clearance_min = j["geometry"].value("clearance_min", m.clearance_min);

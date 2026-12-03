@@ -11,6 +11,8 @@
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/wxExtensions.hpp"
 
+#include "d5x/MachineFeatures.hpp"
+
 #include <wx/dcclient.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
@@ -124,6 +126,7 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
         if (GUI::ParamsPanel *params = GUI::wxGetApp().mainframe->m_param_panel)
             params->switch_to_global();
     });
+    if (MachineFeatures::current().tilting())
     add("d5x_rail_tilt", _L("5 Axes"), [] {
         // tab of AP7, see src/d5x/gui/FiveAxisPanel.hpp; does nothing in a build without it
         Notebook *tabs = GUI::wxGetApp().mainframe->m_tabpanel;

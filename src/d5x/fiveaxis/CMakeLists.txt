@@ -59,7 +59,8 @@ if (D5X_FIVEAXIS_STANDALONE OR BUILD_TESTS)
     add_executable(d5x_fiveaxis_tests tests/test_fiveaxis.cpp)
     target_link_libraries(d5x_fiveaxis_tests PRIVATE d5x_fiveaxis Catch2::Catch2WithMain)
     target_compile_definitions(d5x_fiveaxis_tests PRIVATE
-        "D5X_I1_PATH=\"${D5X_REPO_ROOT}/resources/d5x/machine/d5x_machine.json\"")
+        "D5X_I1_PATH=\"${D5X_REPO_ROOT}/src/d5x/tests/data/d5x_machine_v12_tilt.json\""
+        "D5X_I1_FIXED_PATH=\"${D5X_REPO_ROOT}/resources/d5x/machine/d5x_machine.json\"")
     set_target_properties(d5x_fiveaxis_tests PROPERTIES FOLDER "d5x")
     add_test(NAME d5x_fiveaxis COMMAND d5x_fiveaxis_tests)
 endif ()

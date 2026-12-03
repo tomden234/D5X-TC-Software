@@ -12,6 +12,11 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
   `#ifndef`), sonst kann `tests/check_off_identical.py` sie nicht prüfen.
 - Bauen siehe `docs/d5x/BUILD.md`.
 
+## Richtung seit 2026-12-03
+Tom: Delta-Werkzeugwechsler auf Tempo, Bett fest, Kopf vorerst gerade (später wieder kippbar). Die Kipp-Module
+(AP7 `fiveaxis/`, `gui/`, AP8 `tilt/`, `kinematics/`, AP10 `dynamics/`) bleiben im Code und in den Tests, sind aber
+abgeschaltet, solange I1 kein Kippen erlaubt. Der Stand davor liegt im Branch `archiv-kippen`.
+
 ## Inhalt (Stand AP0)
 | Datei | Zweck |
 | --- | --- |
@@ -21,6 +26,8 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tests/test_app_identity.cpp` | Prüft, dass der Datenordner nie so heißt wie der von OrcaSlicer (CTest `d5x_app_identity`) |
 | `tests/check_off_identical.py` | Prüft ohne Compiler, dass alle Eingriffe in Orca-Dateien mit `D5X_ENABLE=OFF` verschwinden: `python src/d5x/tests/check_off_identical.py v2.5.3` (erlaubt seit AP1 auch die neuen Profildateien `resources/profiles/D5X*` und `tests/d5x/`) |
 | `printer_hub/` | AP2: Druckerzentrale – Kern ohne wx (`d5x_printer_hub`: HTTP/WebSocket-Client, Statusmodell, Twin-Client, Anteach-Daten, Sicherheitsregeln `SafeMotion`), GUI in `gui/` (in `libslic3r_gui` kompiliert), Tests `d5x_printer_hub_test` (CTest `d5x_printer_hub`) und Werkzeug `d5x_hub_cli`; siehe `docs/d5x/DRUCKERZENTRALE.md` |
+| `MachineFeatures.hpp` | Seit 2026-12-03: liest aus I1, ob Bett (`bed.kinematics` ≠ `fixed`) oder Kopf (`hexapod.head_tilt_enabled`) kippen dürfen. Nur dann zeigt die Oberfläche Reiter, Leistenknopf und Startseiten-Karte „5 Achsen“ und die Winkel A/B, P/Q in der Druckerzentrale. Heute: festes Bett, Kopf gerade, also alles Kippen aus; der Kipp-Code bleibt gebaut und getestet |
+| `tools/update_machine.py` | Seit 2026-12-03: **ein Befehl für neue Teile.** Prüft I1 gegen das Schema, ruft `make_profile_assets.py` auf und schreibt Geschwindigkeiten, Beschleunigungen und Flussgrenzen aus I1 (`dynamics.planner`, `printing`) ins Druckerprofil; `--check` meldet veraltete Dateien (Test `tests/d5x/test_update_machine.py`) |
 | `tools/make_profile_assets.py` | AP1: erzeugt aus I1 Bettform (`printable_area`, `printable_height`), Bettmodell (STL), Textur (SVG) und Cover-Bild des Druckerprofils; `--check` prüft, ob sie aktuell sind (Python 3, für das Cover-Bild matplotlib) |
 | `cmyk/` | AP12: CMYK-ähnlicher Farbdruck mit Wechselschichten – Bibliothek `d5x_cmyk` (Farbmodell, Rezeptlöser, Schichtplaner, Kosten, Kalibrierung, JSON), in libslic3r gelinkt (Einhängepunkt `ToolOrdering.cpp`), Tests `d5x_cmyk_test` (CTest `d5x_cmyk`), Kommandozeile `d5x_cmyk_cli`, Python-Werkzeuge in `cmyk/tools/`. Beschreibung: `docs/d5x/CMYK_FARBDRUCK.md` |
 | `color/` | AP4: Farbwerkzeuge (CIEDE2000, Farbreduktion, Inselzusammenfassung, Wechselschätzung, Mischrezepte, Werkzeugzuordnung, Dialog „D5X colour tools“), siehe `color/README.md`; Selbsttests `d5x_color`, `d5x_color_bridge` |

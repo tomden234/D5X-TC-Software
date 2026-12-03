@@ -179,6 +179,22 @@ TEST_CASE("I1 file is read", "[d5x][fiveaxis][machine]")
 #endif
 }
 
+TEST_CASE("Fixed bed and level head (I1 since 2026-12-03) allow no tilt", "[d5x][fiveaxis][machine]")
+{
+#ifdef D5X_I1_FIXED_PATH
+    MachineLimits L;
+    std::string   err;
+    REQUIRE(MachineLimits::load_i1(D5X_I1_FIXED_PATH, L, err));
+    CHECK(L.bed_tilt_max == 0.0);
+    CHECK_FALSE(L.head_tilt_enabled);
+    CHECK(L.head_tilt_limit(0.0) == 0.0);
+    CHECK(L.head_tilt_limit(150.0) == 0.0);
+    CHECK(L.build_diameter == 420.0);
+#else
+    SUCCEED("I1 path not configured");
+#endif
+}
+
 // ------------------------------------------------------------------ overhang
 TEST_CASE("Overhang angles: box has none, bottom on the plate is not critical", "[d5x][fiveaxis][overhang]")
 {

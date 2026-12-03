@@ -8,6 +8,7 @@
 
   var color = /*D5X_COLORS*/{};
   var fonts = /*D5X_FONTS*/"";
+  var tilting = /*D5X_TILTING*/false; // I1 allows tilting (bed fixed since 2026-12-03)
   if (!color.light || !color.dark) return;
 
   // Orca's globalapi.js reads the theme from the user agent as well.
@@ -98,6 +99,6 @@
     var icons = area.querySelectorAll(".MenuIcon");
     if (icons.length > 1) { icons[0].innerHTML = ICON.create; icons[1].innerHTML = ICON.open; }
     card(area, ICON.hub, t("Druckerzentrale", "Printer hub"), t("Kameras, Temperaturen, Anteachen", "Cameras, temperatures, teaching"), "d5x_printer_hub");
-    card(area, ICON.tilt, t("5 Achsen", "5 axes"), t("Überhänge prüfen und Kippen vorschlagen", "Check overhangs and propose tilting"), "d5x_five_axis");
+    if (tilting) card(area, ICON.tilt, t("5 Achsen", "5 axes"), t("Überhänge prüfen und Kippen vorschlagen", "Check overhangs and propose tilting"), "d5x_five_axis");
   });
 })();

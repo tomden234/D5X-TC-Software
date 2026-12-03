@@ -29,7 +29,8 @@ struct MachineLimits
 
     double build_diameter = 420.0; // I1 build_volume
     double build_height   = 500.0;
-    double bed_tilt_max   = 30.0;  // I1 bed.tilt_max (3-PRS, any direction)
+    double bed_tilt_max   = 30.0;  // I1 bed.tilt_max (3-PRS, any direction); 0 for bed.kinematics "fixed"
+    bool   head_tilt_enabled = true; // I1 hexapod.head_tilt_enabled; false = all head tilt bands are 0
     // I1 hexapod.target_head_tilt = CAD target (DT1-F9): 35 deg centre, 30 to r 90, 20 to r 175, 0 at the edge.
     std::vector<HeadTiltBand> head_tilt = {{1.0, 35.0}, {90.0, 30.0}, {175.0, 20.0}, {1e9, 0.0}};
     double clearance_min = 2.0; // I1 geometry.clearance_min (DT1-F6)

@@ -20,7 +20,7 @@ state = {
     "webhooks": {"state": "ready", "state_message": ""},
     "print_stats": {"state": "printing", "filename": "Minifigur_8farbig.gcode", "print_duration": 9060.0, "message": ""},
     "virtual_sdcard": {"progress": 0.38}, "display_status": {"progress": 0.38},
-    "toolhead": {"position": [30.2, -10.4, 82.4, 0, 12.5, -3.0, 8.0, 1.5], "homed_axes": "xyz", "extruder": "extruder2"},
+    "toolhead": {"position": [30.2, -10.4, 82.4, 0], "homed_axes": "xyz", "extruder": "extruder2"},
     "d5x_kinematics": {"tool": 2}, "save_variables": {"variables": {"d5x_station_count": 2140, "d5x_station_limit": 10000}},
     "heater_bed": heat(60.1, 60), "heater_generic bed_outer": heat(59.8, 60), "heater_generic chamber": heat(34.2, 0),
     **{f"extruder{i or ''}": heat(215.2 if i == 2 else 24.0 + i, 215 if i == 2 else 0) for i in range(8)}}

@@ -49,12 +49,14 @@ python src/d5x/tools/make_profile_assets.py --check  # nur prüfen
 | `extruder_clearance_height_to_rod/lid` | 3 mm | DT1: INDX-Körper 3,2–3,8 mm über der Düse → „Nacheinander drucken“ nur für sehr flache Teile (streng = sicher) |
 | `nozzle_type` | `brass` (alle 8) | AP1-F4: Messing (ANTWORTEN.md §10); Orca warnt damit bei abrasiven Filamenten wie PA-CF |
 | Rückzug | 0,8 mm, 30 mm/s, Z-Hub 0,4 (Slope), beim Wechsel 0 | Orca-Klipper-Standard; Wechsel-Rückzug 0 wie Prusa INDX |
-| Maschinengrenzen | XY 500 mm/s, Z 200 mm/s, Beschl. 5000 (Z 1000) mm/s² | **Platzhalter** (DT1 rechnet ≈ 550 mm/s an der Düse); maßgeblich ist Klipper `printer.cfg` (AP9) |
-| Prozesswerte | Geschwindigkeiten/Linienbreiten wie Orca `fdm_process_klipper_common`/`fdm_process_common` (Custom-Bündel), Beschleunigung ≤ 5000 | Orca-Standard |
+| Maschinengrenzen | XY 1000 mm/s, Beschl. 20 000 mm/s², Eckengeschwindigkeit 8 mm/s, Z 200 mm/s | I1 `dynamics.planner` (seit 2026-12-03, Tom P2; **angenommen**), geschrieben von `update_machine.py`; maßgeblich ist Klipper `printer.cfg` |
+| Tempo | Leerfahrt 1000 mm/s; Innenwand und Füllung 450 mm/s, Außenwand 300, Oberfläche 250, erste Schicht 60; Beschl. 10 000 (Außenwand 5000, Leerfahrt 20 000) | aus I1 `printing`: Orca bremst jede Linie auf `filament_max_volumetric_speed` (PLA 28, PETG 20, ABS 24, ASA 22, PA-CF 14 mm³/s, INDX höchstens 40), also **Drucken nach Materialfluss** |
+| Prozesswerte | Linienbreiten wie Orca `fdm_process_klipper_common`/`fdm_process_common` (Custom-Bündel); Geschwindigkeiten und Beschleunigungen siehe „Tempo“ | Orca-Standard, Tempo aus I1 |
 | `host_type` | `moonraker`, Adresse leer | Anbindung in AP2 |
 
 ## 3. Prüfen
 ```
+python src/d5x/tools/update_machine.py --check          # Profil passt zu I1 (ohne --check: neu schreiben)
 python -m pytest -p no:cacheprovider tests/d5x            # eigene Tests (I1, Kreis, 8 Werkzeuge, Makros, Grenzen …)
 python scripts/orca_profile_tool.py check --vendor D5X    # Orcas Profilprüfung (wie die Orca-CI)
 python src/d5x/tests/check_off_identical.py v2.5.3        # Orca-Code mit D5X_ENABLE=OFF unverändert

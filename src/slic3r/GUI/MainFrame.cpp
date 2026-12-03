@@ -165,6 +165,7 @@
 #include "slic3r/Utils/NetworkAgent.hpp"
 #ifdef D5X_ENABLE
 #include "d5x/gui/FiveAxisPanel.hpp" // D5X: "5 Axes" tab (AP7)
+#include "d5x/MachineFeatures.hpp" // D5X: tilt functions only when I1 allows them
 #endif
 #include <wx/defs.h>
 #include <cassert>
@@ -1624,8 +1625,8 @@ void MainFrame::init_tabpanel() {
 
 #ifdef D5X_ENABLE
     // D5X: "5 Axes" tab (AP7: overhang analysis, tilt proposal, orientation, twin verdict, preview).
-    // update_layout() moves it between Prepare and Preview.
-    if (wxGetApp().is_editor())
+    // update_layout() moves it between Prepare and Preview. Only when I1 allows tilting (fixed bed since 2026-12-03).
+    if (wxGetApp().is_editor() && D5X::MachineFeatures::current().tilting())
         m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(m_tabpanel), _L("5 Axes"), "d5x_tab_five_axis");
 #endif
 

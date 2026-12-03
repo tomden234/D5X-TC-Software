@@ -117,26 +117,37 @@ MachineDesc MachineDesc::load(const std::string &path)
         m.source         = path;
         m.schema_version = j.value("schema_version", std::string());
         const auto &bed  = j.at("bed");
-        if (bed.value("kinematics", std::string("3-PRS")) != "3-PRS")
-            throw std::runtime_error("bed.kinematics is not 3-PRS");
-        std::map<std::string, double> tower_angle;
-        for (const auto &t : j.at("towers"))
-            tower_angle[t.at("name").get<std::string>()] = t.at("angle").get<double>();
-        m.bed.tower_angles = {tower_angle.at("A"), tower_angle.at("B"), tower_angle.at("C")};
-        m.bed.star_r       = bed.at("star_joint_radius").get<double>();
-        m.bed.star_z       = bed.at("star_joint_z").get<double>();
-        m.bed.pivot_r      = bed.at("slider_pivot_radius").get<double>();
-        m.bed.strut_len    = bed.at("strut_length").get<double>();
-        m.bed.tilt_max     = bed.at("tilt_max").get<double>();
-        m.bed.stroke       = {bed.at("slider_stroke")[0].get<double>(), bed.at("slider_stroke")[1].get<double>()};
-        m.bed.lean         = {bed.at("strut_lean_limits")[0].get<double>(), bed.at("strut_lean_limits")[1].get<double>()};
+        const std::string kin = bed.value("kinematics", std::string("3-PRS"));
+        if (kin == "fixed") {
+            // fixed flat bed (2026-12-03): the 3-PRS data keep their defaults and only the pose (0, 0) is allowed
+            m.bed.fixed    = true;
+            m.bed.tilt_max = 0.0;
+        } else if (kin != "3-PRS") {
+            throw std::runtime_error("bed.kinematics is neither 3-PRS nor fixed");
+        } else {
+            std::map<std::string, double> tower_angle;
+            for (const auto &t : j.at("towers"))
+                tower_angle[t.at("name").get<std::string>()] = t.at("angle").get<double>();
+            m.bed.tower_angles = {tower_angle.at("A"), tower_angle.at("B"), tower_angle.at("C")};
+            m.bed.star_r       = bed.at("star_joint_radius").get<double>();
+            m.bed.star_z       = bed.at("star_joint_z").get<double>();
+            m.bed.pivot_r      = bed.at("slider_pivot_radius").get<double>();
+            m.bed.strut_len    = bed.at("strut_length").get<double>();
+            m.bed.tilt_max     = bed.at("tilt_max").get<double>();
+            m.bed.stroke       = {bed.at("slider_stroke")[0].get<double>(), bed.at("slider_stroke")[1].get<double>()};
+            m.bed.lean         = {bed.at("strut_lean_limits")[0].get<double>(), bed.at("strut_lean_limits")[1].get<double>()};
+        }
         m.bed.print_r      = bed.at("print_diameter").get<double>() / 2.0;
         const auto &bv     = j.at("build_volume");
         m.volume_r         = bv.at("diameter").get<double>() / 2.0;
         m.volume_h         = bv.at("height").get<double>();
         m.target_head_tilt.clear();
-        for (const auto &t : j.at("hexapod").at("target_head_tilt"))
-            m.target_head_tilt.emplace_back(t.at("r_max").get<double>(), t.at("tilt").get<double>());
+        if (j.at("hexapod").value("head_tilt_enabled", true)) {
+            for (const auto &t : j.at("hexapod").at("target_head_tilt"))
+                m.target_head_tilt.emplace_back(t.at("r_max").get<double>(), t.at("tilt").get<double>());
+        } else {
+            m.target_head_tilt.emplace_back(1e9, 0.0); // head held level
+        }
     } catch (const std::exception &e) {
         throw std::runtime_error("D5X: machine description " + path + " incomplete: " + e.what());
     }
@@ -238,6 +249,14 @@ BedPose Bed3PRS::solve(double a_deg, double b_deg, double heave) const
 
 BedPose Bed3PRS::pose(double a_deg, double b_deg, double heave) const
 {
+    if (m_g.fixed) {
+        BedPose bp;
+        bp.a = a_deg, bp.b = b_deg;
+        bp.reasons = std::abs(a_deg) > 1e-9 || std::abs(b_deg) > 1e-9 ? unsigned(BedTilt) : 0u;
+        bp.ok      = bp.reasons == 0;
+        (void) heave;
+        return bp;
+    }
     BedPose bp = solve(a_deg, b_deg, heave);
     if (bp.tilt > m_g.tilt_max + 1e-9)
         bp.reasons |= BedTilt;

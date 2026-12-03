@@ -8,6 +8,7 @@
 
 #include "d5x/printer_hub/Station.hpp"
 #include "d5x/theme/gui/RestartHint.hpp"
+#include "d5x/MachineFeatures.hpp"
 
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -420,9 +421,13 @@ void PrinterHubPanel::refresh(bool force)
 
     // motion and D5X state
     wxString m;
-    m += "X/Y/Z  " + num(st.pos(0), 2) + " / " + num(st.pos(1), 2) + " / " + num(st.pos(2), 2) + "\n";
-    m += "A/B    " + num(st.pos(4), 1) + wxString::FromUTF8("° / ") + num(st.pos(5), 1) + wxString::FromUTF8("°") + "\n";
-    m += "P/Q    " + num(st.pos(6), 1) + wxString::FromUTF8("° / ") + num(st.pos(7), 1) + wxString::FromUTF8("°");
+    // bed angles A/B and head angles P/Q only when I1 allows that tilt (fixed bed, level head since 2026-12-03)
+    const MachineFeatures &tilt = MachineFeatures::current();
+    m += "X/Y/Z  " + num(st.pos(0), 2) + " / " + num(st.pos(1), 2) + " / " + num(st.pos(2), 2);
+    if (tilt.bed_tilt)
+        m += "\nA/B    " + num(st.pos(4), 1) + wxString::FromUTF8("° / ") + num(st.pos(5), 1) + wxString::FromUTF8("°");
+    if (tilt.head_tilt)
+        m += "\nP/Q    " + num(st.pos(6), 1) + wxString::FromUTF8("° / ") + num(st.pos(7), 1) + wxString::FromUTF8("°");
     m_motion->SetLabel(m);
     wxString d;
     if (!st.has_d5x)
@@ -430,7 +435,8 @@ void PrinterHubPanel::refresh(bool force)
     else {
         d += tr("Tool") + ": " + (st.tool >= 0 ? wxString::Format("T%d", st.tool) : wxString("--")) + "\n";
         d += tr("Dry run") + ": " + (st.dry_run ? tr("on") : tr("off")) + "\n";
-        d += tr("Tilt mode") + ": " + (st.tilt_mode ? tr("on") : tr("off")) + "\n";
+        if (tilt.tilting())
+            d += tr("Tilt mode") + ": " + (st.tilt_mode ? tr("on") : tr("off")) + "\n";
         d += tr("Homed") + ": " + (st.homed_xyz() || st.d5x_homed ? tr("yes") : tr("no"));
     }
     m_d5x->SetLabel(d);
