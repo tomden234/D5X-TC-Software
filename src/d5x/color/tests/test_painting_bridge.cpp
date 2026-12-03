@@ -55,6 +55,7 @@ ModelObject *add_painted(Model &model, const TestModels::ColoredModel &cm, int b
     obj->name = cm.name;
     ModelVolume *vol = obj->add_volume(to_mesh(cm.mesh));
     vol->config.set("extruder", base_filament);
+    obj->config.set("extruder", base_filament); // Orca drops the part value of single-part objects when loading a 3MF
     obj->add_instance();
     TriangleSelector sel(vol->mesh());
     for (size_t f = 0; f < cm.mesh.labels.size(); ++f)
