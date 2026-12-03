@@ -11,6 +11,7 @@ OrcaSlicer und steht wie dieser unter der AGPL-3.0. „D5XSlicer“ ist ein vorl
 | `DRUCKERPROFIL.md` | Druckerprofil D5X-TC (AP1): Dateien, Werte mit Herkunft, Prüfung |
 | `KLIPPER_MAKROS.md` | Makronamen und Parameter, die das Profil aufruft (Vertrag mit AP9/AP2) |
 | `CMYK_FARBDRUCK.md` | CMYK-ähnlicher Farbdruck mit Wechselschichten (AP12): Farbmodell, Rezepte, Schichtplaner, Kalibrierung Schritt für Schritt |
+| `DRUCKERZENTRALE.md` | Druckerzentrale und Anteach-Assistent (AP2): Verbindung, Sicherheitsregeln, `d5x_anteach.json`, Tests, Testanleitung am Drucker |
 
 ## Ordnerstruktur des Forks
 | Ordner | Inhalt |

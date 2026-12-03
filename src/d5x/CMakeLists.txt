@@ -123,3 +123,5 @@ set_target_properties(d5x_tilt_test PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIREC
 add_test(NAME d5x_tilt COMMAND d5x_tilt_test
     ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_settings_0.20mm_pla.json)
+# AP2 (printer hub "Druckerzentrale"): core library, GUI sources for libslic3r_gui, tests.
+add_subdirectory(printer_hub)

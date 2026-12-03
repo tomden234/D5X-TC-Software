@@ -102,6 +102,15 @@ CMake-Dateien, nur mit `D5X_ENABLE=ON`).
 | `src/slic3r/CMakeLists.txt` | nach `target_link_libraries(libslic3r_gui …)` | `target_sources(libslic3r_gui … src/d5x/gui/FiveAxisPanel.*)` und `target_link_libraries(libslic3r_gui d5x_fiveaxis)` nur wenn ON | Reiter „5 Achsen“ und seine Algorithmenbibliothek (`src/d5x/fiveaxis`); `target_sources` statt `SLIC3R_GUI_SOURCES`, weil `source_group(TREE …)` nur Dateien unter `src/slic3r` erlaubt | AP7 |
 | `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/gui/FiveAxisPanel.hpp"` nur wenn ON | Reiter „5 Achsen“ | AP7 |
 | `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, vor `//BBS add pages` (Device) | `m_tabpanel->AddPage(D5X::TAB_ID_FIVE_AXIS, new D5X::FiveAxisPanel(…), _L("5 Axes"), "tab_auxiliary_active")` nur wenn ON und Editor | eigener Reiter (E3); landet nach Vorbereiten/Vorschau/Gerät, weil `show_device()` „Gerät“ hinter „Vorschau“ neu einsetzt; Symbol vorläufig von „Project“ (AP3) | AP7 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block | `#include "d5x/printer_hub/gui/PrinterHubPanel.hpp"` nur wenn ON | Reiter „Druckerzentrale“ | AP2 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_tabpanel()`, nach dem Reiter „Project“ | `D5X::hub::gui::add_printer_hub_tab(m_tabpanel)` nur wenn ON | fügt den Reiter „Druckerzentrale“ nach Orcas Reiter „Gerät“ ein (`PositionAfter({"monitor_web", "monitor", "preview"})`); Orcas `show_device()` und die Plugin-Reiter lassen ihn unberührt | AP2 |
+
+Zusätzlich hängt `src/d5x/printer_hub/CMakeLists.txt` (D5X-Ordner) die GUI-Quellen `src/d5x/printer_hub/gui/*`
+mit `target_sources(libslic3r_gui …)` an Orcas GUI-Bibliothek und linkt die Kernbibliothek `d5x_printer_hub` hinein
+(AP2, nur bei `D5X_ENABLE=ON`). Bei Orca-Updates prüfen (Signaturen/Verhalten): `Notebook::InsertPage/PositionAfter/
+SelectPageByName`, Reiter-Namen `monitor`/`monitor_web`/`preview`, `Plater::send_gcode_legacy`, `PrintHost::get_print_host`,
+`Moonraker::upload` (Antwortformat, `print=true`), `PhysicalPrinterDialog`, `WebView::CreateWebView/LoadUrl`,
+`GUI_App::current_language_code_safe`, Optionen `print_host`, `printhost_apikey`, `host_type`.
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
