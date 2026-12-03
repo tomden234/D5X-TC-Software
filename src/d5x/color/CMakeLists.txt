@@ -1,0 +1,56 @@
+# D5X: AP4 colour tools (colour editor for 8 tools, colour reduction, island merging, tool change
+# estimate, mixed colour recipes). License: AGPL-3.0.
+#
+# d5x_color            algorithms, C++17 standard library + nlohmann/json only (unit tested without OrcaSlicer)
+# d5x_color_testmodels procedural test models (minifigure, gradient vase, cube with patch)
+# d5x_color_test       unit tests            -> ctest -R "^d5x_color$"
+# d5x_color_demo       CLI: runs the pipeline on the test models and writes JSON for the report images
+# PaintingBridge       OrcaSlicer painting <-> labelled mesh, 3MF metadata, mixed slots (needs libslic3r)
+# gui/                 colour tools dialog (needs libslic3r_gui), registered by one marked hook in MainFrame.cpp
+#
+# The directory can also be configured on its own (only the parts without OrcaSlicer targets), e.g. for a
+# quick test build: a CMake project with add_subdirectory(<repo>/src/d5x/color color).
+cmake_minimum_required(VERSION 3.13)
+
+set(D5X_DEPS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../deps_src" CACHE PATH "OrcaSlicer deps_src (nlohmann/json)")
+
+add_library(d5x_color STATIC
+    ColorSpace.hpp      ColorSpace.cpp
+    ColorReduction.hpp  ColorReduction.cpp
+    LabeledMesh.hpp     LabeledMesh.cpp
+    ToolChanges.hpp     ToolChanges.cpp
+    IslandMerge.hpp     IslandMerge.cpp
+    MixRecipe.hpp       MixRecipe.cpp
+    ColorPlan.hpp       ColorPlan.cpp
+    ColorJson.hpp       ColorJson.cpp
+)
+# Headers are included as "d5x/color/<file>.hpp" (<repo>/src).
+target_include_directories(d5x_color PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+target_include_directories(d5x_color SYSTEM PRIVATE ${D5X_DEPS_SRC})
+target_compile_features(d5x_color PUBLIC cxx_std_17)
+if (MSVC)
+    target_compile_options(d5x_color PRIVATE /utf-8)
+endif ()
+set_target_properties(d5x_color PROPERTIES FOLDER "d5x")
+
+add_library(d5x_color_testmodels STATIC testmodels/TestModels.hpp testmodels/TestModels.cpp)
+target_link_libraries(d5x_color_testmodels PUBLIC d5x_color)
+set_target_properties(d5x_color_testmodels PROPERTIES FOLDER "d5x")
+
+add_executable(d5x_color_test tests/test_color.cpp)
+target_link_libraries(d5x_color_test PRIVATE d5x_color d5x_color_testmodels)
+if (MSVC)
+    target_compile_options(d5x_color_test PRIVATE /utf-8)
+endif ()
+set_target_properties(d5x_color_test PROPERTIES FOLDER "d5x")
+add_test(NAME d5x_color COMMAND d5x_color_test)
+
+add_executable(d5x_color_demo tools/d5x_color_demo.cpp)
+target_link_libraries(d5x_color_demo PRIVATE d5x_color d5x_color_testmodels)
+target_include_directories(d5x_color_demo SYSTEM PRIVATE ${D5X_DEPS_SRC})
+if (MSVC)
+    target_compile_options(d5x_color_demo PRIVATE /utf-8)
+endif ()
+set_target_properties(d5x_color_demo PROPERTIES FOLDER "d5x")
+
+# Parts that need OrcaSlicer (painting bridge, dialog) follow in the next commit.

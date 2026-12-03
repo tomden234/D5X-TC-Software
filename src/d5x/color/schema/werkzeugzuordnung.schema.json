@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tomden234/D5XSlicer/schemas/werkzeugzuordnung.schema.json",
+  "title": "D5X tool map (draft 0.1, AP4, G9)",
+  "description": "Which filament is loaded in which tool T0..T7, as entered by Tom in the slicer (G9: the assignment goes to the printer). Produced by the D5X colour tools; transport to Moonraker/Klipper is AP2's part (proposal: Moonraker database namespace 'd5x', key 'tool_map', and the job header comment '; d5x_tool_map = <compact JSON>').",
+  "type": "object",
+  "required": ["format", "version", "tools"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "d5x.tool_map" },
+    "version": { "type": "string", "pattern": "^0\\.[0-9]+$" },
+    "printer_model": { "type": "string", "description": "e.g. D5X-TC" },
+    "printer_preset": { "type": "string", "description": "OrcaSlicer printer preset, e.g. 'D5X-TC 0.4 nozzle'." },
+    "source": { "type": "string", "description": "Writer, e.g. D5XSlicer." },
+    "tools": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["tool", "loaded"],
+        "additionalProperties": false,
+        "properties": {
+          "tool": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "loaded": { "type": "boolean" },
+          "filament_preset": { "type": "string" },
+          "filament_type": { "type": "string" },
+          "vendor": { "type": "string" },
+          "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+          "nozzle_diameter": { "type": "number", "exclusiveMinimum": 0 },
+          "nozzle_temperature": { "type": "integer", "minimum": 0 },
+          "used_in_job": { "type": "boolean" }
+        },
+        "if": { "properties": { "loaded": { "const": true } } },
+        "then": { "required": ["color", "filament_type"] }
+      }
+    },
+    "mixes": {
+      "type": "array",
+      "description": "Mixed colours used by the job, same objects as in mischrezept.schema.json#/$defs/recipe.",
+      "items": { "type": "object" }
+    }
+  }
+}
