@@ -57,8 +57,21 @@ void ServiceDialog::start_service()
         wxMessageBox(tr("Python of the D5X environment not found") + ":\n" + py, GetTitle(), wxOK | wxICON_INFORMATION, this);
         return;
     }
+    // Only d5x_twin is installed as a package, d5x_soak and d5x_camera run from the twin repository.
+    wxString dir;
+    if (!wxGetEnv("D5X_TWIN_DIR", &dir) || dir.empty())
+        dir = wxString::FromUTF8(GUI::wxGetApp().app_config->get("d5x_twin_dir"));
+    if (dir.empty())
+        dir = "C:\\dev\\d5x-twin";
+    if (!wxFileName::DirExists(dir + "/" + m_module)) {
+        wxMessageBox(tr("Folder of the digital twin not found") + ":\n" + dir, GetTitle(), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+    wxExecuteEnv env;
+    env.cwd = dir;
+    wxGetEnvMap(&env.env);
     // A second start finds the port in use and exits by itself.
-    if (wxExecute(wxString::Format("\"%s\" -m %s serve --port %d", py, m_module, m_port), wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE) == 0)
+    if (wxExecute(wxString::Format("\"%s\" -m %s serve --port %d", py, m_module, m_port), wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, nullptr, &env) == 0)
         wxMessageBox(tr("The service could not be started."), GetTitle(), wxOK | wxICON_WARNING, this);
     else
         CallAfter([this]() {
