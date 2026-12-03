@@ -206,7 +206,9 @@ static bool d5x_theme_color(wxColour const &color, bool to_light, wxColour &out)
     if (!color.IsOk() || color.Alpha() != 255)
         return false;
     const Slic3r::D5X::Theme::Rgb in = (color.Red() << 16) | (color.Green() << 8) | color.Blue();
-    const Slic3r::D5X::Theme::Rgb c  = to_light ? Slic3r::D5X::Theme::to_light(in) : Slic3r::D5X::Theme::map_color(in, gDarkMode);
+    Slic3r::D5X::Theme::Rgb c = to_light ? Slic3r::D5X::Theme::to_light(in) : Slic3r::D5X::Theme::map_color(in, gDarkMode);
+    if (to_light && c == in)
+        c = Slic3r::D5X::Theme::map_color(in, false); // plain Orca light colour, e.g. a white panel
     if (c == in)
         return false;
     out = wxColour((c >> 16) & 255, (c >> 8) & 255, c & 255);
