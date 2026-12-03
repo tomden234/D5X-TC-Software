@@ -9,6 +9,11 @@
 #include <string>
 #include <pybind11/detail/descr.h>
 
+#ifdef D5X_ENABLE
+// D5X: AP5 KI-Teileerkennung - orca.host.d5x (write detected parts into the colour painting)
+#include "d5x/plugin/D5XHostBindings.hpp"
+#endif
+
 namespace Slic3r {
 
 namespace host_bindings {
@@ -47,6 +52,11 @@ void PluginHost::RegisterBindings(pybind11::module_& module)
 
     // Slicing print-graph data model (Print, Layer, Surface, ...).
     host_bindings::register_slicing(host);
+
+#ifdef D5X_ENABLE
+    // D5X: AP5 - the one write operation the D5X plugin "Teile erkennen" needs (see UPSTREAM.md).
+    D5X::register_host_bindings(host);
+#endif
 }
 
 } // namespace Slic3r

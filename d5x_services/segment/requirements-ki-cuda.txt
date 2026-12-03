@@ -1,0 +1,17 @@
+# D5X AP5: GeoSAM2 path with CUDA (Tom: NVIDIA RTX 4070 Mobile, Windows 11).
+# CUDA 12.8 wheels; a current NVIDIA driver is enough (no CUDA toolkit needed). Untested on
+# the development laptop (no NVIDIA GPU there).
+--index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://pypi.org/simple
+torch>=2.3
+torchvision
+hydra-core>=1.3
+omegaconf>=2.3
+iopath
+opencv-python-headless
+pillow
+tqdm
+numpy
+scipy
+trimesh
+embreex

@@ -111,6 +111,14 @@ mit `target_sources(libslic3r_gui …)` an Orcas GUI-Bibliothek und linkt die Ke
 SelectPageByName`, Reiter-Namen `monitor`/`monitor_web`/`preview`, `Plater::send_gcode_legacy`, `PrintHost::get_print_host`,
 `Moonraker::upload` (Antwortformat, `print=true`), `PhysicalPrinterDialog`, `WebView::CreateWebView/LoadUrl`,
 `GUI_App::current_language_code_safe`, Optionen `print_host`, `printhost_apikey`, `host_type`.
+| `src/slic3r/plugin/host/PluginHost.cpp` | Include-Block | `#include "d5x/plugin/D5XHostBindings.hpp"` nur wenn ON | Python-Modul `orca.host.d5x` | AP5 |
+| `src/slic3r/plugin/host/PluginHost.cpp` | Ende von `PluginHost::RegisterBindings()` | `D5X::register_host_bindings(host)` nur wenn ON | einzige Schreib-Operation für Plugins: KI-Teileerkennung schreibt Teile als Farbbemalung (`apply_segment_labels`), dazu `selected_object()`; Orcas Host-API ist sonst nur lesend. **Noch nicht kompiliert** (Stand 2026-12-02) | AP5 |
+
+Zusätzlich hängt `src/d5x/CMakeLists.txt` (D5X-Ordner, keine Orca-Datei) mit `target_sources(libslic3r_gui …)`
+die AP5-Quellen `src/d5x/segmentation/SegmentPaint.*` und `src/d5x/plugin/D5XHostBindings.*` an Orcas
+GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: `TriangleSelector::set_facet`,
+`FacetsAnnotation::set`, `Plater::TakeSnapshot`, `Plater::changed_object`, `ObjectList::update_info_items`,
+`GLGizmosManager::reset_all_states`, `PluginHostUi::run_on_ui_thread` (Signaturen/Verhalten).
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
