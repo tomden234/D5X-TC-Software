@@ -26,6 +26,7 @@
 #include "libslic3r_version.h"
 #ifdef D5X_ENABLE
 #include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
+#include "d5x/theme/gui/WebTheme.hpp" // D5X: AP3
 #endif
 #include "BuildCommit.hpp"
 #include "Downloader.hpp"
@@ -5553,6 +5554,11 @@ std::string GUI_App::handle_web_request(std::string cmd)
         boost::optional<std::string> command = root.get_optional<std::string>("command");
         if (command.has_value()) {
             std::string command_str = command.value();
+#ifdef D5X_ENABLE
+            // D5X: AP3 - cards of the start page
+            if (D5X::Theme::handle_web_command(command_str))
+                return "";
+#endif
             static const std::unordered_set<std::string> stealth_blocked_info_commands = {
                 "get_login_info",
                 "get_orca_login_info",

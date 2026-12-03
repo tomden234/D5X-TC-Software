@@ -2,6 +2,9 @@
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/Utils/MacDarkMode.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/WebTheme.hpp" // D5X: AP3
+#endif
 
 #include <algorithm>
 #include <boost/log/trivial.hpp>
@@ -406,6 +409,9 @@ wxWebView* WebView::CreateWebView(wxWindow * parent, wxString const & url)
         });
 #endif
         webView->EnableContextMenu(true);
+#ifdef D5X_ENABLE
+        Slic3r::D5X::Theme::add_web_theme(webView); // D5X: AP3 colours of the local pages
+#endif
     } else {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": failed. Use fake web view.";
         webView = new FakeWebView;

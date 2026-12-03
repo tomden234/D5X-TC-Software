@@ -127,6 +127,17 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/libslic3r/Color.hpp` | `ColorRGB::ORCA()`, `ColorRGBA::ORCA()` | Petrol statt Türkis | Akzent im 3D-Fenster | AP3 |
 | `src/slic3r/GUI/ImGuiWrapper.cpp` | `COL_GREEN_LIGHT`, `COL_ORCA_DARK`, `COL_ORCA_HOVER`, `COL_ORCA_HOVER_DARK` | Petrol statt Türkis | Akzent in den Fenstern über der 3D-Ansicht | AP3 |
 | `src/libslic3r/utils.cpp` | `var()` | Bild aus `resources/d5x/images/` hat Vorrang vor `resources/images/` | Logo und Startbild, ohne Orca-Dateien zu ändern | AP3 |
+| `src/slic3r/GUI/Widgets/Label.cpp` | `sysFont()`, `initSysFont()` | Schrift Source Sans statt HarmonyOS Sans | D2-F6 | AP3 |
+| `src/slic3r/GUI/ImGuiWrapper.cpp` | `init_font()` | Source Sans mit Orcas Schrift als Ersatz für fehlende Zeichen | D2-F6 | AP3 |
+| `src/slic3r/GUI/Plater.cpp` | Include-Block, Ende von `Sidebar::Sidebar()`, Titelleisten, `set_project_name()`, `update_title_dirty_status()` | `D5X::Theme::setup_sidebar()`, Kartenfarbe, Fenstertitel | V3-Layout (D2-F1), Name | AP3 |
+| `src/slic3r/GUI/AuiMgr.cpp` | `sidebar_pane_info()` | Seitenleiste 44 statt 39 em breit | Platz für die Symbolleiste | AP3 |
+| `src/slic3r/GUI/ParamsPanel.cpp` | `m_top_panel` | Titelleiste in Kartenfarbe | V3-Layout | AP3 |
+| `src/slic3r/GUI/OG_CustomCtrl.cpp` | `m_v_gap` (2 Stellen) | 1,6 statt 1,2 em | größere Zeilen (D2-F1) | AP3 |
+| `src/slic3r/GUI/GLCanvas3D.cpp` | `DEFAULT_BG_LIGHT_COLOR(_DARK)` | Hintergrund der 3D-Ansicht | Farben aus V3 | AP3 |
+| `src/slic3r/GUI/MainFrame.cpp` | `update_side_button_style()` | Druckknopf orange | D2-F3 | AP3 |
+| `src/slic3r/GUI/Widgets/WebView.cpp` | Include-Block, `CreateWebView()` | `add_web_theme()` | Farben und Startseite (D2-F7) | AP3 |
+| `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `handle_web_request()` | `handle_web_command()` | Karten der Startseite öffnen Reiter | AP3 |
+| `src/CMakeLists.txt` | nach `configure_file(… OrcaSlicer.rc.in …)` | eigene `.rc`-Datei nur wenn ON | Programmsymbol | AP3 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 

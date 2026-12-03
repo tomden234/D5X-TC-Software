@@ -34,7 +34,11 @@ wxFont Label::sysFont(int size, bool bold)
     size = size * 4 / 5;
 #endif
 
+#ifdef D5X_ENABLE
+    wxString face = "Source Sans Pro"; // D5X: AP3 (D2-F6)
+#else
     wxString face = "HarmonyOS Sans SC";
+#endif
 
     // Check if the current locale is Korean
     if (wxLocale::GetSystemLanguage() == wxLANGUAGE_KOREAN) {
@@ -111,6 +115,11 @@ void Label::initSysFont()
 #endif
     if (load_fonts) {
         const std::string &resource_path = Slic3r::resources_dir();
+#ifdef D5X_ENABLE
+        // D5X: AP3 (D2-F6)
+        wxFont::AddPrivateFont(wxString::FromUTF8(Slic3r::resources_dir() + "/d5x/fonts/SourceSansPro-Regular.ttf"));
+        wxFont::AddPrivateFont(wxString::FromUTF8(Slic3r::resources_dir() + "/d5x/fonts/SourceSansPro-Bold.ttf"));
+#endif
         wxFont::AddPrivateFont(wxString::FromUTF8(resource_path + "/fonts/HarmonyOS_Sans_SC_Bold.ttf"));
         wxFont::AddPrivateFont(wxString::FromUTF8(resource_path + "/fonts/HarmonyOS_Sans_SC_Regular.ttf"));
         wxFont::AddPrivateFont(wxString::FromUTF8(resource_path + "/fonts/NanumGothic-Regular.ttf"));

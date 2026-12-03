@@ -1,4 +1,8 @@
 #include "Plater.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
+#include "d5x/AppIdentity.hpp"
+#endif
 #include "../Utils/NetworkAgent.hpp"
 #include "IPrinterAgent.hpp"
 #include "CalibUtils.hpp"
@@ -2823,8 +2827,12 @@ Sidebar::Sidebar(Plater *parent)
         /***************** 1. create printer title bar    **************/
         // 1.1 create title bar resources
         p->m_panel_printer_title = new StaticBox(p->scrolled, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxBORDER_NONE);
+#ifdef D5X_ENABLE
+        p->m_panel_printer_title->SetBackgroundColor(*wxWHITE); // D5X: AP3, title bar in card colour
+#else
         p->m_panel_printer_title->SetBackgroundColor(title_bg);
         p->m_panel_printer_title->SetBackgroundColor2(0xF1F1F1);
+#endif
 
         p->m_printer_icon = new ScalableButton(p->m_panel_printer_title, wxID_ANY, "printer");
         p->m_text_printer_settings = new Label(p->m_panel_printer_title, _L("Printer"), LB_PROPAGATE_MOUSE_EVENT | wxST_ELLIPSIZE_END);
@@ -3259,8 +3267,12 @@ Sidebar::Sidebar(Plater *parent)
     // Orca: Sidebar - Filament titlebar UI
     // add filament title
     p->m_panel_filament_title = new StaticBox(p->scrolled, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxBORDER_NONE);
+#ifdef D5X_ENABLE
+    p->m_panel_filament_title->SetBackgroundColor(*wxWHITE); // D5X: AP3, title bar in card colour
+#else
     p->m_panel_filament_title->SetBackgroundColor(title_bg);
     p->m_panel_filament_title->SetBackgroundColor2(0xF1F1F1);
+#endif
     // ORCA Bind with LEFT_DOWN, since closing a dialog over the title bar can send it a stray LEFT_UP
     auto toggle_filament_section = ([this](wxMouseEvent &e) {
         if (!p || !p->m_filament_area_wrapper || !m_scrolled_sizer || !p->m_bpButton_set_filament || !p->m_purge_mode_btn || !p->m_flushing_volume_btn || !p->m_bpButton_add_filament || !ams_btn)
@@ -3645,6 +3657,14 @@ Sidebar::Sidebar(Plater *parent)
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(p->scrolled, 1, wxEXPAND);
     SetSizer(sizer);
+#ifdef D5X_ENABLE
+    // D5X: AP3 - cards and icon rail of the layout "V3 Luftig"
+    {
+        auto *d5x_params = ((MainFrame*) parent->GetParent())->m_param_panel;
+        D5X::Theme::setup_sidebar(this, sizer, p->scrolled, m_scrolled_sizer,
+                                  {p->m_panel_printer_title, p->m_panel_filament_title, d5x_params ? d5x_params->get_top_panel() : nullptr});
+    }
+#endif
 }
 
 Sidebar::~Sidebar() {}
@@ -14455,7 +14475,11 @@ void Plater::priv::set_project_name(const wxString& project_name)
     if (!m_project_name.IsEmpty())
         wxGetApp().mainframe->update_title_colour_after_set_title();
 #else
+#ifdef D5X_ENABLE
+    wxGetApp().mainframe->SetTitle(m_project_name + " - " + D5X::DISPLAY_NAME); // D5X: AP3
+#else
     wxGetApp().mainframe->SetTitle(m_project_name + " - OrcaSlicer");
+#endif
     wxGetApp().mainframe->topbar()->SetTitle(m_project_name);
 #endif
 }
@@ -14475,7 +14499,11 @@ void Plater::priv::update_title_dirty_status()
     wxGetApp().mainframe->SetTitle(title);
     wxGetApp().mainframe->update_title_colour_after_set_title();
 #else
+#ifdef D5X_ENABLE
+    wxGetApp().mainframe->SetTitle(title + " - " + D5X::DISPLAY_NAME); // D5X: AP3
+#else
     wxGetApp().mainframe->SetTitle(title + " - OrcaSlicer");
+#endif
     wxGetApp().mainframe->topbar()->SetTitle(title);
 #endif    
 }

@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     if (argc > 1) {
         const int n = load(argv[1]);
         std::printf("%d tokens from %s\n", n, argv[1]);
-        CHECK(n == 27); // 14 light + 13 dark
+        CHECK(n == 29); // 15 light + 14 dark
         check_table();
     }
     CHECK(map_color(0x123456, false) == 0x123456 && map_color(0x123456, true) == 0x123456);
