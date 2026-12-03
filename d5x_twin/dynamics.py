@@ -94,7 +94,7 @@ class Dynamics:
         self.sf = float(dyn.get("safety_factor", 2.0))
         self.dyn_factor = float((dyn.get("motor_model") or {}).get("dynamic_factor", 0.7))
         self.delta = self._drive("delta")
-        self.bed = self._drive("bed")
+        self.bed = None if kin.m.bed_fixed else self._drive("bed")   # fixed bed: no bed drive
         self.arms = self._arm_params()
         arm = dyn.get("arm") or {}
         do, di = float(arm.get("tube_outer_diameter", 10.0)), float(arm.get("tube_inner_diameter", 8.0))
@@ -327,7 +327,7 @@ class Dynamics:
            parts=("head", "bed")) -> dict:
         kd = self.kin_derivs(cfg, s, tool)
         out = {"ok": kd.ok}                     # ok = head inverse kinematics valid (the bed side is always solvable)
-        if "bed" in parts:
+        if "bed" in parts and self.bed is not None:
             out["bed"] = self.solve_bed(kd, sd, sdd, payload, nozzle_force)
         if "head" in parts and kd.ok:
             out["head"] = self.solve_head(kd, sd, sdd, nozzle_force)
@@ -358,7 +358,7 @@ class Dynamics:
 
     def info(self) -> dict:
         d = {k: v for k, v in self.delta.items()}
-        b = {k: v for k, v in self.bed.items()}
+        b = {k: v for k, v in self.bed.items()} if self.bed is not None else None
         return {"mass_source": self.mass.source, "masses": self.mass.totals(), "safety_factor": self.sf,
                 "drive_delta": d, "drive_bed": b, "arm_buckling_N": round(self.arm_buckling_N, 1),
                 "arm_rod": [{k: (round(v, 6) if isinstance(v, float) else v) for k, v in a.items()} for a in self.arms]}
@@ -427,14 +427,15 @@ def run(kin, path: list[dict], opts: dict | None = None, dyn: Dynamics | None = 
             first.setdefault(c, smp.t)
         row["reasons"] += codes
         row["ok"] = row["ok"] and not codes
-        h, bd = r["head"], r["bed"]
+        h, bd = r["head"], r.get("bed")
         for k in SERIES_KEYS_HEAD:
             peak("head." + k, h[k], smp.t)
-        for k in SERIES_KEYS_BED:
+        for k in SERIES_KEYS_BED if bd is not None else ():
             peak("bed." + k, bd[k], smp.t)
         if series:
             row["head"] = {k: np.round(h[k], 4).tolist() for k in SERIES_KEYS_HEAD + ("carriage_v", "carriage_a", "motor_speed")}
-            row["bed"] = {k: np.round(bd[k], 4).tolist() for k in SERIES_KEYS_BED + ("slider_v", "slider_a", "motor_speed")}
+            if bd is not None:
+                row["bed"] = {k: np.round(bd[k], 4).tolist() for k in SERIES_KEYS_BED + ("slider_v", "slider_a", "motor_speed")}
         rows.append(row)
     summary = {k: {kk: (round(vv, 4) if isinstance(vv, float) else vv) for kk, vv in v.items()} for k, v in peaks.items()}
     return {"duration_s": round(pl.duration, 4), "ok": all(v == 0 for v in viol.values()), "violations": viol,

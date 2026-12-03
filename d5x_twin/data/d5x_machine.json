@@ -1,8 +1,8 @@
 {
   "$schema": "./schema.json",
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "machine": "D5X-TC",
-  "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
+  "cad_revision": "v12, Stand 01.12.2026, ohne Bettkippen (Tom, 2026-12-03 18:32); Ma\u00dfe und Motoren \u00e4ndern sich noch",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -118,39 +118,17 @@
         "tilt": 0.0
       }
     ],
-    "source": "machine5 (P_CAR, THETA_MAX, CONE_EFF/CAR, eff_joints), machine7 (TOW_R-C_OFF = 290, ARM_L 570, H_FRAME 185, E_OFF 60), frame12 (ZC_MIN 425, ZC_MAX 1299), KONZEPT_v12 (error amplification <= 8), kin12.spec (target tilts), BOM BG2 pos. 3 (arm 570)"
+    "source": "machine5 (P_CAR, THETA_MAX, CONE_EFF/CAR, eff_joints), machine7 (TOW_R-C_OFF = 290, ARM_L 570, H_FRAME 185, E_OFF 60), frame12 (ZC_MIN 425, ZC_MAX 1299), KONZEPT_v12 (error amplification <= 8), kin12.spec (target tilts), BOM BG2 pos. 3 (arm 570)",
+    "head_tilt_enabled": false,
+    "head_tilt_note": "Six carriages kept (Tom P1). The head is held level (P = Q = 0) until Tom decides on head tilting; set head_tilt_enabled to true to allow target_head_tilt again."
   },
   "bed": {
-    "kinematics": "3-PRS",
-    "description": "3 vertical ball-screw sliders in front of the towers, struts with revolute joint at the slider (tangential axis) and cross joint at the bed star; bed tilts in any direction and moves vertically",
+    "kinematics": "fixed",
+    "description": "Fixed flat bed, no tilting (Tom 2026-12-03). Height is reached by the delta alone.",
     "plate_diameter": 440.0,
     "print_diameter": 420.0,
-    "star_joint_radius": 270.0,
-    "star_joint_z": -20.0,
-    "slider_pivot_radius": 262.0,
-    "strut_length": 90.0,
-    "tilt_max": 30.0,
-    "slider_stroke": [
-      -120.0,
-      150.2
-    ],
-    "slider_stroke_reference": "pivot height relative to the flat bed (z -109.6); BETT30: pivot z -229.5 / +40.5 = -119.9 / +150.1 at 30 deg, +0.1 rounding; real end stops not yet defined",
-    "strut_lean_limits": [
-      -31.5,
-      17.5
-    ],
-    "strut_lean_note": "range used at 30 deg in BETT_30GRAD (-31 ... +17, rounded) plus 0.5 deg rounding allowance",
-    "rotation_about_centre": {
-      "present": false,
-      "note": "no own drive; the 3-PRS mechanism causes a small parasitic rotation and a centre shift (computed)"
-    },
-    "spindle": {
-      "type": "SFU1204",
-      "lead": 4.0,
-      "thread_length": 316.0,
-      "radius": 322.0
-    },
-    "source": "machine7.patch_v5 (v12: BED_RR 262, BED_LS 90, BED_TILT 30, Q_MAX 150), machine5 (BED_RS 270, BED_ZS -20), BETT30, UMBAU, BOM BG4a"
+    "tilt_max": 0.0,
+    "source": "v12 plate; 3-PRS bed removed (archived in branch archiv-kippen)"
   },
   "drives": {
     "delta": {
@@ -166,23 +144,6 @@
       "microsteps": 16,
       "microsteps_assumed": true,
       "source": "BOM BG1 pos. 30/44/45, Elektrik A1, UMBAU (AT3 z22 = 66 mm/rev)"
-    },
-    "bed": {
-      "count": 3,
-      "motor": "Schrittmotor NEMA 17, 48 mm, mit Federkraftbremse 24 V (haelt das Bett stromlos)",
-      "holding_torque": 0.45,
-      "holding_torque_assumed": true,
-      "rated_current": 1.5,
-      "rated_current_assumed": true,
-      "transmission": "direct, clamp coupling 5/8, ball screw SFU1204",
-      "travel_per_rev": 4.0,
-      "supply_voltage": 24.0,
-      "driver": "BTT Octopus Pro (driver type open)",
-      "driver_assumed": true,
-      "full_steps_per_rev": 200,
-      "microsteps": 16,
-      "microsteps_assumed": true,
-      "source": "BOM BG4a pos. 16/17/18/27, Elektrik A2, G2 (24 V for bed drives with brakes); torque/current: typical 48 mm NEMA 17 (datasheet missing)"
     }
   },
   "tools": [
@@ -361,9 +322,9 @@
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
     "planner": {
-      "max_velocity": 300.0,
-      "max_accel": 3000.0,
-      "square_corner_velocity": 5.0,
+      "max_velocity": 1000.0,
+      "max_accel": 20000.0,
+      "square_corner_velocity": 8.0,
       "minimum_cruise_ratio": 0.5,
       "tilt_rate_max": 8.0,
       "tilt_accel_max": 80.0,
@@ -373,7 +334,7 @@
       "carriage_speed_max": 1000.0,
       "slider_speed_max": 50.0,
       "assumed": true,
-      "source": "conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 20000 mm/s2 assumed until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
     },
     "safety_factor": 2.0,
     "motor_model": {
@@ -465,6 +426,27 @@
     ],
     "source": "DT2 (2026-12-02); densities per part name in d5x_twin/massprops.py (materials from the BOM)"
   },
+  "printing": {
+    "description": "Print speed limits for the slicer profile (update_machine.py writes them into resources/profiles/D5X). Printing speed follows the material flow: Orca slows every line down to filament_max_volumetric_speed.",
+    "hotend": "Bondtech INDX",
+    "max_volumetric_speed": 40.0,
+    "max_volumetric_speed_source": "Bondtech INDX data sheet: up to 40 mm^3/s (best case, high-flow nozzle)",
+    "material_volumetric_speed": {
+      "PLA": 28.0,
+      "PETG": 20.0,
+      "ABS": 24.0,
+      "ASA": 22.0,
+      "PA-CF": 14.0
+    },
+    "material_volumetric_speed_assumed": true,
+    "material_volumetric_speed_source": "assumed start values below the INDX limit; measure with Orca's calibration 'Max flowrate'",
+    "outer_wall_speed_max": 300.0,
+    "top_surface_speed_max": 250.0,
+    "first_layer_speed": 60.0,
+    "first_layer_acceleration": 2000.0,
+    "assumed": true,
+    "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s, printing after material flow; quality caps assumed"
+  },
   "placeholders": [
     {
       "path": "/tools/*/offset",
@@ -473,18 +455,6 @@
     {
       "path": "/drives/*/microsteps",
       "reason": "microstepping not fixed yet (assumed 16)"
-    },
-    {
-      "path": "/drives/bed/holding_torque",
-      "reason": "bed motor datasheet missing (assumed 0.45 Nm, typical 48 mm NEMA 17)"
-    },
-    {
-      "path": "/drives/bed/rated_current",
-      "reason": "bed motor datasheet missing (assumed 1.5 A)"
-    },
-    {
-      "path": "/drives/bed/driver",
-      "reason": "driver type on Octopus Pro not fixed"
     },
     {
       "path": "/hexapod/head_tilt_reference",
@@ -525,6 +495,18 @@
     {
       "path": "/dynamics/lumped_masses",
       "reason": "masses of parts without closed CAD meshes (INDX, MGN15H, CPAP, supply share) assumed"
+    },
+    {
+      "path": "/dynamics/planner/max_accel",
+      "reason": "not measured; set after input shaper calibration"
+    },
+    {
+      "path": "/printing/material_volumetric_speed",
+      "reason": "flow per material assumed; measure on the printer (Orca calibration 'Max flowrate')"
+    },
+    {
+      "path": "/printing/outer_wall_speed_max",
+      "reason": "quality caps for outer wall and top surface assumed (300 / 250 mm/s)"
     }
   ],
   "inputs": {

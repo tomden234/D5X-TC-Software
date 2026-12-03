@@ -48,7 +48,7 @@ def test_no_module_talks_to_moonraker():
 
 def test_only_downwards_and_never_safety():
     tune.check_proposal({}, {"max_accel": 2000})
-    for bad in ({"max_accel": 5000}, {"clearance": 1.0}, {"cone_eff": 60}, {"chamber_temp_max": 70}, {"max_accel": 1}, {"unknown": 1}):
+    for bad in ({"max_accel": 25000}, {"clearance": 1.0}, {"cone_eff": 60}, {"chamber_temp_max": 70}, {"max_accel": 1}, {"unknown": 1}):
         with pytest.raises(config.GuardError):
             tune.check_proposal({}, bad)
     with pytest.raises(config.GuardError):
@@ -59,7 +59,8 @@ def test_only_downwards_and_never_safety():
 def test_generator_reproducible_and_inside():
     a = [jobs.spec(7, r) for r in range(60)]
     assert a == [jobs.spec(7, r) for r in range(60)] and a != [jobs.spec(8, r) for r in range(60)]
-    assert {j["kind"] for j in a} >= {"box", "multitool", "knee"}
+    kinds = {j["kind"] for j in a}
+    assert kinds >= {"box", "multitool"} and "knee" not in kinds     # I1 1.2 does not tilt
     for j in a:
         if j["kind"] in ("knee", "cmyk"):
             continue
@@ -116,14 +117,15 @@ def test_lenient_twin_is_caught(chk, tmp_path):
     f = next(x for x in chk.run(prog, full=True)[0] if x.kind == "reach")
     assert reg.add(f.signature("knee"), {"kind": "knee"}, f, g) and not reg.add(f.signature("knee"), {}, f, g)
     assert reg.replay(chk) == {"cases": 1, "lost": []}
-    old = chk.m.cone_eff, chk.m.cone_car, chk.m.theta_max, chk.m.amp_max, chk.m.zc_min, chk.m.zc_max
+    old = chk.m.cone_eff, chk.m.cone_car, chk.m.theta_max, chk.m.amp_max, chk.m.zc_min, chk.m.zc_max, chk.m.head_tilt_enabled
     try:
         chk.m.cone_eff = chk.m.cone_car = chk.m.theta_max = 89.9
+        chk.m.head_tilt_enabled = True                    # I1 1.2 refuses any head tilt; soften that as well
         chk.m.amp_max, chk.m.zc_min, chk.m.zc_max = 1e9, -1e9, 1e9
         assert reg.replay(chk)["lost"]
         assert any(x.kind == "firmware_limit" for x in chk.run(prog, full=True)[0])       # the firmware still refuses
     finally:
-        chk.m.cone_eff, chk.m.cone_car, chk.m.theta_max, chk.m.amp_max, chk.m.zc_min, chk.m.zc_max = old
+        chk.m.cone_eff, chk.m.cone_car, chk.m.theta_max, chk.m.amp_max, chk.m.zc_min, chk.m.zc_max, chk.m.head_tilt_enabled = old
 
 
 def fake_slice(cfg, j, out):

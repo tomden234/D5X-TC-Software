@@ -12,8 +12,19 @@ KINDS = [("box", 3), ("cylinder", 2), ("mushroom", 3), ("cone", 2), ("bridge", 2
 MATERIALS = ["PLA", "PETG", "ABS"]
 
 
+def default_kinds() -> list[str]:
+    """Job kinds the machine can print. 'knee' needs tilting, which I1 1.2 (fixed bed, level head) does not have."""
+    from d5x_twin import load_machine
+
+    m = load_machine()
+    tilts = not m.bed_fixed or m.head_tilt_enabled
+    return [k for k, _ in KINDS if tilts or k != "knee"]
+
+
 def spec(seed: int, rnd: int, kinds=None) -> dict:
     r = random.Random(f"d5x-soak/{seed}/{rnd}")
+    if kinds is None:
+        kinds = default_kinds()
     pool = [(k, w) for k, w in KINDS if kinds is None or k in kinds]
     kind = r.choices([k for k, _ in pool], [w for _, w in pool])[0]
     rad, ang = 130 * r.random() ** 0.5, 360 * r.random()

@@ -166,6 +166,9 @@ def analyse(kin: Kinematics, parts_json: str | Path | None = None, payload_heigh
     m = kin.m
     drv = m.drives
     out: dict = {"assumptions": [], "results": {}}
+    if m.bed_fixed or "bed" not in drv:
+        out["results"]["bed"] = "fest (I1 bed.kinematics = fixed): keine Bettantriebe, nichts zu rechnen"
+        return out
     # ---------------------------------------------------------------- bed mass
     if parts_json and Path(parts_json).exists():
         mp = bed_mass_properties(parts_json)
@@ -314,6 +317,8 @@ def update_bom(bom_path: str | Path, machine_path: str | Path, parts_json: str |
     d = json.loads(machine_path.read_text(encoding="utf-8"))
     changes = []
     for kind in ("delta", "bed"):
+        if kind not in d["drives"]:              # fixed bed (I1 >= 1.2) has no bed drive
+            continue
         for k, v in parsed[kind].items():
             if k in ("motor", "count", "holding_torque", "rated_current", "travel_per_rev") and d["drives"][kind].get(k) != v:
                 changes.append({"drive": kind, "key": k, "old": d["drives"][kind].get(k), "new": v})

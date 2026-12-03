@@ -13,8 +13,18 @@ from pathlib import Path
 
 from .config import SAFETY_KEYS, GuardError, inside
 
-# only speeds and accelerations, only downwards, with a floor
-TUNABLE = {"max_accel": (3000.0, 500.0), "max_velocity": (300.0, 50.0), "tilt_rate_max": (8.0, 1.0), "tilt_accel_max": (80.0, 10.0),
+
+
+def _planner() -> dict:
+    from d5x_twin import load_machine
+    from d5x_twin.planner import planner_limits
+
+    return planner_limits(load_machine())
+
+
+_P = _planner()
+# only speeds and accelerations, only downwards, with a floor; references from I1 dynamics.planner
+TUNABLE = {"max_accel": (_P["max_accel"], 500.0), "max_velocity": (_P["max_velocity"], 50.0), "tilt_rate_max": (8.0, 1.0), "tilt_accel_max": (80.0, 10.0),
            "head_tilt_rate_max": (20.0, 2.0), "head_tilt_accel_max": (200.0, 20.0), "carriage_speed_max": (1000.0, 200.0),
            "slider_speed_max": (50.0, 5.0), "square_corner_velocity": (5.0, 1.0)}
 BY_CODE = {"motor_delta": ["max_accel"], "belt_force": ["max_accel"], "arm_buckling": ["max_accel"], "motor_bed": ["tilt_accel_max", "max_accel"]}

@@ -17,15 +17,28 @@ def default_machine_path() -> Path:
     return Path(str(DATA / "d5x_machine.json"))
 
 
-def schema_path() -> Path:
-    return Path(str(DATA / "schema.json"))
+def schema_path(name: str = "schema.json") -> Path:
+    return Path(str(DATA / name))
+
+
+def tilt_machine_path() -> Path:
+    """Archived I1 1.1 with the 3-PRS tilting bed (before Tom's decision of 2026-12-03). Kept for the tilt tests
+    and for the day the bed tilts again."""
+    return Path(str(DATA / "d5x_machine_v12_tilt.json"))
+
+
+# 3-PRS geometry of CAD v12. A fixed bed (I1 >= 1.2) has none; the values are only used to build the passive
+# bed model, which then stays flat (tilt_max 0, stroke 0).
+_BED_V12 = {"star_joint_radius": 270.0, "star_joint_z": -20.0, "slider_pivot_radius": 262.0, "strut_length": 90.0,
+            "strut_lean_limits": [-31.5, 17.5], "spindle": {"lead": 4.0}}
 
 
 def validate(d: dict) -> None:
     """Validate a machine dict against schema.json (raises jsonschema.ValidationError)."""
     import jsonschema
 
-    schema = json.loads(schema_path().read_text(encoding="utf-8"))
+    name = Path(str(d.get("$schema", "schema.json"))).name
+    schema = json.loads(schema_path(name if (DATA / name).is_file() else "schema.json").read_text(encoding="utf-8"))
     jsonschema.validate(d, schema)
 
 
@@ -51,6 +64,9 @@ class Machine:
         self.cone_car = float(hx["carriage_cone_limit"])
         self.amp_max = float(hx["error_amplification_max"])
         self.target_tilt = [(float(t["r_max"]), float(t["tilt"])) for t in hx["target_head_tilt"]]
+        # I1 1.2: the head is held level unless Tom switches tilting on again. The design tilts stay the basis of
+        # the joint cones, because the hardware (6 carriages, joints) is unchanged.
+        self.head_tilt_enabled = bool(hx.get("head_tilt_enabled", True))
         towers = {t["name"]: t for t in d["towers"]}
         self.tower_names = [t["name"] for t in d["towers"]]
         self.tower_angle = {n: float(t["angle"]) for n, t in towers.items()}
@@ -65,6 +81,9 @@ class Machine:
         self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
         self.B = np.array([[j["x"], j["y"], 0.0] for j in hx["effector_joints"]])
         bed = d["bed"]
+        self.bed_fixed = bed.get("kinematics") == "fixed"
+        if self.bed_fixed:
+            bed = {**_BED_V12, **bed, "tilt_max": 0.0, "slider_stroke": [0.0, 0.0]}
         self.bed_rs = float(bed["star_joint_radius"])
         self.bed_zs = float(bed["star_joint_z"])
         self.bed_rr = float(bed["slider_pivot_radius"])
@@ -91,6 +110,10 @@ class Machine:
             if (r < r_max) if i == 0 else (r <= r_max):
                 return tilt
         return 0.0
+
+    def head_tilt_allowed(self, r: float) -> float:
+        """Tilt the machine may use over the bed at radius r: the design target, or 0 while the head is held level."""
+        return self.target_head_tilt(r) if self.head_tilt_enabled else 0.0
 
     def to_dict(self) -> dict:
         return copy.deepcopy(self.raw)

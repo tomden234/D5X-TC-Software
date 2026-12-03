@@ -6,16 +6,19 @@ import pytest
 
 from d5x_twin import Kinematics, load_machine
 from d5x_twin.transforms import EZ, bed_normal, normal_to_ab, normal_to_az_tilt, rot_tilt, rot_from_z
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 
 @pytest.fixture(scope="module")
 def kin():
-    return Kinematics(load_machine())
+    return Kinematics(load_machine(TILT))
 
 
 def test_machine_json_matches_builder():
     from d5x_twin.machine_v12 import build_machine_dict
-    m = load_machine()
+    m = load_machine(TILT)
     assert m.raw == build_machine_dict() or m.raw["hexapod"] == build_machine_dict()["hexapod"]
 
 

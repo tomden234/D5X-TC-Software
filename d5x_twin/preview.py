@@ -189,7 +189,7 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
         rows = [r for r in dyn["samples"] if "head" in r]
         chart = {"t": [r["t"] for r in rows],
                  "delta": [round(max(r["head"]["utilisation"]), 4) for r in rows],
-                 "bed": [round(max(r["bed"]["utilisation"]), 4) for r in rows],
+                 "bed": [round(max(r["bed"]["utilisation"]), 4) if "bed" in r else 0.0 for r in rows],
                  "arm_min": [round(min(r["head"]["arm_tension_carriage"] + r["head"]["arm_tension_effector"]), 3) for r in rows],
                  "arm_max": [round(max(r["head"]["arm_tension_carriage"] + r["head"]["arm_tension_effector"]), 3) for r in rows]}
         for r in dyn["samples"]:

@@ -10,13 +10,16 @@ from d5x_twin import Kinematics, load_machine
 from d5x_twin.machine import Machine, default_machine_path, validate
 from d5x_twin.moonraker_mock import MockServer
 from d5x_twin.service import create_app
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 GCODE = "G90\nG1 X0 Y0 Z5 F6000\nG1 X60 Y0 Z5 F3000\nG1 X60 Y60 Z20 A10\n"
 
 
 @pytest.fixture(scope="module")
 def client():
-    return TestClient(create_app())
+    return TestClient(create_app(str(TILT)))
 
 
 def test_dynamics_endpoint(client):
@@ -33,7 +36,7 @@ def test_dynamics_endpoint(client):
 
 def test_live_endpoints_with_mock(client):
     assert client.get("/live/state").json()["connected"] is False
-    kin = Kinematics(load_machine())
+    kin = Kinematics(load_machine(TILT))
     with MockServer(kin) as srv:
         r = client.post("/live/connect", json={"url": srv.url, "websocket": False})
         assert r.status_code == 200 and "toolhead" in r.json()["objects"]
@@ -51,8 +54,8 @@ def test_live_endpoints_with_mock(client):
 
 
 def test_service_dry_run_send_enabled():
-    c = TestClient(create_app(allow_dry_run_send=True))
-    kin = Kinematics(load_machine())
+    c = TestClient(create_app(str(TILT), allow_dry_run_send=True))
+    kin = Kinematics(load_machine(TILT))
     with MockServer(kin, time_scale=8.0) as srv:
         c.post("/live/connect", json={"url": srv.url, "websocket": False})
         d = c.post("/live/dry_run", json={"gcode": "G1 X20 Y0 Z50", "send": True}).json()
@@ -61,7 +64,7 @@ def test_service_dry_run_send_enabled():
 
 
 def test_i1_extension_is_optional():
-    d = json.loads(default_machine_path().read_text(encoding="utf-8"))
+    d = json.loads(TILT.read_text(encoding="utf-8"))
     validate(d)
     assert d["schema_version"] == "1.1.0" and "dynamics" in d
     old = copy.deepcopy(d)

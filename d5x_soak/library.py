@@ -10,7 +10,7 @@ from .checks import Checker, Finding, Program, parse_i3
 
 
 def _sq(z=0.3, r=60, f=3000):
-    return "G90\nM83\n" + f"G1 X{-r} Y{-r} Z{z} F9000\n" + "".join(f"G1 X{x} Y{y} Z{z} E2 F{f}\n" for x, y in ((r, -r), (r, r), (-r, r), (-r, -r)))
+    return "G90\nM83\nM204 S5000\n" + f"G1 X{-r} Y{-r} Z{z} F9000\n" + "".join(f"G1 X{x} Y{y} Z{z} E2 F{f}\n" for x, y in ((r, -r), (r, r), (-r, r), (-r, -r)))
 
 
 def _t(line):
@@ -31,11 +31,18 @@ BAD = {
     "prime_fehlt": ("T1\nD5X_PRIME_STATION TOOL=1 MM3=10\n" + _sq() + "T2\n" + _sq(0.5), {"station_count"}, {}),
     "motor_ueberlast": ("G90\nM83\nG1 X-80 Y0 Z50 F30000\n" + "".join(f"G1 X{80 * (-1) ** i} Y0 Z50 E1 F60000\n" for i in range(4)),
                         {"dynamics"}, {"max_accel": 90000.0, "max_velocity": 1000.0}),
+    # I1 1.2 (fixed bed, head held level): any tilt is refused
+    "kippen_verboten": (_t("".join(f"G1 X0 Y0 Z100 A{a} B0 P0 Q0 E0.5 F600\n" for a in range(0, 16, 3))), {"reach"}, {}),
+    # delta-speed profile travel_acceleration 20000: the delta motors are over their limit (utilisation about 1.26)
+    "leerfahrt_20000": ("G90\nM83\nM204 S20000\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)),
+                        {"dynamics"}, {}),
 }
 GOOD = {
     "quadrat_flach": (_sq(), {}),
     "zwei_werkzeuge": ("T1\nD5X_PRIME_STATION TOOL=1 MM3=10\n" + _sq() + "T2\nD5X_PRIME_STATION TOOL=2 MM3=10\n" + _sq(0.5), {}),
-    "kippen_mitte": (_t("".join(f"G1 X0 Y0 Z100 A{a} B0 P0 Q0 E0.5 F600\n" for a in range(0, 16, 3))), {}),
+    # I1 1.2 speeds: walls 300 mm/s at 5000, travel 1000 mm/s at 10000 mm/s^2
+    "schnell_flach": ("G90\nM83\nM204 S10000\nG1 X-140 Y-140 Z0.3 F60000\n"
+                      + "".join(f"G1 X{x} Y{y} Z0.3 F60000\nG1 X{-x} Y{-y} Z0.3 E8 F18000\n" for x, y in ((140, 140), (-140, 140), (140, -140))), {}),
 }
 
 

@@ -25,6 +25,7 @@ REASONS = {
     "joint_carriage": "Gelenkgrenze am Wagen (Gelenkkegel)",
     "head_singularity": "Kopfkinematik nahe einer Singularitaet (Fehlerverstaerkung zu gross)",
     "collision": "Kollision",
+    "head_tilt": "Kopf ist geneigt, die Maschine haelt ihn aber gerade (I1 head_tilt_enabled = false)",
 }
 
 
@@ -69,6 +70,8 @@ class Reachability:
             r = math.hypot(p[0], p[1])
             if r > m.vol_r + 1e-9 or p[2] < -1e-9 or p[2] > m.vol_h + 1e-9:
                 self._add(rs, "build_volume", f"r={r:.1f}, h={p[2]:.1f}")
+        if not m.head_tilt_enabled and st.head_tilt > 0.01:
+            self._add(rs, "head_tilt", f"{st.head_tilt:.2f} deg")
         b = st.bed
         if abs(abs(b.a) - 90.0) < 1.0:
             self._add(rs, "angle_representation", f"a={b.a:.2f}")

@@ -12,11 +12,14 @@ from d5x_twin.dynamics import G, Dynamics, run
 from d5x_twin.massprops import Body, MassModel
 from d5x_twin.planner import plan
 from d5x_twin import study
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 
 @pytest.fixture(scope="module")
 def kin():
-    return Kinematics(load_machine())
+    return Kinematics(load_machine(TILT))
 
 
 @pytest.fixture(scope="module")

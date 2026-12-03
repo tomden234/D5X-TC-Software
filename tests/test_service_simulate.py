@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from d5x_twin import Kinematics, Reachability, load_machine
 from d5x_twin.service import create_app
 from d5x_twin.simulate import parse_gcode, simulate
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 GCODE = """G90
 G1 X0 Y0 Z5 F6000
@@ -17,7 +20,7 @@ G1 X0 Y40 Z20 A0 B-5
 
 @pytest.fixture(scope="module")
 def client():
-    return TestClient(create_app())
+    return TestClient(create_app(str(TILT)))
 
 
 def test_parse_gcode():
@@ -27,7 +30,7 @@ def test_parse_gcode():
 
 
 def test_simulate_path():
-    R = Reachability(Kinematics(load_machine()))
+    R = Reachability(Kinematics(load_machine(TILT)))
     res = simulate(R, parse_gcode(GCODE))
     assert res["ok"], res["violations"]
     assert res["duration_s"] > 0.5
@@ -36,7 +39,7 @@ def test_simulate_path():
 
 
 def test_simulate_reports_violation():
-    R = Reachability(Kinematics(load_machine()))
+    R = Reachability(Kinematics(load_machine(TILT)))
     res = simulate(R, [{"p": [0, 0, 10]}, {"p": [300, 0, 10], "f": 100}])
     assert not res["ok"] and res["violations"]["reach"] > 0
 

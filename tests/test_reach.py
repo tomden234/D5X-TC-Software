@@ -4,11 +4,14 @@ import pytest
 
 from d5x_twin import Kinematics, Reachability, load_machine
 from d5x_twin.transforms import EZ, normal_to_ab, rot_tilt
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 
 @pytest.fixture(scope="module")
 def R():
-    return Reachability(Kinematics(load_machine()))
+    return Reachability(Kinematics(load_machine(TILT)))
 
 
 def codes(r):

@@ -7,11 +7,14 @@ import pytest
 from d5x_twin import Kinematics, load_machine
 from d5x_twin.live import DryRunCommander, LiveTwin, MoonrakerClient, MoonrakerError
 from d5x_twin.moonraker_mock import MockServer
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 
 @pytest.fixture(scope="module")
 def kin():
-    return Kinematics(load_machine())
+    return Kinematics(load_machine(TILT))
 
 
 @pytest.fixture()
@@ -46,7 +49,7 @@ def test_query_and_state_http(kin, mock):
 def test_unreachable_printer():
     with pytest.raises(MoonrakerError):
         MoonrakerClient("http://127.0.0.1:9", timeout=0.5).server_info()
-    lt = LiveTwin(Kinematics(load_machine()), "http://127.0.0.1:9", timeout=0.5)
+    lt = LiveTwin(Kinematics(load_machine(TILT)), "http://127.0.0.1:9", timeout=0.5)
     assert lt.state()["connected"] is False
 
 

@@ -7,6 +7,9 @@ import pytest
 from d5x_twin.bom import analyse, parse_drives, read_bom, update_bom
 from d5x_twin.kinematics import Kinematics
 from d5x_twin.machine import Machine, default_machine_path
+from d5x_twin.machine import tilt_machine_path
+
+TILT = tilt_machine_path()   # these tests cover the tilting bed and head (archived I1 1.1, before 2026-12-03)
 
 HEAD = ["Baugruppe", "Pos.", "Stueck", "Benennung", "Typ / Norm / Bestell-Nr.", "Mass / Hinweis", "Werkstoff", "CAD-Quelle"]
 
@@ -40,7 +43,7 @@ def test_update_bom_recomputes(tmp_path):
     p = tmp_path / "bom.xlsx"
     _bom(p, bed_text="Schrittmotor NEMA 17, 48 mm, 1,5 A, 55 Ncm, mit Federkraftbremse 24 V")
     mach = tmp_path / "m.json"
-    mach.write_text(default_machine_path().read_text(encoding="utf-8"), encoding="utf-8")
+    mach.write_text(TILT.read_text(encoding="utf-8"), encoding="utf-8")
     out = tmp_path / "derived.json"
     rep = update_bom(p, mach, None, out, lambda d: Kinematics(Machine(d)))
     d = json.loads(mach.read_text(encoding="utf-8"))
@@ -57,7 +60,7 @@ def test_update_bom_recomputes(tmp_path):
 
 def test_accuracy_figures():
     from d5x_twin import load_machine
-    r = analyse(Kinematics(load_machine()))["results"]
+    r = analyse(Kinematics(load_machine(TILT)))["results"]
     assert r["slider_step_um"] == pytest.approx(1.25)
     for a in r["tilt_accuracy"]:
         assert 0 < a["resolution_deg"] < 0.01

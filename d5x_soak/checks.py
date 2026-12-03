@@ -51,6 +51,7 @@ class Program:
     stations: int = 0
     tilt: bool = False
     bad: list = field(default_factory=list)            # (line, text)
+    accel: float | None = None                         # highest M204 / SET_VELOCITY_LIMIT ACCEL in the file
 
 
 def parse_i3(text: str) -> Program:
@@ -58,6 +59,7 @@ def parse_i3(text: str) -> Program:
     f, tool, rel, erel, e, tilt, any_tilt = 100.0, 0, False, False, 0.0, False, False
     rows, fs, ts, ex, ln, bad = [], [], [], [], [], []
     total, changes, stations, seen_t = 0.0, 0, 0, False
+    accel = None
     for no, raw in enumerate(text.splitlines(), 1):
         s = raw.split(";")[0].strip().upper()
         if not s:
@@ -85,6 +87,9 @@ def parse_i3(text: str) -> Program:
             continue
         m = re.match(r"G(\d+)(?:\.\d+)?(?![A-Z0-9_])", s)
         if not m:
+            a = re.match(r"M204\b.*?\b[SPT]([\d.]+)", s) or re.match(r"SET_VELOCITY_LIMIT\b.*?\bACCEL=([\d.]+)", s)
+            if a:                                      # Klipper caps this at printer.cfg max_accel
+                accel = max(accel or 0.0, float(a.group(1)))
             if re.match(r"M82\b", s):
                 erel = False
             elif re.match(r"M83\b", s):
@@ -130,7 +135,7 @@ def parse_i3(text: str) -> Program:
                 ex.append(de > 0)
                 ln.append(no)
     return Program(np.array(rows, float).reshape(-1, 7), np.array(fs), np.array(ts, int), np.array(ex, bool), np.array(ln, int),
-                   total, changes, stations, any_tilt, bad)
+                   total, changes, stations, any_tilt, bad, accel)
 
 
 def axis(p, q):
@@ -258,8 +263,12 @@ class Checker:
             _, pb, nb = self.state(prog.pose[i], prog.tool[i])
             path.append({"p": pb.tolist(), "n": nb.tolist(), "bed": [float(prog.pose[i][3]), float(prog.pose[i][4])], "f": float(prog.f[i]),
                          "tool": int(prog.tool[i]), "line": int(prog.line[i])})
+        o = {"dt": 0.05, **(opts or {})}
+        if "max_accel" not in o and prog.accel:        # the file's own acceleration, as Klipper would use it
+            from d5x_twin.planner import planner_limits
+            o["max_accel"] = min(prog.accel, planner_limits(self.kin.m)["max_accel"])
         try:
-            r = run(self.kin, path, {"dt": 0.05, **(opts or {})}, self._dyn, series=False)
+            r = run(self.kin, path, o, self._dyn, series=False)
         except ValueError as e:
             return [Finding("internal", "dynamics", "", str(e)[:200])]
         met["dynamics"] = {"duration_s": r["duration_s"], "violations": r["violations"], "from_index": k}
