@@ -248,6 +248,72 @@ int main(int argc, char **argv)
         CHECK(has_angle && size_t(mm.position(0)) > on, "angle word before D5X_TILT ON");
     }
 
+    // ------------------------------------------------------------------ AP10: dynamic tilting vs AP8 (angles per layer)
+    {
+        TiltSliceOptions o8 = opt, o10 = opt;
+        o8.dynamic  = false;
+        o10.dynamic = true;
+        o10.quality = 0.5;
+        const TiltSliceResult a8 = tilt_slice(knee, plan, o8), a10 = tilt_slice(knee, plan, o10);
+        CHECK(a8.ok && a8.tilted && a10.ok && a10.tilted, "AP8/AP10 runs: %s / %s", a8.error.c_str(), a10.error.c_str());
+        // extrusion moves that change the bed or head angles: AP8 only at layer changes (travel), AP10 while printing
+        auto angle_extrusions = [](const std::string &g) {
+            std::istringstream is(g);
+            std::string        l;
+            size_t             n = 0;
+            while (std::getline(is, l)) {
+                G1 m;
+                if (parse_g1(l, m) && m.has[7] && m.v[7] > 0 && (m.has[3] || m.has[4] || m.has[5] || m.has[6]))
+                    ++n;
+            }
+            return n;
+        };
+        const size_t n8 = angle_extrusions(a8.gcode), n10 = angle_extrusions(a10.gcode);
+        const auto &dj  = a10.report["dynamic"];
+        std::printf("AP10 knee: extrusions with angle change AP8 %zu, AP10 %zu; bed %.3f deg/s %.3f deg/s2 %.3f deg/s3, head %.3f deg/s, "
+                    "deviation %.3f deg, T1 %.2f s\n",
+                    n8, n10, double(dj["peaks_smoothed"]["bed_tilt_rate_deg_s"]), double(dj["peaks_smoothed"]["bed_tilt_accel_deg_s2"]),
+                    double(dj["peaks_smoothed"]["bed_tilt_jerk_deg_s3"]), double(dj["peaks_smoothed"]["head_tilt_rate_deg_s"]),
+                    double(dj["max_deviation_deg"]["extrusion"]), double(dj["smooth_time_s"]["max"]));
+        CHECK(n8 <= 2, "AP8 output: angle words on %zu extrusion moves", n8);
+        CHECK(n10 > 200, "AP10: bed/head must tilt while printing (%zu extrusion moves with angle change)", n10);
+        CHECK(dj.value("applied", false), "dynamic tilting not applied");
+        const auto &pl = dj["planning_limits"];
+        CHECK(double(dj["peaks_smoothed"]["bed_tilt_rate_deg_s"]) <= 1.01 * double(pl["bed_tilt_rate_deg_s"]), "bed rate");
+        CHECK(double(dj["peaks_smoothed"]["bed_tilt_accel_deg_s2"]) <= 1.02 * double(pl["bed_tilt_accel_deg_s2"]), "bed accel");
+        CHECK(double(dj["peaks_smoothed"]["head_tilt_rate_deg_s"]) <= 1.01 * double(pl["head_tilt_rate_deg_s"]), "head rate");
+        CHECK(double(dj["max_deviation_deg"]["extrusion"]) <= double(dj["settings"]["max_deviation_deg"]) + 1e-6, "deviation");
+        // the smoothing changes the orientation only: same filament, same path in the bed frame
+        const double f8 = a8.report["result"]["stats"]["filament_mm"], f10 = a10.report["result"]["stats"]["filament_mm"];
+        CHECK(std::abs(f8 - f10) < 1e-3 * f8, "filament AP8 %g vs AP10 %g", f8, f10);
+        CHECK(a10.report["result"]["stats"]["max_interpolation_error_mm"].get<double>() <= opt.chord_tol + 1e-6, "interpolation (dynamic)");
+        if (size_t(dj.value("subdivided_moves", 0)) == 0) {
+            std::istringstream c8(a8.path_csv), c10(a10.path_csv);
+            std::string        l8, l10;
+            double             worst = 0;
+            size_t             rows  = 0;
+            std::getline(c8, l8);
+            std::getline(c10, l10);
+            while (std::getline(c8, l8) && std::getline(c10, l10)) {
+                double p8[3], p10[3];
+                std::sscanf(l8.substr(l8.find(',', l8.find(',', l8.find(',') + 1) + 1) + 1).c_str(), "%lf,%lf,%lf", &p8[0], &p8[1], &p8[2]);
+                std::sscanf(l10.substr(l10.find(',', l10.find(',', l10.find(',') + 1) + 1) + 1).c_str(), "%lf,%lf,%lf", &p10[0], &p10[1], &p10[2]);
+                worst = std::max({worst, std::abs(p8[0] - p10[0]), std::abs(p8[1] - p10[1]), std::abs(p8[2] - p10[2])});
+                ++rows;
+            }
+            CHECK(rows > 1000 && worst < 1e-9, "bed-frame path changed by the smoothing (%g mm, %zu rows)", worst, rows);
+        }
+        // E6: quality 0 smooths wider than quality 1
+        TiltSliceOptions oq0 = o10, oq1 = o10;
+        oq0.quality = 0.0;
+        oq1.quality = 1.0;
+        const TiltSliceResult q0 = tilt_slice(knee, plan, oq0), q1 = tilt_slice(knee, plan, oq1);
+        CHECK(q0.ok && q1.ok, "quality runs");
+        if (q0.ok && q1.ok)
+            CHECK(double(q0.report["dynamic"]["smooth_time_s"]["max"]) > double(q1.report["dynamic"]["smooth_time_s"]["max"]),
+                  "E6 slider has no effect on the filter");
+    }
+
     // ------------------------------------------------------------------ fallback (twin rejects every split)
     {
         TiltSliceOptions fo = opt;

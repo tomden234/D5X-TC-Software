@@ -1,0 +1,387 @@
+{
+ "schema": "d5x.tilt_limits",
+ "version": "0.1",
+ "generated": "2026-12-03T07:12:59",
+ "generated_by": "src/d5x/tools/make_tilt_limits.py (AP10)",
+ "twin_version": "0.2.0",
+ "machine": {
+  "schema_version": null,
+  "planner": {
+   "max_velocity": 300.0,
+   "max_accel": 3000.0,
+   "square_corner_velocity": 5.0,
+   "minimum_cruise_ratio": 0.5,
+   "tilt_rate_max": 8.0,
+   "tilt_accel_max": 80.0,
+   "head_tilt_rate_max": 20.0,
+   "head_tilt_accel_max": 200.0,
+   "angular_corner_rate": 1.0,
+   "carriage_speed_max": 1000.0,
+   "slider_speed_max": 50.0,
+   "assumed": true,
+   "source": "conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+  }
+ },
+ "method": "bisection of the bed tilt rate; bed tilts 0 -> 30 deg -> 0 in 4 directions (0, 90 = towards leg C, 180, 270 = between legs A and B) with the twin planner (slider speed limit lifted), inverse dynamics of the bed with the payload as a point mass, motor utilisation <= 1 (safety factor of the twin)",
+ "accel_per_rate": 10.0,
+ "safety_factor": 2.0,
+ "bed_drive": {
+  "T_hold": 0.45,
+  "T_dyn": 0.315,
+  "n_corner": 14.285714,
+  "travel": 0.004,
+  "J": 1.3e-05,
+  "belt_mass": 0.0,
+  "friction": 5.0,
+  "eta": 0.9,
+  "belt_force_max": null
+ },
+ "mass_source": {
+  "kind": "cad",
+  "file": "C:\\Users\\hesch\\AppData\\Local\\d5x_twin\\geometry\\v12\\parts.json",
+  "sha256_16": "3c29daf7ef25375a",
+  "mtime": "2026-12-02 18:34",
+  "unmodelled_open_parts": []
+ },
+ "assumed": true,
+ "note": "bed motor data are placeholders (DT1-F2: 45 Ncm, 1.5 A, 2.8 mH, assumed)",
+ "rows": [
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 33.09,
+   "tilt_accel_max": 330.9,
+   "utilisation_at_i1_limits": 0.2356
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.702,
+   "tilt_accel_max": 327.02,
+   "utilisation_at_i1_limits": 0.2479
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.702,
+   "tilt_accel_max": 327.02,
+   "utilisation_at_i1_limits": 0.2479
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.702,
+   "tilt_accel_max": 327.02,
+   "utilisation_at_i1_limits": 0.2528
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.702,
+   "tilt_accel_max": 327.02,
+   "utilisation_at_i1_limits": 0.2528
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.625,
+   "tilt_accel_max": 326.25,
+   "utilisation_at_i1_limits": 0.2606
+  },
+  {
+   "mass_kg": 0.5,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.625,
+   "tilt_accel_max": 326.25,
+   "utilisation_at_i1_limits": 0.2606
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.314,
+   "tilt_accel_max": 323.14,
+   "utilisation_at_i1_limits": 0.2601
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.314,
+   "tilt_accel_max": 323.14,
+   "utilisation_at_i1_limits": 0.2601
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.236,
+   "tilt_accel_max": 322.36,
+   "utilisation_at_i1_limits": 0.2699
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.236,
+   "tilt_accel_max": 322.36,
+   "utilisation_at_i1_limits": 0.2699
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 32.081,
+   "tilt_accel_max": 320.81,
+   "utilisation_at_i1_limits": 0.2856
+  },
+  {
+   "mass_kg": 1.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 32.081,
+   "tilt_accel_max": 320.81,
+   "utilisation_at_i1_limits": 0.2856
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 31.46,
+   "tilt_accel_max": 314.6,
+   "utilisation_at_i1_limits": 0.2845
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 31.46,
+   "tilt_accel_max": 314.6,
+   "utilisation_at_i1_limits": 0.292
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 31.382,
+   "tilt_accel_max": 313.82,
+   "utilisation_at_i1_limits": 0.3041
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 31.382,
+   "tilt_accel_max": 313.82,
+   "utilisation_at_i1_limits": 0.3047
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 31.072,
+   "tilt_accel_max": 310.72,
+   "utilisation_at_i1_limits": 0.3356
+  },
+  {
+   "mass_kg": 2.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 31.072,
+   "tilt_accel_max": 310.72,
+   "utilisation_at_i1_limits": 0.3356
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 29.208,
+   "tilt_accel_max": 292.08,
+   "utilisation_at_i1_limits": 0.3579
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 29.208,
+   "tilt_accel_max": 292.08,
+   "utilisation_at_i1_limits": 0.4029
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 29.053,
+   "tilt_accel_max": 290.53,
+   "utilisation_at_i1_limits": 0.4069
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 29.053,
+   "tilt_accel_max": 290.53,
+   "utilisation_at_i1_limits": 0.4345
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 28.432,
+   "tilt_accel_max": 284.32,
+   "utilisation_at_i1_limits": 0.4856
+  },
+  {
+   "mass_kg": 5.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 28.432,
+   "tilt_accel_max": 284.32,
+   "utilisation_at_i1_limits": 0.4856
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 25.87,
+   "tilt_accel_max": 258.7,
+   "utilisation_at_i1_limits": 0.4801
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 23.619,
+   "tilt_accel_max": 236.19,
+   "utilisation_at_i1_limits": 0.5876
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 25.715,
+   "tilt_accel_max": 257.15,
+   "utilisation_at_i1_limits": 0.5782
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 23.463,
+   "tilt_accel_max": 234.63,
+   "utilisation_at_i1_limits": 0.6508
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 24.706,
+   "tilt_accel_max": 247.06,
+   "utilisation_at_i1_limits": 0.7356
+  },
+  {
+   "mass_kg": 10.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 22.842,
+   "tilt_accel_max": 228.42,
+   "utilisation_at_i1_limits": 0.7521
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 20.824,
+   "tilt_accel_max": 208.24,
+   "utilisation_at_i1_limits": 0.7245
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 0.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 15.467,
+   "tilt_accel_max": 154.67,
+   "utilisation_at_i1_limits": 0.957
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 20.591,
+   "tilt_accel_max": 205.91,
+   "utilisation_at_i1_limits": 0.9207
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 100.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 0.0,
+   "tilt_accel_max": 0.0,
+   "utilisation_at_i1_limits": 1.0834
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 0.0,
+   "tilt_rate_max": 0.0,
+   "tilt_accel_max": 0.0,
+   "utilisation_at_i1_limits": 1.2356
+  },
+  {
+   "mass_kg": 20.0,
+   "com_height_mm": 250.0,
+   "com_radius_mm": 150.0,
+   "tilt_rate_max": 0.0,
+   "tilt_accel_max": 0.0,
+   "utilisation_at_i1_limits": 1.2861
+  }
+ ],
+ "seconds": 1067.7
+}

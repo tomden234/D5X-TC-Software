@@ -141,6 +141,20 @@ struct Stats
     std::vector<std::string> notes;
 };
 
+void interpolation_error(const Rtcp &rtcp, const PathPoint &A, const PathPoint &B, double t, const PathPoint &M, double &dev,
+                         double &axdev);
+
+// AP10: dynamic tilting setup handed to Emitter::finalize (nullptr = AP8 output, angles change per layer)
+struct DynamicSetup
+{
+    TiltLimits      limits;
+    DynamicSettings settings;
+    nlohmann::json  report; // filled by finalize
+    bool            applied = false;
+};
+
+// AP10: the emitter records the program first (text lines and G1 end points with their AP8 target pose)
+// and writes it in finalize(): unchanged (AP8) or with the smoothed angle profiles of dynamic tilting.
 class Emitter
 {
 public:
@@ -164,27 +178,120 @@ public:
     bool                      want_csv = false;
     std::string               csv_piece;
 
+    // ---- recording (called while the pieces are emitted)
     void line(const std::string &s)
+    {
+        Rec r;
+        r.kind = Rec::Text;
+        r.text = s;
+        m_recs.push_back(std::move(r));
+    }
+
+    void g1(const PathPoint &pp, double e, double f, const char *kind, bool force_wp = false)
+    {
+        Rec r;
+        r.kind     = Rec::Move;
+        r.pp       = pp;
+        r.e        = e;
+        r.f        = f;
+        r.what     = kind;
+        r.force_wp = force_wp;
+        r.layer    = cur_layer;
+        r.tool     = tool;
+        r.piece    = csv_piece;
+        m_recs.push_back(std::move(r));
+        if (std::abs(e) > 1e-9 && e < 0)
+            retracted += -e;
+        last    = pp;
+        has_pos = true;
+    }
+    void flush_waypoint() { m_recs.push_back(marker(Rec::FlushWp)); }
+    void extrude_only(double e, double f)
+    {
+        Rec r;
+        r.kind = Rec::ExtrudeOnly;
+        r.e    = e;
+        r.f    = f;
+        m_recs.push_back(std::move(r));
+        if (e < 0)
+            retracted += -e;
+        else
+            retracted = std::max(0.0, retracted - e);
+    }
+    void reset_feed() { m_recs.push_back(marker(Rec::ResetFeed)); }
+    // after D5X_PARK_BED / D5X_TILT OFF the machine is at 0 deg: write all angle words on the next G1
+    void reset_angles() { m_recs.push_back(marker(Rec::ResetAngles)); }
+
+    // ---- writing: AP8 output (dyn == nullptr or flat program) or AP10 dynamic tilting
+    void finalize(DynamicSetup *dyn);
+
+private:
+    enum Kind { KText, KMove, KExtrudeOnly, KResetFeed, KResetAngles, KFlushWp };
+    struct Rec
+    {
+        enum { Text = KText, Move = KMove, ExtrudeOnly = KExtrudeOnly, ResetFeed = KResetFeed, ResetAngles = KResetAngles, FlushWp = KFlushWp };
+        int         kind = Text;
+        std::string text;
+        PathPoint   pp;
+        double      e = 0, f = 0;
+        const char *what = "";
+        bool        force_wp = false;
+        int         layer = 0, tool = 0;
+        std::string piece;
+    };
+    static Rec marker(int k)
+    {
+        Rec r;
+        r.kind = k;
+        return r;
+    }
+    struct CsvExtra
+    {
+        double t = 0, scale = 1, dev = 0;
+        const PathPoint *target = nullptr;
+    };
+
+    void write_line(const std::string &s)
     {
         out << s << '\n';
         ++line_no;
     }
+    void write_extrude_only(double e, double f)
+    {
+        std::ostringstream l;
+        l << "G1 E" << fmt("%.5f", e);
+        if (f > 0) {
+            l << " F" << fmt("%.0f", f);
+            m_lastF = f;
+        }
+        write_line(l.str());
+    }
 
-    void g1(const PathPoint &pp, double e, double f, const char *kind, bool force_wp = false)
+    void write_g1(const PathPoint &pp, double e, double f, const char *kind, bool force_wp, int layer, int wtool,
+                  const std::string &piece, const CsvExtra &cx)
     {
         std::ostringstream l;
         l << "G1 X" << fmt("%.3f", pp.world.x()) << " Y" << fmt("%.3f", pp.world.y()) << " Z" << fmt("%.3f", pp.world.z());
         if (m_poser.tilted()) {
             double Q = pp.P < 1e-6 && m_have_angles ? m_lastQ : pp.Q;
-            if (!m_have_angles || std::abs(pp.a - m_lastA) > 5e-5)
+            // AP10: compare with the last WRITTEN value, so that slowly changing (smoothed) angles cannot
+            // drift away from the G-code in steps below the threshold
+            if (!m_have_angles || std::abs(pp.a - m_lastA) > 5e-5) {
                 l << " A" << fmt("%.4f", pp.a);
-            if (!m_have_angles || std::abs(pp.b - m_lastB) > 5e-5)
+                m_lastA = pp.a;
+            }
+            if (!m_have_angles || std::abs(pp.b - m_lastB) > 5e-5) {
                 l << " B" << fmt("%.4f", pp.b);
-            if (!m_have_angles || std::abs(pp.P - m_lastP) > 5e-5)
+                m_lastB = pp.b;
+            }
+            if (!m_have_angles || std::abs(pp.P - m_lastP) > 5e-5) {
                 l << " P" << fmt("%.4f", pp.P);
-            if (!m_have_angles || std::abs(Q - m_lastQ) > 5e-5)
+                m_lastP = pp.P;
+            }
+            if (!m_have_angles || std::abs(Q - m_lastQ) > 5e-5) {
                 l << " Q" << fmt("%.4f", Q);
-            m_lastA = pp.a; m_lastB = pp.b; m_lastP = pp.P; m_lastQ = Q;
+                m_lastQ = Q;
+            }
             m_have_angles = true;
             st.max_bed_tilt  = std::max(st.max_bed_tilt, angle_deg(bed_normal(pp.a, pp.b), Vec3::UnitZ()));
             st.max_head_tilt = std::max(st.max_head_tilt, pp.P);
@@ -195,77 +302,234 @@ public:
             l << " E" << fmt("%.5f", e);
             if (e > 0)
                 st.e_total += e;
-            else
-                retracted += -e;
         }
         if (f > 0 && std::abs(f - m_lastF) > 0.5) {
             l << " F" << fmt("%.0f", f);
             m_lastF = f;
         }
-        line(l.str());
+        write_line(l.str());
         ++st.g1;
         // twin waypoint (thinned by distance, always on pose changes and forced points)
         bool keep = force_wp || wps.empty() || (pp.p_bed - wps.back().p_bed).norm() >= m_opt.twin_thin ||
                     std::abs(pp.a - wps.back().a) > 0.1 || std::abs(pp.b - wps.back().b) > 0.1 ||
-                    angle_deg(pp.n_bed, wps.back().n_bed) > 0.1 || wp_tool.back() != tool;
+                    angle_deg(pp.n_bed, wps.back().n_bed) > 0.1 || wp_tool.back() != wtool;
         if (keep) {
             wps.push_back(TwinWaypoint{pp.p_bed, pp.n_bed, pp.a, pp.b});
-            wp_tool.push_back(tool);
+            wp_tool.push_back(wtool);
             wp_line.push_back(line_no);
-            wp_layer.push_back(cur_layer);
+            wp_layer.push_back(layer);
             wp_forced.push_back(force_wp ? 1 : 0);
         } else {
-            m_pending      = TwinWaypoint{pp.p_bed, pp.n_bed, pp.a, pp.b};
-            m_pending_line = line_no;
-            m_has_pending  = true;
+            m_pending       = TwinWaypoint{pp.p_bed, pp.n_bed, pp.a, pp.b};
+            m_pending_line  = line_no;
+            m_pending_layer = layer;
+            m_has_pending   = true;
         }
         if (keep)
             m_has_pending = false;
-        if (want_csv)
-            csv << line_no << ',' << csv_piece << ',' << kind << ',' << pp.p_bed.x() << ',' << pp.p_bed.y() << ',' << pp.p_bed.z() << ','
+        m_wtool = wtool;
+        if (want_csv) {
+            const PathPoint &tg = cx.target ? *cx.target : pp;
+            csv << line_no << ',' << piece << ',' << kind << ',' << pp.p_bed.x() << ',' << pp.p_bed.y() << ',' << pp.p_bed.z() << ','
                 << pp.n_bed.x() << ',' << pp.n_bed.y() << ',' << pp.n_bed.z() << ',' << pp.a << ',' << pp.b << ',' << pp.world.x()
-                << ',' << pp.world.y() << ',' << pp.world.z() << ',' << pp.P << ',' << pp.Q << ',' << e << ',' << f << '\n';
-        last    = pp;
-        has_pos = true;
+                << ',' << pp.world.y() << ',' << pp.world.z() << ',' << pp.P << ',' << pp.Q << ',' << e << ',' << f << ','
+                // AP10 columns: nominal time, AP8 target pose, deviation of the tool axis, feed factor
+                << cx.t << ',' << tg.a << ',' << tg.b << ',' << tg.P << ',' << tg.Q << ',' << tg.n_bed.x() << ',' << tg.n_bed.y() << ','
+                << tg.n_bed.z() << ',' << cx.dev << ',' << cx.scale << '\n';
+        }
     }
-    void flush_waypoint()
+    void write_flush_waypoint()
     {
         if (m_has_pending) {
             wps.push_back(m_pending);
-            wp_tool.push_back(tool);
+            wp_tool.push_back(m_wtool);
             wp_line.push_back(m_pending_line);
-            wp_layer.push_back(cur_layer);
+            wp_layer.push_back(m_pending_layer);
             wp_forced.push_back(1);
             m_has_pending = false;
         }
     }
-    void extrude_only(double e, double f)
-    {
-        std::ostringstream l;
-        l << "G1 E" << fmt("%.5f", e);
-        if (f > 0) {
-            l << " F" << fmt("%.0f", f);
-            m_lastF = f;
-        }
-        line(l.str());
-        if (e < 0)
-            retracted += -e;
-        else
-            retracted = std::max(0.0, retracted - e);
-    }
-    void reset_feed() { m_lastF = -1; }
-    // after D5X_PARK_BED / D5X_TILT OFF the machine is at 0 deg: write all angle words on the next G1
-    void reset_angles() { m_have_angles = false; }
 
-private:
     const Poser            &m_poser;
     const TiltSliceOptions &m_opt;
+    std::vector<Rec>        m_recs;
     bool                    m_have_angles = false;
     double                  m_lastA = 0, m_lastB = 0, m_lastP = 0, m_lastQ = 0, m_lastF = -1;
     bool                    m_has_pending = false;
     TwinWaypoint            m_pending;
-    size_t                  m_pending_line = 0;
+    size_t                  m_pending_line  = 0;
+    int                     m_pending_layer = 0;
+    int                     m_wtool         = 0;
 };
+
+bool is_hard_boundary(const std::string &t)
+{
+    if (t.rfind("D5X_TILT", 0) == 0 || t.rfind("D5X_PARK_BED", 0) == 0)
+        return true;
+    // tool change T0..T7
+    return t.size() == 2 && t[0] == 'T' && t[1] >= '0' && t[1] <= '9';
+}
+
+void Emitter::finalize(DynamicSetup *dyn)
+{
+    st.max_bed_tilt  = 0;
+    st.max_head_tilt = 0;
+    st.bed_limits_ok = true;
+    const bool dynamic = dyn != nullptr && m_poser.tilted();
+    // ---------------------------------------------------------------- AP8: replay unchanged
+    auto replay_marker = [&](const Rec &r) {
+        switch (r.kind) {
+        case Rec::Text: write_line(r.text); break;
+        case Rec::ExtrudeOnly: write_extrude_only(r.e, r.f); break;
+        case Rec::ResetFeed: m_lastF = -1; break;
+        case Rec::ResetAngles: m_have_angles = false; break;
+        case Rec::FlushWp: write_flush_waypoint(); break;
+        case Rec::Move: break;
+        }
+    };
+    if (!dynamic) {
+        for (const Rec &r : m_recs) {
+            if (r.kind == Rec::Move)
+                write_g1(r.pp, r.e, r.f, r.what, r.force_wp, r.layer, r.tool, r.piece, CsvExtra());
+            else
+                replay_marker(r);
+        }
+        return;
+    }
+    // ---------------------------------------------------------------- AP10: dynamic tilting
+    const Rtcp &rtcp = m_poser.rtcp();
+    std::vector<DynPoint> dp;
+    std::vector<size_t>   rec_of; // record index of each point
+    bool boundary = true;
+    double last_feed = m_opt.join_feed / 60.0;
+    for (size_t i = 0; i < m_recs.size(); ++i) {
+        const Rec &r = m_recs[i];
+        if ((r.kind == Rec::Text && is_hard_boundary(r.text)) || r.kind == Rec::ResetAngles) {
+            boundary = true;
+            continue;
+        }
+        if (r.kind != Rec::Move)
+            continue;
+        DynPoint p;
+        p.p_bed = r.pp.p_bed;
+        p.A     = r.pp.a;
+        p.B     = r.pp.b;
+        p.I     = r.pp.axis_world.x();
+        p.J     = r.pp.axis_world.y();
+        p.n_bed = r.pp.n_bed;
+        p.len   = (boundary || dp.empty()) ? 0.0 : (r.pp.p_bed - dp.back().p_bed).norm();
+        if (r.f > 0)
+            last_feed = r.f / 60.0;
+        p.feed          = last_feed;
+        p.extrude       = r.e > 1e-9;
+        p.segment_start = boundary;
+        boundary        = false;
+        dp.push_back(p);
+        rec_of.push_back(i);
+    }
+    const DynamicResult res = smooth_tilt_dynamics(rtcp, dp, dyn->limits, dyn->settings);
+    dyn->report = res.report;
+    if (!res.ok) {
+        // keep the AP8 program (angles per layer); the firmware limits the angle steps itself
+        dyn->report["fallback"] = "AP8 output (per-layer angles): " + res.error;
+        dyn->applied            = false;
+        for (const Rec &r : m_recs) {
+            if (r.kind == Rec::Move)
+                write_g1(r.pp, r.e, r.f, r.what, r.force_wp, r.layer, r.tool, r.piece, CsvExtra());
+            else
+                replay_marker(r);
+        }
+        return;
+    }
+    dyn->applied = true;
+    // pose from the smoothed channels (RTCP exact for the bed-frame point)
+    auto pose_of = [&](const Vec3 &p_bed, const std::array<double, 4> &c) {
+        PathPoint pp;
+        pp.p_bed          = p_bed;
+        pp.a              = c[0];
+        pp.b              = c[1];
+        const BedPose bp  = rtcp.bed().pose(c[0], c[1]);
+        pp.axis_world     = ij_to_axis(c[2], c[3]);
+        const auto pq     = axis_to_pq(pp.axis_world);
+        pp.P              = pq.first;
+        pp.Q              = pq.second;
+        pp.world          = bp.p + bp.R * p_bed;
+        pp.n_bed          = (bp.R.transpose() * pp.axis_world).normalized();
+        pp.bed_ok         = bp.ok;
+        return pp;
+    };
+    st.max_dev = st.max_axis_dev = st.max_angle_step = 0;
+    size_t extra = 0, subdivided = 0;
+    PathPoint prev;
+    size_t    j = 0; // point index
+    for (size_t i = 0; i < m_recs.size(); ++i) {
+        const Rec &r = m_recs[i];
+        if (r.kind != Rec::Move) {
+            replay_marker(r);
+            continue;
+        }
+        const std::array<double, 4> c = {res.A[j], res.B[j], res.I[j], res.J[j]};
+        const PathPoint S             = pose_of(r.pp.p_bed, c);
+        const double    f_out         = r.f > 0 ? r.f * res.feed_scale[j] : r.f;
+        CsvExtra        cx;
+        cx.t      = res.t[j];
+        cx.scale  = res.feed_scale[j];
+        cx.dev    = res.dev_deg[j];
+        cx.target = &r.pp;
+        if (dp[j].segment_start || j == 0) {
+            write_g1(S, r.e, f_out, r.what, r.force_wp, r.layer, r.tool, r.piece, cx);
+        } else {
+            // subdivide until the firmware interpolation (I3, AP9-F3) stays within the tolerances
+            const double t0 = res.t[j - 1], t1 = res.t[j];
+            const Vec3   p0 = prev.p_bed, p1 = r.pp.p_bed;
+            auto point = [&](double u) { return pose_of((1.0 - u) * p0 + u * p1, res.at(t0 + u * (t1 - t0))); };
+            std::vector<std::pair<double, PathPoint>> pieces;
+            std::function<void(double, double, const PathPoint &, const PathPoint &, int)> rec =
+                [&](double u0, double u1, const PathPoint &A, const PathPoint &B, int depth) {
+                    const double um = 0.5 * (u0 + u1);
+                    const PathPoint M = point(um);
+                    double dev = 0, axdev = 0;
+                    interpolation_error(rtcp, A, B, 0.5, M, dev, axdev);
+                    const double dang = std::max({std::abs(A.a - B.a), std::abs(A.b - B.b), angle_deg(A.axis_world, B.axis_world)});
+                    if ((dang > m_opt.angle_step_max || dev > m_opt.chord_tol || axdev > m_opt.axis_tol_deg) && depth < 16) {
+                        rec(u0, um, A, M, depth + 1);
+                        rec(um, u1, M, B, depth + 1);
+                        return;
+                    }
+                    if (dang > 1e-9) {
+                        for (double q : {0.25, 0.5, 0.75}) {
+                            double d2 = 0, a2 = 0;
+                            interpolation_error(rtcp, A, B, q, point(u0 + q * (u1 - u0)), d2, a2);
+                            st.max_dev      = std::max(st.max_dev, d2);
+                            st.max_axis_dev = std::max(st.max_axis_dev, a2);
+                        }
+                        st.max_angle_step = std::max(st.max_angle_step, dang);
+                    }
+                    pieces.emplace_back(u1, u1 >= 1.0 ? S : B);
+                };
+            rec(0.0, 1.0, prev, S, 0);
+            if (pieces.size() > 1) {
+                ++subdivided;
+                extra += pieces.size() - 1;
+            }
+            double u_prev = 0.0;
+            for (size_t q = 0; q < pieces.size(); ++q) {
+                const double u1 = pieces[q].first;
+                CsvExtra     cq = cx;
+                cq.t            = t0 + u1 * (t1 - t0);
+                write_g1(pieces[q].second, r.e * (u1 - u_prev), f_out, r.what, r.force_wp && q + 1 == pieces.size(), r.layer, r.tool,
+                         r.piece, cq);
+                u_prev = u1;
+            }
+        }
+        prev = S;
+        ++j;
+    }
+    st.subdivided_moves += subdivided;
+    st.extra_points += extra;
+    dyn->report["subdivided_moves"] = subdivided;
+    dyn->report["extra_points"]     = extra;
+}
 
 // Deviation of the firmware interpolation (I3 + AP9-F3) at fraction t between A and B from the intended point M.
 void interpolation_error(const Rtcp &rtcp, const PathPoint &A, const PathPoint &B, double t, const PathPoint &M, double &dev,
@@ -648,6 +912,28 @@ void upper_piece_overrides(DynamicPrintConfig &c, double layer_height)
     }
 }
 
+// Volume centroid of a closed mesh (bed frame).
+Vec3 mesh_centroid(const indexed_triangle_set &its)
+{
+    double V = 0.0;
+    Vec3   c = Vec3::Zero();
+    for (const auto &f : its.indices) {
+        const Vec3 a = its.vertices[f[0]].cast<double>(), b = its.vertices[f[1]].cast<double>(), d = its.vertices[f[2]].cast<double>();
+        const double v = a.dot(b.cross(d)) / 6.0;
+        V += v;
+        c += v * (a + b + d) / 4.0;
+    }
+    if (std::abs(V) < 1e-12) {
+        Vec3 mn = Vec3::Constant(1e30), mx = Vec3::Constant(-1e30);
+        for (const auto &p : its.vertices) {
+            mn = mn.cwiseMin(p.cast<double>());
+            mx = mx.cwiseMax(p.cast<double>());
+        }
+        return 0.5 * (mn + mx);
+    }
+    return c / V;
+}
+
 nlohmann::json vec_json(const Vec3 &v) { return {std::round(v.x() * 1e6) / 1e6, std::round(v.y() * 1e6) / 1e6, std::round(v.z() * 1e6) / 1e6}; }
 
 } // namespace
@@ -658,7 +944,7 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
     TiltSliceResult res;
     const auto      t_start = std::chrono::steady_clock::now();
     nlohmann::json &rep     = res.report;
-    rep["generator"]   = "D5XSlicer d5x_tilt_slice (AP8)";
+    rep["generator"]   = "D5XSlicer d5x_tilt_slice (AP8 + AP10 dynamic tilting)";
     rep["i3_version"]  = kI3Version;
     rep["object"]      = {{"id", plan.id}, {"name", plan.name}, {"verdict_i5", plan.verdict}};
 
@@ -712,6 +998,55 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
             warnings.push_back("I5 region " + std::to_string(plan.regions[k].id) +
                                ": residual overhang (supports_needed); tilted regions are printed without support");
     rep["warnings"] = warnings;
+
+    // ---- AP10: dynamic tilting - limits (I1 + payload table of the twin) and E6 settings
+    DynamicSetup dyn_proto;
+    {
+        TiltLimits &L = dyn_proto.limits;
+        if (!opt.machine_json.empty())
+            L.apply_machine_json(opt.machine_json);
+        // payload = the finished part (conservative: full volume, solid)
+        const double density = opt.payload_density > 0 ? opt.payload_density : opt_float(base, "filament_density", 1.24);
+        const double mass_kg = mesh_volume * density * 1e-6;
+        const Vec3   com     = mesh_centroid(mesh_bed);
+        nlohmann::json dj = {{"enabled", opt.dynamic},
+                             {"payload", {{"mass_kg", mass_kg}, {"com_bed", vec_json(com)}, {"density_g_cm3", density},
+                                          {"note", "finished part, solid (conservative)"}}}};
+        if (!opt.tilt_limits_json.empty()) {
+            try {
+                const PayloadTable tab = PayloadTable::load(opt.tilt_limits_json);
+                double rate = 0, acc = 0;
+                if (tab.lookup(mass_kg, std::max(0.0, com.z()), std::hypot(com.x(), com.y()), rate, acc)) {
+                    dj["payload_table"] = {{"file", opt.tilt_limits_json}, {"tilt_rate_max", rate}, {"tilt_accel_max", acc},
+                                           {"twin", tab.meta.value("twin_version", std::string())}};
+                    if (rate <= 1e-6) {
+                        // the bed motors cannot tilt this payload at all (twin): never tilt (I3 3.4)
+                        if (want_tilt)
+                            fallback_reason = "payload " + fmt("%.2f", mass_kg) + " kg exceeds the bed motor limit of the twin (" +
+                                              opt.tilt_limits_json + ")";
+                    } else if (rate < L.bed_rate || acc < L.bed_accel) {
+                        L.bed_rate  = std::min(L.bed_rate, rate);
+                        L.bed_accel = std::min(L.bed_accel, acc);
+                        L.bed_jerk  = std::min(L.bed_jerk, 10.0 * L.bed_accel);
+                        L.source += " + payload table of the twin";
+                    }
+                }
+            } catch (const std::exception &e) {
+                rep["warnings"].push_back(std::string("tilt limit table not used: ") + e.what());
+            }
+        }
+        DynamicSettings S = DynamicSettings::from_quality(opt.quality);
+        if (opt.smooth_time > 0)
+            S.smooth_time = opt.smooth_time;
+        if (opt.rate_fraction > 0)
+            S.rate_fraction = opt.rate_fraction;
+        if (opt.max_dev_deg > 0)
+            S.max_dev_deg = opt.max_dev_deg;
+        dyn_proto.settings = S;
+        dj["limits"]       = L.to_json();
+        dj["settings"]     = S.to_json();
+        rep["dynamic"]     = dj;
+    }
 
     // ================================================================ build the pieces
     std::vector<Piece> pieces;
@@ -1000,6 +1335,7 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
     };
 
     std::string header_twin;
+    std::string header_dyn;
     if (want_tilt && fallback_reason.empty() && !slice_pieces(pieces, false)) {
         // fallback_reason set by slice_pieces
     }
@@ -1025,7 +1361,16 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
             Emitter em(poser, opt);
             em.want_csv = true;
             emit_program(pieces, poser, em);
+            DynamicSetup dset          = dyn_proto;
+            dset.settings.bed_tilt_max = cap + 1e-6;
+            em.finalize(opt.dynamic ? &dset : nullptr);
             nlohmann::json cj = {{"bed_tilt_cap_deg", cap}, {"stats", stats_json(em.st)}};
+            if (opt.dynamic) {
+                cj["dynamic"] = {{"applied", dset.applied},
+                                 {"peaks_smoothed", dset.report.value("peaks_smoothed", nlohmann::json())},
+                                 {"max_deviation_deg", dset.report.value("max_deviation_deg", nlohmann::json())},
+                                 {"fallback", dset.report.value("fallback", std::string())}};
+            }
             bool ok = em.st.bed_limits_ok;
             if (!ok)
                 cj["rejected_by"] = "slicer bed limits (3-PRS stroke/strut/tilt)";
@@ -1061,6 +1406,20 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
             if (ok) {
                 accepted         = true;
                 res.bed_tilt_cap = cap;
+                if (opt.dynamic) {
+                    for (auto it = dset.report.begin(); it != dset.report.end(); ++it)
+                        rep["dynamic"][it.key()] = it.value();
+                    rep["dynamic"]["applied"] = dset.applied;
+                    const nlohmann::json pk  = dset.report.value("peaks_smoothed", nlohmann::json::object());
+                    const nlohmann::json st_ = dset.report.value("smooth_time_s", nlohmann::json::object());
+                    const nlohmann::json dv  = dset.report.value("max_deviation_deg", nlohmann::json::object());
+                    header_dyn = "; D5X dynamic tilting: " + std::string(dset.applied ? "ON" : "OFF (AP8 angles per layer)") +
+                                 ", quality " + fmt("%.2f", dset.settings.quality) + ", filter T1 " + fmt("%.2f", st_.value("min", 0.0)) +
+                                 ".." + fmt("%.2f", st_.value("max", 0.0)) + " s, bed " + fmt("%.2f", pk.value("bed_tilt_rate_deg_s", 0.0)) +
+                                 " deg/s " + fmt("%.1f", pk.value("bed_tilt_accel_deg_s2", 0.0)) + " deg/s2, head " +
+                                 fmt("%.2f", pk.value("head_tilt_rate_deg_s", 0.0)) + " deg/s, max axis deviation " +
+                                 fmt("%.2f", dv.value("extrusion", 0.0)) + " deg";
+                }
                 body             = em.out.str();
                 acc_stats        = em.st;
                 acc_csv          = em.csv.str();
@@ -1095,6 +1454,7 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
         Emitter em(poser, opt);
         em.want_csv = true;
         emit_program(flat, poser, em);
+        em.finalize(nullptr);
         nlohmann::json tj;
         const bool tw = twin_check(em, tj);
         rep["flat_twin"] = tj;
@@ -1114,7 +1474,7 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
 
     // ================================================================ assemble
     std::ostringstream g;
-    g << "; generated by D5XSlicer d5x_tilt_slice (AP8, OrcaSlicer 2.5.3 pipeline per piece)\n";
+    g << "; generated by D5XSlicer d5x_tilt_slice (AP8 + AP10, OrcaSlicer 2.5.3 pipeline per piece)\n";
     g << "; D5X_I3_VERSION " << kI3Version << "\n";
     g << "; X Y Z = nozzle tip (TCP) in machine WORLD coordinates (RTCP of the 3-PRS bed applied by the slicer),\n";
     g << "; A B = bed angles (A about X, then B about Y, deg), P Q = head tilt / azimuth (deg), F = speed relative to the bed\n";
@@ -1128,11 +1488,15 @@ TiltSliceResult tilt_slice(const indexed_triangle_set &mesh_bed, const TiltObjec
         g << "; D5X tilt: OFF" << (res.fallback ? " (FALLBACK to 0 deg with support: " + res.fallback_reason + ")" : "") << "\n";
     }
     g << header_twin << "\n";
+    if (!header_dyn.empty())
+        g << header_dyn << "\n";
     g << "; D5X max bed tilt " << fmt("%.3f", acc_stats.max_bed_tilt) << " deg, max head tilt " << fmt("%.3f", acc_stats.max_head_tilt)
       << " deg, max interpolation error " << fmt("%.4f", acc_stats.max_dev) << " mm\n";
     g << body;
     res.gcode    = g.str();
-    res.path_csv = "line,piece,kind,x_bed,y_bed,z_bed,nx_bed,ny_bed,nz_bed,a,b,x_world,y_world,z_world,P,Q,e,f\n" + acc_csv;
+    res.path_csv = "line,piece,kind,x_bed,y_bed,z_bed,nx_bed,ny_bed,nz_bed,a,b,x_world,y_world,z_world,P,Q,e,f,"
+                   "t_nominal,a_target,b_target,P_target,Q_target,nx_target,ny_target,nz_target,dev_deg,feed_scale\n" +
+                   acc_csv;
     res.pieces.clear();
     nlohmann::json pj = nlohmann::json::array();
     for (const auto &pc : pieces) {

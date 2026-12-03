@@ -15,6 +15,9 @@
 //     rejected the next split is tried (less bed, more head), and if none passes the object falls back
 //     to 0 deg with normal support (I3 section 3.4);
 //  5. write I3 G-code (D5X_TILT ON/OFF, A B P Q, D5X_PARK_BED before tool changes).
+// AP10 (dynamic tilting, R1-F14): between steps 3 and 4 the angle profiles are smoothed over the print
+// time (dynamics/TiltDynamics.hpp): bed and head tilt continuously while printing instead of stepping
+// once per layer, within the tilt rate/acceleration/jerk and slider limits of I1 and the twin.
 #pragma once
 
 #include <string>
@@ -23,6 +26,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "d5x/dynamics/TiltDynamics.hpp"
 #include "d5x/kinematics/D5XKinematics.hpp"
 #include "d5x/tilt/TiltGeometry.hpp"
 #include "d5x/tilt/TiltPlan.hpp"
@@ -61,6 +65,14 @@ struct TiltSliceOptions
     // default 45 deg) -> Orca support_threshold_angle = 90 - limit + 1
     double      overhang_limit  = 45.0;
     bool        supports_enabled = true; // E8: normal supports allowed (I5 settings.supports_enabled)
+    // AP10: dynamic tilting (R1-F14). false = AP8 output (bed/head angles change once per layer)
+    bool        dynamic          = true;
+    double      quality          = 0.5;  // E6: 0 = time .. 1 = quality (the CLI takes I5 settings.quality)
+    double      smooth_time      = -1;   // s, override of the filter width T1 (< 0: from quality)
+    double      rate_fraction    = -1;   // override of the planned fraction of the limits (< 0: from quality)
+    double      max_dev_deg      = -1;   // override of the allowed tool-axis deviation (< 0: from quality)
+    std::string tilt_limits_json;        // payload table of the twin (d5x_tilt_limits.json); empty: I1 limits only
+    double      payload_density  = -1;   // g/cm3 for the payload (< 0: filament_density of the profile)
 };
 
 struct PieceInfo

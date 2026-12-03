@@ -38,6 +38,14 @@ target_include_directories(d5x_kinematics SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/deps
 target_link_libraries(d5x_kinematics PUBLIC Eigen3::Eigen nlohmann_json)
 set_target_properties(d5x_kinematics PROPERTIES FOLDER "d5x")
 
+# AP10: dynamic tilting - smooth angle profiles over the print time (Eigen + nlohmann only, no libslic3r).
+add_library(d5x_dynamics STATIC
+    dynamics/TiltDynamics.hpp
+    dynamics/TiltDynamics.cpp
+)
+target_link_libraries(d5x_dynamics PUBLIC d5x_kinematics)
+set_target_properties(d5x_dynamics PROPERTIES FOLDER "d5x")
+
 # d5x_tilt: tilted regions, Orca run per region, twin client, I3 writer (links libslic3r).
 add_library(d5x_tilt STATIC
     tilt/TiltPlan.hpp
@@ -52,7 +60,7 @@ add_library(d5x_tilt STATIC
     tilt/TiltSlicer.cpp
     tilt/TestModels.hpp
 )
-target_link_libraries(d5x_tilt PUBLIC d5x_kinematics libslic3r boost_headeronly libcurl nlohmann_json)
+target_link_libraries(d5x_tilt PUBLIC d5x_kinematics d5x_dynamics libslic3r boost_headeronly libcurl nlohmann_json)
 target_compile_definitions(d5x_tilt PUBLIC -DBOOST_ALL_NO_LIB -DBOOST_USE_WINAPI_VERSION=0x602 -DBOOST_SYSTEM_USE_UTF8)
 set_target_properties(d5x_tilt PROPERTIES FOLDER "d5x")
 
@@ -71,6 +79,13 @@ set_target_properties(d5x_kinematics_test PROPERTIES FOLDER "d5x")
 add_test(NAME d5x_kinematics COMMAND d5x_kinematics_test
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kinematics_reference.json
     ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json)
+
+add_executable(d5x_dynamics_test tests/test_dynamics.cpp)
+target_link_libraries(d5x_dynamics_test PRIVATE d5x_dynamics)
+set_target_properties(d5x_dynamics_test PROPERTIES FOLDER "d5x")
+add_test(NAME d5x_dynamics COMMAND d5x_dynamics_test
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_tilt_limits.json)
 
 add_executable(d5x_tilt_test tests/test_tilt.cpp tools/nanosvg_impl.cpp)
 target_link_libraries(d5x_tilt_test PRIVATE d5x_tilt OpenSSL::SSL OpenSSL::Crypto)

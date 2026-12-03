@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - command line tool for tilt slicing with I3 output (AP8).
+// D5XSlicer (D5X-TC) - command line tool for tilt slicing with I3 output (AP8, AP10).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Usage:
@@ -9,6 +9,10 @@
 //                  [--twin <url> | --no-twin] [--no-collision] [--allow-unchecked] [--force-fallback]
 //                  [--twin-step mm] [--twin-spacing mm] [--collision-stride n] [--chord-tol mm] [--bed-margin deg]
 //                  [--resources <dir>] [--no-tilt] [--set key=value ...]
+//                  AP10 dynamic tilting: [--no-dynamic] [--quality 0..1] [--tilt-limits <d5x_tilt_limits.json> | --no-tilt-limits]
+//                  [--smooth-time s] [--rate-fraction f] [--max-dev deg] [--payload-density g/cm3]
+//                  (default: dynamic on, quality from the I5 plan (settings.quality) or 0.5, tilt limit table of the twin
+//                  from resources/d5x/machine/d5x_tilt_limits.json when present)
 // The settings file is a resolved Orca configuration, e.g. written by
 //   orca-slicer --load-settings "<D5X machine>;<D5X process>" --load-filaments "<filament>" --export-settings settings.json ...
 // Exit code: 0 ok (tilted or flat), 3 fallback to 0 deg with support, 1 error, 2 usage.
@@ -58,7 +62,7 @@ int main(int argc, char **argv)
 {
     boost::nowide::args a(argc, argv);
     std::string model, plan_file, out, report, csv, write_model, knee, resources;
-    bool        knee_plan = false, no_tilt = false;
+    bool        knee_plan = false, no_tilt = false, quality_given = false, no_limits = false;
     int         object_id = -1;
     TiltSliceOptions opt;
     for (int i = 1; i < argc; ++i) {
@@ -93,6 +97,18 @@ int main(int argc, char **argv)
         else if (k == "--chord-tol") opt.chord_tol = std::atof(next().c_str());
         else if (k == "--bed-margin") opt.bed_tilt_margin = std::atof(next().c_str());
         else if (k == "--no-tilt") no_tilt = true;
+        else if (k == "--no-dynamic") opt.dynamic = false;
+        else if (k == "--dynamic") {
+            const std::string v = next();
+            opt.dynamic = !(v == "off" || v == "0" || v == "false");
+        }
+        else if (k == "--quality") { opt.quality = std::clamp(std::atof(next().c_str()), 0.0, 1.0); quality_given = true; }
+        else if (k == "--smooth-time") opt.smooth_time = std::atof(next().c_str());
+        else if (k == "--rate-fraction") opt.rate_fraction = std::atof(next().c_str());
+        else if (k == "--max-dev") opt.max_dev_deg = std::atof(next().c_str());
+        else if (k == "--tilt-limits") opt.tilt_limits_json = next();
+        else if (k == "--no-tilt-limits") no_limits = true;
+        else if (k == "--payload-density") opt.payload_density = std::atof(next().c_str());
         else if (k == "--set") {
             const std::string kv = next();
             const size_t      eq = kv.find('=');
@@ -124,6 +140,18 @@ int main(int argc, char **argv)
             resources = fs::exists(here, ec) ? here.string() : std::string(D5X_SOURCE_RESOURCES);
         }
         set_resources_dir(resources);
+        // AP10: payload table of the twin (bed tilt limits over the part mass), next to the machine description
+        if (opt.tilt_limits_json.empty() && !no_limits) {
+            boost::system::error_code ec;
+            for (const fs::path &cand : {fs::path(resources) / "d5x" / "machine" / "d5x_tilt_limits.json",
+                                         fs::path(D5X_SOURCE_RESOURCES) / "d5x" / "machine" / "d5x_tilt_limits.json"})
+                if (fs::exists(cand, ec)) {
+                    opt.tilt_limits_json = cand.string();
+                    break;
+                }
+        }
+        if (no_limits)
+            opt.tilt_limits_json.clear();
     }
 
     // ---- model (bed frame)
@@ -179,6 +207,8 @@ int main(int argc, char **argv)
                 no_tilt = true;
             opt.overhang_limit   = plan.overhang_limit;
             opt.supports_enabled = plan.supports_enabled;
+            if (!quality_given)
+                opt.quality = std::clamp(plan.quality_vs_time, 0.0, 1.0); // E6 slider of the analysis (AP7)
             // the plan refers to the part at its bed position: warn if the model does not match
             if (op.bbox_bed.size() == 6) {
                 float mn[3] = {1e30f, 1e30f, 1e30f}, mx[3] = {-1e30f, -1e30f, -1e30f};
@@ -218,6 +248,15 @@ int main(int argc, char **argv)
         write_file(csv, r.path_csv);
     std::cout << "d5x_tilt_slice: " << (r.tilted ? "tilted" : (r.fallback ? "FALLBACK 0 deg + support" : "flat")) << ", "
               << r.pieces.size() << " pieces, bed cap " << r.bed_tilt_cap << " deg -> " << out << "\n";
+    if (r.tilted && r.report.contains("dynamic")) {
+        const auto &d = r.report["dynamic"];
+        std::cout << "  dynamic tilting: " << (d.value("applied", false) ? "ON" : "OFF") << ", quality " << opt.quality;
+        if (d.contains("peaks_smoothed"))
+            std::cout << ", bed " << d["peaks_smoothed"].value("bed_tilt_rate_deg_s", 0.0) << " deg/s, head "
+                      << d["peaks_smoothed"].value("head_tilt_rate_deg_s", 0.0) << " deg/s, max deviation "
+                      << d["max_deviation_deg"].value("extrusion", 0.0) << " deg";
+        std::cout << "\n";
+    }
     if (r.fallback)
         std::cout << "  fallback reason: " << r.fallback_reason << "\n";
     return r.fallback ? 3 : 0;

@@ -53,3 +53,15 @@ aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`
 - Sichtbare Texte mit `_L()`/`_u8L()` markieren und die Datei in `localization/i18n/list.txt`
   eintragen (Orca-Regel, siehe `AGENTS.md`); dieser Eintrag ist eine Änderung an einer Orca-Datei
   und kommt in `UPSTREAM.md`.
+
+### AP10: dynamisches Kippen (Beschreibung: `docs/d5x/KIPP_SLICING.md`, Abschnitt AP10)
+| Datei | Zweck |
+| --- | --- |
+| `dynamics/TiltDynamics.hpp/.cpp` | Bibliothek `d5x_dynamics` (nur Eigen + nlohmann): Glättung der Winkelkanäle A/B/I/J über der Druckzeit (dreifacher gleitender Mittelwert), Grenzen (I1 + Zuladungstabelle), Abweichungskontrolle, Verlangsamung, Regler E6 |
+| `tilt/TiltSlicer.cpp` | Emitter zeichnet auf und schreibt in `finalize()` – AP8 unverändert oder dynamisch (RTCP neu, Unterteilung nach Interpolationsfehler) |
+| `tools/make_tilt_limits.py` | Zuladungstabelle des Twins → `resources/d5x/machine/d5x_tilt_limits.json` |
+| `tools/ap10_twin_eval.py` | Auswertung eines mit der Firmware geplanten Drucks im Twin (Düsenabweichung, Raten, Ruck, Fluss, Motorlast, Kollision) |
+| `tools/make_ap10_figures.py` | Bilder des AP10-Ergebnisses |
+| `tools/make_ap10_testbody.py` | Prüfkörper PK-AP10 (Säule, 45°-Knie, Kuppel) + I5-Plan |
+| `tests/test_dynamics.cpp` | CTest `d5x_dynamics`: Glättung, Grenzen, Regler, harte Grenzen, Verlangsamung, Zuladungstabelle |
+| `tests/test_tilt.cpp` | zusätzlich: AP8- gegen AP10-Ausgabe (Kippen beim Drucken, gleiche Bahn/gleiches Material, Grenzen, Regler) |
