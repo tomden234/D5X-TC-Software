@@ -20,3 +20,11 @@ Regeln:
   der Test zusätzlich, dass die Kopie inhaltlich gleich der Quelle ist.
 - Git speichert die Dateien mit LF; mit `core.autocrlf=true` stehen sie in der Arbeitskopie mit
   CRLF. Der Test vergleicht deshalb den JSON-Inhalt, nicht die Bytes.
+
+## d5x_tilt_limits.json (AP10, keine I1-Datei)
+Größte Kipprate des Betts über der Zuladung (Masse, Schwerpunkthöhe und -radius des gedruckten Teils),
+berechnet mit der inversen Dynamik des Digital Twins (DT2) von `src/d5x/tools/make_tilt_limits.py`
+(Bett kippt 0 → 30° → 0 in 4 Richtungen, Auslastung der Bettmotoren ≤ 1 mit Sicherheit 2). Der
+Kipp-Slicer nimmt min(I1 `dynamics.planner.tilt_rate_max`, Tabellenwert); eine Zuladung, die das Bett
+nicht mehr kippen kann (Tabellenwert 0), führt zum Rückfall auf 0° mit Support. Die Bettmotordaten sind
+Platzhalter (DT1-F2, `assumed`); nach neuen Motordaten oder einer neuen Stückliste die Tabelle neu rechnen.

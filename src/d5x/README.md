@@ -30,6 +30,26 @@ mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM
 | `tools/d5x_multinozzle_report.cpp` | AP11: `d5x_multinozzle_report <datei.gcode>` – JSON-Bericht (Wechsel, Minimum, Zeit/Abfall, kombinierte Schichten je Werkzeug, Höhenregel) |
 | `tools/mn_cli_compare.py`, `tools/mn_figures.py` | AP11: Vergleich Einzeldüse/Mehrdüse über die Orca-Kommandozeile mit dem echten Profil; Bilder (Schichtplan, Vorschau-Schnitt, Vergleich) aus G-Code |
 
+### AP8: Kipp-Slicing und I3-G-Code (Beschreibung: `docs/d5x/KIPP_SLICING.md`)
+| Datei | Zweck |
+| --- | --- |
+| `kinematics/D5XKinematics.hpp/.cpp` | Bibliothek `d5x_kinematics` (nur Eigen + nlohmann): 3-PRS-Bett geschlossen gelöst, RTCP Bett ↔ Welt, Kopfwinkel P/Q, Aufteilung Bett/Kopf (R1-F9), Lesen von I1 |
+| `tilt/TiltPlan.hpp/.cpp` | Kippplan aus dem Analysebericht I5 (Stub-Schema `tilt/i5_stub/`, AP7 maßgeblich) |
+| `tilt/TiltGeometry.hpp/.cpp` | Ebenenschnitte, Unterteilung, Fächer-Übergang (Scharnier, Polarabbildung), Volumen |
+| `tilt/OrcaRegionRunner.hpp/.cpp` | Orca-Pipeline je Stück im eigenen System, G-Code-Parser |
+| `tilt/TwinClient.hpp/.cpp` | HTTP-Client für den Twin-Dienst (`/health`, `/reachable_path`), libcurl |
+| `tilt/TiltSlicer.hpp/.cpp` | Ablauf: Stücke, Posen, Unterteilung nach Interpolationsfehler, Twin-Prüfung, Rückfall, I3-Ausgabe |
+| `tilt/TestModels.hpp` | Testmodell „Knie“ (Säule mit 45°-Knick) |
+| `tilt/i5_stub/` | Schema-Entwurf I5 (Stub) und Beispielpläne |
+| `tools/d5x_tilt_slice.cpp` | Kommandozeilenwerkzeug `d5x_tilt_slice` (liegt nach dem Build neben `orca-slicer.exe`) |
+| `tools/make_kinematics_reference.py` | Referenzdaten aus dem Python-Twin für `d5x_kinematics_test` |
+| `tools/make_ap8_figures.py` | Bilder (Schichten, Achsverläufe, Pose im Twin) |
+| `tests/test_kinematics.cpp` | CTest `d5x_kinematics`: RTCP gegen den Twin (400 Posen, < 0,01 mm) |
+| `tests/test_tilt.cpp` | CTest `d5x_tilt`: Geometrie, Zerlegung, Parser, I3-Ausgabe Ende-zu-Ende, Rückfall, Materialbilanz |
+| `tests/i3_roundtrip.py` | Rundlauf I3-G-Code → Twin → Abweichung der Düsenspitze (< 0,1 mm) |
+| `tests/data/` | Twin-Referenzdaten, exportierte Orca-Einstellungen des D5X-Profils (0,20 mm, PLA) |
+
+
 `d5x_core` wird in AP0 noch nicht in das Programm gelinkt. Das erste Paket, das Code daraus
 aufruft, ergänzt die Verlinkung (eine markierte Zeile, Eintrag in `UPSTREAM.md`).
 
@@ -44,3 +64,15 @@ seine Catch2-Tests liegen in `tests/d5x/multinozzle/` (Beschreibung: `docs/d5x/M
 - Sichtbare Texte mit `_L()`/`_u8L()` markieren und die Datei in `localization/i18n/list.txt`
   eintragen (Orca-Regel, siehe `AGENTS.md`); dieser Eintrag ist eine Änderung an einer Orca-Datei
   und kommt in `UPSTREAM.md`.
+
+### AP10: dynamisches Kippen (Beschreibung: `docs/d5x/KIPP_SLICING.md`, Abschnitt AP10)
+| Datei | Zweck |
+| --- | --- |
+| `dynamics/TiltDynamics.hpp/.cpp` | Bibliothek `d5x_dynamics` (nur Eigen + nlohmann): Glättung der Winkelkanäle A/B/I/J über der Druckzeit (dreifacher gleitender Mittelwert), Grenzen (I1 + Zuladungstabelle), Abweichungskontrolle, Verlangsamung, Regler E6 |
+| `tilt/TiltSlicer.cpp` | Emitter zeichnet auf und schreibt in `finalize()` – AP8 unverändert oder dynamisch (RTCP neu, Unterteilung nach Interpolationsfehler) |
+| `tools/make_tilt_limits.py` | Zuladungstabelle des Twins → `resources/d5x/machine/d5x_tilt_limits.json` |
+| `tools/ap10_twin_eval.py` | Auswertung eines mit der Firmware geplanten Drucks im Twin (Düsenabweichung, Raten, Ruck, Fluss, Motorlast, Kollision) |
+| `tools/make_ap10_figures.py` | Bilder des AP10-Ergebnisses |
+| `tools/make_ap10_testbody.py` | Prüfkörper PK-AP10 (Säule, 45°-Knie, Kuppel) + I5-Plan |
+| `tests/test_dynamics.cpp` | CTest `d5x_dynamics`: Glättung, Grenzen, Regler, harte Grenzen, Verlangsamung, Zuladungstabelle |
+| `tests/test_tilt.cpp` | zusätzlich: AP8- gegen AP10-Ausgabe (Kippen beim Drucken, gleiche Bahn/gleiches Material, Grenzen, Regler) |

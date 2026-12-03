@@ -1,0 +1,28 @@
+{
+  "schema": "d5x-i5-analysis",
+  "version": "0.1-stub",
+  "generator": {"name": "AP8 hand-written stub (AP7 pending)", "version": "0.1", "date": "2026-12-02"},
+  "model": {"file": "knee_45_x.stl", "units": "mm", "frame": "bed"},
+  "settings": {"tilt_enabled": true, "overhang_limit_deg": 45, "quality_vs_time": 0.5, "bed_tilt_max_deg": 30, "head_tilt_source": "I1 target_head_tilt"},
+  "objects": [
+    {
+      "id": 0,
+      "name": "knee 12 x 12, 15 mm upright, 20 mm bent 45 deg towards +x",
+      "verdict": "tilt",
+      "overhangs": [{"area_mm2": 240.0, "max_angle_deg": 45.0, "z_range": [12.5, 29.1], "centroid": [13.0, 0.0, 21.0]}],
+      "regions": [
+        {"id": 0, "build_direction": [0, 0, 1], "verdict": "upright"},
+        {
+          "id": 1,
+          "tilt_deg": 45.0,
+          "azimuth_deg": 0.0,
+          "start": {"offset_mm": 12.4},
+          "transition": {"type": "fan"},
+          "split": {"bed_tilt_deg": 29.5, "head_tilt_deg": 15.5},
+          "verdict": "tilt"
+        }
+      ],
+      "collision": {"checked": false}
+    }
+  ]
+}

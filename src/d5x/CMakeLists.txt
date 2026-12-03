@@ -51,3 +51,72 @@ add_executable(d5x_multinozzle_report tools/d5x_multinozzle_report.cpp)
 target_link_libraries(d5x_multinozzle_report PRIVATE d5x_multinozzle)
 set_target_properties(d5x_multinozzle_report PROPERTIES FOLDER "d5x")
 # The Catch2 tests are in tests/d5x/multinozzle (they need Orca's test fixtures and Catch2).
+# ---------------------------------------------------------------------------------------------------
+# AP8: tilt slicing and I3 G-code (see docs/d5x/KIPP_SLICING.md)
+# d5x_kinematics: 3-PRS bed, RTCP, tilt split - Eigen + nlohmann only, no libslic3r.
+add_library(d5x_kinematics STATIC
+    kinematics/D5XKinematics.hpp
+    kinematics/D5XKinematics.cpp
+)
+target_include_directories(d5x_kinematics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# nlohmann headers are included as "nlohmann/json.hpp" (as in libslic3r)
+target_include_directories(d5x_kinematics SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/deps_src)
+target_link_libraries(d5x_kinematics PUBLIC Eigen3::Eigen nlohmann_json)
+set_target_properties(d5x_kinematics PROPERTIES FOLDER "d5x")
+
+# AP10: dynamic tilting - smooth angle profiles over the print time (Eigen + nlohmann only, no libslic3r).
+add_library(d5x_dynamics STATIC
+    dynamics/TiltDynamics.hpp
+    dynamics/TiltDynamics.cpp
+)
+target_link_libraries(d5x_dynamics PUBLIC d5x_kinematics)
+set_target_properties(d5x_dynamics PROPERTIES FOLDER "d5x")
+
+# d5x_tilt: tilted regions, Orca run per region, twin client, I3 writer (links libslic3r).
+add_library(d5x_tilt STATIC
+    tilt/TiltPlan.hpp
+    tilt/TiltPlan.cpp
+    tilt/TiltGeometry.hpp
+    tilt/TiltGeometry.cpp
+    tilt/OrcaRegionRunner.hpp
+    tilt/OrcaRegionRunner.cpp
+    tilt/TwinClient.hpp
+    tilt/TwinClient.cpp
+    tilt/TiltSlicer.hpp
+    tilt/TiltSlicer.cpp
+    tilt/TestModels.hpp
+)
+target_link_libraries(d5x_tilt PUBLIC d5x_kinematics d5x_dynamics libslic3r boost_headeronly libcurl nlohmann_json)
+target_compile_definitions(d5x_tilt PUBLIC -DBOOST_ALL_NO_LIB -DBOOST_USE_WINAPI_VERSION=0x602 -DBOOST_SYSTEM_USE_UTF8)
+set_target_properties(d5x_tilt PROPERTIES FOLDER "d5x")
+
+# Executables that link libslic3r go next to orca-slicer(.exe), where its runtime DLLs are.
+set(D5X_RUNTIME_DIR ${CMAKE_BINARY_DIR}/src)
+
+add_executable(d5x_tilt_slice tools/d5x_tilt_slice.cpp tools/nanosvg_impl.cpp)
+target_link_libraries(d5x_tilt_slice PRIVATE d5x_tilt OpenSSL::SSL OpenSSL::Crypto)
+target_compile_definitions(d5x_tilt_slice PRIVATE "D5X_SOURCE_RESOURCES=\"${CMAKE_SOURCE_DIR}/resources\"")
+set_target_properties(d5x_tilt_slice PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${D5X_RUNTIME_DIR})
+
+# Tests (no Catch2 needed): ctest --test-dir <build dir> -C Release -R "^d5x_" --output-on-failure
+add_executable(d5x_kinematics_test tests/test_kinematics.cpp)
+target_link_libraries(d5x_kinematics_test PRIVATE d5x_kinematics)
+set_target_properties(d5x_kinematics_test PROPERTIES FOLDER "d5x")
+add_test(NAME d5x_kinematics COMMAND d5x_kinematics_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/kinematics_reference.json
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json)
+
+add_executable(d5x_dynamics_test tests/test_dynamics.cpp)
+target_link_libraries(d5x_dynamics_test PRIVATE d5x_dynamics)
+set_target_properties(d5x_dynamics_test PROPERTIES FOLDER "d5x")
+add_test(NAME d5x_dynamics COMMAND d5x_dynamics_test
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_tilt_limits.json)
+
+add_executable(d5x_tilt_test tests/test_tilt.cpp tools/nanosvg_impl.cpp)
+target_link_libraries(d5x_tilt_test PRIVATE d5x_tilt OpenSSL::SSL OpenSSL::Crypto)
+target_compile_definitions(d5x_tilt_test PRIVATE "D5X_SOURCE_RESOURCES=\"${CMAKE_SOURCE_DIR}/resources\"")
+set_target_properties(d5x_tilt_test PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${D5X_RUNTIME_DIR})
+add_test(NAME d5x_tilt COMMAND d5x_tilt_test
+    ${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_settings_0.20mm_pla.json)

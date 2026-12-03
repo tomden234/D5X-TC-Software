@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d5x-tc.local/schemas/i5_analysis_stub.schema.json",
+  "title": "D5X-TC interface I5 - analysis report (STUB draft by AP8, AP7 is authoritative)",
+  "description": "Draft of the analysis report I5 (overhang, tilt angles, collision, verdict) as far as AP8 needs it. Written by AP8 while AP7 runs in parallel; AP7 defines the final schema. All coordinates in the BED frame of I1 (origin = bed centre on the print surface, z normal to the bed), mm and degrees. License AGPL-3.0.",
+  "type": "object",
+  "required": ["schema", "version", "objects"],
+  "properties": {
+    "schema": {"const": "d5x-i5-analysis"},
+    "version": {"type": "string", "description": "0.1-stub for this draft"},
+    "generator": {
+      "type": "object",
+      "description": "who wrote the report (AP7 analysis, test tool, ...)",
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "date": {"type": "string"}}
+    },
+    "model": {
+      "type": "object",
+      "properties": {"file": {"type": "string"}, "units": {"const": "mm"}, "frame": {"const": "bed"}}
+    },
+    "settings": {
+      "type": "object",
+      "description": "slicer settings the analysis used (ANTWORTEN E5-E8)",
+      "properties": {
+        "tilt_enabled": {"type": "boolean", "default": true, "description": "E7: tilting can be switched off"},
+        "overhang_limit_deg": {"type": "number", "default": 45, "description": "E7: overhang limit, default 45 deg"},
+        "quality_vs_time": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "E6 slider (0 = fast, 1 = quality)"},
+        "bed_tilt_max_deg": {"type": "number", "description": "limit used by the analysis (I1 bed.tilt_max)"},
+        "head_tilt_source": {"type": "string", "description": "e.g. twin tilt map or I1 target_head_tilt"}
+      }
+    },
+    "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}}
+  },
+  "$defs": {
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "object": {
+      "type": "object",
+      "required": ["id", "regions"],
+      "properties": {
+        "id": {"type": "integer"},
+        "name": {"type": "string"},
+        "verdict": {
+          "enum": ["tilt", "support", "unprintable"],
+          "description": "tilt = print with the region chain; support = print at 0 deg with normal support (E8); unprintable = neither works"
+        },
+        "overhangs": {
+          "type": "array",
+          "description": "overhang areas found by the analysis (informative for AP8)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "area_mm2": {"type": "number"},
+              "max_angle_deg": {"type": "number"},
+              "z_range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+              "centroid": {"$ref": "#/$defs/vec3"}
+            }
+          }
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/region"},
+          "description": "Chain of tilt regions. regions[0] starts on the bed with build direction [0,0,1]. Region k >= 1 starts at the layer plane x . d(k-1) = start.offset_mm of region k-1; the slicer inserts a transition between them."
+        },
+        "collision": {
+          "type": "object",
+          "description": "summary of the twin check done by the analysis (informative)",
+          "properties": {
+            "checked": {"type": "boolean"},
+            "ok": {"type": "boolean"},
+            "min_distance_mm": {"type": "number"},
+            "codes": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "integer"},
+        "build_direction": {"$ref": "#/$defs/vec3", "description": "unit vector in the bed frame = tool axis (pointing from the nozzle up) = normal of the layers of this region"},
+        "tilt_deg": {"type": "number", "description": "alternative to build_direction: angle of the build direction to the bed normal"},
+        "azimuth_deg": {"type": "number", "description": "alternative to build_direction: azimuth of the build direction (0 = +x, CCW)"},
+        "start": {
+          "type": "object",
+          "properties": {
+            "offset_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "k >= 1: offset of the start plane along the build direction of the previous region (plane x . d(k-1) = offset), snapped to its layer grid by the slicer"
+            }
+          }
+        },
+        "transition": {
+          "type": "object",
+          "properties": {
+            "type": {"enum": ["fan"], "description": "fan = layer planes rotate about a hinge line outside the part (no stair steps, no gaps, no double material)"},
+            "hinge_margin_mm": {"type": "number", "description": "distance of the hinge line from the part on the start plane; omitted or < 0 = automatic (keeps the wedge layer thickness inside the min/max layer height of the profile)"}
+          }
+        },
+        "split": {
+          "type": "object",
+          "description": "optional preferred bed/head split from the analysis; the slicer may choose a smaller bed share if the twin rejects it",
+          "properties": {"bed_tilt_deg": {"type": "number"}, "head_tilt_deg": {"type": "number"}}
+        },
+        "verdict": {"type": "string"}
+      }
+    }
+  }
+}
