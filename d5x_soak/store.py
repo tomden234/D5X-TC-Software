@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from datetime import datetime
@@ -108,3 +109,19 @@ def mem_free_gb() -> float:
     m.len = ctypes.sizeof(M)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
     return m.b / 2 ** 30
+
+
+def cpu_load(seconds: float = 5.0) -> float:
+    """Share of busy CPU time over the next seconds (0..1), 0 where it cannot be read. Checked before a run."""
+    if sys.platform != "win32":
+        return 0.0
+    import ctypes
+
+    def read():
+        t = [ctypes.c_ulonglong() for _ in range(3)]
+        ctypes.windll.kernel32.GetSystemTimes(*(ctypes.byref(x) for x in t))
+        return t[0].value, t[1].value + t[2].value      # idle, kernel (with idle) + user
+    i0, a0 = read()
+    time.sleep(seconds)
+    i1, a1 = read()
+    return 1.0 - (i1 - i0) / max(1, a1 - a0)

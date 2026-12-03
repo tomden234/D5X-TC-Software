@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import __version__, config, jobs, library, report, slicer, tune
 from .checks import TEXT, Checker, Finding, parse_i3
-from .store import Store, mem_free_gb, now, stop_reason
+from .store import Store, cpu_load, mem_free_gb, now, stop_reason
 
 CAUSE = {"dynamics": "Geschwindigkeit oder Beschleunigung zu hoch für die Motorkurve aus I1", "reach": "Auftrag oder Bahnplanung verlangt eine Pose außerhalb der Grenzen",
          "collision": "Bahn bringt Kopf, Bett oder Arm zu nah zusammen", "slicer_crash": "Slicer-Fehler, siehe slicer.log der Runde",
@@ -71,7 +71,8 @@ class Soak:
         while self.alive:
             self.st.write("heartbeat.json", {"zeit": now(), "t": time.time(), "run": self.run_id, "round": self.s["round"], "errors": self.s["errors"],
                                              "status": self.s["status"], "step": self.s.get("step")})
-            for _ in range(300):
+            until = time.monotonic() + 300      # a counter of sleeps drifts on a busy PC
+            while time.monotonic() < until:
                 if not self.alive:
                     return
                 time.sleep(1)
@@ -233,6 +234,9 @@ class Soak:
         (self.work / "STOP").unlink(missing_ok=True)
         (self.work / "PAUSE").unlink(missing_ok=True)
         self.log("start", seed=s["seed"], stunden=s["hours"], stufe=s["stage"], demo=self.demo, version=__version__, kollision=s["collision"])
+        load = cpu_load(5.0)
+        s["load_before"] = round(load, 2)
+        self.log("auslastung", cpu=round(load, 2), warnung="Rechner ist stark ausgelastet, Runden dauern länger" if load > 0.7 else None)
         if self.demo:
             self.known = {k for k in self.known if "demo" in k}
         threading.Thread(target=self.heartbeat, daemon=True).start()

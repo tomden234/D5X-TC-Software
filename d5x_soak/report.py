@@ -151,7 +151,7 @@ def protocol(st: Store) -> dict:
     body = ["<h1>Protokoll Dauerlauf</h1>", f"<p>{h(note)}</p>", "<table class=k>"] + [f"<tr><th>{h(a)}</th><td>{h(b)}</td></tr>" for a, b in sm] + ["</table><h2>Fehler</h2>"]
     if d["rows"]:
         body += ["<table><thead><tr>" + "".join(f"<th>{h(c)}</th>" for c in HEAD) + "</tr></thead><tbody>"]
-        body += ["<tr>" + "".join(f"<td{' class=n' if i in (7, 10) else ''}>{h(str(c))}</td>" for i, c in enumerate(r)) + "</tr>" for r in d["rows"]] + ["</tbody></table>"]
+        body += ["<tr>" + "".join(f"<td{' class=n' if i in (7, 8, 10) else ''}>{h(str(c))}</td>" for i, c in enumerate(r)) + "</tr>" for r in d["rows"]] + ["</tbody></table>"]
     else:
         body.append("<p>Keine Fehler gefunden.</p>")
     body += ["<h2>Diagramme</h2>"] + [f"<img src='{p}' alt='{p}'>" for p in pics]
@@ -164,6 +164,10 @@ def protocol(st: Store) -> dict:
                             st.path("PROTOKOLL.html").resolve().as_uri()], capture_output=True, timeout=90)
         except subprocess.TimeoutExpired:
             pass
+        for _ in range(60):                                # Edge may return before the file is written
+            if st.path("PROTOKOLL.pdf").exists() and st.path("PROTOKOLL.pdf").stat().st_size:
+                break
+            time.sleep(0.5)
         for _ in range(10):                                # Edge helpers need a moment to let go of the profile
             shutil.rmtree(st.path("edge"), ignore_errors=True)
             if not st.path("edge").exists():
