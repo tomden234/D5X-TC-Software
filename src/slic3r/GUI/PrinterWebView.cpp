@@ -30,7 +30,9 @@
 #include <wx/utils.h>
 #include <wx/webview.h>
 
+#ifdef D5X_ENABLE
 #include <algorithm> // D5X: std::equal (SpaceMouse forwarding)
+#endif
 #include <memory>
 #include <utility>
 
