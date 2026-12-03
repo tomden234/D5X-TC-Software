@@ -7,6 +7,12 @@ Stand AP1: `machine/` enthält eine unveränderte Kopie der Maschinenbeschreibun
 (`d5x_machine.json`, `schema.json`, siehe `machine/README.md`). Zur Laufzeit liest noch nichts
 aus diesem Ordner; `src/d5x/tools/make_profile_assets.py` und `tests/d5x/` nutzen die Kopie.
 
+Stand AP12: `cmyk/` enthält die Schemas `filamentsatz.schema.json` und `farbloesung.schema.json`
+(Arbeitsformate von AP12; Rezepte werden im AP4-Format `d5x.mix_recipes` ausgetauscht) sowie zwei
+Standard-Filamentsätze (`filamentsatz_cmykw_standard.json`,
+`filamentsatz_cmykw_rgb_standard.json`; Farben und Deckkraft angenommen, bis kalibriert).
+Beschreibung: `docs/d5x/CMYK_FARBDRUCK.md`.
+
 ## Hinweise
 - Orca installiert den ganzen Ordner `resources/` (siehe `install(DIRECTORY ...)` im
   Haupt-`CMakeLists.txt`). Dieser Ordner landet daher auch ohne `D5X_ENABLE` im Installationspaket;
