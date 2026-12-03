@@ -40,7 +40,7 @@ if (TARGET libslic3r)
     add_executable(d5x_segment_paint_test tests/test_segment_paint.cpp segmentation/SegmentPaint.cpp tools/nanosvg_impl.cpp)
     target_include_directories(d5x_segment_paint_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(d5x_segment_paint_test PRIVATE libslic3r)
-    set_target_properties(d5x_segment_paint_test PROPERTIES FOLDER "d5x")
+    set_target_properties(d5x_segment_paint_test PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src)
     add_test(NAME d5x_segment_paint COMMAND d5x_segment_paint_test)
 endif ()
 
