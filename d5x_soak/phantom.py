@@ -504,6 +504,11 @@ def main(cfg: dict, port: int = 7125, time_scale: float = 20.0, workdir: str | N
 
     from d5x_twin.moonraker_mock import _ws_impl
 
+    import sys
+
     wd = Path(workdir or (Path(cfg["workdir"]).parent / "phantom"))
+    if sys.stdout is None or sys.stderr is None:   # pythonw (start-menu app) has no console: uvicorn's logging needs a stream
+        wd.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(wd / "phantom.log", "a", encoding="utf-8", buffering=1)
     print(f"D5X Phantom-Drucker: http://127.0.0.1:{port}/  (im Slicer: Moonraker, 127.0.0.1:{port}), Ordner {wd}", flush=True)
     uvicorn.run(create_app(cfg, wd, time_scale), host="127.0.0.1", port=port, log_level="warning", ws=_ws_impl())
