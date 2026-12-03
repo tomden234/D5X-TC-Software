@@ -143,6 +143,9 @@ struct PrinterStatus
     bool   tilt_mode{false};
     bool   d5x_homed{false};
     double chamber_temp_max{55.0};
+    // AP13 pellet counter of the prime station (save_variables), -1 = not reported
+    long   station_count{-1};
+    long   station_limit{-1};
     double eventtime{0.0};
 
     bool is_printing() const { return print_state == "printing" || print_state == "paused"; }

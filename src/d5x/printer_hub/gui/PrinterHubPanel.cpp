@@ -4,6 +4,9 @@
 #include "AnteachDialog.hpp"
 #include "CameraView.hpp"
 #include "HubText.hpp"
+#include "ServiceDialog.hpp"
+
+#include "d5x/printer_hub/Station.hpp"
 
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -37,6 +40,7 @@ namespace hub {
 namespace gui {
 
 static ::Notebook *g_book = nullptr;
+static PrinterHubPanel *g_panel = nullptr;
 
 static wxString num(double v, int prec = 1)
 {
@@ -60,6 +64,7 @@ static wxString heater_text(const HeaterState &h, double limit = -1.0)
 
 PrinterHubPanel::PrinterHubPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_conn(std::make_shared<HubConnection>())
 {
+    g_panel = this;
     build();
     m_timer.SetOwner(this);
     Bind(wxEVT_TIMER, [this](wxTimerEvent &) { refresh(); });
@@ -80,6 +85,7 @@ PrinterHubPanel::PrinterHubPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY), 
 PrinterHubPanel::~PrinterHubPanel()
 {
     *m_alive = false;
+    g_panel  = nullptr;
     m_timer.Stop();
     if (m_job.joinable())
         m_job.join();
@@ -101,15 +107,24 @@ void PrinterHubPanel::build()
     auto *btn_conn   = new wxButton(this, wxID_ANY, tr("Connection..."));
     m_btn_anteach    = new wxButton(this, wxID_ANY, tr("Anteach assistant"));
     auto *btn_web    = new wxButton(this, wxID_ANY, tr("Open Mainsail"));
+    auto *btn_cams   = new wxButton(this, wxID_ANY, tr("Set up cameras"));
+    auto *btn_soak   = new wxButton(this, wxID_ANY, tr("Endurance run"));
     top->Add(title, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 16);
     top->Add(m_address, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
     top->Add(m_link, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
-    top->Add(m_btn_connect, 0, wxRIGHT, 4);
-    top->Add(m_btn_disconnect, 0, wxRIGHT, 4);
-    top->Add(btn_conn, 0, wxRIGHT, 12);
-    top->Add(m_btn_anteach, 0, wxRIGHT, 4);
-    top->Add(btn_web, 0);
+    // buttons on their own row: the bar was too narrow at 1200 px and cut off the last one
+    auto *acts = new wxBoxSizer(wxHORIZONTAL);
+    acts->Add(m_btn_connect, 0, wxRIGHT, 4);
+    acts->Add(m_btn_disconnect, 0, wxRIGHT, 4);
+    acts->Add(btn_conn, 0, wxRIGHT, 12);
+    acts->Add(m_btn_anteach, 0, wxRIGHT, 4);
+    acts->Add(btn_cams, 0, wxRIGHT, 4);
+    acts->Add(btn_soak, 0, wxRIGHT, 4);
+    acts->Add(btn_web, 0);
+    btn_cams->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ServiceDialog::open_cameras(this); });
+    btn_soak->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { ServiceDialog::open_soak(this); });
     root->Add(top, 0, wxEXPAND | wxALL, 8);
+    root->Add(acts, 0, wxLEFT | wxRIGHT | wxBOTTOM, 8);
 
     auto *main = new wxBoxSizer(wxHORIZONTAL);
 
@@ -171,6 +186,11 @@ void PrinterHubPanel::build()
     mbox->Add(m_motion, 0, wxALL, 6);
     mbox->Add(m_d5x, 0, wxALL, 6);
     right->Add(mbox, 0, wxEXPAND | wxBOTTOM, 8);
+
+    auto *stbox = new wxStaticBoxSizer(wxVERTICAL, this, tr("Prime station"));
+    m_station   = new wxStaticText(stbox->GetStaticBox(), wxID_ANY, "");
+    stbox->Add(m_station, 0, wxALL, 6);
+    right->Add(stbox, 0, wxEXPAND | wxBOTTOM, 8);
 
     auto *twbox = new wxStaticBoxSizer(wxVERTICAL, this, tr("Digital twin and Obico"));
     m_twin      = new wxStaticText(twbox->GetStaticBox(), wxID_ANY, "");
@@ -294,6 +314,8 @@ void PrinterHubPanel::on_print_file()
     if (dlg.ShowModal() != wxID_OK)
         return;
     const std::string path = dlg.GetPath().ToUTF8().data();
+    if (!confirm_station_bin(path))
+        return;
     // Orca's Moonraker PrintHost class does the upload with "print=true" and the start (reused, unchanged).
     DynamicPrintConfig cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
     cfg.option<ConfigOptionEnum<PrintHostType>>("host_type", true)->value = htMoonraker;
@@ -410,6 +432,8 @@ void PrinterHubPanel::refresh(bool force)
         d += tr("Homed") + ": " + (st.homed_xyz() || st.d5x_homed ? tr("yes") : tr("no"));
     }
     m_d5x->SetLabel(d);
+    m_station->SetLabel(st.station_count < 0 ? tr("counter not reported") :
+                                               wxString::Format("%ld / %ld ", st.station_count, st.station_limit) + tr("pellets"));
     m_twin->SetLabel(tr("Twin service") + ": " + (s.twin_ok ? tr("online") : tr("offline")) + "  " + wxString::FromUTF8(s.twin_message) +
                      "\n" + wxString::FromUTF8(s.twin_url) + "\n" +
                      tr("Obico (local) evaluates both cameras on the printer PC;\nno subscription, no cloud."));
@@ -427,6 +451,27 @@ void PrinterHubPanel::refresh(bool force)
                        (s.hostname.empty() ? wxString() : "  |  " + wxString::FromUTF8(s.hostname)) + "  |  " +
                        tr("Placeholder style until the design is chosen (AP3)"));
     Layout();
+}
+
+bool confirm_station_bin(const std::string &gcode_path)
+{
+    if (g_panel == nullptr || gcode_path.empty())
+        return true;
+    const StationEstimate e  = estimate_station_file(gcode_path);
+    const PrinterStatus   st = g_panel->connection()->snapshot().status;
+    if (e.visits == 0)
+        return true;
+    std::ostringstream ss;
+    ss.setf(std::ios::fixed);
+    ss << "prime station: " << e.visits << " changes, " << std::setprecision(1) << e.waste_g << " g waste, about "
+       << std::setprecision(0) << e.time_s / 60. << " min";
+    g_panel->connection()->add_log(ss.str());
+    if (check_bin(e.visits, st.station_count, st.station_limit) != BinState::too_full)
+        return true;
+    return wxMessageBox(tr("The waste bin does not have enough room for this print. Print anyway?") +
+                            wxString::Format("\n\n%ld ", e.visits) + tr("needed") +
+                            wxString::Format(", %ld ", std::max(0L, st.station_limit - st.station_count)) + tr("free"),
+                        tr("Prime station"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, g_panel) == wxYES;
 }
 
 void add_printer_hub_tab(::Notebook *book)

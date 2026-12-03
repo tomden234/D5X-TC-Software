@@ -76,6 +76,7 @@ private:
     wxStaticText *m_motion{nullptr};
     wxStaticText *m_d5x{nullptr};
     wxStaticText *m_twin{nullptr};
+    wxStaticText *m_station{nullptr};
     wxStaticText *m_footer{nullptr};
 
     std::thread                m_job;
@@ -86,6 +87,9 @@ private:
 
 // D5X hook (MainFrame::init_tabpanel): adds the tab after Orca's "Device" tab.
 void add_printer_hub_tab(::Notebook *book);
+
+// D5X hook (Plater::send_gcode_legacy, AP13): false = the user stops because the waste bin is too full.
+bool confirm_station_bin(const std::string &gcode_path);
 
 } // namespace gui
 } // namespace hub

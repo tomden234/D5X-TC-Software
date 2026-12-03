@@ -53,7 +53,7 @@ struct MachineNominal
     static Result<MachineNominal> load(const std::string &path);
 };
 
-enum class PointKind { dock, purge, wiper_start, wiper_end, calibration };
+enum class PointKind { dock, purge, wiper_start, wiper_end, calibration, station };
 const char *point_kind_name(PointKind k);
 
 struct TwinCheckInfo

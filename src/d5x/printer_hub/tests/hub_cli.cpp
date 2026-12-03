@@ -353,7 +353,7 @@ int main(int argc, char **argv)
         std::vector<std::string> ids;
         for (int t = 0; t < std::min(8, std::max(0, docks)); ++t)
             ids.push_back("dock_t" + std::to_string(t));
-        for (const char *id : {"purge", "wiper_start", "wiper_end", "cal_ref"})
+        for (const char *id : {"purge", "wiper_start", "wiper_end", "cal_ref", "prime_in", "bin_check", "brush_start", "brush_end"})
             ids.push_back(id);
         for (const auto &id : ids) {
             AnteachPoint *p = d.find(id);

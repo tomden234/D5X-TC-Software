@@ -100,7 +100,7 @@ def test_twin_point_checks(cli, twin_url, mock):
     code, dock = cli("check-point", -25, -311.5, 520, 3, twin=twin_url, printer=mock.url, expect=0)
     assert dock["class"] == "dock_contact" and "collision" in dock["codes"]
     code, allp = cli("check-all", twin=twin_url, printer=mock.url, expect=0)
-    assert allp["all_allowed"] and len(allp["points"]) == 12
+    assert allp["all_allowed"] and len(allp["points"]) == 16
 
 
 def test_dock_sequence_t3(mock, cli, twin_url):
@@ -130,9 +130,9 @@ def test_anteach_demo_all_points(mock, cli, twin_url, tmp_path):
     out = tmp_path / "d5x_anteach.json"
     code, rep = cli("anteach-demo", out, printer=mock.url, twin=twin_url, timeout=1800)
     assert code == 0, json.dumps(rep, indent=1)[:4000]
-    assert rep["taught"] == 12
+    assert rep["taught"] == 16
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["schema"] == "d5x_anteach" and len(data["points"]) == 12
+    assert data["schema"] == "d5x_anteach" and len(data["points"]) == 16
     for p in data["points"]:
         assert p["taught"] and p["twin_check"]["allowed"]
         assert math.isclose(p["deviation"][0], 0.1, abs_tol=1e-6) and abs(p["deviation"][1]) < 1e-6

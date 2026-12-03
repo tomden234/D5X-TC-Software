@@ -51,6 +51,7 @@ wxString point_label(const AnteachPoint &p)
     case PointKind::wiper_start: return tr("Wiper start");
     case PointKind::wiper_end: return tr("Wiper end");
     case PointKind::calibration: return tr("Calibration point");
+    case PointKind::station: return tr("Prime station") + ": " + wxString::FromUTF8(p.id);
     }
     return wxString::FromUTF8(p.id);
 }
@@ -295,8 +296,8 @@ std::vector<std::string> AnteachDialog::step_points(int step) const
 {
     switch (step) {
     case S_DOCKS: return {"dock_t0", "dock_t1", "dock_t2", "dock_t3", "dock_t4", "dock_t5", "dock_t6", "dock_t7"};
-    case S_PURGE: return {"purge"};
-    case S_WIPER: return {"wiper_start", "wiper_end"};
+    case S_PURGE: return {"prime_in", "purge", "bin_check"};
+    case S_WIPER: return {"wiper_start", "wiper_end", "brush_start", "brush_end"};
     case S_OFFSETS: return {"cal_ref"};
     case S_CHECK:
     case S_SAVE: {
