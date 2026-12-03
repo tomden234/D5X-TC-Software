@@ -29,6 +29,7 @@
 	"z_offset": "0",
 	"thumbnails": "48x48/PNG,300x300/PNG",
 	"host_type": "moonraker",
+	"print_host": "127.0.0.1:7125",
 	"printer_notes": "D5X-TC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFixed flat bed, head held level (since 2026-12-03). Built for speed: travel up to 1000 mm/s;\nprinting follows the material flow (filament max volumetric speed, INDX up to 40 mm3/s).\nLimits come from resources/d5x/machine/d5x_machine.json via src/d5x/tools/update_machine.py.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).",
 	"nozzle_type": [
 		"brass",

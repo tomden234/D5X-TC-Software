@@ -387,6 +387,22 @@ void PrinterWebView::OnError(wxWebViewEvent &evt)
         break;
       }
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__<< boost::format(": error loading page %1% %2% %3% %4%") %evt.GetURL() %evt.GetTarget() %e %evt.GetString();
+#ifdef D5X_ENABLE
+    // D5X: printer not reachable (yet): try the printer page again in 5 s, until it loads
+    // (Tom 2026-12-03: "always connected automatically to the test printer when it is online").
+    if (!m_url_loaded && !m_url.IsEmpty()) {
+        if (!m_d5x_retry_bound) {
+            m_d5x_retry_bound = true;
+            m_d5x_retry.SetOwner(this);
+            Bind(wxEVT_TIMER, [this](wxTimerEvent &) {
+                if (!m_url_loaded && !m_url.IsEmpty() && m_browser != nullptr)
+                    m_browser->LoadURL(m_url);
+            }, m_d5x_retry.GetId());
+        }
+        if (!m_d5x_retry.IsRunning())
+            m_d5x_retry.StartOnce(5000);
+    }
+#endif
 }
 
 void PrinterWebView::OnLoaded(wxWebViewEvent& evt)

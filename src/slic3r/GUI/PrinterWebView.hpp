@@ -82,6 +82,12 @@ private:
     bool m_url_loaded{false};
     std::unique_ptr<PrinterWebViewHandler> m_handler;
     bool m_reset_on_show{false};
+#ifdef D5X_ENABLE
+    // D5X: the printer page is loaded again every few seconds while the printer is offline,
+    // so the device tab connects by itself once the printer (or the twin's phantom printer) is up.
+    wxTimer m_d5x_retry;
+    bool    m_d5x_retry_bound{false};
+#endif
 
     // DECLARE_EVENT_TABLE()
 };

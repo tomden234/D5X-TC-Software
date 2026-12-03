@@ -147,6 +147,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `GUI_App::on_init_inner()` vor `preset_updater = new PresetUpdater()` | `#include "d5x/DefaultPrinter.hpp"` und `D5X::ensure_default_printer(*app_config)` nur wenn ON | D5X-TC immer installiert; fehlte er, wird er Standarddrucker (rundes Delta-Bett statt Orcas eckigem Standarddrucker), Tom 2026-12-03 | Delta-Tempo |
 | `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |
 | `src/slic3r/GUI/PrinterWebView.cpp/.hpp`, `MainFrame.cpp` (RegisterRawInputDevices), `GUI_App.cpp` (WM_INPUT) | D5X: SpaceMouse reaches the device page as `window.d5xSpaceMouse(t, r)` while it is shown; raw input also while the WebView2 page has the focus (RIDEV_INPUTSINK) | Tom 2026-12-03, twin 3D view |
+| `src/slic3r/GUI/PrinterWebView.cpp/.hpp` (OnError) | D5X: the printer page is reloaded every 5 s while the printer is offline, so the device tab connects by itself | Tom 2026-12-03, phantom printer always connected |
 | `src/CMakeLists.txt` | nach `configure_file(… OrcaSlicer.rc.in …)` | eigene `.rc`-Datei nur wenn ON | Programmsymbol | AP3 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
