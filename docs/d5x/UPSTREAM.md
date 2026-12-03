@@ -81,6 +81,14 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 | `src/slic3r/GUI/GUI_App.cpp` | `GUI_App::init_app_config()` | `SetAppName(D5X::DATA_DIR_NAME)` und `SetAppDisplayName(SLIC3R_APP_NAME)` statt `SetAppName(SLIC3R_APP_KEY)` | eigener Datenordner unter Windows (`%APPDATA%\D5XSlicer`) und macOS; installiertes OrcaSlicer bleibt unberührt; Anzeigename bleibt gleich | AP0 |
 | `src/libslic3r/utils.cpp` | Include-Block | `#include "d5x/AppIdentity.hpp"` nur wenn ON | wie oben | AP0 |
 | `src/libslic3r/utils.cpp` | `default_data_dir()` (nur Linux) | `xdg_config_dir(D5X::DATA_DIR_NAME)` | eigener Datenordner unter Linux (`~/.config/D5XSlicer`) | AP0 |
+| `src/libslic3r/GCode/ToolOrdering.cpp` | Include-Block | `#include "d5x/cmyk/MixPlanner.hpp"` nur wenn ON | Schichtplaner für Mixed-Filament-Slots (CMYK-Farbdruck) | AP12 |
+| `src/libslic3r/GCode/ToolOrdering.cpp` | `ToolOrdering::resolve_mixed_filaments()`, vor der Schichtschleife | `PickPolicy` mit `default_tolerance_layers()` (Umgebungsvariable `D5X_CMYK_TOLERANCE`, Standard 1), Werkzeuge der Vorschicht | weniger Werkzeugwechsel, wenn mehrere Mischbereiche in einer Schicht liegen (`docs/d5x/CMYK_FARBDRUCK.md` 4.3) | AP12 |
+| `src/libslic3r/GCode/ToolOrdering.cpp` | dieselbe Funktion, Anfang jeder Schicht | Liste der nicht gemischten Werkzeuge der Schicht | wie oben | AP12 |
+| `src/libslic3r/GCode/ToolOrdering.cpp` | dieselbe Funktion, Zweig „Deficit Round-Robin“ (ohne Unterschichten) | nach Orcas Wahl `sel` → `D5X::Cmyk::pick_component(...)` (nicht für Gradient-Slots); gewähltes Werkzeug merken; nach der Schicht `lt.extruders` als Vorschicht merken. Toleranz 0 = Orcas Wahl | wie oben; Mischverhältnis bleibt (Guthaben beschränkt), nur die Streifenfolge ändert sich | AP12 |
+
+Verlinkung: `d5x_cmyk` wird aus `src/d5x/cmyk/CMakeLists.txt` mit
+`target_link_libraries(libslic3r PRIVATE d5x_cmyk)` an libslic3r gehängt (keine Änderung an Orcas
+CMake-Dateien, nur mit `D5X_ENABLE=ON`).
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
 
@@ -89,7 +97,7 @@ Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gel
 | `.github/workflows/d5x_build_windows.yml` | eigene CI: Windows-Build-Prüflauf mit Cache | AP0 |
 | `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil D5X-TC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
 | `resources/profiles/D5X/**` | Drucker-, Prozess-, Filamentprofile, Bettmodell, Textur, Cover (`docs/d5x/DRUCKERPROFIL.md`). Reine Daten: auch bei `D5X_ENABLE=OFF` im Programm sichtbar | AP1 |
-| `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+| `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds; seit AP12 auch `test_cmyk_tools.py` | AP1 |
 
 Hinweise zu den Profildateien bei Orca-Updates:
 - Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit

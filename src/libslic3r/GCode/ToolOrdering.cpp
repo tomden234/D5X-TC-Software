@@ -19,6 +19,9 @@
 #include "format.hpp"
 #include "I18N.hpp"
 #include "../BeltBrim.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/cmyk/MixPlanner.hpp" // D5X: AP12, coordinated choice of mixed-slot components
+#endif
 
 #include <boost/log/trivial.hpp>
 #include <vector>
@@ -2553,6 +2556,13 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
         return (lh > 0.) ? lh : 0.2;  // 0.2mm safety fallback; should not trigger in normal operation
     };
 
+#ifdef D5X_ENABLE
+    // D5X: AP12 - whole-layer mixed slots prefer a component that is printed on this (or the previous)
+    // layer anyway, within a bounded ratio deviation; fewer tool changes on the D5X-TC (src/d5x/cmyk/MixPlanner.hpp).
+    D5X::Cmyk::PickPolicy     d5x_policy;
+    d5x_policy.tolerance_layers = D5X::Cmyk::default_tolerance_layers();
+    std::vector<unsigned int> d5x_prev_layer_tools;
+#endif
     for (LayerTools &lt : m_layer_tools) {
         size_t layer_idx = static_cast<size_t>(&lt - m_layer_tools.data());
 
@@ -2578,6 +2588,13 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
         }
 
         std::vector<unsigned int> new_extruders;
+#ifdef D5X_ENABLE
+        // D5X: physical tools of this layer known before the mixed slots are resolved.
+        std::vector<unsigned int> d5x_layer_tools;
+        for (unsigned int ext : lt.extruders)
+            if (ext >= slots.size() || slots[ext].components.empty())
+                d5x_layer_tools.push_back(ext);
+#endif
         for (unsigned int ext : lt.extruders) {
             if (ext >= slots.size() || slots[ext].components.empty()) {
                 new_extruders.push_back(ext);
@@ -2771,8 +2788,20 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
                 for (size_t k = 1; k < s.accum.size(); ++k)
                     if (s.accum[k] > s.accum[sel])
                         sel = k;
+#ifdef D5X_ENABLE
+                // D5X: same rule as the AP12 simulation; tolerance 0 keeps Orca's choice. Gradients keep theirs.
+                if (!is_gradient[ext]) {
+                    std::vector<unsigned int> d5x_tools;
+                    for (unsigned int c : s.components)
+                        d5x_tools.push_back(c - 1);
+                    sel = D5X::Cmyk::pick_component(s.accum, d5x_tools, lh_i, d5x_policy, d5x_layer_tools, d5x_prev_layer_tools);
+                }
+#endif
                 s.accum[sel] -= lh_i;
                 unsigned int resolved = s.components[sel] - 1;
+#ifdef D5X_ENABLE
+                d5x_layer_tools.push_back(resolved); // D5X
+#endif
                 lt.mixed_filament_resolution[ext] = resolved;
                 new_extruders.push_back(resolved);
                 prev_print_z_for_slot[ext] = lt.print_z;
@@ -2780,6 +2809,9 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
         }
         lt.extruders = new_extruders;
         sort_remove_duplicates(lt.extruders);
+#ifdef D5X_ENABLE
+        d5x_prev_layer_tools = lt.extruders; // D5X
+#endif
 
         // Update prev_relevant_z: for each slot that has relevant-layer tracking,
         // advance if the current layer belongs to a slot-owning object.
