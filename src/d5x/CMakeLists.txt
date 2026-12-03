@@ -37,7 +37,7 @@ if (TARGET libslic3r_gui)
 endif ()
 if (TARGET libslic3r)
     # Self-check of the paint conversion (libslic3r only, no GUI): ctest -R "^d5x_"
-    add_executable(d5x_segment_paint_test tests/test_segment_paint.cpp segmentation/SegmentPaint.cpp)
+    add_executable(d5x_segment_paint_test tests/test_segment_paint.cpp segmentation/SegmentPaint.cpp tools/nanosvg_impl.cpp)
     target_include_directories(d5x_segment_paint_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(d5x_segment_paint_test PRIVATE libslic3r)
     set_target_properties(d5x_segment_paint_test PROPERTIES FOLDER "d5x")
