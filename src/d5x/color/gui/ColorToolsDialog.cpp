@@ -14,6 +14,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Selection.hpp"
+#include "slic3r/GUI/Widgets/StateColor.hpp"
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -135,7 +136,7 @@ ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
     : wxDialog(parent, wxID_ANY, _L("D5X colour tools"), wxDefaultPosition, wxSize(1180, 720),
                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
-    SetBackgroundColour(wxColour(250, 250, 248));
+    SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
     load_data();
     build_ui();
     fill_tools();
@@ -395,10 +396,10 @@ void ColorToolsDialog::build_ui()
     row2->Add(m_max_tools, 0, wxRIGHT, 8);
     m_use_mixes = new wxCheckBox(src_box->GetStaticBox(), wxID_ANY, _L("use mixed colours"));
     m_use_mixes->SetValue(true);
-    row2->Add(m_use_mixes, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     auto *auto_btn = new wxButton(src_box->GetStaticBox(), wxID_ANY, _L("Assign automatically"));
     auto_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { on_auto_map(); });
     src_box->Add(row2, 0, wxEXPAND | wxALL, 4);
+    src_box->Add(m_use_mixes, 0, wxLEFT | wxRIGHT | wxBOTTOM, 4); // own row: the German text is longer
     src_box->Add(auto_btn, 0, wxEXPAND | wxALL, 4); // own row: it was cut off in a narrow column
     m_sources_list->Bind(wxEVT_LIST_ITEM_SELECTED, [this](wxListEvent &e) {
         const long i = e.GetIndex();
@@ -441,7 +442,7 @@ void ColorToolsDialog::build_ui()
                                   _L("Estimate before slicing: small colour islands are merged into their neighbour colour, "
                                      "cheapest first. 100 % keeps every colour. The sliced G-code has the exact numbers."));
     hint->Wrap(330);
-    hint->SetForegroundColour(wxColour(100, 100, 100));
+    hint->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#6B6B6B")));
     sl_box->Add(hint, 0, wxALL, 4);
     cols->Add(sl_box, 0, wxEXPAND | wxALL, 4);
 
