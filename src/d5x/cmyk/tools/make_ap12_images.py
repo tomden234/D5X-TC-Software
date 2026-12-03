@@ -90,7 +90,7 @@ def note(fig, text):
     fig.text(0.01, 0.005, text, fontsize=7, color="#555555", ha="left", va="bottom")
 
 
-SOURCE = "D5XSlicer AP12, Modell: Yule-Nielsen (Wand) / Zweiflussstapel (Oberseite); Filamentfarben Annahme bis Kalibrierung"
+SOURCE = "D5XSlicer AP12, Modell: Hybrid prusa-fdm (Wand) / Zweiflussstapel (Oberseite); Filamentfarben Annahme bis Kalibrierung"
 
 
 # ---------------------------------------------------------------------------------------------------
