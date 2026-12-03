@@ -21,6 +21,7 @@ can verify that nothing forbidden (heating, extrusion) was sent.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import threading
 import time
@@ -44,27 +45,46 @@ class MockPrinter:
         self.homed_axes = "xyz"
         self.limits = {"max_velocity": 300.0, "max_accel": 3000.0, "square_corner_velocity": 5.0}
         self.heaters = {"extruder": {"temperature": 25.0, "target": 0.0}, "heater_bed": {"temperature": 24.0, "target": 0.0}}
+        # D5X: 8 tool slots, bed inner and outer zone, heated chamber; temperatures follow the targets with a time
+        # constant (simulated). Names as the slicer queries them.
+        for i in range(1, 8):
+            self.heaters[f"extruder{i}"] = {"temperature": 25.0, "target": 0.0}
+        self.heaters["heater_generic bed_outer"] = {"temperature": 24.0, "target": 0.0}
+        self.heaters["heater_generic chamber"] = {"temperature": 24.0, "target": 0.0}
+        self.heat_tau = {"heater_bed": 90.0, "heater_generic bed_outer": 120.0, "heater_generic chamber": 400.0}   # s, nozzles 25 s
+        self.heat_max = {"heater_bed": 120.0, "heater_generic bed_outer": 120.0, "heater_generic chamber": 55.0}   # others 300
+        self._heat_t = time.time()
         self.print_state = "standby"
         self.filename = ""
         self.klippy_state = "ready"
         self.received: list[str] = []
         self.motions: list = []      # queued plans: (plan, wall-clock start)
         self.t0 = time.time()
+        self.tags: dict = {}         # id(plan) -> number of the plan's first G-code move (phantom printer)
+        self.move_no = -1            # number of the move being executed (tagged scripts only)
+        self.paused_at: float | None = None
+        self.next_tag: int | None = None
 
     # ------------------------------------------------------------------ motion
     def _current(self):
         """Current (point_bed, bed_angles, velocity) incl. queued motions (Klipper executes them in order)."""
-        now = time.time()
+        now = self.paused_at or time.time()
         while self.motions:
             pl, ts = self.motions[0]
             t = (now - ts) * self.time_scale
             if t >= pl.duration:
+                tag = self.tags.pop(id(pl), None)
+                if tag is not None:
+                    self.move_no = tag[0] + tag[1] - 1
                 self.motions.pop(0)
                 continue
             if t < 0:                                  # queued, not started: rest at its start point
                 p, n, b = pl.config(-1, 0.0)
                 return np.asarray(p, float), b, np.zeros(3)
             smp = pl.at(t)
+            tag = self.tags.get(id(pl))
+            if tag is not None:
+                self.move_no = tag[0] + min(int(smp.move), tag[1] - 1)
             p, n, b = pl.config(smp.move, smp.s)
             mv = pl.moves[smp.move]
             d = (mv.p1 - mv.p0) / mv.move_d if mv.kind == "linear" else np.zeros(3)
@@ -85,6 +105,35 @@ class MockPrinter:
             last, ts = self.motions[-1]
             t_start = max(t_start, ts + last.duration / self.time_scale)
         self.motions.append((pl, t_start))
+        if self.next_tag is not None:
+            self.tags[id(pl)] = (self.next_tag, len(moves))
+            self.next_tag = None
+
+    # ------------------------------------------------------------------ playback control (phantom printer)
+    def pause(self):
+        with self.lock:
+            if self.paused_at is None:
+                self.paused_at = time.time()
+
+    def resume(self):
+        with self.lock:
+            if self.paused_at is not None:
+                d = time.time() - self.paused_at
+                self.motions = [(pl, ts + d) for pl, ts in self.motions]
+                self.paused_at = None
+
+    def set_time_scale(self, scale: float):
+        """Change the speed without a jump: the running plan keeps its position."""
+        with self.lock:
+            now = self.paused_at or time.time()
+            old, self.time_scale = self.time_scale, float(scale)
+            self.motions = [(pl, now - (now - ts) * old / self.time_scale) for pl, ts in self.motions]
+
+    def run_tagged(self, script: str, first_move: int) -> str:
+        """run_script, remembering that the script's first G0/G1 is move number first_move."""
+        with self.lock:
+            self.next_tag = first_move
+        return self.run_script(script)
 
     # ------------------------------------------------------------------ G-code
     def run_script(self, script: str) -> str:
@@ -116,10 +165,36 @@ class MockPrinter:
                 elif cmd == "G28":
                     self.pos.update(X=0.0, Y=0.0, Z=50.0, A=0.0, B=0.0)
                     self.homed_axes = "xyz"
-                elif cmd in ("M104", "M109", "M140", "M190"):
+                elif cmd in ("M104", "M109", "M140", "M190", "M141", "M191"):
                     m = re.search(r"S([-+]?[0-9.]+)", line)
-                    h = "extruder" if cmd in ("M104", "M109") else "heater_bed"
-                    self.heaters[h]["target"] = float(m.group(1)) if m else 0.0
+                    t = re.search(r"\bT(\d)", line[4:])
+                    h = (self._tool_heater(int(t.group(1)) if t else self.tool) if cmd in ("M104", "M109")
+                         else "heater_bed" if cmd in ("M140", "M190") else "heater_generic chamber")
+                    self._target(h, float(m.group(1)) if m else 0.0)
+                    if cmd in ("M140", "M190"):
+                        self._target("heater_generic bed_outer", float(m.group(1)) if m else 0.0)
+                elif cmd in ("PRINT_START", "START_PRINT"):
+                    w = dict(re.findall(r"([A-Z0-9_]+)=([-+]?[0-9.]+)\b", line))
+                    if "BED_TEMP" in w:          # assumption: the outer zone follows the inner one unless given
+                        self._target("heater_bed", float(w["BED_TEMP"]))
+                        self._target("heater_generic bed_outer", float(w.get("BED_OUTER_TEMP", w["BED_TEMP"])))
+                    if "CHAMBER_TEMP" in w:
+                        self._target("heater_generic chamber", float(w["CHAMBER_TEMP"]))
+                    for i in range(8):
+                        if f"T{i}_TEMP" in w:
+                            self._target(self._tool_heater(i), float(w[f"T{i}_TEMP"]))
+                    if "TOOL" in w and "TOOL_TEMP" in w:
+                        self._target(self._tool_heater(int(float(w["TOOL"]))), float(w["TOOL_TEMP"]))
+                elif cmd in ("PRINT_END", "END_PRINT", "TURN_OFF_HEATERS"):
+                    for h in self.heaters.values():
+                        h["target"] = 0.0
+                elif cmd == "SET_HEATER_TEMPERATURE":
+                    hm, tm = re.search(r"HEATER=(\S+)", line), re.search(r"TARGET=([0-9.]+)", line)
+                    if hm:
+                        name = hm.group(1).lower()
+                        name = name if name in self.heaters else "heater_generic " + name
+                        if name in self.heaters:
+                            self._target(name, float(tm.group(1)) if tm else 0.0)
                 elif cmd == "SET_VELOCITY_LIMIT":
                     for key, name in (("VELOCITY", "max_velocity"), ("ACCEL", "max_accel"), ("SQUARE_CORNER_VELOCITY", "square_corner_velocity")):
                         m = re.search(key + r"=([0-9.]+)", line)
@@ -135,9 +210,28 @@ class MockPrinter:
                 self._queue_moves(start, moves)
         return "ok"
 
+    @staticmethod
+    def _tool_heater(i: int) -> str:
+        return "extruder" if i <= 0 else f"extruder{min(i, 7)}"
+
+    def _target(self, name: str, value: float):
+        self.heaters[name]["target"] = max(0.0, min(value, self.heat_max.get(name, 300.0)))
+
+    def _heat(self):
+        """Simulated heaters: first order towards the target (time scaled like the motion). Nothing real is heated."""
+        now = self.paused_at or time.time()
+        dt = (now - self._heat_t) * self.time_scale
+        self._heat_t = now
+        for name, h in self.heaters.items():
+            amb = 24.0 if name != "extruder" and not name.startswith("extruder") else 25.0
+            goal = max(h["target"], amb)
+            k = 1.0 - math.exp(-dt / self.heat_tau.get(name, 25.0))
+            h["temperature"] = round(h["temperature"] + (goal - h["temperature"]) * k, 2)
+
     # ------------------------------------------------------------------ status
     def status(self) -> dict:
         with self.lock:
+            self._heat()
             p, b, v = self._current()
             st = self.kin.state(p, self.axis, b, self.tool)
             return {
@@ -147,8 +241,7 @@ class MockPrinter:
                              "homed_axes": self.homed_axes, "extruder": "extruder", **self.limits},
                 "motion_report": {"live_position": [float(p[0]), float(p[1]), float(p[2]), self.pos["E"], float(b[0]), float(b[1])],
                                   "live_velocity": float(np.linalg.norm(v))},
-                "extruder": dict(self.heaters["extruder"]),
-                "heater_bed": dict(self.heaters["heater_bed"]),
+                **{k: dict(v) for k, v in self.heaters.items()},
                 "d5x_kinematics": {"carriage_z": st.head.zc.round(4).tolist(), "slider": st.bed.slider.round(4).tolist(),
                                    "bed_angles": [float(b[0]), float(b[1])], "tool_axis": list(self.axis), "tool": self.tool},
             }

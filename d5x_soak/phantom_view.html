@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D5X Phantom-Drucker</title>
+<style>
+:root{--bg:#f4f1ec;--panel:#fffdf9;--line:#e2dbd1;--text:#25211d;--muted:#6b645c;--accent:#2f6fd6;--ok:#1d7a3a;--warn:#b26a00;--bad:#b3261e}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 'Segoe UI',system-ui,sans-serif}
+#wrap{display:grid;grid-template-columns:1fr 330px;height:100%}
+#stage{position:relative;overflow:hidden;min-width:0;min-height:0}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+#bar{position:absolute;left:12px;top:10px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#bar h1{font-size:17px;margin:0 8px 0 0;font-weight:600}
+button,select{font:inherit;padding:5px 11px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+label{display:inline-flex;gap:5px;align-items:center;background:rgba(255,253,249,.85);padding:4px 8px;border-radius:6px;border:1px solid var(--line)}
+#hint{position:absolute;left:12px;bottom:10px;color:var(--muted);font-size:12px;background:rgba(255,253,249,.8);padding:4px 8px;border-radius:6px}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:14px 16px}
+aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 6px;font-weight:600}
+aside h2:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%}td{padding:3px 0;vertical-align:top}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:18px;font-weight:600}
+.prog{height:10px;background:#e6e1d9;border-radius:5px;overflow:hidden;margin:6px 0}.prog i{display:block;height:100%;background:var(--accent);width:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;background:#e6e1d9}
+.pill.ok{background:#dcefe1;color:var(--ok)}.pill.bad{background:#f6dcda;color:var(--bad)}.pill.warn{background:#f8ead2;color:var(--warn)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.find{font-size:13px;margin:4px 0;color:var(--bad)}
+#jobs div{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0;border-bottom:1px solid var(--line)}
+#jobs a{color:var(--accent);cursor:pointer;text-decoration:none}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="bar">
+    <h1>D5X Phantom-Drucker</h1>
+    <button id="pp" class="primary">Pause</button>
+    <select id="speed" title="Tempo der Wiedergabe">
+      <option value="1">1x (echte Zeit)</option><option value="5">5x</option><option value="20" selected>20x</option><option value="50">50x</option><option value="100">100x</option>
+    </select>
+    <button id="cancel">Abbrechen</button>
+    <label><input type="checkbox" id="showFrame"> Rahmen/Kammer</label>
+    <label><input type="checkbox" id="showPart" checked> Gedrucktes</label>
+    <label><input type="checkbox" id="follow"> Düse folgen</label>
+    <button id="home">Ansicht zurück</button>
+    <button id="sm">SpaceMouse verbinden</button>
+  </div>
+  <div id="hint">Linke Maustaste: drehen · rechte oder mittlere: verschieben · Rad: zoomen · Doppelklick: auf Düse zentrieren</div>
+</div>
+<aside>
+  <h2>Druck</h2>
+  <div class="big" id="state">-</div>
+  <div id="file" style="color:var(--muted);word-break:break-all">-</div>
+  <div class="prog"><i id="progbar"></i></div>
+  <table id="job"></table>
+  <h2>Temperaturen (simuliert)</h2>
+  <table id="temps"></table>
+  <h2>Prüfung im Twin</h2>
+  <div id="finds">-</div>
+  <h2>Aufträge</h2>
+  <div id="jobs"></div>
+  <p style="color:var(--muted);font-size:12px;margin-top:18px">Nur Simulation im Digital Twin. Kein echter Drucker, nichts wird geheizt oder extrudiert. Im Slicer: Drucker vom Typ Moonraker, Adresse 127.0.0.1:7125.</p>
+</aside>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const TOOLCOL = [[0.90,0.45,0.10],[0.20,0.55,0.90],[0.85,0.20,0.25],[0.25,0.70,0.35],[0.55,0.35,0.80],[0.90,0.78,0.15],[0.10,0.65,0.70],[0.45,0.45,0.45]];
+const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d);
+// ------------------------------------------------------------------ math (column-major 4x4)
+const M = {
+  persp(fy, a, n, f){const t=1/Math.tan(fy/2), r=1/(n-f); return [t/a,0,0,0, 0,t,0,0, 0,0,(f+n)*r,-1, 0,0,2*f*n*r,0];},
+  mul(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;},
+  look(e,t,u){let z=[e[0]-t[0],e[1]-t[1],e[2]-t[2]];let l=Math.hypot(...z);z=z.map(v=>v/l);
+    let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot(...x);x=x.map(v=>v/l);
+    const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+    return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]),-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]),-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]),1];},
+  fromRt(r){return [r[0],r[3],r[6],0, r[1],r[4],r[7],0, r[2],r[5],r[8],0, r[9],r[10],r[11],1];},
+  I:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
+};
+// ------------------------------------------------------------------ WebGL
+const cv = $('c'), gl = cv.getContext('webgl2', {antialias:true});
+if (!gl) document.body.innerHTML = '<p style="padding:20px">Dieser Browser kann kein WebGL2. Bitte Edge oder Chrome verwenden.</p>';
+const VS = `#version 300 es
+in vec3 p; uniform mat4 VP, Mo; out vec3 w;
+void main(){ vec4 q = Mo*vec4(p,1.0); w = q.xyz; gl_Position = VP*q; }`;
+const FS = `#version 300 es
+precision highp float; in vec3 w; uniform vec4 col; uniform vec3 eye; out vec4 o;
+void main(){ vec3 n = normalize(cross(dFdx(w), dFdy(w))); vec3 v = normalize(eye - w); if (dot(n,v) < 0.0) n = -n;
+  vec3 L1 = normalize(vec3(0.4,-0.6,0.9)), L2 = normalize(vec3(-0.7,0.5,0.4));
+  float d = 0.35 + 0.55*max(dot(n,L1),0.0) + 0.2*max(dot(n,L2),0.0); float s = pow(max(dot(reflect(-L1,n),v),0.0),24.0)*0.18;
+  o = vec4(col.rgb*d + s, col.a); }`;
+const PVS = `#version 300 es
+in vec3 p; in vec3 c; uniform mat4 VP; out vec3 w; out vec3 cc;
+void main(){ w = p; cc = c; gl_Position = VP*vec4(p,1.0); }`;
+const PFS = `#version 300 es
+precision highp float; in vec3 w; in vec3 cc; uniform vec3 eye; out vec4 o;
+void main(){ vec3 n = normalize(cross(dFdx(w), dFdy(w))); vec3 v = normalize(eye - w); if (dot(n,v) < 0.0) n = -n;
+  vec3 L1 = normalize(vec3(0.4,-0.6,0.9)); float d = 0.45 + 0.55*max(dot(n,L1),0.0);
+  o = vec4(cc*d + pow(max(dot(reflect(-L1,n),v),0.0),16.0)*0.12, 1.0); }`;
+function prog(vs, fs){ const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); }
+  gl.linkProgram(p); return p; }
+const P = prog(VS, FS), PP = prog(PVS, PFS);
+const U = n => gl.getUniformLocation(P, n), UP = n => gl.getUniformLocation(PP, n);
+function hex(h){ return [1,3,5].map(i => parseInt(h.substr(i,2),16)/255); }
+function b64(s, T){ const b = atob(s), u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return new T(u.buffer); }
+function meshVAO(V, F){ const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, V, gl.STATIC_DRAW);
+  const l = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(F.buffer), gl.STATIC_DRAW);
+  gl.bindVertexArray(null); return {vao, n: F.length}; }
+// nozzle marker: cone with the tip at the origin, pointing down (-z), 14 mm high
+function cone(){ const V=[0,0,0], F=[], n=24, r=5, h=14; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(r*Math.cos(a), r*Math.sin(a), h);} V.push(0,0,h);
+  for(let i=0;i<n;i++){const j=(i+1)%n; F.push(0,1+i,1+j, n+1,1+j,1+i);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
+const NOZ = cone();
+// ------------------------------------------------------------------ scene data
+let bodies = [], moving = [], ready = false;
+async function loadBodies(){
+  const D = await (await fetch('/ansicht/bodies')).json();
+  moving = D.moving;
+  bodies = D.bodies.map(b => { const g = b.group; const m = meshVAO(b64(b.v, Float32Array), b64(b.f, Int32Array));
+    return {...m, name: b.name, group: g, col: hex(b.color), a: g === 'static' ? 0.12 : 1.0, k: moving.indexOf(b.name),
+            hide: g === 'slider' || g === 'strut'}; });
+  ready = true; }
+// printed part: ribbons from the G-code (x0 y0 z0 x1 y1 z1 move tool) -> triangles, sorted by move
+let part = {vao:null, n:0, moves:null, key:''};
+function buildPart(S){
+  const ns = S.length / 8, W = 0.45, H = 0.2;
+  const pos = new Float32Array(ns * 18 * 3), col = new Float32Array(ns * 18 * 3), mv = new Int32Array(ns);
+  let o = 0;
+  for (let i = 0; i < ns; i++) {
+    const x0=S[8*i],y0=S[8*i+1],z0=S[8*i+2],x1=S[8*i+3],y1=S[8*i+4],z1=S[8*i+5]; mv[i] = S[8*i+6]; const c = TOOLCOL[(S[8*i+7]|0) % 8];
+    let dx=x1-x0, dy=y1-y0; const l=Math.hypot(dx,dy)||1; const nx=-dy/l*W/2, ny=dx/l*W/2;
+    const a=[x0+nx,y0+ny,z0], b=[x1+nx,y1+ny,z1], cc=[x1-nx,y1-ny,z1], d=[x0-nx,y0-ny,z0];
+    const a2=[a[0],a[1],z0-H], b2=[b[0],b[1],z1-H], c2=[cc[0],cc[1],z1-H], d2=[d[0],d[1],z0-H];
+    const tri=[a,b,cc, a,cc,d,  a2,b2,b, a2,b,a,  d,cc,c2, d,c2,d2];
+    for (const v of tri) { pos[o]=v[0]; pos[o+1]=v[1]; pos[o+2]=v[2]; col[o]=c[0]; col[o+1]=c[1]; col[o+2]=c[2]; o+=3; }
+  }
+  if (part.vao) gl.deleteVertexArray(part.vao);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  for (const [name, data] of [['p', pos], ['c', col]]) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(PP, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); }
+  gl.bindVertexArray(null);
+  part = {vao, n: ns, moves: mv, key: part.key};
+}
+function segsUpTo(m){ const a = part.moves; if (!a) return 0; let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo+hi)>>1; if (a[mid] <= m) lo = mid+1; else hi = mid; } return lo; }
+// ------------------------------------------------------------------ camera (z up), mouse and SpaceMouse
+const cam = {tgt:[0,0,300], dist:2100, yaw:-0.75, pitch:0.35};
+const HOME = JSON.stringify(cam);
+function eye(){ const cp=Math.cos(cam.pitch); return [cam.tgt[0]+cam.dist*cp*Math.cos(cam.yaw), cam.tgt[1]+cam.dist*cp*Math.sin(cam.yaw), cam.tgt[2]+cam.dist*Math.sin(cam.pitch)]; }
+function pan(dx, dy){ const s = cam.dist * 0.0012; const r=[-Math.sin(cam.yaw), Math.cos(cam.yaw), 0];
+  const u=[-Math.sin(cam.pitch)*Math.cos(cam.yaw), -Math.sin(cam.pitch)*Math.sin(cam.yaw), Math.cos(cam.pitch)];
+  for (let i=0;i<3;i++) cam.tgt[i] += (-dx*r[i] + dy*u[i]) * s; }
+function orbit(dx, dy){ cam.yaw -= dx*0.006; cam.pitch = Math.max(-1.5, Math.min(1.5, cam.pitch + dy*0.006)); }
+function zoom(f){ cam.dist = Math.max(15, Math.min(6000, cam.dist * f)); }
+let drag = null;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { drag = {b: e.button, x: e.clientX, y: e.clientY, shift: e.shiftKey}; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
+cv.addEventListener('pointerup', e => { drag = null; cv.classList.remove('drag'); });
+cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX-drag.x, dy = e.clientY-drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.b === 0 && !drag.shift) orbit(dx, dy); else pan(dx, dy); });
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, {passive:false});
+cv.addEventListener('dblclick', () => { cam.tgt = cur.tcp.slice(); cam.dist = Math.min(cam.dist, 250); });
+$('home').onclick = () => Object.assign(cam, JSON.parse(HOME));
+// 3Dconnexion SpaceMouse over WebHID (Edge/Chrome; vendor 0x256f, older devices 0x046d)
+const sm = {t:[0,0,0], r:[0,0,0], dev:null};
+function smReport(e){ const d = e.data, id = e.reportId; const g = i => d.getInt16(i, true);
+  if (id === 1) { sm.t = [g(0), g(2), g(4)]; if (d.byteLength >= 12) sm.r = [g(6), g(8), g(10)]; }
+  else if (id === 2) sm.r = [g(0), g(2), g(4)]; }
+async function smOpen(dev){ if (!dev.opened) await dev.open(); dev.addEventListener('inputreport', smReport); sm.dev = dev; $('sm').textContent = 'SpaceMouse aktiv'; }
+$('sm').onclick = async () => { if (!navigator.hid) { alert('Dieser Browser kann keine SpaceMouse direkt lesen (WebHID fehlt). Edge oder Chrome verwenden.'); return; }
+  try { const ds = await navigator.hid.requestDevice({filters:[{vendorId:0x256f},{vendorId:0x046d, usagePage:1, usage:8}]}); if (ds[0]) await smOpen(ds[0]); }
+  catch (x) { alert('SpaceMouse nicht verbunden: ' + x); } };
+if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x => x.vendorId === 0x256f || x.vendorId === 0x046d); if (d) smOpen(d).catch(()=>{}); });
+function smStep(dt){ if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
+  const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz);
+  pan(-tx * k * 3, ty * k * 3); zoom(Math.exp(tz * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }
+// ------------------------------------------------------------------ live data: smooth by interpolating between samples
+const buf = [];   // {t, T:[...], tcp, move}
+let cur = {tcp:[0,0,50], move:-1, T:null}, last = null, serverDt = 0;
+const DELAY = 0.25;
+async function poll(){
+  try { const s = await (await fetch('/phantom/live', {cache:'no-store'})).json(); last = s;
+    const now = performance.now()/1000; buf.push({t: now, T: s.transforms.flat(), tcp: s.tcp, move: s.move});
+    while (buf.length > 30) buf.shift();
+    if (s.job && s.job.key !== part.key) { part.key = s.job.key; part.moves = null; part.n = 0;
+      const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key)); if (r.ok) buildPart(new Float32Array(await r.arrayBuffer())); }
+    panel(s);
+  } catch (x) { $('state').textContent = 'keine Verbindung zum Phantom-Drucker'; }
+  setTimeout(poll, 100); }
+function sample(){
+  const t = performance.now()/1000 - DELAY;
+  if (!buf.length) return null;
+  let i = buf.length - 1; while (i > 0 && buf[i-1].t > t) i--;
+  const b = buf[i], a = buf[Math.max(0, i-1)];
+  if (a === b || t >= b.t) return b;
+  const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+  const L = (x, y) => x + (y - x) * f;
+  return {T: a.T.map((v, k) => L(v, b.T[k])), tcp: a.tcp.map((v, k) => L(v, b.tcp[k])), move: L(a.move, b.move)}; }
+// ------------------------------------------------------------------ panel
+let paused = false;
+function panel(s){
+  const j = s.job || {}; paused = s.paused;
+  const st = {standby:'bereit', printing: s.paused ? 'pausiert' : 'druckt', complete:'fertig', cancelled:'abgebrochen', error:'Fehler'}[s.state] || s.state;
+  $('state').textContent = st; $('file').textContent = j.name || 'kein Auftrag';
+  $('pp').textContent = s.paused ? 'Weiter' : 'Pause';
+  $('progbar').style.width = (100 * (s.progress || 0)).toFixed(1) + '%';
+  const sim = s.sim_time_s || 0, tot = j.estimate_s || 0;
+  $('job').innerHTML = [['Fortschritt', fmt(100*(s.progress||0),1) + ' %'], ['Höhe', fmt(s.tcp[2],2) + ' mm'], ['Werkzeug', 'T' + s.tool],
+    ['Bahntempo', fmt(s.speed,0) + ' mm/s'], ['Wiedergabe', fmt(s.time_scale,0) + 'x'], ['Druckzeit grob', tot ? Math.round(tot/60) + ' min' : '–'],
+    ['Düse (Bett)', s.tcp.map(v => fmt(v,1)).join(' / ')]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('temps').innerHTML = s.temps.map(h => `<tr><td>${h.tool !== null ? '<span class="sw" style="background:rgb(' + TOOLCOL[h.tool].map(v=>v*255|0) + ')"></span>' : ''}${h.label}${h.active ? ' (aktiv)' : ''}</td><td>${fmt(h.temperature,0)} / ${fmt(h.target,0)} °C</td></tr>`).join('');
+  const F = j.findings || [];
+  $('finds').innerHTML = j.state === 'prüft' ? 'wird geprüft …' : !j.name ? '–' : F.length ? F.map(f => `<div class="find">${f.text}: ${f.detail}${f.line ? ' (Zeile ' + f.line + ')' : ''}</div>`).join('') : '<span class="pill ok">keine Fehler gefunden</span>';
+  $('jobs').innerHTML = (s.jobs || []).map(x => `<div><span>${x.name}</span><span><span class="pill ${x.findings.length ? 'bad' : x.state.startsWith('fertig') ? 'ok' : ''}">${x.state}</span> <a data-n="${encodeURIComponent(x.name)}">nochmal</a> <a href="/phantom/report/${encodeURIComponent(x.name)}" target="_blank">Bericht</a></span></div>`).join('') || '<div>noch keine Datei bekommen</div>';
+  $('jobs').querySelectorAll('a[data-n]').forEach(a => a.onclick = () => fetch('/printer/print/start?filename=' + a.dataset.n, {method:'POST'}));
+}
+$('pp').onclick = () => fetch(paused ? '/phantom/resume' : '/phantom/pause', {method:'POST'});
+$('cancel').onclick = () => fetch('/phantom/stop', {method:'POST'});
+$('speed').onchange = e => fetch('/phantom/speed?x=' + e.target.value, {method:'POST'});
+// ------------------------------------------------------------------ render loop
+let tPrev = performance.now();
+function frame(){
+  const tn = performance.now(), dt = Math.min(0.1, (tn - tPrev) / 1000); tPrev = tn; smStep(dt);
+  const w = cv.clientWidth * devicePixelRatio | 0, h = cv.clientHeight * devicePixelRatio | 0;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  gl.viewport(0, 0, w, h); gl.clearColor(0.957, 0.945, 0.925, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  const s = sample(); if (s) cur = s;
+  if ($('follow').checked && cur.tcp) cam.tgt = cur.tcp.slice();
+  const e = eye(), VP = M.mul(M.persp(0.75, w / Math.max(1, h), Math.max(1, cam.dist * 0.01), cam.dist * 20), M.look(e, cam.tgt, [0,0,1]));
+  // printed part
+  if ($('showPart').checked && part.vao && part.n) { const n = segsUpTo(cur.move);
+    if (n) { gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e); gl.bindVertexArray(part.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 18); } }
+  gl.useProgram(P); gl.uniformMatrix4fv(U('VP'), false, VP); gl.uniform3fv(U('eye'), e);
+  if (ready) {
+    const opaque = bodies.filter(b => b.a >= 1 && !b.hide), glass = bodies.filter(b => b.a < 1 && $('showFrame').checked);
+    for (const b of opaque.concat(glass)) {
+      if (b.a < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+      const Mo = (b.k >= 0 && cur.T) ? M.fromRt(cur.T.slice(b.k * 12, b.k * 12 + 12)) : M.I;
+      gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), b.col[0], b.col[1], b.col[2], b.a);
+      gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
+      if (b.a < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
+    }
+  }
+  // nozzle tip: bright cone, drawn on top so it is always visible
+  if (cur.tcp) { gl.disable(gl.DEPTH_TEST); const k = Math.max(0.4, Math.min(4, cam.dist / 600));
+    const Mo = [k,0,0,0, 0,k,0,0, 0,0,k,0, cur.tcp[0], cur.tcp[1], cur.tcp[2], 1];
+    gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), 0.95, 0.15, 0.1, 1); gl.bindVertexArray(NOZ.vao); gl.drawElements(gl.TRIANGLES, NOZ.n, gl.UNSIGNED_INT, 0); }
+  gl.bindVertexArray(null);
+  requestAnimationFrame(frame);
+}
+loadBodies().catch(x => $('state').textContent = 'Modell nicht geladen: ' + x);
+poll(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

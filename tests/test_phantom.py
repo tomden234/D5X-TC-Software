@@ -69,3 +69,26 @@ def test_gcode_3mf(client):
                files={"file": ("teil.gcode.3mf", b.getvalue(), "application/octet-stream")}).json()
     assert r["print_started"]
     assert wait(ph)["state"] == "fertig, keine Fehler"
+
+
+def test_device_page_live_data_and_toolpath(client):
+    c, ph = client
+    assert "WebGL" in c.get("/").text or "webgl2" in c.get("/").text
+    c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
+           files={"file": ("live.gcode", ("PRINT_START BED_TEMP=60 CHAMBER_TEMP=80 T0_TEMP=215\n" + GOOD).encode(), "application/octet-stream")})
+    j = wait(ph)
+    s = c.get("/phantom/live").json()
+    assert s["state"] == "complete" and s["progress"] == 1.0 and len(s["transforms"]) == len(c.get("/ansicht/bodies").json()["moving"])
+    seg = c.get("/phantom/toolpath", params={"key": j["key"]}).content
+    assert len(seg) == 4 * 8 * 4                         # four extruded sides of the square
+    st = c.get("/printer/objects/query?heater_bed&extruder7&heater_generic%20chamber").json()["result"]["status"]
+    assert set(st) >= {"heater_bed", "extruder7"}
+    pr = ph.pr
+    assert pr.heaters["heater_generic chamber"]["target"] == 0.0     # print end switched it off; 80 would be capped at 55
+    pr.run_script("PRINT_START CHAMBER_TEMP=80 BED_TEMP=150")
+    assert pr.heaters["heater_generic chamber"]["target"] == 55.0 and pr.heaters["heater_bed"]["target"] == 120.0
+
+
+def test_report_page_while_printing(client):
+    c, ph = client
+    assert "noch keinen Bericht" in c.get("/phantom/report/unbekannt.gcode").text

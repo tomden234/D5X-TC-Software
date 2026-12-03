@@ -30,7 +30,10 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from .checks import TEXT, Checker, parse_i3
 
 XYZ = re.compile(r"(?<![A-Z_])[XYZ][-+]?[0-9.]")
-PASS = re.compile(r"^(G0|G1|G90|G91|G28|T\d+|SET_VELOCITY_LIMIT|M204)\b")
+PASS = re.compile(r"^(G0|G1|G90|G91|G28|T\d+|SET_VELOCITY_LIMIT|M204|M104|M109|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|"
+                  r"PRINT_START|START_PRINT|PRINT_END|END_PRINT|TURN_OFF_HEATERS)\b")
+WORD = re.compile(r"([XYZEF])([-+]?[0-9]*\.?[0-9]+)")
+VIEW = Path(__file__).with_name("phantom_view.html")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
 
 
@@ -62,6 +65,39 @@ def parse_multipart(body: bytes, content_type: str) -> dict:
     return out
 
 
+def toolpath(lines: list[str]):
+    """Extruded segments of the played lines: float32 rows x0 y0 z0 x1 y1 z1 move tool, move = number of the G0/G1
+    line in playback order (the mock printer reports the same number while it executes it)."""
+    import numpy as np
+
+    pos, e_abs, rel, erel, tool, m = [0.0, 0.0, 10.0], 0.0, False, True, 0, -1
+    out = []
+    for s in lines:
+        u = s.upper()
+        if u.startswith(("G0", "G1")) and not u[2:3].isdigit():
+            w = {k: float(v) for k, v in WORD.findall(u[2:])}
+            m += 1
+            new = [pos[i] + w[k] if rel and k in w else w.get(k, pos[i]) for i, k in enumerate("XYZ")]
+            de = 0.0
+            if "E" in w:
+                de = w["E"] if erel else w["E"] - e_abs
+                e_abs = e_abs + w["E"] if erel else w["E"]
+            if de > 0 and (new[0] != pos[0] or new[1] != pos[1]):
+                out.append(pos + new + [m, tool])
+            pos = new
+        elif u.startswith("G90"):
+            rel = False
+        elif u.startswith("G91"):
+            rel = True
+        elif u.startswith("M82"):
+            erel = False
+        elif u.startswith("M83"):
+            erel = True
+        elif re.fullmatch(r"T\d+", u):
+            tool = int(u[1:])
+    return np.asarray(out, np.float32).reshape(-1, 8), m + 1
+
+
 def _german_duration(s: float) -> str:
     h, m = int(s // 3600), int(s % 3600 // 60)
     return f"{h} h {m} min" if h else f"{m} min {int(s % 60)} s"
@@ -80,6 +116,8 @@ class Phantom:
         self.jobs: list[dict] = []
         self.current: dict | None = None
         self.cancel = threading.Event()
+        self.paths: dict = {}                         # job key -> (segments float32 n x 8, number of moves)
+        self.t_sim = 0.0
         jf = self.work / "jobs.json"
         if jf.is_file():
             try:
@@ -112,7 +150,7 @@ class Phantom:
             if self.current is not None:
                 return False
             job = {"name": path.name, "plate": plate, "state": "prüft", "start": datetime.now().isoformat(timespec="seconds"),
-                   "findings": [], "progress": 0.0}
+                   "findings": [], "progress": 0.0, "key": f"{path.name}@{time.time():.3f}"}
             self.jobs.insert(0, job)
             self.current = job
             self.cancel.clear()
@@ -145,25 +183,33 @@ class Phantom:
             job["state"] = "druckt"
             self._save()
             self._write_report(job)
-            # play back: only moves and the commands that change speed or tool
+            # play back: moves, temperatures and the commands that change speed or tool (also M82/M83 for the path)
             lines = [s for s in (raw.split(";")[0].strip() for raw in text.splitlines())
-                     if s and PASS.match(s.upper()) and (not s.upper().startswith(("G0", "G1")) or XYZ.search(s.upper()))]
+                     if s and (PASS.match(s.upper()) or s.upper().startswith(("M82", "M83")))
+                     and (not s.upper().startswith(("G0 ", "G1 ")) or XYZ.search(s.upper()))]
+            lines = [s for s in lines if not (s.upper() in ("G0", "G1"))]
+            seg, nmoves = toolpath(lines)
+            self.paths = {job["key"]: (seg, nmoves)}
+            job["moves_play"] = nmoves
             with pr.lock:
-                pr.time_scale = self.scale
-                pr.print_state, pr.filename = "printing", job["name"]
-            total = max(1, len(lines))
+                pr.print_state, pr.filename, pr.move_no = "printing", job["name"], -1
+                pr.paused_at = None
+            move = 0
             for i in range(0, len(lines), 200):
                 while pr.busy() and len(pr.motions) > 3 and not self.cancel.is_set():
-                    time.sleep(0.1)
+                    time.sleep(0.05)
                 if self.cancel.is_set():
                     break
-                pr.run_script("\n".join(lines[i:i + 200]))
-                job["progress"] = round(min(1.0, (i + 200) / total), 3)
+                chunk = lines[i:i + 200]
+                pr.run_tagged("\n".join(chunk), move)
+                move += sum(1 for s in chunk if s.upper().startswith(("G0", "G1")))
             while pr.busy() and not self.cancel.is_set():
-                time.sleep(0.1)
+                time.sleep(0.05)
             if self.cancel.is_set():
                 with pr.lock:
                     pr.motions.clear()
+                    pr.tags.clear()
+                    pr.paused_at = None
                 job["state"] = "abgebrochen"
             else:
                 job["progress"] = 1.0
@@ -175,6 +221,8 @@ class Phantom:
             job["end"] = datetime.now().isoformat(timespec="seconds")
             with pr.lock:
                 pr.print_state = "complete" if job["state"].startswith("fertig") else ("cancelled" if job["state"] == "abgebrochen" else "error")
+                for h in pr.heaters.values():                 # the print end switches the (simulated) heaters off
+                    h["target"] = 0.0
             with self.lock:
                 self.current = None
                 self._save()
@@ -218,13 +266,51 @@ tick();setInterval(tick,1000);
 </script></body></html>"""
 
 
+HEATER_LABELS = [("extruder", "T0"), *[(f"extruder{i}", f"T{i}") for i in range(1, 8)], ("heater_bed", "Bett innen"),
+                 ("heater_generic bed_outer", "Bett außen"), ("heater_generic chamber", "Kammer")]
+
+
+def _report_html(title: str, body: str, refresh: int | None = None) -> str:
+    meta = f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""
+    return (f'<!doctype html><html lang="de"><head><meta charset="utf-8">{meta}<title>{html.escape(title)}</title><style>'
+            "body{font:15px/1.5 'Segoe UI',sans-serif;margin:24px;max-width:900px;color:#25211d;background:#fffdf9}"
+            "table{border-collapse:collapse}td,th{border-bottom:1px solid #e2dbd1;padding:4px 10px;text-align:left}"
+            f"h1{{font-size:20px}}</style></head><body>{body}</body></html>")
+
+
+def _md_to_html(md: str) -> str:
+    out, rows = [], []
+    for line in md.splitlines():
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if not all(set(c) <= set("-: ") for c in cells):
+                rows.append(cells)
+            continue
+        if rows:
+            out.append("<table>" + "".join("<tr>" + "".join(f"<td>{html.escape(c).replace('**', '')}</td>" for c in r) + "</tr>" for r in rows) + "</table>")
+            rows = []
+        if line.startswith("# "):
+            out.append(f"<h1>{html.escape(line[2:])}</h1>")
+        elif line.strip():
+            out.append(f"<p>{html.escape(line)}</p>")
+    if rows:
+        out.append("<table>" + "".join("<tr>" + "".join(f"<td>{html.escape(c).replace('**', '')}</td>" for c in r) + "</tr>" for r in rows) + "</table>")
+    return "\n".join(out)
+
+
 def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     from d5x_twin import Kinematics, load_machine
     from d5x_twin.moonraker_mock import MockPrinter
     from d5x_twin.moonraker_mock import create_app as mock_app
     from d5x_twin.planner import planner_limits
 
+    import numpy as np
+
+    from d5x_twin.geometry import reference_state
+    from d5x_twin.preview import build_data, live_transforms
+
     kin = Kinematics(load_machine())
+    ref = reference_state(kin)
     pr = MockPrinter(kin, time_scale)
     lim = planner_limits(kin.m)
     pr.limits.update(max_velocity=lim["max_velocity"], max_accel=lim["max_accel"], square_corner_velocity=lim["square_corner_velocity"])
@@ -234,9 +320,74 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     app.title = "D5X Phantom-Drucker (Digital Twin)"
     app.state.phantom = ph
 
+    view: dict = {}
+
+    def bodies() -> dict:
+        if "d" not in view:
+            s = {"t": 0.0, "point_bed": [0.0, 0.0, 50.0], "bed": [0.0, 0.0], "ok": True, "reasons": [], "tool": 3}
+            d = build_data(kin, {"samples": [s], "duration_s": 0.0}, None, None, 1, "D5X Phantom")
+            view["d"] = {"moving": d["moving"], "bodies": d["bodies"], "cad": d["cad"]}
+        return view["d"]
+
     @app.get("/", response_class=HTMLResponse)
     def index():
+        """The device page: 3D twin of the printer, the part growing out of the G-code, status and temperatures."""
+        return VIEW.read_text(encoding="utf-8")
+
+    @app.get("/auftraege", response_class=HTMLResponse)
+    def jobs_page():
         return PAGE
+
+    @app.get("/ansicht/bodies")
+    def ansicht_bodies():
+        return bodies()
+
+    @app.get("/phantom/live")
+    def live():
+        names = bodies()["moving"]
+        with pr.lock:
+            pr._heat()
+            p, b, v = pr._current()
+            tool, axis, move, paused = pr.tool, pr.axis, pr.move_no, pr.paused_at is not None
+            heaters = {k: dict(x) for k, x in pr.heaters.items()}
+            state, scale = pr.print_state, pr.time_scale
+        st = kin.state(p, axis, b, tool)
+        job = ph.current or (ph.jobs[0] if ph.jobs else None)
+        n = (job or {}).get("moves_play") or 0
+        prog = 1.0 if state == "complete" else (max(0.0, (move + 1) / n) if n and job is ph.current else (job or {}).get("progress", 0.0))
+        temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == tool,
+                  "temperature": heaters[k]["temperature"], "target": heaters[k]["target"]}
+                 for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters and (i >= 8 or i == tool or heaters[k]["target"] > 0
+                                                                                   or heaters[k]["temperature"] > 30)]
+        return {"state": state, "paused": paused, "time_scale": scale, "tool": tool, "move": move, "progress": round(prog, 4),
+                "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
+                "transforms": live_transforms(kin, ref, names, st), "temps": temps,
+                "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "moves_play")},
+                "jobs": [{k: j.get(k) for k in ("name", "state", "findings")} for j in ph.jobs[:12]]}
+
+    @app.get("/phantom/toolpath")
+    def toolpath_bin(key: str):
+        from fastapi.responses import Response
+
+        if key not in ph.paths:
+            raise HTTPException(404, "kein Werkzeugweg")
+        return Response(ph.paths[key][0].tobytes(), media_type="application/octet-stream")
+
+    @app.post("/phantom/pause")
+    def pause():
+        pr.pause()
+        return {"result": "ok"}
+
+    @app.post("/phantom/resume")
+    def resume():
+        pr.resume()
+        return {"result": "ok"}
+
+    @app.post("/phantom/speed")
+    def speed(x: float):
+        pr.set_time_scale(max(0.1, min(x, 500.0)))
+        ph.scale = pr.time_scale
+        return {"result": "ok", "time_scale": pr.time_scale}
 
     @app.get("/server/files/roots")
     def roots():
@@ -286,12 +437,23 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         st = pr.status()
         return {"state": st["print_stats"]["state"], "pos": st["toolhead"]["position"][:3], "jobs": ph.jobs[:50]}
 
-    @app.get("/phantom/report/{name}", response_class=PlainTextResponse)
+    @app.get("/phantom/report/{name}", response_class=HTMLResponse)
     def report(name: str):
-        p = ph.rdir / (Path(name).name + ".md")
+        """Report as a page. While the file is still being checked or printed, a page that reloads itself."""
+        name = Path(name).name
+        p = ph.rdir / (name + ".md")
+        job = ph.current if ph.current and ph.current["name"] == name else None
+        if job is not None:
+            n = job.get("moves_play") or 0
+            prog = (pr.move_no + 1) / n if n else 0.0
+            body = (f"<h1>Phantom-Druck: {html.escape(name)}</h1><p><b>Bericht entsteht.</b> Zustand: {html.escape(job['state'])}, "
+                    f"Fortschritt {100 * max(0.0, prog):.0f} %. Die Seite lädt sich alle 3 Sekunden neu.</p>"
+                    + (_md_to_html(p.read_text(encoding="utf-8")) if p.is_file() else ""))
+            return _report_html(name, body, 3)
         if not p.is_file():
-            raise HTTPException(404, "kein Bericht")
-        return p.read_text(encoding="utf-8")
+            return _report_html(name, f"<h1>{html.escape(name)}</h1><p>Für diese Datei gibt es noch keinen Bericht. "
+                                      "Er entsteht, sobald der Phantom-Drucker die Datei druckt.</p>", 5)
+        return _report_html(name, _md_to_html(p.read_text(encoding="utf-8")))
 
     return app
 
