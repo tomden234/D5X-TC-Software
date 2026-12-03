@@ -93,7 +93,7 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     sizer->AddSpacer(rail->FromDIP(EDGE + 10));
     auto add = [&](const std::string &icon, const wxString &tip, std::function<void()> action) {
-        auto *btn = new GUI::ScalableButton(rail, wxID_ANY, icon, wxEmptyString, wxDefaultSize, wxDefaultPosition,
+        auto *btn = new ScalableButton(rail, wxID_ANY, icon, wxEmptyString, wxDefaultSize, wxDefaultPosition,
                                        wxBU_EXACTFIT | wxNO_BORDER, false, 20);
         btn->SetBackgroundColour(*wxWHITE);
         GUI::wxGetApp().UpdateDarkUI(btn);

@@ -82,6 +82,10 @@ Ergebnis der Tests: siehe Abschnitt 6.
 ## 6. Messwerte
 Siehe `Software/Slicer/02_ergebnisse/AP11/ERGEBNIS.md` (Abschnitt Testergebnisse).
 
+Ab welcher Größe sich Mischdüsen lohnen, misst `src/d5x/tools/mn_speed_study.py` (Quader, 15 und 40 % Füllung). Kurz: mit gleichem
+Materialfluss für alle Düsen und Gitterfüllung nie gegen „0,4 mm mit Füllung jede zweite Schicht“. Mit doppeltem Fluss der
+1,0-mm-Düse (angenommen) ab 120 × 120 mm bei 15 % und ab 80 × 80 mm bei 40 % Füllung.
+
 ## 7. Prüfen
 ```powershell
 # ohne Build

@@ -41,6 +41,7 @@
     "background:" + c.bg_panel + ";padding-left:16px!important;cursor:pointer}" +
     ".MenuItem:hover{background:" + c.accent2_soft + "!important}" +
     ".MenuItem .TextS1{font-weight:600}" +
+    ".MenuDesc,.FileDate,.FileTime{color:" + c.text_muted + "!important}" +
     ".MenuIcon{width:44px;height:44px;border-radius:10px;align-items:center;margin-right:14px!important;background:" + c.accent2_soft + "}" +
     ".MenuIcon svg{width:24px;height:24px;stroke:" + c.accent2_text + "}" +
     ".MenuItem:first-child .MenuIcon{background:" + c.accent + "}" +

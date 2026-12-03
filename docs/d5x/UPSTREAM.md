@@ -130,7 +130,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/Widgets/Label.cpp` | `sysFont()`, `initSysFont()` | Schrift Source Sans statt HarmonyOS Sans | D2-F6 | AP3 |
 | `src/slic3r/GUI/ImGuiWrapper.cpp` | `init_font()` | Source Sans mit Orcas Schrift als Ersatz für fehlende Zeichen | D2-F6 | AP3 |
 | `src/slic3r/GUI/Plater.cpp` | Include-Block, Ende von `Sidebar::Sidebar()`, Titelleisten, `set_project_name()`, `update_title_dirty_status()` | `D5X::Theme::setup_sidebar()`, Kartenfarbe, Fenstertitel | V3-Layout (D2-F1), Name | AP3 |
-| `src/slic3r/GUI/AuiMgr.cpp` | `sidebar_pane_info()` | Seitenleiste 44 statt 39 em breit | Platz für die Symbolleiste | AP3 |
+| `src/slic3r/GUI/AuiMgr.cpp` | `sidebar_pane_info()` | Seitenleiste 47 statt 39 em breit | Platz für die Symbolleiste | AP3 |
 | `src/slic3r/GUI/ParamsPanel.cpp` | `m_top_panel` | Titelleiste in Kartenfarbe | V3-Layout | AP3 |
 | `src/slic3r/GUI/OG_CustomCtrl.cpp` | `m_v_gap` (2 Stellen) | 1,6 statt 1,2 em | größere Zeilen (D2-F1) | AP3 |
 | `src/slic3r/GUI/GLCanvas3D.cpp` | `DEFAULT_BG_LIGHT_COLOR(_DARK)` | Hintergrund der 3D-Ansicht | Farben aus V3 | AP3 |

@@ -7,7 +7,7 @@ Usage (from the repository root):
     python src/d5x/tools/build_translations.py --check    # only checks that every D5X text has a German one
 
 OrcaSlicer's .mo files are build results (ignored by git) and normally need gettext's msgfmt. The D5X texts
-live in localization/d5x/de.json, so no file of OrcaSlicer changes. Texts that OrcaSlicer already translates
+live in resources/d5x/i18n/de.json, so no file of OrcaSlicer changes. Texts that OrcaSlicer already translates
 do not have to be repeated there.
 """
 import argparse
@@ -105,7 +105,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    german = json.loads((REPO / "localization" / "d5x" / "de.json").read_text(encoding="utf-8"))
+    german = json.loads((REPO / "resources" / "d5x" / "i18n" / "de.json").read_text(encoding="utf-8"))
     i18n = REPO / "localization" / "i18n"
     errors = check(read_po(i18n / "de" / "OrcaSlicer_de.po"), german)
     for e in errors:
