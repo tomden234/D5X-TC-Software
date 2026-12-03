@@ -4,7 +4,7 @@
 //   d5x_cmyk_cli default-set [--rgb] --out set.json
 //   d5x_cmyk_cli predict     --set set.json --recipe "T0:1 T1:3"
 //   d5x_cmyk_cli solve       --set set.json --targets targets.json [--slider 0.3] [--max-components 3]
-//                            [--max-cycle 10] [--max-run 0] [--lambda0 4] --out result.json
+//                            [--max-cycle 10] [--max-run 0] [--lambda0 4] [--tools 0,1,2,4] --out result.json
 //   d5x_cmyk_cli table       --set set.json [--max-components 3] [--max-cycle 10] --out table.json
 //   d5x_cmyk_cli plan        --set set.json --input plan.json [--tolerance 1] [--no-shared] [--no-previous]
 //                            [--sublayers] --out result.json
@@ -28,6 +28,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -97,6 +98,17 @@ SolveOptions solve_options(const Args &a)
     o.max_cycle = int(a.num("max-cycle", o.max_cycle));
     o.max_run_layers = int(a.num("max-run", o.max_run_layers));
     o.lambda0 = a.num("lambda0", o.lambda0);
+    if (a.has("tools")) {
+        // e.g. --tools 0,1,2,4: only these tools may be used (fewer tools per layer in multi-colour models)
+        std::string list = a.need("tools");
+        for (char &c : list)
+            if (c == ',')
+                c = ' ';
+        std::istringstream ss(list);
+        int t;
+        while (ss >> t)
+            o.tools.push_back(t);
+    }
     return o;
 }
 
