@@ -359,17 +359,18 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
             else:
                 z = np.load(fn)
                 V, F, part = z["v"], z["f"], z["part"]
-                # the STEP has the tool axis along +y (nozzle end) and the carrier plate at -z: stand it up,
-                # nozzle down, carrier plate towards +y (the effector centre of the twin head lies about 45 mm
-                # in +y from the nozzle), nozzle tip (end of the tool axis) at the origin
+                # the STEP has the tool axis along y with the hot end (heater, nozzle) at -y, the dock and the latch
+                # at +y and the carrier plate at -z: stand it up, nozzle down, carrier plate towards +y (the effector
+                # centre of the twin head lies about 45 mm in +y from the nozzle), nozzle tip (lowest point of the
+                # tool axis) at the origin
                 ax = V[(np.abs(V[:, 0]) < 2) & (np.abs(V[:, 2]) < 2)]
-                tip = float(ax[:, 1].max())
-                W = np.column_stack([-V[:, 0], -V[:, 2], tip - V[:, 1]]).astype(np.float32)
+                tip = float(ax[:, 1].min())
+                W = np.column_stack([V[:, 0], -V[:, 2], V[:, 1] - tip]).astype(np.float32)
                 kind = {}
                 for k in np.unique(part):
                     vv = V[np.unique(F[part == k])]
                     lo, hi = vv.min(0), vv.max(0)
-                    if abs(lo[0] + hi[0]) < 1 and abs(lo[2] + hi[2]) < 1 and hi[1] > tip - 0.5:
+                    if abs(lo[0] + hi[0]) < 1 and abs(lo[2] + hi[2]) < 1 and lo[1] < tip + 0.5:
                         kind[int(k)] = 2                                           # nozzle
                     elif hi[1] - lo[1] > 100 and hi[0] - lo[0] > 20 and min(abs(lo[0]), abs(hi[0])) >= 9.5:
                         kind[int(k)] = 1                                           # tool shell

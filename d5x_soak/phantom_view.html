@@ -291,7 +291,7 @@ function frame(){
   if (cur.tcp && INDX && $('showIndx').checked) { const a = INDX.anchor, t = cur.tcp;
     const Mo = [1,0,0,0, 0,1,0,0, 0,0,1,0, t[0]-a[0], t[1]-a[1], t[2]-a[2]+INDX.lift, 1];
     for (const p of INDX.parts) { gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), p.col[0], p.col[1], p.col[2], 1); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); }
-    if (MOUNT_Z > 30) { const z0 = 30, h = MOUNT_Z - z0 + 1; gl.uniformMatrix4fv(U('Mo'), false, [0.7,0,0,0, 0,0.3,0,0, 0,0,h,0, t[0], t[1] + INDX.back + 6, t[2] + z0, 1]);
+    if (MOUNT_Z > 50) { const z0 = 50, h = MOUNT_Z - z0 + 1; gl.uniformMatrix4fv(U('Mo'), false, [0.7,0,0,0, 0,0.3,0,0, 0,0,h,0, t[0], t[1] + INDX.back + 6, t[2] + z0, 1]);
       gl.uniform4f(U('col'), 0.24, 0.25, 0.28, 1); gl.bindVertexArray(BLOCK.vao); gl.drawElements(gl.TRIANGLES, BLOCK.n, gl.UNSIGNED_INT, 0); }
   }
   // marker for the tip when zoomed out: bright cone, drawn on top so it is always visible
