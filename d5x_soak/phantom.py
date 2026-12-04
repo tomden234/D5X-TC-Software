@@ -347,8 +347,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     @app.get("/ansicht/indx")
     def ansicht_indx():
         """Bondtech INDX toolhead (reference geometry, GPL-3.0, github.com/BondtechAB/INDX), tessellated by
-        tools/indx_mesh.py. Split into the dark body and the small metal parts. Placed so that the middle of the
-        tool's underside sits 3 mm above the nozzle tip (assumption: the simplified model has no nozzle)."""
+        tools/indx_mesh.py. Turned upright (nozzle down, carrier plate to the back) with the end of the tool's nozzle at
+        the origin. Colours: body, tool shell (orange as in Tom's CAD), nozzle (brass), small metal parts."""
         import base64
         import os
 
@@ -359,16 +359,30 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
             else:
                 z = np.load(fn)
                 V, F, part = z["v"], z["f"], z["part"]
-                ext = {}
+                # the STEP has the tool axis along +y (nozzle end) and the carrier plate at -z: stand it up,
+                # nozzle down, carrier plate towards +y (the effector centre of the twin head lies about 45 mm
+                # in +y from the nozzle), nozzle tip (end of the tool axis) at the origin
+                ax = V[(np.abs(V[:, 0]) < 2) & (np.abs(V[:, 2]) < 2)]
+                tip = float(ax[:, 1].max())
+                W = np.column_stack([-V[:, 0], -V[:, 2], tip - V[:, 1]]).astype(np.float32)
+                kind = {}
                 for k in np.unique(part):
                     vv = V[np.unique(F[part == k])]
-                    ext[int(k)] = float(np.linalg.norm(vv.max(0) - vv.min(0)))
-                small = np.array([ext[int(k)] < 22.0 for k in part])
-                b = V[V[:, 2] < V[:, 2].min() + 0.2]
-                anchor = [float((b[:, 0].min() + b[:, 0].max()) / 2), float((b[:, 1].min() + b[:, 1].max()) / 2), float(V[:, 2].min())]
+                    lo, hi = vv.min(0), vv.max(0)
+                    if abs(lo[0] + hi[0]) < 1 and abs(lo[2] + hi[2]) < 1 and hi[1] > tip - 0.5:
+                        kind[int(k)] = 2                                           # nozzle
+                    elif hi[1] - lo[1] > 100 and hi[0] - lo[0] > 20 and min(abs(lo[0]), abs(hi[0])) >= 9.5:
+                        kind[int(k)] = 1                                           # tool shell
+                    elif np.linalg.norm(hi - lo) < 22.0:
+                        kind[int(k)] = 3                                           # screws, small metal
+                    else:
+                        kind[int(k)] = 0
+                kk = np.array([kind[int(k)] for k in part])
                 enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
-                view["indx"] = {"available": True, "anchor": anchor, "lift": 3.0, "v": enc(V, np.float32),
-                                "parts": [{"color": "#2a2c30", "f": enc(F[~small], np.int32)}, {"color": "#b9bcc2", "f": enc(F[small], np.int32)}],
+                cols = {0: "#2a2c30", 1: "#e8913a", 2: "#c9a24a", 3: "#b9bcc2"}
+                view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(W, np.float32),
+                                "back": float(W[:, 1].max()),
+                                "parts": [{"color": cols[c], "f": enc(F[kk == c], np.int32)} for c in cols if (kk == c).any()],
                                 "source": "Bondtech INDX reference geometry (INDX_simplified_1.19.step), GPL-3.0"}
         return view["indx"]
 
