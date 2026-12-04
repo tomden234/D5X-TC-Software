@@ -367,8 +367,16 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         if "col" in z.files:
             # upright already; colour from the STEP, otherwise by part: covers orange (as in Tom's CAD), logo light,
             # the rest dark; the lowest 4 mm of the hot end brass (nozzle)
+            # leave out the tool holder in front of the tool (Tom 2026-12-04: "die Halterung fuer die Tools"):
+            # every part that reaches more than 15 mm in front of the nozzle (-y), the body ends at -14
+            keep = np.ones(len(F), bool)
+            for k in np.unique(part):
+                sel = part == k
+                if V[np.unique(F[sel])][:, 1].min() < -15.0:
+                    keep &= ~sel
+            F, part = F[keep], part[keep]
             W = V.astype(np.float32)
-            C = z["col"].copy()
+            C = z["col"][keep].copy()
             for k in np.unique(part):
                 sel = part == k
                 if (C[sel, 0] >= 0).all():
