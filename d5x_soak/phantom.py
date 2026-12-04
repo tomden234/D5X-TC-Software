@@ -346,45 +346,62 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
 
     @app.get("/ansicht/indx")
     def ansicht_indx():
-        """Bondtech INDX toolhead (reference geometry, GPL-3.0, github.com/BondtechAB/INDX), tessellated by
-        tools/indx_mesh.py. Turned upright (nozzle down, carrier plate to the back) with the end of the tool's nozzle at
-        the origin. Colours: body, tool shell (orange as in Tom's CAD), nozzle (brass), small metal parts."""
+        """Bondtech INDX toolhead, GPL-3.0. Preferred: the integration reference from Printables 1637698 (Drak, from
+        github.com/BondtechAB/INDX, INDX_simplified_1.11): upright, nozzle tip at the origin, front -y, carrier +y,
+        colours from the STEP. Fallback: INDX_simplified_1.19 from GitHub (tool axis along y, turned upright here).
+        Both tessellated by tools/indx_mesh.py, kept outside the repo."""
         import base64
         import os
 
-        if "indx" not in view:
-            fn = Path(os.environ.get("D5X_INDX_MESH", r"C:\dev\cad\bondtech_indx\indx_mesh.npz"))
-            if not fn.is_file():
-                view["indx"] = {"available": False}
-            else:
-                z = np.load(fn)
-                V, F, part = z["v"], z["f"], z["part"]
-                # the STEP has the tool axis along y with the hot end (heater, nozzle) at -y, the dock and the latch
-                # at +y and the carrier plate at -z: stand it up, nozzle down, carrier plate towards +y (the effector
-                # centre of the twin head lies about 45 mm in +y from the nozzle), nozzle tip (lowest point of the
-                # tool axis) at the origin
-                ax = V[(np.abs(V[:, 0]) < 2) & (np.abs(V[:, 2]) < 2)]
-                tip = float(ax[:, 1].min())
-                W = np.column_stack([V[:, 0], -V[:, 2], V[:, 1] - tip]).astype(np.float32)
-                kind = {}
-                for k in np.unique(part):
-                    vv = V[np.unique(F[part == k])]
-                    lo, hi = vv.min(0), vv.max(0)
-                    if abs(lo[0] + hi[0]) < 1 and abs(lo[2] + hi[2]) < 1 and lo[1] < tip + 0.5:
-                        kind[int(k)] = 2                                           # nozzle
-                    elif hi[1] - lo[1] > 100 and hi[0] - lo[0] > 20 and min(abs(lo[0]), abs(hi[0])) >= 9.5:
-                        kind[int(k)] = 1                                           # tool shell
-                    elif np.linalg.norm(hi - lo) < 22.0:
-                        kind[int(k)] = 3                                           # screws, small metal
-                    else:
-                        kind[int(k)] = 0
-                kk = np.array([kind[int(k)] for k in part])
-                enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
-                cols = {0: "#2a2c30", 1: "#e8913a", 2: "#c9a24a", 3: "#b9bcc2"}
-                view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(W, np.float32),
-                                "back": float(W[:, 1].max()),
-                                "parts": [{"color": cols[c], "f": enc(F[kk == c], np.int32)} for c in cols if (kk == c).any()],
-                                "source": "Bondtech INDX reference geometry (INDX_simplified_1.19.step), GPL-3.0"}
+        if "indx" in view:
+            return view["indx"]
+        cands = [os.environ.get("D5X_INDX_MESH", ""), r"C:\dev\cad\bondtech_indx_printables\indx_mesh.npz",
+                 r"C:\dev\cad\bondtech_indx\indx_mesh.npz"]
+        fn = next((Path(c) for c in cands if c and Path(c).is_file()), None)
+        if fn is None:
+            view["indx"] = {"available": False}
+            return view["indx"]
+        z = np.load(fn)
+        V, F, part = z["v"], z["f"], z["part"]
+        enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
+        if "col" in z.files:
+            # upright already; colour from the STEP, otherwise by part: covers orange (as in Tom's CAD), logo light,
+            # the rest dark; the lowest 4 mm of the hot end brass (nozzle)
+            W = V.astype(np.float32)
+            C = z["col"].copy()
+            for k in np.unique(part):
+                sel = part == k
+                if (C[sel, 0] >= 0).all():
+                    continue
+                vv = V[np.unique(F[sel])]
+                lo, hi = vv.min(0), vv.max(0)
+                if hi[1] - lo[1] < 0.5:
+                    c = (0.92, 0.92, 0.92)
+                elif hi[2] - lo[2] > 90 and hi[0] - lo[0] < 25:
+                    c = (0.91, 0.57, 0.23)
+                elif np.linalg.norm(hi - lo) < 15:
+                    c = (0.72, 0.74, 0.76)
+                else:
+                    c = (0.16, 0.17, 0.19)
+                C[sel & (C[:, 0] < 0)] = c
+            low = W[F].max(1)[:, 2] < 4.0
+            C[low & (np.abs(W[F][:, :, :2]).max((1, 2)) < 4.5)] = (0.79, 0.64, 0.29)
+            C = np.maximum(C, 0.06)
+            key = np.round(C * 20).astype(int)
+            groups = {}
+            for i, kk in enumerate(map(tuple, key)):
+                groups.setdefault(kk, []).append(i)
+            parts = [{"color": "#%02x%02x%02x" % tuple(int(min(255, round(v / 20 * 255))) for v in kk), "f": enc(F[idx], np.int32)}
+                     for kk, idx in groups.items()]
+            src = "Bondtech INDX integration reference (INDX_simplified_1.11, Printables 1637698), GPL-3.0"
+        else:
+            ax = V[(np.abs(V[:, 0]) < 2) & (np.abs(V[:, 2]) < 2)]
+            tip = float(ax[:, 1].min())
+            W = np.column_stack([V[:, 0], -V[:, 2], V[:, 1] - tip]).astype(np.float32)
+            parts = [{"color": "#2a2c30", "f": enc(F, np.int32)}]
+            src = "Bondtech INDX reference geometry (INDX_simplified_1.19.step), GPL-3.0"
+        view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(W, np.float32),
+                        "back": float(W[:, 1].max()), "parts": parts, "source": src, "file": fn.name}
         return view["indx"]
 
     @app.get("/phantom/live")
