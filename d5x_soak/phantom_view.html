@@ -168,8 +168,24 @@ function buildPart(S){
   for (const [name, data, sz] of [['p', pos, 3], ['c', col, 3], ['k', kq, 2]]) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     const l = gl.getAttribLocation(PP, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, 0, 0); }
   gl.bindVertexArray(null);
-  part = {vao, n: ns, moves: mv, key: part.key};
+  part = {vao, n: ns, moves: mv, key: part.key, S};
 }
+// the line being printed: one ribbon from the start of the current move to the nozzle (filament out of the nozzle)
+const LIVE = (() => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const bufs = {};
+  for (const [name, sz] of [['p', 3], ['c', 3], ['k', 2]]) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, 18 * sz * 4, gl.DYNAMIC_DRAW);
+    const l = gl.getAttribLocation(PP, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, 0, 0); bufs[name] = b; }
+  gl.bindVertexArray(null); return {vao, bufs}; })();
+const LIVE_K = new Float32Array([1,1, 1,1, -1,1,  1,1, -1,1, -1,1,   1,0, 1,0, 1,1,  1,0, 1,1, 1,1,   -1,1, -1,1, -1,0,  -1,1, -1,0, -1,0]);
+function liveSeg(i, f){ const S = part.S, W = 0.45, H = 0.2;
+  const x0=S[8*i],y0=S[8*i+1],z0=S[8*i+2], x1=x0+(S[8*i+3]-x0)*f, y1=y0+(S[8*i+4]-y0)*f, z1=z0+(S[8*i+5]-z0)*f, c = TOOLCOL[(S[8*i+7]|0) % 8];
+  const dx=S[8*i+3]-x0, dy=S[8*i+4]-y0, l=Math.hypot(dx,dy)||1, nx=-dy/l*W/2, ny=dx/l*W/2;
+  const a=[x0+nx,y0+ny,z0], b=[x1+nx,y1+ny,z1], cc=[x1-nx,y1-ny,z1], d=[x0-nx,y0-ny,z0];
+  const a2=[a[0],a[1],z0-H], b2=[b[0],b[1],z1-H], c2=[cc[0],cc[1],z1-H], d2=[d[0],d[1],z0-H];
+  const tri=[a,b,cc, a,cc,d,  a2,b2,b, a2,b,a,  d,cc,c2, d,c2,d2], pos = new Float32Array(54), col = new Float32Array(54);
+  tri.forEach((v, j) => { pos.set(v, 3*j); col.set(c, 3*j); });
+  gl.bindBuffer(gl.ARRAY_BUFFER, LIVE.bufs.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+  gl.bindBuffer(gl.ARRAY_BUFFER, LIVE.bufs.c); gl.bufferSubData(gl.ARRAY_BUFFER, 0, col);
+  gl.bindBuffer(gl.ARRAY_BUFFER, LIVE.bufs.k); gl.bufferSubData(gl.ARRAY_BUFFER, 0, LIVE_K); }
 function segsUpTo(m){ const a = part.moves; if (!a) return 0; let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo+hi)>>1; if (a[mid] <= m) lo = mid+1; else hi = mid; } return lo; }
 // ------------------------------------------------------------------ camera (z up), mouse and SpaceMouse
 const cam = {tgt:[0,0,300], dist:2100, yaw:-0.75, pitch:0.35};
@@ -213,9 +229,12 @@ async function poll(){
   try { const s = await (await fetch('/phantom/live', {cache:'no-store'})).json(); last = s;
     const now = performance.now()/1000; buf.push({t: now, T: s.transforms.flat(), tcp: s.tcp, move: s.move_f || 0});
     while (buf.length > 30) buf.shift();
-    if (s.job && s.job.key !== part.key) { part.key = s.job.key; part.moves = null; part.n = 0;
-      const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key)); if (r.ok) buildPart(new Float32Array(await r.arrayBuffer()));
-      const q = await fetch('/phantom/moves?key=' + encodeURIComponent(s.job.key)); ENDS = q.ok ? new Float32Array(await q.arrayBuffer()) : null; }
+    // load the toolpath of a new job; while the twin still prepares it (404), ask again on the next poll
+    if (s.job && s.job.key !== part.key && !(part.wait > performance.now())) {
+      const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key));
+      if (r.ok) { buildPart(new Float32Array(await r.arrayBuffer())); part.key = s.job.key;
+        const q = await fetch('/phantom/moves?key=' + encodeURIComponent(s.job.key)); ENDS = q.ok ? new Float32Array(await q.arrayBuffer()) : null; }
+      else { part.moves = null; part.n = 0; part.S = null; ENDS = null; part.wait = performance.now() + 1000; } }
     panel(s);
   } catch (x) { $('state').textContent = 'keine Verbindung zum Phantom-Drucker'; }
   setTimeout(poll, 100); }
@@ -269,7 +288,12 @@ function frame(){
   const e = eye(), VP = M.mul(M.persp(0.75, w / Math.max(1, h), Math.max(1, cam.dist * 0.01), cam.dist * 20), M.look(e, cam.tgt, [0,0,1]));
   // printed part
   if ($('showPart').checked && part.vao && part.n) { const n = last && last.state === 'complete' ? part.n : segsUpTo(Math.floor(cur.move) - 1);
-    if (n) { gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e); gl.bindVertexArray(part.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 18); } }
+    if (n) { gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e); gl.bindVertexArray(part.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 18); }
+    // the current move, from its start up to the nozzle: the strand comes straight out of the nozzle
+    const m = Math.floor(cur.move), f = cur.move - m;
+    if (last && last.state === 'printing' && part.S && n < part.n && part.moves[n] === m && f > 0.001) {
+      liveSeg(n, Math.min(1, f)); gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e);
+      gl.bindVertexArray(LIVE.vao); gl.drawArrays(gl.TRIANGLES, 0, 18); } }
   gl.useProgram(P); gl.uniformMatrix4fv(U('VP'), false, VP); gl.uniform3fv(U('eye'), e); gl.uniform1f(U('clipZ'), -1e9);
   if (ready) {
     const opaque = bodies.filter(b => b.a >= 1 && !b.hide), glass = bodies.filter(b => b.a < 1 && $('showFrame').checked);

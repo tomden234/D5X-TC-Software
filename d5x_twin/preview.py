@@ -131,7 +131,7 @@ def _frame_transforms(kin, ref, names, sample) -> np.ndarray:
     T = body_transforms(ref, st, kin.m.arm_names)
     out = np.zeros((len(names), 12), np.float32)
     for k, n in enumerate(names):
-        key = n.replace("arm_", "arm_tube_") if n.startswith("arm_") else n
+        key = n.replace("arm_", "arm_tube_") if n.startswith("arm_") else ("head" if n.startswith("head_") else n)
         R, t = T.get(key, (np.eye(3), np.zeros(3)))
         out[k, :9] = R.reshape(-1)
         out[k, 9:] = t
@@ -142,7 +142,7 @@ def live_transforms(kin, ref, names, st) -> list:
     T = body_transforms(ref, st, kin.m.arm_names)
     out = []
     for n in names:
-        key = n.replace("arm_", "arm_tube_") if n.startswith("arm_") else n
+        key = n.replace("arm_", "arm_tube_") if n.startswith("arm_") else ("head" if n.startswith("head_") else n)
         R, t = T.get(key, (np.eye(3), np.zeros(3)))
         out.append(np.r_[R.reshape(-1), t].round(5).tolist())
     return out
@@ -157,7 +157,8 @@ def _status(reasons) -> int:
 
 
 def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None = None, max_frames: int = 300,
-               title: str = "D5X-TC Vorschau", live_url: str | None = None, budget: dict | None = None) -> dict:
+               title: str = "D5X-TC Vorschau", live_url: str | None = None, budget: dict | None = None,
+               indx: bool = True) -> dict:
     from .cad_import import default_cache_dir
 
     cache = Path(cache) if cache else default_cache_dir()
@@ -167,9 +168,19 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
     else:
         meshes = _stick_bodies(kin)
         cad = False
+    ref = reference_state(kin)
+    colors: dict = {}
+    if cad and indx and "head" in meshes:
+        # Bondtech INDX instead of the V12 head (only the effector of the V12 head stays), see d5x_twin/indx.py
+        from .indx import assembly
+
+        meshes = dict(meshes)
+        for n, v, f, c in assembly(*meshes.pop("head"), ref.head.tcp):
+            meshes[n] = (v, f)
+            if c:
+                colors[n] = c
     names = sorted(n for n in meshes if n != "static")
     order = ["static"] + names if "static" in meshes else names
-    ref = reference_state(kin)
     S = sim["samples"]
     if not S:
         raise ValueError("simulation has no samples")
@@ -203,7 +214,7 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
     for n in order:
         V, F = meshes[n]
         g = _group(n)
-        bodies.append({"name": n, "group": g, "color": COLORS.get(g, "#888888"), "opacity": 0.13 if g == "static" else 1.0,
+        bodies.append({"name": n, "group": g, "color": colors.get(n) or COLORS.get(g, "#888888"), "opacity": 0.13 if g == "static" else 1.0,
                        "moving": n != "static", "v": _b64(V, np.float32), "f": _b64(F, np.int32)})
     return {"title": title, "cad": cad, "bodies": bodies, "moving": names, "frames": _b64(np.array(frames_T), np.float32),
             "nframes": len(idx), "info": info, "path": _b64(path_pts, np.float32), "path_status": path_status,

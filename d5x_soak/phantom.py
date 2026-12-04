@@ -327,7 +327,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     def bodies() -> dict:
         if "d" not in view:
             s = {"t": 0.0, "point_bed": [0.0, 0.0, 50.0], "bed": [0.0, 0.0], "ok": True, "reasons": [], "tool": 3}
-            d = build_data(kin, {"samples": [s], "duration_s": 0.0}, None, None, 1, "D5X Phantom")
+            d = build_data(kin, {"samples": [s], "duration_s": 0.0}, None, None, 1, "D5X Phantom", indx=False)
             view["d"] = {"moving": d["moving"], "bodies": d["bodies"], "cad": d["cad"], "print_r": d["print_r"]}
         return view["d"]
 
@@ -346,15 +346,22 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
 
     @app.get("/ansicht/indx")
     def ansicht_indx():
-        """Bondtech INDX toolhead, GPL-3.0. Preferred: the integration reference from Printables 1637698 (Drak, from
-        github.com/BondtechAB/INDX, INDX_simplified_1.11): upright, nozzle tip at the origin, front -y, carrier +y,
-        colours from the STEP. Fallback: INDX_simplified_1.19 from GitHub (tool axis along y, turned upright here).
-        Both tessellated by tools/indx_mesh.py, kept outside the repo."""
+        """Bondtech INDX toolhead (GPL-3.0) in colour groups, nozzle tip at the origin: see d5x_twin/indx.py."""
         import base64
-        import os
+
+        from d5x_twin import indx
 
         if "indx" in view:
             return view["indx"]
+        m = indx.load()
+        if m is None:
+            view["indx"] = {"available": False}
+            return view["indx"]
+        enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
+        view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(m["V"], np.float32),
+                        "back": m["back"], "source": m["source"], "file": m["file"],
+                        "parts": [{"color": c, "f": enc(f, np.int32)} for c, f in indx.color_groups(m["F"], m["C"])]}
+        return view["indx"]
         cands = [os.environ.get("D5X_INDX_MESH", ""), r"C:\dev\cad\bondtech_indx_printables\indx_mesh.npz",
                  r"C:\dev\cad\bondtech_indx\indx_mesh.npz"]
         fn = next((Path(c) for c in cands if c and Path(c).is_file()), None)

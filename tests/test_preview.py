@@ -55,6 +55,11 @@ def test_preview_with_cad_bodies(kin, sim, tmp_path):
         np.savez(cache / "bodies" / f"{name}.npz", full_v=m.vertices, full_f=m.faces, hull_v=m.vertices, hull_f=m.faces)
     out = build_html(kin, sim, tmp_path / "cad.html", cache=cache, max_frames=10)
     d = _data(out.read_text(encoding="utf-8"))
-    assert d["cad"] is True and {b["name"] for b in d["bodies"]} == {"head", "bed", "static", "carriage_A1", "arm_A1"}
+    # head_* = the Bondtech INDX drawn instead of the V12 head when its mesh is on this machine (d5x_twin/indx.py)
+    assert d["cad"] is True and {b["name"] for b in d["bodies"] if not b["name"].startswith("head_")} == {"head", "bed", "static", "carriage_A1", "arm_A1"}
+    from d5x_twin import indx
+    if indx.load() is not None:
+        extra = [b for b in d["bodies"] if b["name"].startswith("head_")]
+        assert any(b["name"] == "head_traeger" for b in extra) and len(extra) >= 2 and all(b["moving"] for b in extra)
     assert [b["name"] for b in d["bodies"]][0] == "static" and not d["bodies"][0]["moving"]
     assert (cache / "preview_meshes_v1.npz").exists()                     # decimated meshes are cached
