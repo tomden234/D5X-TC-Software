@@ -90,19 +90,20 @@ const VS = `#version 300 es
 in vec3 p; uniform mat4 VP, Mo; out vec3 w;
 void main(){ vec4 q = Mo*vec4(p,1.0); w = q.xyz; gl_Position = VP*q; }`;
 const FS = `#version 300 es
-precision highp float; in vec3 w; uniform vec4 col; uniform vec3 eye; out vec4 o;
-void main(){ vec3 n = normalize(cross(dFdx(w), dFdy(w))); vec3 v = normalize(eye - w); if (dot(n,v) < 0.0) n = -n;
+precision highp float; in vec3 w; uniform vec4 col; uniform vec3 eye; uniform float clipZ; out vec4 o;
+void main(){ if (w.z < clipZ) discard; vec3 n = normalize(cross(dFdx(w), dFdy(w))); vec3 v = normalize(eye - w); if (dot(n,v) < 0.0) n = -n;
   vec3 L1 = normalize(vec3(0.4,-0.6,0.9)), L2 = normalize(vec3(-0.7,0.5,0.4));
   float d = 0.35 + 0.55*max(dot(n,L1),0.0) + 0.2*max(dot(n,L2),0.0); float s = pow(max(dot(reflect(-L1,n),v),0.0),24.0)*0.18;
   o = vec4(col.rgb*d + s, col.a); }`;
 const PVS = `#version 300 es
-in vec3 p; in vec3 c; uniform mat4 VP; out vec3 w; out vec3 cc;
-void main(){ w = p; cc = c; gl_Position = VP*vec4(p,1.0); }`;
+in vec3 p; in vec3 c; in vec2 k; uniform mat4 VP; out vec3 w; out vec3 cc; out vec2 kk;
+void main(){ w = p; cc = c; kk = k; gl_Position = VP*vec4(p,1.0); }`;
 const PFS = `#version 300 es
-precision highp float; in vec3 w; in vec3 cc; uniform vec3 eye; out vec4 o;
+precision highp float; in vec3 w; in vec3 cc; in vec2 kk; uniform vec3 eye; out vec4 o;
 void main(){ vec3 n = normalize(cross(dFdx(w), dFdy(w))); vec3 v = normalize(eye - w); if (dot(n,v) < 0.0) n = -n;
   vec3 L1 = normalize(vec3(0.4,-0.6,0.9)); float d = 0.45 + 0.55*max(dot(n,L1),0.0);
-  o = vec4(cc*d + pow(max(dot(reflect(-L1,n),v),0.0),16.0)*0.12, 1.0); }`;
+  float r = sqrt(max(1.0 - kk.x*kk.x, 0.0)); float g = (0.5 + 0.5*r) * (0.55 + 0.45*smoothstep(0.0, 0.5, kk.y));
+  o = vec4(cc*d*g + pow(max(dot(reflect(-L1,n),v),0.0),16.0)*0.12*r, 1.0); }`;
 function prog(vs, fs){ const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); }
@@ -122,9 +123,15 @@ function cone(){ const V=[0,0,0], F=[], n=24, r=5, h=14; for(let i=0;i<n;i++){co
 const NOZ = cone();
 function disc(r){ const V=[0,0,0, 0,0,-6], F=[], n=96; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(r*Math.cos(a), r*Math.sin(a), 0, r*Math.cos(a), r*Math.sin(a), -6);}
   for(let i=0;i<n;i++){const j=(i+1)%n, a=2+2*i, b=2+2*j; F.push(0,a,b, 1,b+1,a+1, a,a+1,b+1, a,b+1,b);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
-let PLATE = null, INDX = null;
+let PLATE = null, INDX = null, MOUNT_Z = 0;
+// adapter between the INDX and the effector (placeholder until the new CAD: a plain block, 60 x 40 mm)
+function block(){ const V = [], F = []; for (const z of [0, 1]) for (const [x, y] of [[-30,-20],[30,-20],[30,20],[-30,20]]) V.push(x, y, z);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; F.push(i, j, 4 + j, i, 4 + j, 4 + i); } F.push(0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7);
+  return meshVAO(new Float32Array(V), new Int32Array(F)); }
+const BLOCK = block();
 async function loadIndx(){ const D = await (await fetch('/ansicht/indx')).json(); if (!D.available) { $('showIndx').parentNode.style.display = 'none'; $('showOld').checked = true; return; }
-  const V = b64(D.v, Float32Array); INDX = {anchor: D.anchor, lift: D.lift, parts: D.parts.map(p => ({...meshVAO(V, b64(p.f, Int32Array)), col: hex(p.color)}))}; }
+  const V = b64(D.v, Float32Array); let zt = -1e9; for (let i = 2; i < V.length; i += 3) zt = Math.max(zt, V[i]);
+  INDX = {anchor: D.anchor, lift: D.lift, top: zt - D.anchor[2] + D.lift + 2, parts: D.parts.map(p => ({...meshVAO(V, b64(p.f, Int32Array)), col: hex(p.color)}))}; }
 // real nozzle: brass cone 0.4 mm tip, 6 mm wide, 5 mm high
 function nozzle(){ const V=[0,0,0], F=[], n=32; for(let i=0;i<n;i++){const a=2*Math.PI*i/n; V.push(0.2*Math.cos(a),0.2*Math.sin(a),0.05, 3*Math.cos(a),3*Math.sin(a),3, 3*Math.cos(a),3*Math.sin(a),5);} V.push(0,0,5);
   for(let i=0;i<n;i++){const j=(i+1)%n, a=1+3*i, b=1+3*j; F.push(0,a,b, a,a+1,b+1, a,b+1,b, a+1,a+2,b+2, a+1,b+2,b+1, a+2,3*n+1,b+2);} return meshVAO(new Float32Array(V), new Int32Array(F)); }
@@ -134,7 +141,9 @@ let bodies = [], moving = [], ready = false;
 async function loadBodies(){
   const D = await (await fetch('/ansicht/bodies')).json();
   moving = D.moving; PLATE = disc((D.print_r || 210) + 10);
-  bodies = D.bodies.map(b => { const g = b.group; const m = meshVAO(b64(b.v, Float32Array), b64(b.f, Int32Array));
+  bodies = D.bodies.map(b => { const g = b.group, V = b64(b.v, Float32Array); const m = meshVAO(V, b64(b.f, Int32Array));
+    if (g === 'head') { let lo = 1e9; for (let i = 2; i < V.length; i += 3) lo = Math.min(lo, V[i]); let up = 1e9;
+      for (let i = 2; i < V.length; i += 3) if (V[i] > lo + 100) up = Math.min(up, V[i]); MOUNT_Z = up - lo; }   // effector underside above the tip
     return {...m, name: b.name, group: g, col: hex(b.color), a: g === 'static' ? 0.12 : 1.0, k: moving.indexOf(b.name),
             hide: g === 'slider' || g === 'strut' || g === 'bed'}; });
   ready = true; }
@@ -142,7 +151,9 @@ async function loadBodies(){
 let part = {vao:null, n:0, moves:null, key:''}, ENDS = null;
 function buildPart(S){
   const ns = S.length / 8, W = 0.45, H = 0.2;
-  const pos = new Float32Array(ns * 18 * 3), col = new Float32Array(ns * 18 * 3), mv = new Int32Array(ns);
+  const pos = new Float32Array(ns * 18 * 3), col = new Float32Array(ns * 18 * 3), kq = new Float32Array(ns * 18 * 2), mv = new Int32Array(ns);
+  // across (-1 .. 1) and height (0 bottom .. 1 top) of every vertex: top, left side, right side
+  const KQ = [1,1, 1,1, -1,1,  1,1, -1,1, -1,1,   1,0, 1,0, 1,1,  1,0, 1,1, 1,1,   -1,1, -1,1, -1,0,  -1,1, -1,0, -1,0];
   let o = 0;
   for (let i = 0; i < ns; i++) {
     const x0=S[8*i],y0=S[8*i+1],z0=S[8*i+2],x1=S[8*i+3],y1=S[8*i+4],z1=S[8*i+5]; mv[i] = S[8*i+6]; const c = TOOLCOL[(S[8*i+7]|0) % 8];
@@ -150,12 +161,12 @@ function buildPart(S){
     const a=[x0+nx,y0+ny,z0], b=[x1+nx,y1+ny,z1], cc=[x1-nx,y1-ny,z1], d=[x0-nx,y0-ny,z0];
     const a2=[a[0],a[1],z0-H], b2=[b[0],b[1],z1-H], c2=[cc[0],cc[1],z1-H], d2=[d[0],d[1],z0-H];
     const tri=[a,b,cc, a,cc,d,  a2,b2,b, a2,b,a,  d,cc,c2, d,c2,d2];
-    for (const v of tri) { pos[o]=v[0]; pos[o+1]=v[1]; pos[o+2]=v[2]; col[o]=c[0]; col[o+1]=c[1]; col[o+2]=c[2]; o+=3; }
+    for (let j = 0; j < 18; j++) { const v = tri[j]; kq[(o/3)*2] = KQ[2*j]; kq[(o/3)*2+1] = KQ[2*j+1]; pos[o]=v[0]; pos[o+1]=v[1]; pos[o+2]=v[2]; col[o]=c[0]; col[o+1]=c[1]; col[o+2]=c[2]; o+=3; }
   }
   if (part.vao) gl.deleteVertexArray(part.vao);
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-  for (const [name, data] of [['p', pos], ['c', col]]) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    const l = gl.getAttribLocation(PP, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); }
+  for (const [name, data, sz] of [['p', pos, 3], ['c', col, 3], ['k', kq, 2]]) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(PP, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, 0, 0); }
   gl.bindVertexArray(null);
   part = {vao, n: ns, moves: mv, key: part.key};
 }
@@ -259,17 +270,20 @@ function frame(){
   // printed part
   if ($('showPart').checked && part.vao && part.n) { const n = last && last.state === 'complete' ? part.n : segsUpTo(Math.floor(cur.move) - 1);
     if (n) { gl.useProgram(PP); gl.uniformMatrix4fv(UP('VP'), false, VP); gl.uniform3fv(UP('eye'), e); gl.bindVertexArray(part.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 18); } }
-  gl.useProgram(P); gl.uniformMatrix4fv(U('VP'), false, VP); gl.uniform3fv(U('eye'), e);
+  gl.useProgram(P); gl.uniformMatrix4fv(U('VP'), false, VP); gl.uniform3fv(U('eye'), e); gl.uniform1f(U('clipZ'), -1e9);
   if (ready) {
     const opaque = bodies.filter(b => b.a >= 1 && !b.hide), glass = bodies.filter(b => b.a < 1 && $('showFrame').checked);
     if (PLATE) { gl.uniformMatrix4fv(U('Mo'), false, M.I); gl.uniform4f(U('col'), 0.36, 0.40, 0.44, 1); gl.bindVertexArray(PLATE.vao); gl.drawElements(gl.TRIANGLES, PLATE.n, gl.UNSIGNED_INT, 0); }
     for (const b of opaque.concat(glass)) {
-      if (b.group === 'head' && !$('showOld').checked) continue;
+      const mount = b.group === 'head' && !$('showOld').checked;
+      if (mount && !(INDX && $('showIndx').checked && cur.tcp)) continue;
       if (b.a < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       const Mo = (b.k >= 0 && cur.T) ? M.fromRt(cur.T.slice(b.k * 12, b.k * 12 + 12)) : M.I.slice();
       if (headShift && b.group === 'head') { Mo[12] += headShift[0]; Mo[13] += headShift[1]; Mo[14] += headShift[2]; }
       gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), b.col[0], b.col[1], b.col[2], b.a);
+      if (mount) { gl.uniform1f(U('clipZ'), cur.tcp[2] + INDX.top); gl.uniform4f(U('col'), 0.16, 0.17, 0.19, 1); }
       gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
+      if (mount) gl.uniform1f(U('clipZ'), -1e9);
       if (b.a < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
     }
   }
@@ -277,9 +291,11 @@ function frame(){
   if (cur.tcp && INDX && $('showIndx').checked) { const a = INDX.anchor, t = cur.tcp;
     const Mo = [1,0,0,0, 0,1,0,0, 0,0,1,0, t[0]-a[0], t[1]-a[1], t[2]-a[2]+INDX.lift+2, 1];
     for (const p of INDX.parts) { gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), p.col[0], p.col[1], p.col[2], 1); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); }
+    if (MOUNT_Z > INDX.top) { const h = MOUNT_Z - INDX.top + 1; gl.uniformMatrix4fv(U('Mo'), false, [1,0,0,0, 0,1,0,0, 0,0,h,0, t[0], t[1], t[2] + INDX.top - 0.5, 1]);
+      gl.uniform4f(U('col'), 0.24, 0.25, 0.28, 1); gl.bindVertexArray(BLOCK.vao); gl.drawElements(gl.TRIANGLES, BLOCK.n, gl.UNSIGNED_INT, 0); }
     gl.uniformMatrix4fv(U('Mo'), false, [1,0,0,0, 0,1,0,0, 0,0,1,0, t[0], t[1], t[2], 1]); gl.uniform4f(U('col'), 0.80, 0.62, 0.25, 1); gl.bindVertexArray(BRASS.vao); gl.drawElements(gl.TRIANGLES, BRASS.n, gl.UNSIGNED_INT, 0); }
   // marker for the tip when zoomed out: bright cone, drawn on top so it is always visible
-  if (cur.tcp && cam.dist > 350) { gl.disable(gl.DEPTH_TEST); const k = Math.max(0.4, Math.min(4, cam.dist / 600));
+  if (cur.tcp && cam.dist > 350 && !(INDX && $('showIndx').checked)) { gl.disable(gl.DEPTH_TEST); const k = Math.max(0.4, Math.min(4, cam.dist / 600));
     const Mo = [k,0,0,0, 0,k,0,0, 0,0,k,0, cur.tcp[0], cur.tcp[1], cur.tcp[2], 1];
     gl.uniformMatrix4fv(U('Mo'), false, Mo); gl.uniform4f(U('col'), 0.95, 0.15, 0.1, 1); gl.bindVertexArray(NOZ.vao); gl.drawElements(gl.TRIANGLES, NOZ.n, gl.UNSIGNED_INT, 0); }
   gl.bindVertexArray(null);
