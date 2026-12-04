@@ -32,6 +32,17 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 
 from .planner import plan as make_plan
 
+_WORKER_KIN = None
+
+
+def _worker_init(kin):
+    global _WORKER_KIN
+    _WORKER_KIN = kin
+
+
+def _worker_plan(path, limits):
+    return make_plan(path, _WORKER_KIN, limits)
+
 
 class MockPrinter:
     def __init__(self, kin, time_scale: float = 1.0, start=(0.0, 0.0, 50.0)):
@@ -65,6 +76,8 @@ class MockPrinter:
         self.move_f = 0.0            # the same with the fraction done: 12.4 = 40 % of move 12
         self.paused_at: float | None = None
         self.next_tag: int | None = None
+        self._plan_lock = threading.Lock()
+        self.plan_pool = None        # set by use_plan_process(): plan in a worker process
 
     # ------------------------------------------------------------------ motion
     def _current(self):
@@ -101,18 +114,36 @@ class MockPrinter:
             self._current()
             return bool(self.motions)
 
-    def _queue_moves(self, start: dict, moves: list[dict]):
-        path = [{"p": [start["X"], start["Y"], start["Z"]], "bed": [start["A"], start["B"]], "n": list(self.axis),
-                 "tool": self.tool}] + moves
-        pl = make_plan(path, self.kin, self.limits)
-        t_start = time.time()
-        if self.motions:
-            last, ts = self.motions[-1]
-            t_start = max(t_start, ts + last.duration / self.time_scale)
-        self.motions.append((pl, t_start))
-        if self.next_tag is not None:
-            self.tags[id(pl)] = (self.next_tag, len(moves))
-            self.next_tag = None
+    def _queue_moves(self, start: dict, moves: list[dict], axis, tool, limits: dict, tag):
+        """Plan outside the state lock (planning 200 lines takes up to a second; the live view keeps reading the
+        position meanwhile), then append. _plan_lock keeps the plans in the order of the scripts."""
+        path = [{"p": [start["X"], start["Y"], start["Z"]], "bed": [start["A"], start["B"]], "n": list(axis),
+                 "tool": tool}] + moves
+        if self.plan_pool is not None:
+            # own process: the planning does not hold this process's interpreter lock, the live view stays fluid
+            pl = self.plan_pool.submit(_worker_plan, path, limits).result()
+        else:
+            pl = make_plan(path, self.kin, limits)
+        with self.lock:
+            t_start = time.time()
+            if self.motions:
+                last, ts = self.motions[-1]
+                t_start = max(t_start, ts + last.duration / self.time_scale)
+            self.motions.append((pl, t_start))
+            if tag is not None:
+                self.tags[id(pl)] = (tag, len(moves))
+
+    def use_plan_process(self) -> bool:
+        """Plan in one worker process (phantom printer at 20x and more: planning would starve the live view)."""
+        try:
+            from concurrent.futures import ProcessPoolExecutor
+
+            self.plan_pool = ProcessPoolExecutor(1, initializer=_worker_init, initargs=(self.kin,))
+            self.plan_pool.submit(int, 0).result(timeout=120)
+            return True
+        except Exception:
+            self.plan_pool = None
+            return False
 
     # ------------------------------------------------------------------ playback control (phantom printer)
     def pause(self):
@@ -142,6 +173,14 @@ class MockPrinter:
 
     # ------------------------------------------------------------------ G-code
     def run_script(self, script: str) -> str:
+        with self._plan_lock:
+            job = self._parse_script(script)
+            if job:
+                self._queue_moves(*job)
+        return "ok"
+
+    def _parse_script(self, script: str):
+        """Apply the script to the printer state; returns what is to be planned (or None)."""
         with self.lock:
             self.received.append(script)
             moves = []
@@ -211,9 +250,10 @@ class MockPrinter:
                         self.limits["max_accel"] = float(m.group(1))
                 elif re.match(r"T\d+$", cmd):
                     self.tool = int(cmd[1:])
-            if moves:
-                self._queue_moves(start, moves)
-        return "ok"
+            if not moves:
+                return None
+            tag, self.next_tag = self.next_tag, None
+            return start, moves, list(self.axis), self.tool, dict(self.limits), tag
 
     @staticmethod
     def _tool_heater(i: int) -> str:

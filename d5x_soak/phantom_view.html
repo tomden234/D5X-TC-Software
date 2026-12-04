@@ -224,11 +224,11 @@ function smStep(dt){ if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Mat
 // ------------------------------------------------------------------ live data: smooth by interpolating between samples
 const buf = [];   // {t, T:[...], tcp, move}
 let cur = {tcp:[0,0,50], move:-1, T:null}, last = null, serverDt = 0;
-const DELAY = 0.25;
+const DELAY = 0.4;      // s behind live: bridges a rare late answer at 20x, keeps 30+ positions a second on screen
 async function poll(){
   try { const s = await (await fetch('/phantom/live', {cache:'no-store'})).json(); last = s;
     const now = performance.now()/1000; buf.push({t: now, T: s.transforms.flat(), tcp: s.tcp, move: s.move_f || 0});
-    while (buf.length > 30) buf.shift();
+    while (buf.length > 90) buf.shift();
     // load the toolpath of a new job; while the twin still prepares it (404), ask again on the next poll
     if (s.job && s.job.key !== part.key && !(part.wait > performance.now())) {
       const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(s.job.key));
@@ -237,7 +237,7 @@ async function poll(){
       else { part.moves = null; part.n = 0; part.S = null; ENDS = null; part.wait = performance.now() + 1000; } }
     panel(s);
   } catch (x) { $('state').textContent = 'keine Verbindung zum Phantom-Drucker'; }
-  setTimeout(poll, 100); }
+  setTimeout(poll, 33); }   // about 30 positions a second
 function sample(){
   const t = performance.now()/1000 - DELAY;
   if (!buf.length) return null;

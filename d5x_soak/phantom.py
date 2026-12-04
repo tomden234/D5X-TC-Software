@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -314,6 +315,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     kin = Kinematics(load_machine())
     ref = reference_state(kin)
     pr = MockPrinter(kin, time_scale)
+    if not os.environ.get("D5X_PLAN_INLINE"):
+        pr.use_plan_process()
     lim = planner_limits(kin.m)
     pr.limits.update(max_velocity=lim["max_velocity"], max_accel=lim["max_accel"], square_corner_velocity=lim["square_corner_velocity"])
     pr.filename = ""
