@@ -355,13 +355,13 @@ def _md_to_html(md: str) -> str:
     return "\n".join(out)
 
 
-# The three cameras of the real printer (CAD v15, 04.12.2026). K1 and K3 come from the machine file; K2 (right wall,
-# looking at the bed) is not in the machine file yet: pose from the AP14 target (d5x_camera.cad.NOMINAL), assumed
-# until Tom measures it. Field of view: Arducam B0201 120 deg diagonal is about 100 deg horizontal.
+# The three cameras of the real printer (CAD v15, 04.12.2026, anbau15 KAM). Poses come from the machine file; these are
+# the fallbacks for a file without them. K2 position is read off the CAD camera body (+-3 mm), its field of view is
+# computed from the 6 mm lens; K1/K3: Arducam B0201, 120 deg diagonal is about 100 deg horizontal.
 CAMERA_DEFAULTS = {
-    "K1": {"role": "Übersicht Bett und Docks", "pos": [150.0, 477.0, 1012.0], "target": [0.0, -60.0, 150.0], "hfov": 100.0, "k": 0.20},
-    "K2": {"role": "Druckbett von rechts", "pos": [430.0, 0.0, 650.0], "target": [55.0, 0.0, 0.0], "hfov": 66.0, "k": 0.06, "assumed": True},
-    "K3": {"role": "erste Schicht, 12 mm über dem Bett", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
+    "K1": {"role": "Übersicht Bett und Docks", "pos": [150.0, 308.0, 1012.0], "target": [0.0, -60.0, 150.0], "hfov": 100.0, "k": 0.20},
+    "K2": {"role": "Docks und Reinigung", "pos": [220.0, 261.0, 638.0], "target": [-40.0, -285.0, 20.0], "hfov": 50.0, "k": 0.04},
+    "K3": {"role": "erste Schicht", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
 }
 
 
@@ -373,7 +373,7 @@ def camera_list(raw: dict) -> list[dict]:
         c = have.get(cid) or {}
         out.append({"id": cid, "role": d["role"], "lens": c.get("lens", "Arducam B0201"), "pos": list(c.get("position", d["pos"])),
                     "target": list(c.get("target", d["target"])), "hfov": float(c.get("hfov_deg", d["hfov"])), "k": d["k"],
-                    "assumed": bool(d.get("assumed")) and "position" not in c, "size": [640, 360]})
+                    "size": [640, 360]})
     return out
 
 

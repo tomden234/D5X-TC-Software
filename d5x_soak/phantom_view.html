@@ -97,7 +97,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 #camtiles.big{left:12px;right:12px;flex-direction:row;align-items:flex-end}
 .camtile{position:relative;width:256px;aspect-ratio:16/9;border:1px solid rgba(0,0,0,.55);border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer;overflow:hidden}
 #camtiles.big .camtile{flex:1 1 0;width:auto;min-width:0}
-.camtile .cl{position:absolute;left:6px;top:4px;font:600 11px/1.2 Consolas,'Segoe UI',monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;letter-spacing:.03em}
+.camtile .cl{position:absolute;left:6px;right:6px;top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 11px/1.2 Consolas,'Segoe UI',monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;letter-spacing:.03em}
 .camtile .ct{position:absolute;right:6px;bottom:3px;font:11px/1.2 Consolas,monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
 .camtile .rec{display:inline-block;width:7px;height:7px;border-radius:50%;background:#e22;margin-right:4px;animation:blink 1.4s steps(2) infinite}
 @keyframes blink{50%{opacity:.15}}
@@ -650,7 +650,7 @@ function mkTarget(depth) {
 function camInit(list) {
   cams = list; PC = prog(PCVS, PCFS, ['q']); PB = prog(PBVS, PBFS, ['q']);
   camTargets = {scene: mkTarget(true)}; cams.forEach(c => { c.out = mkTarget(false); c.has = false; c.up = 0; c.fr = 0; });
-  $('camtiles').innerHTML = cams.map(c => `<div class="camtile" data-id="${c.id}" title="${esc(c.lens)}${c.assumed ? ' (Lage angenommen)' : ''}"><div class="cl"><span class="rec"></span>${c.id} · ${esc(c.role)}</div><div class="ct"></div></div>`).join('');
+  $('camtiles').innerHTML = cams.map(c => `<div class="camtile" data-id="${c.id}" title="${esc(c.lens)}"><div class="cl"><span class="rec"></span>${c.id} · ${esc(c.role)}</div><div class="ct"></div></div>`).join('');
   $('camtiles').onclick = () => { camsBig = !camsBig; $('camtiles').classList.toggle('big', camsBig); };
   camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH;
 }
@@ -658,7 +658,7 @@ async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (
 camLoad();
 function camRender(c, tcp, carried, s, tn) {
   const fy = 2 * Math.atan(Math.tan(c.hfov * Math.PI / 360) * c.s * CH / CW);
-  const VP = M.mul(M.persp(fy, CW / CH, 4, 5000), M.look(c.pos, c.target, [0, 0, 1]));
+  const VP = M.mul(M.persp(fy, CW / CH, 30, 5000), M.look(c.pos, c.target, [0, 0, 1]));   // near 30 mm: the camera's own printed housing is not in its picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW, CH); gl.disable(gl.SCISSOR_TEST);
   gl.clearColor(0.50, 0.52, 0.55, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
   scene(VP, c.pos, tcp, carried, s, false);
