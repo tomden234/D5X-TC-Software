@@ -11,7 +11,7 @@ import trimesh
 from d5x_twin import Kinematics, Reachability, load_machine
 from d5x_twin.dynamics import Dynamics, run
 from d5x_twin.massprops import MassModel
-from d5x_twin.preview import build_html
+from d5x_twin.preview import build_data, build_html
 from d5x_twin.simulate import parse_gcode, simulate
 
 GCODE = "G1 X0 Y0 Z5 F6000\nG1 X60 Y0 F3000\nG1 X60 Y60 A10\nG1 X250 Y0\n"
@@ -63,3 +63,17 @@ def test_preview_with_cad_bodies(kin, sim, tmp_path):
         assert any(b["name"] == "head_traeger" for b in extra) and len(extra) >= 2 and all(b["moving"] for b in extra)
     assert [b["name"] for b in d["bodies"]][0] == "static" and not d["bodies"][0]["moving"]
     assert (cache / "preview_meshes_v1.npz").exists()                     # decimated meshes are cached
+
+
+def test_preview_v15_keeps_its_own_head_and_fixed_shell(kin, sim, tmp_path):
+    """From V15 on the converted head is the INDX toolhead, and walls and door are a fixed body of their own."""
+    cache = tmp_path / "geo15"
+    (cache / "bodies").mkdir(parents=True)
+    (cache / "report.json").write_text('{"cad": "v15"}', encoding="utf-8")
+    for name in ("head", "bed", "static", "shell", "carriage_A1", "arm_tube_A1"):
+        m = trimesh.creation.box((60, 60, 60))
+        np.savez(cache / "bodies" / f"{name}.npz", full_v=m.vertices, full_f=m.faces, hull_v=m.vertices, hull_f=m.faces)
+    d = build_data(kin, sim, None, cache, 5)
+    assert [b["name"] for b in d["bodies"]][:2] == ["static", "shell"]
+    assert [b["moving"] for b in d["bodies"]][:2] == [False, False] and not {"static", "shell"} & set(d["moving"])
+    assert [b["name"] for b in d["bodies"] if b["name"].startswith("head")] == ["head"]

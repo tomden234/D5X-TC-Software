@@ -3,7 +3,9 @@
 
 The slicer sends a file to it like to a real Klipper printer ("Moonraker" host, address 127.0.0.1:7125).
 The phantom printer stores the file, checks it in the twin (reach, collision, firmware kinematics, dynamics,
-prime station) and plays the moves back on the twin's mock printer, faster than real time. Nothing is
+prime station) and plays the whole job back on the twin's mock printer, faster than real time: the moves of
+the file and the sequences of the printer macros (homing, self test, calibration, tool changes, purge and wipe,
+see timeline.py). Nothing is
 heated, nothing is extruded, no real printer is contacted: the server binds to 127.0.0.1 only.
 
 Moonraker parts the slicer uses: GET /server/info, GET /server/files/roots, POST /server/files/upload
@@ -15,7 +17,6 @@ from __future__ import annotations
 import html
 import io
 import json
-import os
 import re
 import threading
 import time
@@ -26,14 +27,13 @@ from email.policy import default as email_policy
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, Response
 
+from d5x_twin.moonraker_mock import MockPrinter
+
+from . import timeline
 from .checks import TEXT, Checker, parse_i3
 
-XYZ = re.compile(r"(?<![A-Z_])[XYZ][-+]?[0-9.]")
-PASS = re.compile(r"^(G0|G1|G90|G91|G28|T\d+|SET_VELOCITY_LIMIT|M204|M104|M109|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|"
-                  r"PRINT_START|START_PRINT|PRINT_END|END_PRINT|TURN_OFF_HEATERS)\b")
-WORD = re.compile(r"([XYZEF])([-+]?[0-9]*\.?[0-9]+)")
 VIEW = Path(__file__).with_name("phantom_view.html")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
 
@@ -66,44 +66,58 @@ def parse_multipart(body: bytes, content_type: str) -> dict:
     return out
 
 
-def toolpath(lines: list[str]):
-    """Extruded segments of the played lines: float32 rows x0 y0 z0 x1 y1 z1 move tool, move = number of the G0/G1
-    line in playback order (the mock printer reports the same number while it executes it)."""
-    import numpy as np
-
-    pos, e_abs, rel, erel, tool, m = [0.0, 0.0, 10.0], 0.0, False, True, 0, -1
-    out, ends = [], [[0.0, 0.0, 10.0]]
-    for s in lines:
-        u = s.upper()
-        if u.startswith(("G0", "G1")) and not u[2:3].isdigit():
-            w = {k: float(v) for k, v in WORD.findall(u[2:])}
-            m += 1
-            new = [pos[i] + w[k] if rel and k in w else w.get(k, pos[i]) for i, k in enumerate("XYZ")]
-            de = 0.0
-            if "E" in w:
-                de = w["E"] if erel else w["E"] - e_abs
-                e_abs = e_abs + w["E"] if erel else w["E"]
-            if de > 0 and (new[0] != pos[0] or new[1] != pos[1]):
-                out.append(pos + new + [m, tool])
-            pos = new
-            ends.append(new)
-        elif u.startswith("G90"):
-            rel = False
-        elif u.startswith("G91"):
-            rel = True
-        elif u.startswith("M82"):
-            erel = False
-        elif u.startswith("M83"):
-            erel = True
-        elif re.fullmatch(r"T\d+", u):
-            tool = int(u[1:])
-    toolpath.ends = np.asarray(ends, np.float32)        # start point + end point of every move (smooth playback)
-    return np.asarray(out, np.float32).reshape(-1, 8), m + 1
-
-
 def _german_duration(s: float) -> str:
     h, m = int(s // 3600), int(s % 3600 // 60)
     return f"{h} h {m} min" if h else f"{m} min {int(s % 60)} s"
+
+
+class PhantomPrinter(MockPrinter):
+    """The mock printer of the twin; during and after a phantom print its position comes from the job's Player."""
+
+    def __init__(self, kin, time_scale: float = 20.0):
+        super().__init__(kin, time_scale, start=(0.0, 0.0, 250.0))
+        self.player: timeline.Player | None = None
+        self.tool = 0
+
+    def _current(self):
+        pl = self.player
+        if pl is None:
+            return super()._current()
+        s = pl.tl.at(pl.now())
+        if s["tool"] >= 0:
+            self.tool = s["tool"]
+        self.move_no, self.move_f = s["seg"], s["seg"] + s["frac"]
+        return s["p"], (0.0, 0.0), s["v"]
+
+    def pause(self):
+        super().pause()
+        if self.player:
+            self.player.pause()
+
+    def resume(self):
+        super().resume()
+        if self.player:
+            self.player.resume()
+
+    def set_time_scale(self, scale: float):
+        super().set_time_scale(scale)
+        if self.player:
+            self.player.set_scale(scale)
+
+    def settle_heaters(self):
+        """After a jump in the playback the (simulated) heaters have had their time."""
+        with self.lock:
+            for h in self.heaters.values():
+                h["temperature"] = max(h["target"], 25.0)
+
+    def _parse_script(self, script: str):
+        """A movement command from outside after a print takes the head back from the player."""
+        if self.player is not None and self.print_state != "printing" and re.search(r"^\s*(G0|G1|G28)\b", script, re.M | re.I):
+            with self.lock:
+                p = self.player.tl.at(self.player.now())["p"]
+                self.pos.update(X=float(p[0]), Y=float(p[1]), Z=float(p[2]))
+                self.player = None
+        return super()._parse_script(script)
 
 
 class Phantom:
@@ -115,12 +129,13 @@ class Phantom:
         for d in (self.gdir, self.rdir):
             d.mkdir(parents=True, exist_ok=True)
         self.chk = Checker(cfg, self.work / "lib")
+        self.chk_lock = threading.Lock()
         self.lock = threading.Lock()
         self.jobs: list[dict] = []
         self.current: dict | None = None
         self.cancel = threading.Event()
-        self.paths: dict = {}                         # job key -> (segments float32 n x 8, number of moves)
-        self.t_sim = 0.0
+        self.timelines: dict = {}                     # job key -> (Timeline, packed bytes), the last three
+        self.skip_start = False                       # jump over homing, self test and calibration
         jf = self.work / "jobs.json"
         if jf.is_file():
             try:
@@ -164,56 +179,54 @@ class Phantom:
     def stop(self):
         self.cancel.set()
 
+    def _check(self, job: dict, text: str):
+        """Reachability, collision and dynamics check of the whole file; runs beside the playback."""
+        with self.chk_lock:                               # a cancelled job's check may still be running
+            t0 = time.time()
+            prog = parse_i3(text)
+            found, met = self.chk.run(prog, seed=0)
+        met.pop("frames", None)
+        n = len(prog.pose)
+        est = 0.0
+        if n > 1:
+            import numpy as np
+
+            d = np.linalg.norm(np.diff(prog.pose[:, :3], axis=0), axis=1)
+            est = float((d / np.maximum(prog.f[1:], 1.0)).sum())
+        with self.lock:                                   # _save() must not meet a changing job
+            job.update(moves=n, filament_mm=round(prog.e_total, 1), changes=prog.changes, stations=prog.stations,
+                       estimate_s=round(est), check_s=round(time.time() - t0, 1), metrics=met,
+                       findings=[{"kind": f.kind, "code": f.code, "text": TEXT.get(f.kind, f.kind), "detail": f.detail, "line": f.line}
+                                 for f in found], checked=True)
+            self._save()
+        self._write_report(job)
+
     def _run(self, job: dict, path: Path):
         pr = self.pr
         try:
             text = _gcode_from(path.read_bytes(), path.name, job["plate"])
-            t0 = time.time()
-            prog = parse_i3(text)
-            found, met = self.chk.run(prog, seed=0)
-            met.pop("frames", None)
-            n = len(prog.pose)
-            est = 0.0
-            if n > 1:
-                import numpy as np
-
-                d = np.linalg.norm(np.diff(prog.pose[:, :3], axis=0), axis=1)
-                est = float((d / np.maximum(prog.f[1:], 1.0)).sum())
-            job.update(moves=n, filament_mm=round(prog.e_total, 1), changes=prog.changes, stations=prog.stations,
-                       estimate_s=round(est), check_s=round(time.time() - t0, 1), metrics=met,
-                       findings=[{"kind": f.kind, "code": f.code, "text": TEXT.get(f.kind, f.kind), "detail": f.detail, "line": f.line}
-                                 for f in found])
-            job["state"] = "druckt"
-            self._save()
+            # the check takes far longer than the timeline: playback starts at once, the findings follow
+            done, error = threading.Event(), []
+            job["checked"] = False
             self._write_report(job)
-            # play back: moves, temperatures and the commands that change speed or tool (also M82/M83 for the path)
-            lines = [s for s in (raw.split(";")[0].strip() for raw in text.splitlines())
-                     if s and (PASS.match(s.upper()) or s.upper().startswith(("M82", "M83")))
-                     and (not s.upper().startswith(("G0 ", "G1 ")) or XYZ.search(s.upper()))]
-            lines = [s for s in lines if not (s.upper() in ("G0", "G1"))]
-            seg, nmoves = toolpath(lines)
-            self.paths = {job["key"]: (seg, nmoves, toolpath.ends)}
-            job["moves_play"] = nmoves
-            with pr.lock:
-                pr.print_state, pr.filename, pr.move_no, pr.move_f = "printing", job["name"], -1, 0.0
-                pr.paused_at = None
-            move = 0
-            for i in range(0, len(lines), 200):
-                while pr.busy() and len(pr.motions) > 3 and not self.cancel.is_set():
-                    time.sleep(0.05)
-                if self.cancel.is_set():
-                    break
-                chunk = lines[i:i + 200]
-                pr.run_tagged("\n".join(chunk), move)
-                move += sum(1 for s in chunk if s.upper().startswith(("G0", "G1")))
-            while pr.busy() and not self.cancel.is_set():
-                time.sleep(0.05)
+
+            def check():
+                try:
+                    self._check(job, text)
+                except Exception as e:
+                    error.append(e)
+                finally:
+                    done.set()
+
+            threading.Thread(target=check, daemon=True).start()
+            if not self.cancel.is_set():
+                self._play(job, text)
+            while not self.cancel.is_set() and not done.wait(0.1):
+                pass
             if self.cancel.is_set():
-                with pr.lock:
-                    pr.motions.clear()
-                    pr.tags.clear()
-                    pr.paused_at = None
                 job["state"] = "abgebrochen"
+            elif error:
+                raise error[0]
             else:
                 job["progress"] = 1.0
                 job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
@@ -231,6 +244,46 @@ class Phantom:
                 self._save()
             self._write_report(job)
 
+    def _play(self, job: dict, text: str):
+        """Compute the timeline of the whole job and run its clock to the end; switch the simulated heaters on the way."""
+        pr = self.pr
+        tl = timeline.build(text, pr.kin)
+        colors, types = timeline.filament_info(text)
+        job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
+        data = tl.pack({"colors": colors, "types": types, "key": job["key"], "notes": list(timeline.SEQUENCE_NOTES)})
+        self.timelines[job["key"]] = (tl, data)
+        while len(self.timelines) > 3:
+            self.timelines.pop(next(iter(self.timelines)))
+        player = timeline.Player(tl, pr.time_scale)
+        if self.skip_start and tl.start_end > 0:
+            player.seek(tl.start_end)
+        with pr.lock:
+            pr.motions.clear()
+            pr.tags.clear()
+            pr.player, pr.paused_at, pr._heat_t = player, None, time.time()
+            pr.print_state, pr.filename = "printing", job["name"]
+            job["state"] = "druckt"
+        done, epoch = 0, player.epoch
+        while not self.cancel.is_set():
+            t = player.now()
+            jumped = epoch != player.epoch             # jumped: replay the temperature commands up to there
+            if jumped:
+                done, epoch = 0, player.epoch
+            while done < len(tl.heat) and tl.heat[done][0] <= t:
+                pr.run_script(tl.heat[done][1])
+                done += 1
+            if jumped:
+                pr.settle_heaters()
+            job["progress"] = t / tl.duration if tl.duration else 1.0
+            if t >= tl.duration:
+                break
+            time.sleep(0.05)
+        if self.cancel.is_set():
+            player.pause()
+        else:
+            for _, line in tl.heat[done:]:
+                pr.run_script(line)
+
     def _write_report(self, job: dict):
         f = job.get("findings", [])
         L = [f"# Phantom-Druck: {job['name']}", "", "Nur Simulation im Digital Twin. Kein echter Drucker, nichts wurde geheizt oder extrudiert.", "",
@@ -239,7 +292,8 @@ class Phantom:
              f"| Bewegungen | {job.get('moves', '-')} |", f"| Filament | {job.get('filament_mm', '-')} mm |",
              f"| Werkzeugwechsel / Prime-Aufrufe | {job.get('changes', '-')} / {job.get('stations', '-')} |",
              f"| Druckzeit grob (ohne Beschleunigen) | {_german_duration(job.get('estimate_s', 0))} |",
-             f"| Ergebnis | {'**' + str(len(f)) + ' Fehler**' if f else 'keine Fehler gefunden'} |", ""]
+             f"| Ablauf in der Wiedergabe (mit Start, Wechseln, Reinigen) | {_german_duration(job.get('duration_s', 0))} |",
+             f"| Ergebnis | {'Prüfung nicht abgeschlossen' if job.get('checked') is False else '**' + str(len(f)) + ' Fehler**' if f else 'keine Fehler gefunden'} |", ""]
         if f:
             L += ["| Fehler | Code | Zeile | Detail |", "| --- | --- | --- | --- |"]
             L += [f"| {x['text']} | {x['code']} | {x['line'] or '-'} | {x['detail']} |" for x in f]
@@ -263,7 +317,7 @@ const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"
 async function tick(){try{const r=await (await fetch('/phantom/jobs')).json();
 document.getElementById('st').textContent=r.state;document.getElementById('pos').textContent=r.pos.map(v=>v.toFixed(1)).join(' / ');
 document.getElementById('jobs').innerHTML=r.jobs.map(j=>`<tr><td>${e(j.name)}</td><td>${e(j.state)}</td><td><div class="bar"><i style="width:${(j.progress||0)*100}%"></i></div></td>
-<td class="${j.findings.length?'bad':'ok'}">${j.state==='prüft'?'-':(j.findings.length?e(j.findings.length+' Fehler: '+[...new Set(j.findings.map(f=>f.text))].join(', ')):'keine Fehler')}</td>
+<td class="${j.findings.length?'bad':'ok'}">${j.state==='prüft'||j.checked===false?'wird geprüft':(j.findings.length?e(j.findings.length+' Fehler: '+[...new Set(j.findings.map(f=>f.text))].join(', ')):'keine Fehler')}</td>
 <td><a href="/phantom/report/${encodeURIComponent(j.name)}">ansehen</a></td></tr>`).join('')||'<tr><td colspan=5>Noch keine Datei bekommen.</td></tr>';}catch(x){}}
 tick();setInterval(tick,1000);
 </script></body></html>"""
@@ -302,21 +356,18 @@ def _md_to_html(md: str) -> str:
 
 
 def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
-    from d5x_twin import Kinematics, load_machine
-    from d5x_twin.moonraker_mock import MockPrinter
+    from d5x_twin import Kinematics, load_machine, viewmesh
     from d5x_twin.moonraker_mock import create_app as mock_app
     from d5x_twin.planner import planner_limits
 
     import numpy as np
 
     from d5x_twin.geometry import reference_state
-    from d5x_twin.preview import build_data, live_transforms
+    from d5x_twin.preview import live_transforms
 
     kin = Kinematics(load_machine())
     ref = reference_state(kin)
-    pr = MockPrinter(kin, time_scale)
-    if not os.environ.get("D5X_PLAN_INLINE"):
-        pr.use_plan_process()
+    pr = PhantomPrinter(kin, time_scale)
     lim = planner_limits(kin.m)
     pr.limits.update(max_velocity=lim["max_velocity"], max_accel=lim["max_accel"], square_corner_velocity=lim["square_corner_velocity"])
     pr.filename = ""
@@ -325,153 +376,94 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     app.title = "D5X Phantom-Drucker (Digital Twin)"
     app.state.phantom = ph
 
-    view: dict = {}
+    model: dict = {}
+    model_lock = threading.Lock()
+    names = viewmesh.moving_names(kin)
 
-    def bodies() -> dict:
-        if "d" not in view:
-            s = {"t": 0.0, "point_bed": [0.0, 0.0, 50.0], "bed": [0.0, 0.0], "ok": True, "reasons": [], "tool": 3}
-            d = build_data(kin, {"samples": [s], "duration_s": 0.0}, None, None, 1, "D5X Phantom", indx=False)
-            view["d"] = {"moving": d["moving"], "bodies": d["bodies"], "cad": d["cad"], "print_r": d["print_r"]}
-        return view["d"]
+    def model_bytes() -> bytes:
+        with model_lock:
+            if "d" not in model:
+                model["d"] = viewmesh.load(kin)
+            return model["d"]
+
+    app.state.model_bytes = model_bytes
 
     @app.get("/", response_class=HTMLResponse)
     def index():
-        """The device page: 3D twin of the printer, the part growing out of the G-code, status and temperatures."""
+        """The device page: 3D twin of the printer, the whole job as motion, status and temperatures."""
         return VIEW.read_text(encoding="utf-8")
 
     @app.get("/auftraege", response_class=HTMLResponse)
     def jobs_page():
         return PAGE
 
+    @app.get("/ansicht/modell")
+    def ansicht_modell():
+        """Display meshes of the CAD and the data for the inverse kinematics of the page (viewmesh.pack)."""
+        return Response(model_bytes(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
     @app.get("/ansicht/bodies")
     def ansicht_bodies():
-        return bodies()
-
-    @app.get("/ansicht/indx")
-    def ansicht_indx():
-        """Bondtech INDX toolhead (GPL-3.0) in colour groups, nozzle tip at the origin: see d5x_twin/indx.py."""
-        import base64
-
-        from d5x_twin import indx
-
-        if "indx" in view:
-            return view["indx"]
-        m = indx.load()
-        if m is None:
-            view["indx"] = {"available": False}
-            return view["indx"]
-        enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
-        view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(m["V"], np.float32),
-                        "back": m["back"], "source": m["source"], "file": m["file"],
-                        "parts": [{"color": c, "f": enc(f, np.int32)} for c, f in indx.color_groups(m["F"], m["C"])]}
-        return view["indx"]
-        cands = [os.environ.get("D5X_INDX_MESH", ""), r"C:\dev\cad\bondtech_indx_printables\indx_mesh.npz",
-                 r"C:\dev\cad\bondtech_indx\indx_mesh.npz"]
-        fn = next((Path(c) for c in cands if c and Path(c).is_file()), None)
-        if fn is None:
-            view["indx"] = {"available": False}
-            return view["indx"]
-        z = np.load(fn)
-        V, F, part = z["v"], z["f"], z["part"]
-        enc = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode("ascii")  # noqa: E731
-        if "col" in z.files:
-            # upright already; colour from the STEP, otherwise by part: covers orange (as in Tom's CAD), logo light,
-            # the rest dark; the lowest 4 mm of the hot end brass (nozzle)
-            # leave out the tool holder in front of the tool (Tom 2026-12-04: "die Halterung fuer die Tools"):
-            # every part that reaches more than 15 mm in front of the nozzle (-y), the body ends at -14
-            keep = np.ones(len(F), bool)
-            for k in np.unique(part):
-                sel = part == k
-                if V[np.unique(F[sel])][:, 1].min() < -15.0:
-                    keep &= ~sel
-            F, part = F[keep], part[keep]
-            W = V.astype(np.float32)
-            C = z["col"][keep].copy()
-            for k in np.unique(part):
-                sel = part == k
-                if (C[sel, 0] >= 0).all():
-                    continue
-                vv = V[np.unique(F[sel])]
-                lo, hi = vv.min(0), vv.max(0)
-                if hi[1] - lo[1] < 0.5:
-                    c = (0.92, 0.92, 0.92)
-                elif hi[2] - lo[2] > 90 and hi[0] - lo[0] < 25:
-                    c = (0.91, 0.57, 0.23)
-                elif np.linalg.norm(hi - lo) < 15:
-                    c = (0.72, 0.74, 0.76)
-                else:
-                    c = (0.16, 0.17, 0.19)
-                C[sel & (C[:, 0] < 0)] = c
-            low = W[F].max(1)[:, 2] < 4.0
-            C[low & (np.abs(W[F][:, :, :2]).max((1, 2)) < 4.5)] = (0.79, 0.64, 0.29)
-            C = np.maximum(C, 0.06)
-            key = np.round(C * 20).astype(int)
-            groups = {}
-            for i, kk in enumerate(map(tuple, key)):
-                groups.setdefault(kk, []).append(i)
-            parts = [{"color": "#%02x%02x%02x" % tuple(int(min(255, round(v / 20 * 255))) for v in kk), "f": enc(F[idx], np.int32)}
-                     for kk, idx in groups.items()]
-            src = "Bondtech INDX integration reference (INDX_simplified_1.11, Printables 1637698), GPL-3.0"
-        else:
-            ax = V[(np.abs(V[:, 0]) < 2) & (np.abs(V[:, 2]) < 2)]
-            tip = float(ax[:, 1].min())
-            W = np.column_stack([V[:, 0], -V[:, 2], V[:, 1] - tip]).astype(np.float32)
-            parts = [{"color": "#2a2c30", "f": enc(F, np.int32)}]
-            src = "Bondtech INDX reference geometry (INDX_simplified_1.19.step), GPL-3.0"
-        view["indx"] = {"available": True, "anchor": [0.0, 0.0, 0.0], "lift": 0.0, "v": enc(W, np.float32),
-                        "back": float(W[:, 1].max()), "parts": parts, "source": src, "file": fn.name}
-        return view["indx"]
+        return {"moving": names, "kin": viewmesh.geometry_info(kin)}
 
     @app.get("/phantom/live")
     def live():
-        names = bodies()["moving"]
         with pr.lock:
             pr._heat()
             p, b, v = pr._current()
-            tool, axis, move, paused = pr.tool, pr.axis, pr.move_no, pr.paused_at is not None
-            move_f = pr.move_f
+            pl = pr.player
+            sample = pl.tl.at(pl.now()) if pl else None
+            t = pl.now() if pl else 0.0
+            paused = pl.paused if pl else pr.paused_at is not None
             heaters = {k: dict(x) for k, x in pr.heaters.items()}
-            state, scale = pr.print_state, pr.time_scale
-        st = kin.state(p, axis, b, tool)
+            state, scale, tool = pr.print_state, pr.time_scale, pr.tool
+        if sample:
+            p, v, t = sample["p"], sample["v"], t
+        carried = sample["tool"] if sample else -1
+        st = kin.state(p, pr.axis, (0.0, 0.0), tool)
         job = ph.current or (ph.jobs[0] if ph.jobs else None)
-        n = (job or {}).get("moves_play") or 0
-        prog = 1.0 if state == "complete" else (max(0.0, (move + 1) / n) if n and job is ph.current else (job or {}).get("progress", 0.0))
-        temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == tool,
+        dur = pl.tl.duration if pl else 0.0
+        prog = 1.0 if state == "complete" and (not pl or t >= dur) else (t / dur if dur else (job or {}).get("progress", 0.0))
+        temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == carried,
                   "temperature": heaters[k]["temperature"], "target": heaters[k]["target"]}
-                 for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters and (i >= 8 or i == tool or heaters[k]["target"] > 0
-                                                                                   or heaters[k]["temperature"] > 30)]
-        return {"state": state, "paused": paused, "time_scale": scale, "tool": tool, "move": move, "move_f": round(move_f, 4),
-                "progress": round(prog, 4),
+                 for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters]
+        key = job["key"] if job and job.get("key") in ph.timelines else None
+        return {"state": state, "paused": paused and state in ("printing", "complete"), "time_scale": scale, "tool": carried,
+                "t": round(t, 3), "duration": round(dur, 3), "epoch": pl.epoch if pl else 0, "key": key,
+                "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
+                "progress": round(prog, 4), "remaining_s": round(max(dur - t, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
-                "transforms": live_transforms(kin, ref, names, st), "temps": temps,
-                "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "moves_play")},
-                "jobs": [{k: j.get(k) for k in ("name", "state", "findings")} for j in ph.jobs[:12]]}
+                "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
+                                                                        "start_end_s", "colors", "filament_types", "checked")},
+                "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
+
+    def timeline_of(key: str):
+        if key not in ph.timelines:
+            raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
+        return ph.timelines[key]
+
+    @app.get("/phantom/timeline")
+    def timeline_bin(key: str):
+        """The whole job as segments (timeline.Timeline.pack): the page moves the machine along them itself."""
+        return Response(timeline_of(key)[1], media_type="application/octet-stream")
 
     @app.get("/phantom/toolpath")
     def toolpath_bin(key: str):
-        from fastapi.responses import Response
-
-        if key not in ph.paths:
-            raise HTTPException(404, "kein Werkzeugweg")
-        return Response(ph.paths[key][0].tobytes(), media_type="application/octet-stream")
-
-    @app.get("/phantom/moves")
-    def moves_bin(key: str):
-        """Start point and end point of every played move, float32 x y z (the viewer moves the nozzle along them)."""
-        from fastapi.responses import Response
-
-        if key not in ph.paths:
-            raise HTTPException(404, "kein Werkzeugweg")
-        return Response(ph.paths[key][2].tobytes(), media_type="application/octet-stream")
+        """Extruded segments: float32 rows x0 y0 z0 x1 y1 z1 timeline-segment tool."""
+        return Response(timeline_of(key)[0].path.tobytes(), media_type="application/octet-stream")
 
     @app.post("/phantom/pause")
+    @app.post("/printer/print/pause")
     def pause():
         pr.pause()
         return {"result": "ok"}
 
     @app.post("/phantom/resume")
+    @app.post("/printer/print/resume")
     def resume():
-        pr.resume()
+        if pr.print_state in ("printing", "complete"):
+            pr.resume()
         return {"result": "ok"}
 
     @app.post("/phantom/speed")
@@ -479,6 +471,27 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         pr.set_time_scale(max(0.1, min(x, 500.0)))
         ph.scale = pr.time_scale
         return {"result": "ok", "time_scale": pr.time_scale}
+
+    @app.post("/phantom/seek")
+    def seek(t: float | None = None, to: str | None = None):
+        """Jump in the playback: to a time t (s), or to "print" (end of the start sequence), "change" (next tool
+        change) or "end" (print end)."""
+        pl = pr.player
+        if pl is None or pr.print_state not in ("printing", "complete"):
+            raise HTTPException(409, "Es läuft keine Wiedergabe")
+        if to == "print":
+            t = pl.tl.start_end if pl.now() < pl.tl.start_end else None
+        elif to in ("change", "end"):
+            t = pl.next_step(to)
+            t = None if t is None else max(t - 0.5, 0.0)
+        if t is not None:
+            pl.seek(t)
+        return {"result": "ok", "t": pl.now()}
+
+    @app.post("/phantom/options")
+    def options(skip_start: bool):
+        ph.skip_start = skip_start
+        return {"result": "ok", "skip_start": ph.skip_start}
 
     @app.get("/server/files/roots")
     def roots():
@@ -535,8 +548,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         p = ph.rdir / (name + ".md")
         job = ph.current if ph.current and ph.current["name"] == name else None
         if job is not None:
-            n = job.get("moves_play") or 0
-            prog = (pr.move_no + 1) / n if n else 0.0
+            prog = job.get("progress") or 0.0
             body = (f"<h1>Phantom-Druck: {html.escape(name)}</h1><p><b>Bericht entsteht.</b> Zustand: {html.escape(job['state'])}, "
                     f"Fortschritt {100 * max(0.0, prog):.0f} %. Die Seite lädt sich alle 3 Sekunden neu.</p>"
                     + (_md_to_html(p.read_text(encoding="utf-8")) if p.is_file() else ""))
@@ -561,4 +573,6 @@ def main(cfg: dict, port: int = 7125, time_scale: float = 20.0, workdir: str | N
         wd.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(wd / "phantom.log", "a", encoding="utf-8", buffering=1)
     print(f"D5X Phantom-Drucker: http://127.0.0.1:{port}/  (im Slicer: Moonraker, 127.0.0.1:{port}), Ordner {wd}", flush=True)
-    uvicorn.run(create_app(cfg, wd, time_scale), host="127.0.0.1", port=port, log_level="warning", ws=_ws_impl())
+    app = create_app(cfg, wd, time_scale)
+    threading.Thread(target=app.state.model_bytes, daemon=True).start()      # ready before the page asks
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", ws=_ws_impl())

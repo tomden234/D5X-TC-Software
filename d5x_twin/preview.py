@@ -28,9 +28,11 @@ from .geometry import body_transforms, reference_state
 
 PREVIEW_CACHE = "preview_meshes_v1.npz"
 # face budget per preview body (decimated from the full CAD meshes)
-BUDGET = {"head": 6000, "arm": 400, "carriage": 700, "bed": 4000, "slider": 900, "strut": 400, "static": 30000}
+BUDGET = {"head": 6000, "arm": 400, "carriage": 700, "bed": 4000, "slider": 900, "strut": 400, "static": 30000, "shell": 3000}
 COLORS = {"head": "#B07A3B", "arm": "#3A3A3A", "carriage": "#7D8A99", "bed": "#5B6670", "slider": "#9AA3AD",
-          "strut": "#8C6239", "static": "#C9C2B8"}
+          "strut": "#8C6239", "static": "#C9C2B8", "shell": "#C9C2B8"}
+# the machine that does not move: frame/chamber contents and, from V15 on, walls and door; drawn see-through
+FIXED = ("static", "shell")
 
 
 def _group(name: str) -> str:
@@ -45,7 +47,7 @@ def preview_meshes(cache: str | Path, budget: dict | None = None, rebuild: bool 
     """Decimated meshes per preview body (reference pose): {name: (V float32, F int32)}; cached in the geometry folder."""
     cache = Path(cache)
     budget = dict(BUDGET, **(budget or {}))
-    key = json.dumps(budget, sort_keys=True)
+    key = json.dumps([budget, 3], sort_keys=True)
     fn = cache / PREVIEW_CACHE
     if fn.exists() and not rebuild:
         z = np.load(fn, allow_pickle=False)
@@ -63,15 +65,19 @@ def preview_meshes(cache: str | Path, budget: dict | None = None, rebuild: bool 
         tgt = name.replace("arm_tube_", "arm_").replace("arm_end_", "arm_")
         # the tessellated B-rep faces of the full meshes keep their boundaries during decimation; the static
         # context (2000+ parts) therefore uses the convex hulls per part (closed meshes) without small parts
-        kind = "hull" if name == "static" else "full"
-        raw.setdefault(tgt, []).append((z[f"{kind}_v"].astype(np.float64), z[f"{kind}_f"].astype(np.int64)))
+        kind = "hull" if name in FIXED else "full"
+        v, f = z[f"{kind}_v"].astype(np.float64), z[f"{kind}_f"].astype(np.int64)
+        if name.startswith("arm_"):             # rod and ball joints are convex; their B-rep faces would not decimate
+            hull = trimesh.convex.convex_hull(v)
+            v, f = np.asarray(hull.vertices), np.asarray(hull.faces)
+        raw.setdefault(tgt, []).append((v, f))
     out = {}
     for name, items in raw.items():
         V = np.vstack([v for v, _ in items])
         offs = np.cumsum([0] + [len(v) for v, _ in items[:-1]])
         F = np.vstack([f + o for (_, f), o in zip(items, offs)])
         mesh = trimesh.Trimesh(V, F, process=True)
-        if name == "static":
+        if name in FIXED:
             try:
                 comps = mesh.split(only_watertight=False)
             except Exception:                                  # networkx missing: keep the context in one piece
@@ -93,6 +99,14 @@ def preview_meshes(cache: str | Path, budget: dict | None = None, rebuild: bool 
     except OSError:
         pass
     return out
+
+
+def _head_has_indx(cache: Path) -> bool:
+    """From V15 on the converted head already is the INDX toolhead: nothing has to be swapped in."""
+    try:
+        return json.loads((cache / "report.json").read_text(encoding="utf-8")).get("cad") == "v15"
+    except (OSError, ValueError):
+        return False
 
 
 def _stick_bodies(kin) -> dict:
@@ -170,7 +184,7 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
         cad = False
     ref = reference_state(kin)
     colors: dict = {}
-    if cad and indx and "head" in meshes:
+    if cad and indx and "head" in meshes and not _head_has_indx(cache):
         # Bondtech INDX instead of the V12 head (only the effector of the V12 head stays), see d5x_twin/indx.py
         from .indx import assembly
 
@@ -179,8 +193,8 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
             meshes[n] = (v, f)
             if c:
                 colors[n] = c
-    names = sorted(n for n in meshes if n != "static")
-    order = ["static"] + names if "static" in meshes else names
+    names = sorted(n for n in meshes if n not in FIXED)
+    order = [n for n in FIXED if n in meshes] + names
     S = sim["samples"]
     if not S:
         raise ValueError("simulation has no samples")
@@ -214,8 +228,8 @@ def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None
     for n in order:
         V, F = meshes[n]
         g = _group(n)
-        bodies.append({"name": n, "group": g, "color": colors.get(n) or COLORS.get(g, "#888888"), "opacity": 0.13 if g == "static" else 1.0,
-                       "moving": n != "static", "v": _b64(V, np.float32), "f": _b64(F, np.int32)})
+        bodies.append({"name": n, "group": g, "color": colors.get(n) or COLORS.get(g, "#888888"), "opacity": {"static": 0.13, "shell": 0.05}.get(g, 1.0),
+                       "moving": n not in FIXED, "v": _b64(V, np.float32), "f": _b64(F, np.int32)})
     return {"title": title, "cad": cad, "bodies": bodies, "moving": names, "frames": _b64(np.array(frames_T), np.float32),
             "nframes": len(idx), "info": info, "path": _b64(path_pts, np.float32), "path_status": path_status,
             "markers": markers[:2000], "chart": chart, "duration": sim.get("duration_s"), "violations": sim.get("violations"),
@@ -404,7 +418,7 @@ document.getElementById('play').addEventListener('click', () => {
   }, 60);
 });
 document.getElementById('showStatic').addEventListener('change', e => {
-  const k = bodies.findIndex(b => b.name === 'static'); if (k >= 0) Plotly.restyle('view', {visible: e.target.checked}, [k]); });
+  const k = bodies.map((b, i) => b.moving ? -1 : i).filter(i => i >= 0); if (k.length) Plotly.restyle('view', {visible: e.target.checked}, k); });
 document.getElementById('showPath').addEventListener('change', () => show(cur));
 const v = D.violations || {}, dv = D.dyn_violations || {};
 const sumRows = [['Dauer', fmt(D.duration, 2) + ' s'], ['CAD-Geometrie', D.cad ? 'ja (vereinfacht)' : 'nein (Strichmodell)'], ['Bilder', D.nframes]];
