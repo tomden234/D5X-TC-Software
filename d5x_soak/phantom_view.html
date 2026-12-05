@@ -93,14 +93,6 @@ aside{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px;bor
 #jobs div>span:last-child{white-space:nowrap}
 #jobs a{color:var(--accent);cursor:pointer;text-decoration:none;margin-left:6px}
 details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{padding-left:18px;margin:6px 0 0}
-#camtiles{position:absolute;left:12px;bottom:56px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-#camtiles.big{left:12px;right:12px;flex-direction:row;align-items:flex-end}
-.camtile{position:relative;width:256px;aspect-ratio:16/9;border:1px solid rgba(0,0,0,.55);border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer;overflow:hidden}
-#camtiles.big .camtile{flex:1 1 0;width:auto;min-width:0}
-.camtile .cl{position:absolute;left:6px;right:6px;top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 11px/1.2 Consolas,'Segoe UI',monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;letter-spacing:.03em}
-.camtile .ct{position:absolute;right:6px;bottom:3px;font:11px/1.2 Consolas,monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
-.camtile .rec{display:inline-block;width:7px;height:7px;border-radius:50%;background:#e22;margin-right:4px;animation:blink 1.4s steps(2) infinite}
-@keyframes blink{50%{opacity:.15}}
 /* layout variants: ?layout=links | unten */
 :root[data-layout="links"] main{grid-template-columns:372px minmax(0,1fr)}
 :root[data-layout="links"] aside{order:-1;border-left:0;border-right:1px solid var(--line)}
@@ -140,13 +132,11 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
       <label><input type="checkbox" id="showEquip" checked> Elektronik und Filamentbox</label>
       <label><input type="checkbox" id="showPart" checked> Gedrucktes</label>
       <label><input type="checkbox" id="showLabels" checked> Dock-Beschriftung</label>
-      <label><input type="checkbox" id="showCams" checked> Kamerabilder K1 bis K3</label>
       <button id="sm">SpaceMouse verbinden</button>
     </div>
     <div id="views" class="chip">
       <button data-v="auto">Auto</button><button data-v="gesamt">Gesamt</button><button data-v="bett">Druckbett</button><button data-v="docks">Docks</button><button data-v="station">Station</button><button data-v="kopf">Kopf</button>
     </div>
-    <div id="camtiles"></div>
     <div id="fps"></div>
     <div id="load" class="chip">Modell wird geladen …</div>
   </div>
@@ -605,10 +595,10 @@ function scene(VP, e, tcp, carried, s, shell) {
 }
 // ------------------------------------------------------------------ simulated cameras K1..K3 (same scene, other eye points)
 // Each camera renders the whole machine from its CAD pose into a small target, then a lens/sensor pass (barrel
-// distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. Round robin, adaptive rate:
-// the playback must never lag because of the camera pictures.
+// distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. The pictures are not shown on
+// this page: they only feed the camera URLs (print centre), and are only rendered while somebody asks for them.
 const CW = 640, CH = 360;
-let cams = [], camsOn = true, camsBig = false, camsWanted = false, camSlot = 0, camNext = 0, camMs = 34, upBusy = false;
+let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 34, upBusy = false;
 const PCVS = `#version 300 es
 in vec2 q; out vec2 uv; void main(){ uv = q*0.5+0.5; gl_Position = vec4(q,0.0,1.0); }`;
 const PCFS = `#version 300 es
@@ -635,9 +625,7 @@ void main(){
   c += (n*0.8 + n2*0.5)*grain*(1.3 - l);
   float edge = step(0.0, u0.x)*step(u0.x, 1.0)*step(0.0, u0.y)*step(u0.y, 1.0);
   o = vec4(c*mix(0.04, 1.0, edge), 1.0); }`;
-const PBVS = PCVS, PBFS = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D src; out vec4 o; void main(){ o = vec4(texture(src, uv).rgb, 1.0); }`;
-let PC = null, PB = null, camTargets = null, camCanvas = null;
+let PC = null, camTargets = null, camCanvas = null;
 function mkTarget(depth) {
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -648,10 +636,8 @@ function mkTarget(depth) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); return {tex, fb};
 }
 function camInit(list) {
-  cams = list; PC = prog(PCVS, PCFS, ['q']); PB = prog(PBVS, PBFS, ['q']);
-  camTargets = {scene: mkTarget(true)}; cams.forEach(c => { c.out = mkTarget(false); c.has = false; c.up = 0; c.fr = 0; });
-  $('camtiles').innerHTML = cams.map(c => `<div class="camtile" data-id="${c.id}" title="${esc(c.lens)}"><div class="cl"><span class="rec"></span>${c.id} · ${esc(c.role)}</div><div class="ct"></div></div>`).join('');
-  $('camtiles').onclick = () => { camsBig = !camsBig; $('camtiles').classList.toggle('big', camsBig); };
+  cams = list; PC = prog(PCVS, PCFS, ['q']);
+  camTargets = {scene: mkTarget(true)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
   camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH;
 }
 async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (r.ok) camInit(await r.json()); else setTimeout(camLoad, 3000); } catch (x) { setTimeout(camLoad, 3000); } }
@@ -669,9 +655,9 @@ function camRender(c, tcp, carried, s, tn) {
   gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, c.id === 'K3' ? 1.12 : 1.0); gl.uniform1f(PC.u.grain, 0.07);
   gl.uniform3f(PC.u.tint, 1.03, 1.0, 0.95);
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
-  c.has = true; c.fr++;
+  c.fr++;
 }
-function camUpload(c) {       // read the picture back and hand it to the service (only while somebody asks for the feed)
+function camUpload(c) {       // read the picture back and hand it to the service
   if (upBusy || performance.now() - c.up < 220) return;
   const px = new Uint8Array(CW * CH * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const g = camCanvas.getContext('2d'), im = g.createImageData(CW, CH);
@@ -679,31 +665,16 @@ function camUpload(c) {       // read the picture back and hand it to the servic
   g.putImageData(im, 0, 0); c.up = performance.now(); upBusy = true;
   camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.82);
 }
-let camFps = 60;
 function cameraStep(tn, tcp, carried, s, W, H) {
-  if (!cams.length) return;
-  const on = $('showCams').checked; $('camtiles').style.display = on ? '' : 'none';
-  if (!(on || camsWanted)) return;
+  if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
   // budget: one camera picture per slot; fewer slots when the page is slow or the playback fast
-  const f = parseFloat($('fps').dataset.f || '60'); camFps = f;
+  const f = parseFloat($('fps').dataset.f || '60');
   const rate = clock.rate >= 50 ? 2 : 1, slow = f < 25 ? 4 : f < 40 ? 2 : 1;
-  if (tn >= camNext) {
-    camNext = tn + camMs * rate * slow;
-    const c = cams[camSlot++ % cams.length]; if (!c.s) c.s = 1 + c.k * 1.45;
-    camRender(c, tcp, carried, s, tn);
-    if (camsWanted) camUpload(c);
-  }
+  if (tn < camNext || upBusy) return;
+  const c = cams[camSlot % cams.length]; if (tn - c.up < 220) return;     // render only what can be uploaded now
+  camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
+  camRender(c, tcp, carried, s, tn); camUpload(c);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
-  if (!on) return;
-  // show the pictures as tiles over the stage
-  const sr = cv.getBoundingClientRect(), k = W / sr.width;
-  gl.enable(gl.SCISSOR_TEST); gl.useProgram(PB.p); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(PB.u.src, 0); gl.bindVertexArray(QUAD);
-  document.querySelectorAll('.camtile').forEach(el => { const c = cams.find(x => x.id === el.dataset.id); if (!c || !c.has) return;
-    const r = el.getBoundingClientRect(); if (r.width < 4) return;
-    const x = Math.round((r.left - sr.left) * k), y = Math.round((sr.bottom - r.bottom) * k), w = Math.round(r.width * k), h = Math.round(r.height * k);
-    gl.viewport(x, y, w, h); gl.scissor(x, y, w, h); gl.bindTexture(gl.TEXTURE_2D, c.out.tex); gl.drawArrays(gl.TRIANGLES, 0, 6);
-    const ct = el.querySelector('.ct'); if (ct && tl) ct.textContent = dur(clock.t); });
-  gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(null); gl.viewport(0, 0, W, H);
 }
 function frame(tn) {
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
@@ -754,7 +725,7 @@ function ui(s, tcp, carried) {
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
-window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camsOn: v => { $('showCams').checked = v; }, camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
 setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }

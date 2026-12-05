@@ -537,6 +537,7 @@
         -60.0,
         150.0
       ],
+      "hfov_deg": 80.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks"
     },
