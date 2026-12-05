@@ -87,7 +87,7 @@
     var head = W.heading("Bewegung", "Delta-Kinematik, CAD v15", [
       H.button(v, { icon: "home", label: "Alle referenzieren", reason: D.locked }, D.homeAll),
       H.button(v, { icon: "check", label: "Selbsttest", reason: D.locked }, D.selftest),
-      H.button(v, { icon: "drop", label: "Wischen und Spülen", reason: D.locked }, D.wipe)]);
+      H.button(v, { icon: "drop", label: "Wischen und Spülen", reason: D.wipeLocked }, D.wipe)]);
     var lock = H.block(v, {}, D.locked, function () {
       var r = D.locked();
       return r ? el("div", { "class": "note warn row", style: "margin-bottom:14px" }, H.ic("warn"), el("span", {}, el("b", { text: r + ". " }), el("span", { "class": "muted", text: D.printing() ? "Handsteuerung wird frei, sobald der Druck beendet oder abgebrochen ist. Die Anzeige ist live." : "Die Handsteuerung ist so lange gesperrt." }))) : null;
@@ -201,7 +201,7 @@
       return el("datalist", { id: "gcodehelp" }, D.help ? Object.keys(D.help).sort().map(function (k) { return el("option", { value: k, label: String(D.help[k]) }); }) : []);
     });
     var send = H.button(v, { cls: "pri", icon: "send", label: "Senden", reason: function () { return D.connected() ? null : "Nicht verbunden"; } }, submit);
-    var macros = [["G28", "Referenzfahrt", D.homeAll, D.locked], ["DX_SELFTEST", "Selbsttest", D.selftest, D.locked], ["DX_PRIME_STATION", "Wischen und Spülen", D.wipe, D.locked],
+    var macros = [["G28", "Referenzfahrt", D.homeAll, D.locked], ["DX_SELFTEST", "Selbsttest", D.selftest, D.locked], ["DX_PRIME_STATION", "Wischen und Spülen", D.wipe, D.wipeLocked],
       ["M105", "Temperaturen", function () { D.gcode("M105"); }, D.offline], ["STATUS", "Status", function () { D.gcode("STATUS"); }, D.offline], ["M84", "Motoren aus", D.motorsOff, D.locked]];
     var side = el("div", { "class": "conside" }, W.cam(v, "K1", { zoom: 1.4 }), W.cam(v, "K3"), W.card("Makros", null, null, el("div", { "class": "bd macros" }, macros.map(function (m) {
       var b = H.button(v, { cls: "sm", reason: m[3] }, m[2]);

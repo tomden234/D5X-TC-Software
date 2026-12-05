@@ -284,6 +284,7 @@
   };
   D.homeAll = function () { return D.act({ title: "Alle Achsen referenzieren?", text: "Der Drucker fährt alle Wagen zu den Endschaltern. Der Bauraum muss frei sein.", script: "G28", ok: "Referenzieren" }); };
   D.selftest = function () { return D.act({ title: "Selbsttest starten?", text: "Der Kopf fährt im Kreis, Richtung der Türme, im Hub und an der Dock-Reihe entlang. Der Bauraum muss frei sein.", script: "DX_SELFTEST", ok: "Starten" }); };
+  D.wipeLocked = function () { return D.locked() || (D.activeTool() === -1 ? "Erst ein Werkzeug holen" : null); };
   D.wipe = function () { return D.act({ title: "Wischen und spülen?", text: "Der Kopf fährt zur Reinigungsstation, spült Filament (Düse muss heiß sein) und wischt ab.", script: "DX_PRIME_STATION", ok: "Starten" }); };
   D.motorsOff = function () { return D.act({ title: "Motoren ausschalten?", text: "Die Achsen verlieren danach ihre Referenz.", script: "M84", ok: "Ausschalten" }); };
   D.emptied = function () { return D.act({ title: "Behälter geleert?", text: "Der Zähler der Prime-Station wird auf 0 gesetzt.", script: "DX_STATION_EMPTIED", ok: "Zähler zurücksetzen", lock: D.locked }); };
