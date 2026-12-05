@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- D5XSlicer (D5X-TC) - Druckerzentrale: page inside the slicer tab (wxWebView). License: AGPL-3.0.
+     Gets the state from the slicer (window.d5xHub.receive) and sends commands back (window.wx.postMessage).
+     Classic scripts only (loaded from file://), no external resources. All printer data is inserted as text. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Druckerzentrale</title>
+<link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="calib.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Druckerzentrale"></nav>
+  <div id="right">
+    <div id="banner"></div>
+    <main id="main"><div id="pagehost"><div class="waiting">Verbinde mit dem Slicer …</div></div><section id="calib" aria-label="Kalibrieren" hidden></section></main>
+  </div>
+</div>
+<button id="estop" type="button" title="Sofort anhalten (Not-Aus)">NOT-AUS</button>
+<div id="drawer" aria-label="Einzelheiten"></div>
+<div id="full"></div>
+<div id="modal"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script src="widgets.js"></script>
+<script src="pages_view.js"></script>
+<script src="pages_control.js"></script>
+<script src="calib.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
