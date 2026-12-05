@@ -117,7 +117,7 @@
       ["Wagen (mm)", function () { var c = D.val("d5x_kinematics", "carriage_z"); return Array.isArray(c) ? c.map(function (n) { return H.de(n, 0); }).join(" / ") : "–"; }],
       ["Trockenlauf", function () { var d = D.val("d5x_kinematics", "dry_run"); return d === null ? "–" : d ? "an" : "aus"; }],
       ["Geschwindigkeit", function () { var s = H.num(D.val("motion_report", "live_velocity")); return s === null ? "–" : H.unit(s, 0, "mm/s"); }]
-    ], "tight")));
+    ])));
     var fetch = W.card("Werkzeug holen", "tool", null, H.block(v, { "class": "bd toolbtns" }, D.toolsKey, function (b) {
       var out = [];
       for (var i = 0; i < 8; i++) (function (i) {
@@ -296,7 +296,7 @@
         })));
     }));
     function files() { return (D.files || []).slice().sort(function (a, b) { return (b.modified || 0) - (a.modified || 0); }).slice(0, 30); }
-    var filesCard = W.card("Dateien auf dem Drucker", "layers", H.t(v, "span", { "class": "sm" }, function () { return D.files ? D.files.length + " Dateien, neueste zuerst" : ""; }), H.block(v, { "class": "tablewrap" }, function () { return [files().map(function (f) { return [f.path || f.filename, f.modified]; }), !!D.filesErr, D.connected()]; }, function (b) {
+    var filesCard = W.card("Dateien auf dem Drucker", "layers", H.t(v, "span", { "class": "sm" }, function () { return D.files ? D.files.length + " Dateien, neueste zuerst" : ""; }), H.block(v, { "class": "tablewrap" }, function () { return [files().map(function (f) { return [f.path || f.filename, f.modified]; }), D.files === null, !!D.filesErr, D.connected()]; }, function (b) {
       var l = D.connected() ? files() : [];
       if (!l.length) return el("div", { "class": "bd muted", text: !D.connected() ? "Nicht verbunden." : D.filesErr ? "Die Dateiliste ist nicht erreichbar." : D.files ? "Keine Dateien." : "Wird geladen …" });
       return el("table", {}, el("thead", {}, el("tr", {}, el("th", { text: "Datei" }), el("th", { text: "Geändert" }), el("th", { "class": "num", text: "Größe" }), el("th", { text: "" }))), el("tbody", {}, l.map(function (f, i) {
@@ -346,7 +346,7 @@
       if (typeof t === "string") return t;
       if (typeof t === "boolean") return t ? "erreichbar" : "nicht erreichbar";
       var ok = t.ok !== undefined ? t.ok : t.connected;
-      return [ok === undefined ? null : ok ? "erreichbar" : "nicht erreichbar", t.url || t.address, t.message || t.version].filter(Boolean).join(" · ") || "–";
+      return [ok === undefined ? null : ok ? "erreichbar" : "nicht erreichbar", t.url || t.address, t.text || t.message || t.version].filter(Boolean).join(" · ") || "–";
     }
     var twin = W.card("Digitaler Zwilling", "cube", null, W.bd(
       W.setrow("Dienst laut Slicer", "prüft Fahrten, z. B. beim Anteachen", H.t(v, "span", { "class": "r" }, twinText)),

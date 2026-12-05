@@ -46,9 +46,11 @@
       el("div", { "class": "live" }, el("i"), lv, title),
       opts.full ? null : el("button", { type: "button", "class": "ex", title: "Groß ansehen", "aria-label": id + " groß ansehen", onclick: function () { W.fullCam(id); } }, H.ic("expand")));
     var url = null, mode = "stream", ok = false, retry = 0, snapAt = 0, askedAt = 0;
+    var loading = false;                  // a snapshot is on its way: do not cancel it with the next one
     function show(state) { ok = state; img.className = state ? "" : "hide"; box.classList.toggle("playing", state); }
-    img.addEventListener("load", function () { if (img.getAttribute("src")) show(true); upd(); });
+    img.addEventListener("load", function () { loading = false; if (img.getAttribute("src")) show(true); upd(); });
     img.addEventListener("error", function () {
+      loading = false;
       if (!img.getAttribute("src")) return;
       show(false);
       var c = D.camera(id);
@@ -59,15 +61,16 @@
     function upd() {
       var c = D.camera(id), off = D.opt("cam_" + id, true) === false;
       var key = c && !off ? (c.stream || "") + "|" + (c.snapshot || "") : null;
-      if (key !== url) { url = key; mode = c && c.stream ? "stream" : "snapshot"; snapAt = 0; show(false); img.removeAttribute("src"); }
+      if (key !== url) { url = key; mode = c && c.stream ? "stream" : "snapshot"; snapAt = 0; show(false); loading = false; img.removeAttribute("src"); }
       if (url) {
         if (mode === "failed" && Date.now() > retry) mode = c.stream ? "stream" : "snapshot";
         if (mode === "stream") {
           if (!img.getAttribute("src")) { img.src = c.stream; askedAt = Date.now(); }
           else if (!ok && img.naturalWidth > 0) show(true);                     // MJPEG: not every engine reports "load"
+          else if (!ok && c.snapshot && Date.now() - askedAt > 6000) { mode = "snapshot"; snapAt = 0; loading = false; img.removeAttribute("src"); }   // a stream that sends one picture only shows nothing
           else if (!ok && Date.now() - askedAt > 15000) { askedAt = Date.now(); img.src = c.stream + (c.stream.indexOf("?") < 0 ? "?" : "&") + "t=" + askedAt; }
         }
-        else if (mode === "snapshot" && c.snapshot && Date.now() - snapAt > 1800) { snapAt = Date.now(); img.src = c.snapshot + (c.snapshot.indexOf("?") < 0 ? "?" : "&") + "t=" + snapAt; }
+        else if (mode === "snapshot" && c.snapshot && Date.now() - snapAt > (loading ? 15000 : 1800)) { loading = true; snapAt = Date.now(); img.src = c.snapshot + (c.snapshot.indexOf("?") < 0 ? "?" : "&") + "t=" + snapAt; }
       }
       H.text(lv, ok ? (mode === "snapshot" ? "BILDER" : "LIVE") : "");
       H.text(why, off ? "Kamera ausgeblendet" : !D.connected() ? "Nicht verbunden" : !c ? "Keine Kamera gemeldet" : mode === "failed" ? "Kein Bild" : "Kamera startet …");

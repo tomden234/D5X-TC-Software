@@ -116,6 +116,10 @@
       return null;
     });
     document.getElementById("banner").appendChild(box);
+    // the slicer reports the progress of a file it is sending to the printer
+    var pct = el("span"), up = el("div", { "class": "bn" }, H.ic("link"), el("span", { "class": "msg" }, el("b", { text: "Datei wird zum Drucker übertragen … " }), pct));
+    frame.on(function () { var u = D.st && D.st.upload, on = typeof u === "number"; up.style.display = on ? "" : "none"; if (on) H.text(pct, u + " %"); });
+    document.getElementById("banner").appendChild(up);
   }
 
   function theme(dark) {
