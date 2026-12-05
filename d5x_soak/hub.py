@@ -110,7 +110,7 @@ class Hub:
         self.session: Session | None = None
         self.n_sessions = 0
         self.fan = 0.0
-        self.lights = dict.fromkeys(LIGHTS, 0.0)
+        self.lights = dict(dict.fromkeys(LIGHTS, 0.0), light_chamber=1.0)   # the chamber light is on at power-up
         self.scene = "off"
         self.feed = 25.0                                  # mm/s until the first F word (Klipper)
         self.erel = False
@@ -531,6 +531,14 @@ class Hub:
             raise GcodeError("VALUE must be between 0.0 and 1.0")
         self.lights[pin] = v
 
+    def clear_faults(self):
+        """The user went on or started anew: faults that have begun are gone, announced ones stay."""
+        begun = [i["iid"] for i in list(self.faults.items) if i["state"] not in ("pending", "armed")]
+        for iid in begun:
+            self.faults.clear(iid)
+        if begun:
+            self.message = None
+
     def fault_info(self, r: dict):
         wait = f", kommt in {r['countdown']:.0f} s" if r["state"] == "pending" else f" (Zustand {r['state']})"
         self.info(f"Fehlersimulation: {r['name']} eingespielt{wait}")
@@ -792,6 +800,7 @@ class Hub:
         self.pause()
 
     def c_resume(self, par):
+        self.clear_faults()
         self.resume()
 
     def c_cancel_print(self, par):
@@ -881,7 +890,9 @@ class Hub:
 
     def paused(self) -> bool:
         pr = self.pr
-        return pr.print_state == "printing" and (pr.player.paused if pr.player else pr.paused_at is not None)
+        if pr.print_state != "printing":
+            return False
+        return self.ph.parked() or (pr.player.paused if pr.player else pr.paused_at is not None)
 
     def cancel(self):
         if self.ph.current is None:
@@ -907,6 +918,7 @@ class Hub:
         self.info("Klipper state: Shutdown. FIRMWARE_RESTART startet neu.")
 
     def restart(self):
+        self.lights["light_chamber"] = 1.0
         pr = self.pr
         if self.ph.current is not None:
             self.ph.stop()
@@ -957,8 +969,9 @@ class Hub:
         step = sample["step"] if sample else None
         if job:
             if printing and pl:
-                progress = t / pl.tl.duration if pl.tl.duration else 0.0
-                total, dur = t, max(t - pl.tl.start_end, 0.0)
+                jt, jd = ph.job_clock(pl, t)
+                progress = jt / jd if jd else 0.0
+                total, dur = t, max(jt - pl.tl.start_end, 0.0)
                 m = re.search(r"Schicht (\d+)(?:/(\d+))?", step["label"]) if step else None
                 if m:
                     layer, layers = int(m.group(1)), int(m.group(2)) if m.group(2) else None

@@ -29,13 +29,17 @@ HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERA
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
-    "Bettmessung: Düsentaster in einem Raster, Punktabstand 60 mm.",
+    "Bettmessung: Düsentaster, nur im Druckbereich (5 mm Rand) wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
     "Dock: gerade in y von der Anfahrlinie zum Dockplatz und zurück, 20 mm/s (Makro _TOOLCHANGE, dock_f 1200).",
     "Reinigung: Bahn der Teiledatei (cleaning_station.path), Spülmenge aus D5X_PRIME_STATION MM3.",
 )
 # speeds of the sequences, mm/s
 V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
+V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
+# bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
+MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
+POLYGON = re.compile(r"\bPOLYGON=(\[\s*\[.*?\]\s*\])")
 
 
 def filament_info(text: str) -> tuple[list[str], list[str]]:
@@ -53,6 +57,70 @@ def filament_info(text: str) -> tuple[list[str], list[str]]:
             if c.strip():
                 typ[i] = c.strip().strip('"')[:12]
     return col, typ
+
+
+def print_area(lines: list[str]) -> tuple[float, float, float, float] | None:
+    """Bounding box (xmin, ymin, xmax, ymax) of what the file prints (lines: upper case, no comments): the
+    EXCLUDE_OBJECT_DEFINE polygons as Klipper uses them, else the extruding moves after PRINT_START."""
+    pts = []
+    for s in lines:
+        if s.startswith("EXCLUDE_OBJECT_DEFINE") and (m := POLYGON.search(s)):
+            pts += [(float(p[0]), float(p[1])) for p in json.loads(m.group(1))]
+    if not pts:
+        gpos, rel, erel, e_abs = [0.0, 0.0], False, False, 0.0
+        started = not any(s.startswith(("PRINT_START", "START_PRINT")) for s in lines)
+        for s in lines:
+            if s.startswith(("G0 ", "G1 ", "G2 ", "G3 ")):
+                w = {k: float(v) for k, v in WORD.findall(s[2:])}
+                new = [gpos[k] + w[c] if rel and c in w else w.get(c, gpos[k]) for k, c in enumerate("XY")]
+                de = 0.0
+                if "E" in w:
+                    de = w["E"] if erel else w["E"] - e_abs
+                    e_abs = e_abs + w["E"] if erel else w["E"]
+                if started and de > 0 and new != gpos:
+                    pts += [tuple(gpos), tuple(new)]
+                gpos = new
+            elif s.startswith(("PRINT_START", "START_PRINT")):
+                started = True
+            elif s in ("G90", "G91"):
+                rel = s == "G91"
+            elif s in ("M82", "M83"):
+                erel = s == "M83"
+            elif s.startswith("G92"):
+                e_abs = {k: float(v) for k, v in WORD.findall(s[3:])}.get("E", e_abs)
+    if not pts:
+        return None
+    x, y = zip(*pts)
+    return min(x), min(y), max(x), max(y)
+
+
+def mesh_points(area: tuple | None = None) -> tuple[list[tuple[float, float]], bool]:
+    """Probe points of the round bed mesh as klippy/extras/bed_mesh.py makes them for ADAPTIVE=1
+    (set_adaptive_mesh and _generate_points). Returns (points, True if only the print area is probed)."""
+    radius, origin, count, adapted = MESH_RADIUS, (0.0, 0.0), MESH_COUNT, False
+    if area is not None:
+        lo = [max(area[k] - MESH_MARGIN, -MESH_RADIUS) for k in (0, 1)]
+        hi = [min(area[k + 2] + MESH_MARGIN, MESH_RADIUS) for k in (0, 1)]
+        size = [hi[k] - lo[k] for k in (0, 1)]
+        n = [math.ceil(MESH_COUNT * (size[k] / (2 * MESH_RADIUS))) for k in (0, 1)]
+        least = 4 if max(n) > 6 and min(n) < 4 else 3
+        n = [max(least, c) for c in n]
+        size = [max(size[k], n[k]) for k in (0, 1)]
+        r = math.sqrt(size[0] ** 2 + size[1] ** 2) / 2
+        o = (lo[0] + size[0] / 2, lo[1] + size[1] / 2)
+        if r + math.hypot(*o) < MESH_RADIUS:
+            radius, origin, adapted = r, o, True
+            count = max(n) + 1 - max(n) % 2          # a round mesh needs an odd number
+    dist = math.floor(2 * radius / (count - 1) * 100) / 100
+    half = (count // 2) * dist
+    pts = []
+    for i in range(count):
+        y = -half + i * dist
+        for j in range(count):
+            x = -half + j * dist if i % 2 == 0 else half - j * dist
+            if math.sqrt(x * x + y * y) <= radius:           # corners outside the circle are dropped
+                pts.append((origin[0] + x, origin[1] + y))
+    return pts, adapted
 
 
 class Builder:
@@ -131,7 +199,7 @@ class Builder:
     def lift_clear(self):
         """Straight up above the printed part, never down."""
         if self.pos[2] < self.z_safe and self.pos[1] > -240.0:
-            self.move((self.pos[0], self.pos[1], self.z_safe), 60.0)
+            self.move((self.pos[0], self.pos[1], self.z_safe), 150.0)
 
     # ------------------------------------------------------------------ sequences
     def homing(self, phase="start"):
@@ -181,25 +249,29 @@ class Builder:
         x, y, z = self.docks[t]
         self.step(f"{prefix}T{t} ins Dock: Anfahrt", phase)
         self.lift_clear()
-        self.move((x, self.approach_y, z))
+        self.move((x, self.approach_y, z), V_TOOL)
         self.step(f"{prefix}T{t} im Dock ablegen", phase)
+        self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
         self.tool = -1
         self.dwell(0.3)
-        self.move((x, self.approach_y, z), V_DOCK)
+        self.move((x, y + ENGAGE, z), V_DOCK)
+        self.move((x, self.approach_y, z), V_DOCK_NEAR)
 
     def pick_tool(self, t: int, phase="change", prefix=""):
         x, y, z = self.docks[t]
         self.step(f"{prefix}T{t} holen: Anfahrt", phase)
         self.lift_clear()
-        self.move((x, self.approach_y, z))
+        self.move((x, self.approach_y, z), V_TOOL)
         self.step(f"{prefix}T{t} aus dem Dock aufnehmen", phase)
+        self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
         self.tool = t
         self.dwell(0.3)
-        self.move((x, self.approach_y, z), V_DOCK)
+        self.move((x, y + ENGAGE, z), V_DOCK)
+        self.move((x, self.approach_y, z), V_DOCK_NEAR)
 
     def change(self, t: int, phase="change"):
         if t == self.tool or t not in self.docks:
@@ -269,24 +341,22 @@ class Builder:
         self.dock_tool("start", prefix)
         self.pick_tool(t, "start", prefix)
 
-    def bed_probe(self, pitch: float = 60.0, r: float = 185.0):
-        n = int(r // pitch)
-        pts = []
-        for j in range(-n, n + 1):
-            row = [(i * pitch, j * pitch) for i in range(-n, n + 1) if math.hypot(i * pitch, j * pitch) <= r]
-            pts += row if j % 2 == 0 else row[::-1]
+    def bed_probe(self, area: tuple | None = None):
+        """Bed mesh; area = bounding box of the print (print_area), None = the whole bed."""
+        pts, adapted = mesh_points(area)
+        what = "Bettmessung (nur Druckbereich)" if adapted else "Bettmessung"
         self.lift_clear()
         for k, (x, y) in enumerate(pts, 1):
-            self.step(f"Bettmessung: Punkt {k}/{len(pts)}", "start")
+            self.step(f"{what}: Punkt {k}/{len(pts)}", "start")
             self.move((x, y, 6.0), 250.0)
             self.move((x, y, 0.05), V_PROBE * 2, PROBE)
             self.dwell(0.15, PROBE)
             self.probes.append((len(self.P), x, y))
             self.move((x, y, 6.0), 30.0)
 
-    def start_sequence(self, tool: int, wipe_mm3: float | None, used=()):
+    def start_sequence(self, tool: int, wipe_mm3: float | None, used=(), area: tuple | None = None):
         """PRINT_START: wipe_mm3 = None when the file itself calls D5X_PRIME_STATION next; used = the further
-        tools of the file (the start tool is always calibrated)."""
+        tools of the file (the start tool is always calibrated); area = print_area of the file."""
         self.dock_tool("start")
         self.homing("start")
         self.self_test()
@@ -300,7 +370,7 @@ class Builder:
         self.wipe(0.0, "start", "Vor der Bettmessung ")
         self.step("Bettmessung: Anfahrt", "start")
         self.leave_station((0.0, -120.0, 20.0))
-        self.bed_probe()
+        self.bed_probe(area)
         self.step("Düse aufheizen", "start")
         self.move((0.0, 0.0, 60.0))
         self.dwell(8.0)
@@ -546,7 +616,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             m = re.search(r"\bTOOL=(\d+)", s)
             tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
             started = True
-            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0, used_tools(lines))
+            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0, used_tools(lines), print_area(lines))
             b.start_end = len(b.P)
             away = True
         elif s.startswith(("PRINT_END", "END_PRINT")):

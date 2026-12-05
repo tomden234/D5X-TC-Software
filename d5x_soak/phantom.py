@@ -33,10 +33,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
-from . import camrender, hub as hubmod, hubcams, timeline
+from . import camrender, hub as hubmod, hubcams, pause as pausemod, timeline
 from .checks import TEXT, Checker, parse_i3
 
 VIEW = Path(__file__).with_name("phantom_view.html")
+PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
 FAULT_VIEW = Path(__file__).with_name("faults.html")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
 
@@ -125,11 +126,15 @@ class PhantomPrinter(MockPrinter):
         return s["p"], (0.0, 0.0), s["v"]
 
     def pause(self):
+        if self.hub and self.hub.ph.pause_job():            # a running print parks, its clock goes on
+            return
         super().pause()
         if self.player:
             self.player.pause()
 
     def resume(self):
+        if self.hub and self.hub.ph.resume_job():
+            return
         super().resume()
         if self.player:
             self.player.resume()
@@ -162,6 +167,8 @@ class Phantom:
         self.cancel = threading.Event()
         self.timelines: dict = {}                     # job key -> (Timeline, packed bytes), the last three
         self.skip_start = False                       # jump over homing, self test and calibration
+        self.play: dict | None = None                 # timeline and clock of the running job (swapped by a pause)
+        self.play_lock = threading.RLock()
         jf = self.work / "jobs.json"
         if jf.is_file():
             try:
@@ -198,6 +205,8 @@ class Phantom:
             self.jobs.insert(0, job)
             self.current = job
             self.cancel.clear()
+            if self.pr.hub:
+                self.pr.hub.clear_faults()                # a new print starts without old faults
             self._save()
         threading.Thread(target=self._run, args=(job, path), daemon=True).start()
         return True
@@ -292,19 +301,25 @@ class Phantom:
         while len(self.timelines) > 3:
             self.timelines.pop(next(iter(self.timelines)))
         player = timeline.Player(tl, pr.time_scale * pr.fault_factor)
+        extra = {"colors": colors, "types": types, "notes": list(timeline.SEQUENCE_NOTES)}
         if self.skip_start and tl.start_end > 0:
             player.seek(tl.start_end)
-        with pr.lock:
+        with self.play_lock, pr.lock:
             pr.motions.clear()
             pr.tags.clear()
             pr.player, pr.player_key, pr.paused_at, pr._heat_t = player, job["key"], None, time.time()
             pr.print_state, pr.filename, pr.homed_axes = "printing", job["name"], "xyz"
             job["state"] = "druckt"
+            self.play = {"job": job, "tl": tl, "player": player, "extra": extra, "key": job["key"], "rev": 0,
+                         "parked": None, "pauses": [], "duration": tl.duration}
         if pr.hub:
             pr.hub.part_top = float(tl.path[:, 5].max()) if len(tl.path) else 0.0
             pr.hub.info(f"Phantom: Druck gestartet: {job['name']} (Simulation)")
         done, epoch = 0, player.epoch
         while not self.cancel.is_set():
+            with self.play_lock:                       # a pause or resume swaps timeline and clock
+                tl, player, holding = self.play["tl"], self.play["player"], self.play["parked"] is not None
+                self._pace(self.play, player, player.now())
             t = player.now()
             jumped = epoch != player.epoch             # jumped: replay the temperature commands up to there
             if jumped:
@@ -314,16 +329,114 @@ class Phantom:
                 done += 1
             if jumped:
                 pr.settle_heaters()
-            job["progress"] = t / tl.duration if tl.duration else 1.0
-            job["sim_s"], job["print_s"] = round(t, 1), round(max(t - tl.start_end, 0.0), 1)
-            if t >= tl.duration:
+            jt, jd = self.job_clock(player, t)
+            job["progress"] = jt / jd if jd else 1.0
+            job["sim_s"], job["print_s"] = round(jt, 1), round(max(jt - tl.start_end, 0.0), 1)
+            if t >= tl.duration and not holding:       # a parked print waits at the end of its parking motion
                 break
             time.sleep(0.05)
+        with self.play_lock:
+            tl, player = self.play["tl"], self.play["player"]
+            self.play = None
         if self.cancel.is_set():
             player.pause()
         else:
             for _, line in tl.heat[done:]:
                 pr.apply(line)
+
+    # ------------------------------------------------------------------ pause: park, and wipe before going on
+    def _running(self) -> dict | None:
+        pl = self.play
+        return pl if pl is not None and self.pr.player is pl["player"] else None
+
+    def pause_job(self) -> bool:
+        """Park the running print. False: there is none, the caller freezes the playback as before."""
+        with self.play_lock:
+            play = self._running()
+            if play is None:
+                return False
+            if play["parked"] is not None:
+                return True
+            hub = self.pr.hub
+            now = play["player"].now()
+            try:
+                ride = pausemod.Parked(play["tl"], self.pr.kin, now)
+            except ValueError:                           # only the end sequence is left: nothing to pause
+                if hub:
+                    hub.info("Pause: der Druck ist schon beim Druckende und läuft aus (Simulation)")
+                return True
+            play["before"] = (play["tl"], list(play["pauses"]))
+            play["parked"] = ride
+            play["pauses"] = play["pauses"] + [[ride.tl.t1[ride.i - 1] if ride.i else 0.0, ride.tl.duration]]
+            play["pauses"][-1][0] = ride.cut_t
+            self._swap(play, ride.tl, now)
+            with self.pr.lock:                           # nozzles go to standby while waiting
+                play["warm"] = {k: h["target"] for k, h in self.pr.heaters.items() if k.startswith("extruder") and h["target"] > pausemod.STANDBY_C}
+                for k in play["warm"]:
+                    self.pr.heaters[k]["target"] = pausemod.STANDBY_C
+            if hub:
+                hub.info("Pause: der Drucker fährt zur Parkposition (Simulation)" if ride.cut_t <= now + 0.5 else
+                         "Pause: erst wird der laufende Ablauf beendet, dann geparkt (Simulation)")
+            return True
+
+    def resume_job(self) -> bool:
+        with self.play_lock:
+            play = self._running()
+            if play is None:
+                return False
+            ride = play["parked"]
+            if ride is None:                             # frozen the old way, or not paused at all
+                return False
+            now = play["player"].now()
+            hub = self.pr.hub
+            if now <= ride.cut_t:                        # the head has not left the print yet: forget the pause
+                tl, play["pauses"] = play["before"]
+            else:
+                tl, goes_on = ride.resumed()
+                play["pauses"][-1][1] = goes_on
+                if hub:
+                    hub.info("Fortsetzen: Düse wischen, dann weiter drucken (Simulation)")
+            play["parked"] = None
+            with self.pr.lock:
+                for k, target in play.pop("warm", {}).items():
+                    self.pr.heaters[k]["target"] = target
+            self._swap(play, tl, now)
+            return True
+
+    def _swap(self, play: dict, tl, t: float):
+        """Give the running job another timeline, keeping the clock at t."""
+        pr = self.pr
+        play["rev"] += 1
+        old_key, key = play["key"], f"{play['job']['key']}#{play['rev']}"
+        data = tl.pack({**play["extra"], "key": key})
+        player = timeline.Player(tl, pr.time_scale * pr.fault_factor)
+        player.seek(t)
+        player.epoch = play["player"].epoch + 1
+        self._pace(play, player, t)
+        self.timelines.pop(old_key, None)
+        self.timelines[key] = (tl, data)
+        play.update(tl=tl, player=player, key=key)
+        with pr.lock:
+            pr.player, pr.player_key, pr.paused_at = player, key, None
+
+    def _pace(self, play: dict, player, t: float):
+        """Parking and wiping are played slowly enough to be watched, whatever the playback speed is."""
+        slow = any(a <= t < b for a, b in play["pauses"])
+        base = self.pr.time_scale * self.pr.fault_factor          # a speed fault plays slower or faster
+        want = min(base, PAUSE_SPEED) if slow else base
+        if abs(player.scale - want) > 1e-9:
+            player.set_scale(want)
+
+    def parked(self) -> bool:
+        play = self._running()
+        return play is not None and play["parked"] is not None
+
+    def job_clock(self, player, t: float) -> tuple[float, float]:
+        """(time, duration) of the job itself, without the pause motions: what progress is counted in."""
+        play = self.play
+        if play is None or play["player"] is not player:
+            return t, player.tl.duration
+        return pausemod.job_time(t, play["pauses"]), play["duration"]
 
     def _write_report(self, job: dict):
         f = job.get("findings", [])
@@ -415,7 +528,7 @@ def camera_list(raw: dict) -> list[dict]:
         c = have.get(cid) or {}
         out.append({"id": cid, "role": d["role"], "lens": c.get("lens", "Arducam B0201"), "pos": list(c.get("position", d["pos"])),
                     "target": list(c.get("target", d["target"])), "hfov": float(c.get("hfov_deg", d["hfov"])), "k": d["k"],
-                    "size": [640, 360]})
+                    "size": [1920, 1080]})
     return out
 
 
@@ -686,6 +799,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
             sample = pl.tl.at(pl.now()) if pl else None
             t = pl.now() if pl else 0.0
             paused = pl.paused if pl else pr.paused_at is not None
+            parked = ph.parked()
+            halted = paused or (parked and t >= pl.tl.duration)
             heaters = {k: dict(x) for k, x in pr.heaters.items()}
             state, scale, tool = pr.print_state, pr.time_scale, pr.tool
             manual = pl is not None and bool(pr.player_key) and pr.player_key.startswith("hand@")
@@ -696,19 +811,24 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         st = kin.state(p, pr.axis, (0.0, 0.0), tool)
         job = ph.current or (ph.jobs[0] if ph.jobs else None)
         dur = pl.tl.duration if pl else 0.0
-        prog = 1.0 if state == "complete" and (not pl or manual or t >= dur) else (t / dur if dur else (job or {}).get("progress", 0.0))
+        jt, jd = ph.job_clock(pl, t) if pl else (t, dur)
+        prog = 1.0 if state == "complete" and (not pl or manual or t >= dur) else (jt / jd if jd else (job or {}).get("progress", 0.0))
+        paused = paused or parked
         faults = hub.faults
         temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == carried,
                   "temperature": faults.heater_overlay(k, heaters[k]["temperature"], heaters[k]["target"]), "target": heaters[k]["target"]}
                  for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters]
         key = player_key if pl and player_key in ph.timelines else None
-        return {"manual": manual, "state": state, "paused": paused and state in ("printing", "complete") and not manual, "time_scale": scale, "play_rate": scale * pr.fault_factor,
+        return {"manual": manual, "state": state, "paused": paused and state in ("printing", "complete") and not manual,
+                "halted": halted and state in ("printing", "complete") and not manual, "time_scale": scale,
+                "play_rate": pl.scale if pl else scale * pr.fault_factor,
                 "faults": {"visuals": faults.visuals(), "cam": faults.cam_modes(), "n": len(faults.items)}, "tool": carried,
                 "t": round(t, 3), "duration": round(dur, 3), "epoch": pl.epoch if pl else 0, "key": key,
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
-                "progress": round(prog, 4), "remaining_s": round(max(dur - t, 0.0), 1),
+                "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
                 "cams_wanted": feeds.wanted(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "light": hub.lights.get("light_chamber"),
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
@@ -751,6 +871,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     @app.post("/phantom/resume")
     def resume():
         if pr.print_state in ("printing", "complete"):
+            hub.clear_faults()                       # "Weiter" by hand: the cause has been dealt with
             pr.resume()
         return {"result": "ok"}
 
@@ -840,6 +961,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         pl = pr.player
         if pl is None or pr.print_state not in ("printing", "complete"):
             raise HTTPException(409, "Es läuft keine Wiedergabe")
+        if ph.parked():
+            raise HTTPException(409, "Der Druck ist pausiert: erst fortsetzen")
         if to == "print":
             t = pl.tl.start_end if pl.now() < pl.tl.start_end else None
         elif to in ("change", "end"):
@@ -928,7 +1051,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     return app
 
 
-def main(cfg: dict, port: int = 7125, time_scale: float = 20.0, workdir: str | None = None):
+def main(cfg: dict, port: int = 7125, time_scale: float = 1.0, workdir: str | None = None):
     import uvicorn
 
     from d5x_twin.moonraker_mock import _ws_impl

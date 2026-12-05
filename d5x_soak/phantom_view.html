@@ -411,11 +411,12 @@ function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Sc
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
 function clockSync(s, rtt) {
-  const moving = !s.paused && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
+  const halted = s.halted !== undefined ? s.halted : s.paused;       // while parking the print is paused but moves
+  const moving = !halted && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
   const rate = s.play_rate || s.time_scale;
   const target = s.t + (moving ? rate * rtt / 2 : 0), err = target - clock.t;
   const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * rate, 0.5);
-  clock.rate = s.play_rate || s.time_scale; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
+  clock.rate = rate; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
   if (jumped) { clock.t = target; clock.err = 0; clock.snap = false; } else clock.err = err;
 }
 function clockStep(dt) {
@@ -430,6 +431,7 @@ async function poll() {
     const t0 = performance.now();
     const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
     last = s; camsWanted = !!s.cams_wanted; pruneTubes(faultList());
+    const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await loadJob(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
@@ -557,7 +559,7 @@ if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x =
 window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.dev = {host: true}; $('sm').textContent = 'SpaceMouse aktiv (Slicer)'; } };
 function smStep(dt) { if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz); if (!(tx || ty || tz || rx || ry || rz)) return;
-  hands(); pan(tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
+  hands(); pan(-tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
 // ------------------------------------------------------------------ dock labels
 function buildLabels() { if (!model) return; $('labels').innerHTML = model.kin.docks.map((d, i) => `<span style="border-bottom-color:${colors[i]}">T${i}</span>`).join(''); }
 function placeLabels(VP, carried) {
@@ -653,7 +655,7 @@ function scene(VP, e, tcp, carried, s, shell) {
 // Each camera renders the whole machine from its CAD pose into a small target, then a lens/sensor pass (barrel
 // distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. The pictures are not shown on
 // this page: they only feed the camera URLs (print centre), and are only rendered while somebody asks for them.
-const CW = 640, CH = 360;
+const CW = 1920, CH = 1080, CSS = 1.5;              // picture size; the scene is rendered larger and scaled down (smooth edges)
 let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 34, upBusy = false;
 const PCVS = `#version 300 es
 in vec2 q; out vec2 uv; void main(){ uv = q*0.5+0.5; gl_Position = vec4(q,0.0,1.0); }`;
@@ -664,9 +666,9 @@ void main(){
   const float a = 0.5625;
   vec2 p = vec2(uv.x*2.0-1.0, (uv.y*2.0-1.0)*a); float r2 = dot(p,p);
   vec2 q = p*(1.0 + k*r2)/s;
-  vec2 ca = q*0.0035*r2;
+  vec2 ca = vec2(0.0);
   vec2 u0 = vec2(q.x*0.5+0.5, q.y/(2.0*a)+0.5), du = vec2(ca.x*0.5, ca.y/(2.0*a));
-  vec2 px = vec2(0.7/640.0, 0.7/360.0);
+  vec2 px = vec2(0.33/1920.0, 0.33/1080.0);
   vec3 c = vec3(0.0);
   for (int i = 0; i < 4; i++) { vec2 d = vec2(i<2 ? -1.0 : 1.0, (i&1)==0 ? -1.0 : 1.0)*px;
     c += vec3(texture(src, u0+du+d).r, texture(src, u0+d).g, texture(src, u0-du+d).b); }
@@ -682,18 +684,19 @@ void main(){
   float edge = step(0.0, u0.x)*step(u0.x, 1.0)*step(0.0, u0.y)*step(u0.y, 1.0);
   o = vec4(c*mix(0.04, 1.0, edge), 1.0); }`;
 let PC = null, camTargets = null, camCanvas = null;
-function mkTarget(depth) {
+function mkTarget(depth, f = 1) {
+  const TW = Math.round(CW * f), TH = Math.round(CH * f);
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TW, TH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  if (depth) { const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CW, CH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  if (depth) { const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, TW, TH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); return {tex, fb};
 }
 function camInit(list) {
   cams = list; PC = prog(PCVS, PCFS, ['q']);
-  camTargets = {scene: mkTarget(true)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
+  camTargets = {scene: mkTarget(true, CSS)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
   camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH;
 }
 async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (r.ok) camInit(await r.json()); else setTimeout(camLoad, 3000); } catch (x) { setTimeout(camLoad, 3000); } }
@@ -701,14 +704,14 @@ camLoad();
 function camRender(c, tcp, carried, s, tn, fm) {
   const fy = 2 * Math.atan(Math.tan(c.hfov * Math.PI / 360) * c.s * CH / CW);
   const VP = M.mul(M.persp(fy, CW / CH, 30, 5000), M.look(c.pos, c.target, [0, 0, 1]));   // near 30 mm: the camera's own printed housing is not in its picture
-  gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW, CH); gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW * CSS, CH * CSS); gl.disable(gl.SCISSOR_TEST);
   gl.clearColor(0.50, 0.52, 0.55, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
   scene(VP, c.pos, tcp, carried, s, false);
   gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST);
   // lens and sensor pass into the camera's own picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.viewport(0, 0, CW, CH);
   gl.useProgram(PC.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTargets.scene.tex); gl.uniform1i(PC.u.src, 0);
-  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.07);
+  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1) * (last && last.light != null ? 0.35 + 0.65 * last.light : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.0);
   gl.uniform3f(PC.u.tint, 1.03, 1.0, 0.95);
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   c.fr++;
@@ -719,7 +722,7 @@ function camUpload(c) {       // read the picture back and hand it to the servic
   const g = camCanvas.getContext('2d'), im = g.createImageData(CW, CH);
   for (let y = 0; y < CH; y++) im.data.set(px.subarray((CH - 1 - y) * CW * 4, (CH - y) * CW * 4), y * CW * 4);
   g.putImageData(im, 0, 0); c.up = performance.now(); upBusy = true;
-  camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.82);
+  camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.93);
 }
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
@@ -778,9 +781,10 @@ function ui(s, tcp, carried) {
   if (manual) { const done = s.t >= tl.duration; ph = done ? ['Bereit', '--p-end'] : ['Handbetrieb', '--p-change']; if (done) { text = 'Handbetrieb beendet'; next = ''; } }
   setText('calleg', 'Start und Kalibrierung' + (tl && tl.cal_tools && tl.cal_tools.length ? ' (Versatz ' + toolNames(tl.cal_tools) + ')' : ''));
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')'; setText('steptext', text); setText('stepnext', next);
-  const p = s ? s.t / tl.duration : (last ? last.progress : 0) || 0;
+  const spliced = tl && tl.key.indexOf('#') >= 0;                      // pause motions in the timeline: the server counts
+  const p = s && !spliced ? s.t / tl.duration : (last ? last.progress : 0) || 0;
   setHTML($('pct'), Math.floor(100 * p + 1e-6) + '<small> %</small>'); $('progbar').style.width = (100 * p).toFixed(2) + '%';
-  if (s) { const rem = tl.duration - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
+  if (s) { const rem = spliced && last ? last.remaining_s : tl.duration - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
     setText('layer', tl.layers[s.step] || '–'); setText('tnow', dur(s.t)); setText('tend', dur(tl.duration)); }
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }

@@ -139,7 +139,7 @@ def test_print_history_metadata_pause_cancel(client):
     assert c.post("/printer/print/start?filename=teil.gcode").status_code == 200
     until(lambda: ph.current is None, 120)
     h = c.get("/server/history/list?limit=1&order=desc").json()["result"]
-    assert h["count"] == 2 and h["jobs"][0]["status"] == "completed" and h["jobs"][0]["total_duration"] > 100
+    assert h["count"] == 2 and h["jobs"][0]["status"] == "completed" and h["jobs"][0]["total_duration"] > 80
     t = c.get("/server/history/totals").json()["result"]["job_totals"]
     assert t["total_jobs"] == 2 and t["total_time"] >= h["jobs"][0]["total_duration"]
     assert objects(c, "fan")["fan"]["speed"] == 0.0                  # print end: fan off
