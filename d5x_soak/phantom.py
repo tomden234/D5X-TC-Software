@@ -27,7 +27,7 @@ from email.policy import default as email_policy
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 from d5x_twin.moonraker_mock import MockPrinter
 
@@ -355,6 +355,53 @@ def _md_to_html(md: str) -> str:
     return "\n".join(out)
 
 
+# The three cameras of the real printer (CAD v15, 04.12.2026). K1 and K3 come from the machine file; K2 (right wall,
+# looking at the bed) is not in the machine file yet: pose from the AP14 target (d5x_camera.cad.NOMINAL), assumed
+# until Tom measures it. Field of view: Arducam B0201 120 deg diagonal is about 100 deg horizontal.
+CAMERA_DEFAULTS = {
+    "K1": {"role": "Übersicht Bett und Docks", "pos": [150.0, 477.0, 1012.0], "target": [0.0, -60.0, 150.0], "hfov": 100.0, "k": 0.20},
+    "K2": {"role": "Druckbett von rechts", "pos": [430.0, 0.0, 650.0], "target": [55.0, 0.0, 0.0], "hfov": 66.0, "k": 0.06, "assumed": True},
+    "K3": {"role": "erste Schicht, 12 mm über dem Bett", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
+}
+
+
+def camera_list(raw: dict) -> list[dict]:
+    """Camera poses for the page and the feeds: machine file first, otherwise the documented defaults."""
+    have = {c.get("name"): c for c in raw.get("cameras", [])}
+    out = []
+    for cid, d in CAMERA_DEFAULTS.items():
+        c = have.get(cid) or {}
+        out.append({"id": cid, "role": d["role"], "lens": c.get("lens", "Arducam B0201"), "pos": list(c.get("position", d["pos"])),
+                    "target": list(c.get("target", d["target"])), "hfov": float(c.get("hfov_deg", d["hfov"])), "k": d["k"],
+                    "assumed": bool(d.get("assumed")) and "position" not in c, "size": [640, 360]})
+    return out
+
+
+class CameraFeeds:
+    """Latest JPEG per camera, pushed by the device page (the only place that renders the 3D scene)."""
+
+    def __init__(self):
+        self.frames: dict[str, tuple[bytes, float, int]] = {}
+        self.asked = 0.0
+        self.cond = threading.Condition()
+
+    def put(self, cid: str, data: bytes):
+        with self.cond:
+            self.frames[cid] = (data, time.time(), self.frames.get(cid, (b"", 0, 0))[2] + 1)
+            self.cond.notify_all()
+
+    def wanted(self) -> bool:
+        return time.time() - self.asked < 6.0
+
+    def want(self):
+        self.asked = time.time()
+
+    def wait(self, cid: str, after: int, timeout=2.0):
+        with self.cond:
+            self.cond.wait_for(lambda: self.frames.get(cid, (b"", 0, 0))[2] != after, timeout)
+            return self.frames.get(cid)
+
+
 def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     from d5x_twin import Kinematics, load_machine, viewmesh
     from d5x_twin.moonraker_mock import create_app as mock_app
@@ -388,6 +435,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
 
     app.state.model_bytes = model_bytes
 
+    cams = camera_list(kin.m.raw)
+    feeds = CameraFeeds()
+    app.state.camera_feeds = feeds
     view_html = VIEW.read_text(encoding="utf-8")   # read once: page and routes of a running service always match
 
     @app.get("/", response_class=HTMLResponse)
@@ -407,6 +457,50 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     @app.get("/ansicht/bodies")
     def ansicht_bodies():
         return {"moving": names, "kin": viewmesh.geometry_info(kin)}
+
+    @app.get("/phantom/cameras")
+    def cameras():
+        """Pose, lens and size of the three simulated cameras (K1 overview, K2 bed from the right, K3 first layer)."""
+        return cams
+
+    @app.post("/phantom/camera/{cid}/frame")
+    async def camera_put(cid: str, request: Request):
+        """The device page pushes the rendered camera picture (JPEG) here, only while someone asks for the feeds."""
+        if cid not in {c["id"] for c in cams}:
+            raise HTTPException(404, "unbekannte Kamera")
+        data = await request.body()
+        if not data.startswith(b"\xff\xd8"):
+            raise HTTPException(400, "kein JPEG")
+        feeds.put(cid, data)
+        return {"ok": True}
+
+    @app.get("/phantom/camera/{cid}.jpg")
+    @app.get("/webcam/{cid}/snapshot")
+    def camera_snapshot(cid: str):
+        """Latest picture of a camera (like a webcam snapshot URL)."""
+        feeds.want()
+        f = feeds.frames.get(cid)
+        if not f:
+            raise HTTPException(503, "noch kein Bild: die Geräte-Seite des Twin muss offen sein (http://127.0.0.1:7125/)")
+        return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame-Age": f"{time.time() - f[1]:.2f}"})
+
+    @app.get("/phantom/camera/{cid}.mjpg")
+    @app.get("/webcam/{cid}/stream")
+    def camera_stream(cid: str):
+        """MJPEG stream of a camera (multipart/x-mixed-replace), usable as <img src> and by Obico/Mainsail-style clients."""
+        feeds.want()
+
+        def gen():
+            n, idle = -1, 0
+            while idle < 15:
+                feeds.want()
+                f = feeds.wait(cid, n)
+                if f is None or f[2] == n:
+                    idle += 1
+                    continue
+                idle, n = 0, f[2]
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(f[0])).encode() + b"\r\n\r\n" + f[0] + b"\r\n"
+        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
 
     @app.get("/phantom/live")
     def live():
@@ -435,7 +529,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(dur - t, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
-                "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "cams_wanted": feeds.wanted(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
