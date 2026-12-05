@@ -13,7 +13,13 @@ def main(out: str):
     L = ["# Fehlerkatalog Phantom-Drucker (Fehlersimulation)", "",
          "Nur Simulation. Jeder Fall: wie er beginnt, welche Sensoren ihn sehen können (ab welchem Wachstum, mit welcher Trefferquote je Sekunde), "
          "was die Firmware tun soll und was ohne Eingreifen passiert. Die Erkennung im Twin ist ein Modell; die echte Firmware muss dieselben Fälle "
-         "mit denselben Reaktionen beherrschen.", "", f"{len(CATALOG_LIST)} Fälle in {len(CATEGORIES)} Gruppen. Sensoren:", ""]
+         "mit denselben Reaktionen beherrschen.", "",
+         "**Feste Regel für jede Pause (Twin und echter Drucker):** Nie mitten im Werkzeugwechsel anhalten. Wird während eines Wechsels ein "
+         "Fehler erkannt, läuft der Wechsel samt Wischen normal zu Ende; erst danach pausiert der Drucker und fährt in die Parkposition. "
+         "Ausgenommen ist nur der Not-Halt bei echter Gefahr (z. B. Thermal Runaway).", "",
+         "Echter Drucker (Klipper, Entwurf, nicht getestet): Wechsel und Wischen gehören in EIN Makro (`D5X_TOOLCHANGE` in "
+         "`klipper-konzept/macros.cfg`). Eine Pause über Moonraker (Kamera-Erkennung, Taster) wartet dann bis zum Makroende, danach "
+         "`D5X_PAUSE_PARK`. Das Wechselmakro selbst ruft nie eine Pause auf; am Drucker mit einer Pause mitten im Wechsel prüfen.", "", f"{len(CATALOG_LIST)} Fälle in {len(CATEGORIES)} Gruppen. Sensoren:", ""]
     L += [f"- `{k}`: {v}" for k, v in SENSORS.items()]
     for cat, name in CATEGORIES.items():
         L += ["", f"## {name}", "", "| Fall (ID) | Schwere | Auslöser | Erkennung (Sensor ab Wachstum, p/s) | Soll-Reaktion | Ohne Eingreifen |", "| --- | --- | --- | --- | --- | --- |"]

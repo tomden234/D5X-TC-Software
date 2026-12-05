@@ -88,14 +88,19 @@ def find_cut(tl, t: float):
     i = s["seg"]
     if i < 0:
         return None
-    if s["kind"] in INTERRUPTIBLE and 1e-6 < s["frac"] < 1.0 - 1e-6 and np.linalg.norm(tl.P[i + 1] - tl.P[i]) > 1e-6:
+    # NEVER stop inside a tool change or the wipe that belongs to it, wherever the head is (Tom, 05.12.2026): it is
+    # finished as usual, including the way back to the part, then the head parks. Holds for every pause, also one
+    # from the fault detection.
+    busy = np.array([bool(tl.steps) and tl.steps[int(k)]["phase"] in ("change", "wipe") for k in tl.step], bool)
+    changing = bool(busy[i])
+    if s["kind"] in INTERRUPTIBLE and not changing and 1e-6 < s["frac"] < 1.0 - 1e-6 and np.linalg.norm(tl.P[i + 1] - tl.P[i]) > 1e-6:
         return i, t, True
-    # anywhere over the bed (waiting, self test, ...) the head parks at once; only docks, station, probing and the
+    # anywhere else over the bed (waiting, self test, ...) the head parks at once; docks, station, probing and the
     # top of the towers are finished first
-    free = all(p[1] > -150.0 and p[2] <= 470.0 for p in (tl.P[i], tl.P[i + 1]))
+    free = not changing and all(p[1] > -150.0 and p[2] <= 470.0 for p in (tl.P[i], tl.P[i + 1]))
     if free and s["kind"] != timeline.PROBE and t < tl.duration - 1.0 and 1e-6 < s["frac"] < 1.0 - 1e-6:
         return i, t, True
-    later = np.nonzero(np.isin(tl.kind, INTERRUPTIBLE) & (np.concatenate([[0.0], tl.t1[:-1]]) >= t - 1e-6))[0]
+    later = np.nonzero(np.isin(tl.kind, INTERRUPTIBLE) & ~busy & (np.concatenate([[0.0], tl.t1[:-1]]) >= t - 1e-6))[0]
     if not len(later):
         return None
     j = int(later[0])

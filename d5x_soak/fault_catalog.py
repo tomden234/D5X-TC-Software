@@ -65,7 +65,7 @@ CATALOG_LIST = [
     F("spaghetti", "Spaghetti-Druck", "haftung", "Das Filament wird ohne Halt ins Leere gedruckt, ein Knäuel wächst.", sev=3, develop=40, esc=150,
       esc_msg="Knäuel wickelt sich um die Düse, Kopf blockiert",
       det=[D("cam_ai", 0.3, 0.30, "Knäuel statt Schichten"), D("flow_sensor", 0.8, 0.1, "Filament wird nicht gebunden")],
-      react=R("cancel", "Kamera: Spaghetti erkannt, Druck abgebrochen"), expect="cancel", ok_s=40, visual="spaghetti", cams=("K1", "K2")),
+      react=R("pause", "Kamera: Spaghetti erkannt, Druck pausiert"), expect="pause", ok_s=40, visual="spaghetti", cams=("K1", "K2")),
     F("first_layer", "Erste Schicht haftet nicht", "haftung", "Z-Offset zu hoch oder Bett schmutzig: Linien liegen lose.", sev=2, develop=18, esc=60,
       esc_msg="Teil wird von der Düse mitgezogen, Druck verloren",
       det=[D("cam_ai", 0.4, 0.35, "Linien lösen sich, Lücken zwischen den Bahnen")],

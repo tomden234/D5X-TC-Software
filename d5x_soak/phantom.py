@@ -329,6 +329,8 @@ class Phantom:
                 done += 1
             if jumped:
                 pr.settle_heaters()
+            with self.play_lock:
+                self._cool(self.play, self.play["player"].now())     # after the heat commands up to now
             jt, jd = self.job_clock(player, t)
             job["progress"] = jt / jd if jd else 1.0
             job["sim_s"], job["print_s"] = round(jt, 1), round(max(jt - tl.start_end, 0.0), 1)
@@ -370,14 +372,22 @@ class Phantom:
             play["pauses"] = play["pauses"] + [[ride.tl.t1[ride.i - 1] if ride.i else 0.0, ride.tl.duration]]
             play["pauses"][-1][0] = ride.cut_t
             self._swap(play, ride.tl, now)
-            with self.pr.lock:                           # nozzles go to standby while waiting
-                play["warm"] = {k: h["target"] for k, h in self.pr.heaters.items() if k.startswith("extruder") and h["target"] > pausemod.STANDBY_C}
-                for k in play["warm"]:
-                    self.pr.heaters[k]["target"] = pausemod.STANDBY_C
+            play["cool_at"] = ride.cut_t                 # nozzles go to standby once the head leaves the print:
+            self._cool(play, now)                        # a tool change that is still running stays hot
             if hub:
                 hub.info("Pause: der Drucker fährt zur Parkposition (Simulation)" if ride.cut_t <= now + 0.5 else
                          "Pause: erst wird der laufende Ablauf beendet, dann geparkt (Simulation)")
             return True
+
+    def _cool(self, play: dict, t: float):
+        at = play.get("cool_at")
+        if at is None or t < at - 0.05:
+            return
+        play["cool_at"] = None
+        with self.pr.lock:
+            play["warm"] = {k: h["target"] for k, h in self.pr.heaters.items() if k.startswith("extruder") and h["target"] > pausemod.STANDBY_C}
+            for k in play["warm"]:
+                self.pr.heaters[k]["target"] = pausemod.STANDBY_C
 
     def resume_job(self) -> bool:
         with self.play_lock:
@@ -396,7 +406,7 @@ class Phantom:
                 play["pauses"][-1][1] = goes_on
                 if hub:
                     hub.info("Fortsetzen: Düse wischen, dann weiter drucken (Simulation)")
-            play["parked"] = None
+            play["parked"] = play["cool_at"] = None
             with self.pr.lock:
                 for k, target in play.pop("warm", {}).items():
                     self.pr.heaters[k]["target"] = target

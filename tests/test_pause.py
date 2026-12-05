@@ -145,3 +145,21 @@ def test_pause_while_waiting_over_the_bed_parks_at_once(app):
     ride = pause.Parked(tl, kin, heat + 10.0)
     assert ride.cut_t == pytest.approx(heat + 10.0)
     assert ride.resumed()[0].duration > tl.duration
+
+
+def test_pause_never_stops_inside_a_tool_change(app):
+    kin = app.state.hub.pr.kin
+    tl = timeline.build(LONG.replace("G1 X60 Y30 E3\n", "T1\nG1 X60 Y30 E3\n"), kin)
+    seen = 0
+    for i in range(len(tl.t1)):
+        if tl.steps[int(tl.step[i])]["phase"] != "change":
+            continue
+        t0 = float(tl.t1[i - 1]) if i else 0.0
+        cut = pause.find_cut(tl, 0.5 * (t0 + float(tl.t1[i])))
+        if cut is None:
+            continue
+        seen += 1
+        j = cut[0]                                       # the whole change, with the way back, comes first
+        assert j > i and tl.steps[int(tl.step[j])]["phase"] == "print"
+    assert seen
+
