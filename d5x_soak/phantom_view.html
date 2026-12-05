@@ -383,9 +383,10 @@ const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, las
 function clockSync(s, rtt) {
   const halted = s.halted !== undefined ? s.halted : s.paused;       // while parking the print is paused but moves
   const moving = !halted && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
-  const target = s.t + (moving ? (s.rate || s.time_scale) * rtt / 2 : 0), err = target - clock.t;
-  const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * s.time_scale, 0.5);
-  clock.rate = s.rate || s.time_scale; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
+  const rate = s.play_rate || s.time_scale;
+  const target = s.t + (moving ? rate * rtt / 2 : 0), err = target - clock.t;
+  const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * rate, 0.5);
+  clock.rate = rate; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
   if (jumped) { clock.t = target; clock.err = 0; clock.snap = false; } else clock.err = err;
 }
 function clockStep(dt) {
@@ -577,6 +578,15 @@ function scene(VP, e, tcp, carried, s, shell) {
       if (s.kind === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 1.2 - 2.2 * s.frac], 0.8 + 3.2 * Math.cbrt(s.frac));
       else if (s.seg > 0 && tl.kind[s.seg - 1] === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 3.4 - 95 * s.frac * s.frac], 4);
     }
+    // fault simulation: debris, strands, hot spots, markers (positions in world mm, "follow" = relative to the nozzle)
+    const FV = last && last.faults && last.faults.visuals;
+    if (FV && FV.length) {
+      const now = performance.now() / 1000;
+      for (const v of FV) {
+        const k = v.pulse ? 1 + 0.3 * Math.sin(now * v.pulse * 6.283) : 1;
+        blob(v.c, v.follow ? [tcp[0] + v.p[0], tcp[1] + v.p[1], tcp[2] + v.p[2]] : v.p, v.r * k);
+      }
+    }
     // bed probing and offset calibration: the points touched so far
     if (s && tl.steps[s.step] && tl.steps[s.step].phase === 'start') {
       let flash = null;
@@ -643,7 +653,7 @@ function camInit(list) {
 }
 async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (r.ok) camInit(await r.json()); else setTimeout(camLoad, 3000); } catch (x) { setTimeout(camLoad, 3000); } }
 camLoad();
-function camRender(c, tcp, carried, s, tn) {
+function camRender(c, tcp, carried, s, tn, fm) {
   const fy = 2 * Math.atan(Math.tan(c.hfov * Math.PI / 360) * c.s * CH / CW);
   const VP = M.mul(M.persp(fy, CW / CH, 30, 5000), M.look(c.pos, c.target, [0, 0, 1]));   // near 30 mm: the camera's own printed housing is not in its picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW, CH); gl.disable(gl.SCISSOR_TEST);
@@ -653,7 +663,7 @@ function camRender(c, tcp, carried, s, tn) {
   // lens and sensor pass into the camera's own picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.viewport(0, 0, CW, CH);
   gl.useProgram(PC.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTargets.scene.tex); gl.uniform1i(PC.u.src, 0);
-  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, c.id === 'K3' ? 1.12 : 1.0); gl.uniform1f(PC.u.grain, 0.07);
+  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.07);
   gl.uniform3f(PC.u.tint, 1.03, 1.0, 0.95);
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   c.fr++;
@@ -674,7 +684,9 @@ function cameraStep(tn, tcp, carried, s, W, H) {
   if (tn < camNext || upBusy) return;
   const c = cams[camSlot % cams.length]; if (tn - c.up < 220) return;     // render only what can be uploaded now
   camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
-  camRender(c, tcp, carried, s, tn); camUpload(c);
+  const fm = last && last.faults && last.faults.cam && last.faults.cam[c.id];     // fault simulation: a frozen camera sends its old picture again
+  if (fm !== 'freeze' || !c.fr) camRender(c, tcp, carried, s, tn, fm);
+  camUpload(c);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
 }
 function frame(tn) {

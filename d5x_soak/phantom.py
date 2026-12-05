@@ -28,7 +28,7 @@ from email.parser import BytesParser
 from email.policy import default as email_policy
 from pathlib import Path
 
-from fastapi import HTTPException, Request
+from fastapi import Body, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
@@ -38,6 +38,7 @@ from .checks import TEXT, Checker, parse_i3
 
 VIEW = Path(__file__).with_name("phantom_view.html")
 PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
+FAULT_VIEW = Path(__file__).with_name("faults.html")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
 
 
@@ -83,6 +84,7 @@ class PhantomPrinter(MockPrinter):
         self.player_key: str | None = None          # timeline the device page has to load for the player
         self.tool = 0
         self.carried = -1                           # tool on the head, -1 = empty
+        self.fault_factor = 1.0                     # fault simulation: "too fast" / "too slow" scales the playback
         self.hub = None                             # hub.Hub: G-code from outside and the printer objects
         self.server_extra = {"d5x_simulation": True, "moonraker_version": "d5x-phantom (Simulation)", "api_version_string": "1.5.0",
                              "klippy_connected": True, "failed_components": [], "warnings": [], "registered_directories": ["gcodes"],
@@ -140,7 +142,7 @@ class PhantomPrinter(MockPrinter):
     def set_time_scale(self, scale: float):
         super().set_time_scale(scale)
         if self.player:
-            self.player.set_scale(scale)
+            self.player.set_scale(scale * self.fault_factor)
 
     def settle_heaters(self):
         """After a jump in the playback the (simulated) heaters have had their time."""
@@ -296,7 +298,7 @@ class Phantom:
         self.timelines[job["key"]] = (tl, data)
         while len(self.timelines) > 3:
             self.timelines.pop(next(iter(self.timelines)))
-        player = timeline.Player(tl, pr.time_scale)
+        player = timeline.Player(tl, pr.time_scale * pr.fault_factor)
         extra = {"colors": colors, "types": types, "notes": list(timeline.SEQUENCE_NOTES)}
         if self.skip_start and tl.start_end > 0:
             player.seek(tl.start_end)
@@ -398,7 +400,7 @@ class Phantom:
         play["rev"] += 1
         old_key, key = play["key"], f"{play['job']['key']}#{play['rev']}"
         data = tl.pack({**play["extra"], "key": key})
-        player = timeline.Player(tl, pr.time_scale)
+        player = timeline.Player(tl, pr.time_scale * pr.fault_factor)
         player.seek(t)
         player.epoch = play["player"].epoch + 1
         self._pace(play, player, t)
@@ -411,7 +413,8 @@ class Phantom:
     def _pace(self, play: dict, player, t: float):
         """Parking and wiping are played slowly enough to be watched, whatever the playback speed is."""
         slow = any(a <= t < b for a, b in play["pauses"])
-        want = min(self.pr.time_scale, PAUSE_SPEED) if slow else self.pr.time_scale
+        base = self.pr.time_scale * self.pr.fault_factor          # a speed fault plays slower or faster
+        want = min(base, PAUSE_SPEED) if slow else base
         if abs(player.scale - want) > 1e-9:
             player.set_scale(want)
 
@@ -632,6 +635,37 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     def ansicht_bodies():
         return {"moving": names, "kin": viewmesh.geometry_info(kin)}
 
+    # ------------------------------------------------------------------ fault simulation (training of the error handling)
+    fault_html = FAULT_VIEW.read_text(encoding="utf-8") if FAULT_VIEW.is_file() else "<p>faults.html fehlt</p>"
+
+    @app.get("/fehler", response_class=HTMLResponse)
+    def fault_page():
+        """Window with all simulated faults: inject, watch detection and reaction, see the grade."""
+        return fault_html
+
+    @app.get("/phantom/faults")
+    def fault_state(catalog: bool = False):
+        out = {"state": hub.faults.state(), "printing": hub._printing(), "klippy": pr.klippy_state, "message": hub.fault_msg}
+        if catalog:
+            out["catalog"] = hub.faults.catalog()
+        return out
+
+    @app.post("/phantom/faults/inject")
+    def fault_inject(body: dict = Body(...)):
+        r = hub.fault_inject(str(body.get("id", "")), body.get("trigger") or None, body.get("params") or None, bool(body.get("force")), body.get("delay"))
+        hub.fault_info(r)
+        return r
+
+    @app.post("/phantom/faults/clear")
+    def fault_clear(body: dict = Body(default={})):
+        iid = body.get("iid")
+        return {"cleared": hub.faults.clear(int(iid) if iid else None)}
+
+    @app.post("/phantom/faults/config")
+    def fault_config(body: dict = Body(...)):
+        hub.faults.configure(body.get("speed"), body.get("monitors"), body.get("sensitivity"))
+        return hub.faults.state()
+
     @app.get("/phantom/cameras")
     def cameras():
         """Pose, lens and size of the three simulated cameras (K1 overview, K2 bed from the right, K3 first layer)."""
@@ -771,13 +805,15 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         jt, jd = ph.job_clock(pl, t) if pl else (t, dur)
         prog = 1.0 if state == "complete" and (not pl or manual or t >= dur) else (jt / jd if jd else (job or {}).get("progress", 0.0))
         paused = paused or parked
+        faults = hub.faults
         temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == carried,
-                  "temperature": heaters[k]["temperature"], "target": heaters[k]["target"]}
+                  "temperature": faults.heater_overlay(k, heaters[k]["temperature"], heaters[k]["target"]), "target": heaters[k]["target"]}
                  for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters]
         key = player_key if pl and player_key in ph.timelines else None
         return {"manual": manual, "state": state, "paused": paused and state in ("printing", "complete") and not manual,
-                "halted": halted and state in ("printing", "complete") and not manual, "time_scale": scale, "rate": pl.scale if pl else scale,
-                "tool": carried,
+                "halted": halted and state in ("printing", "complete") and not manual, "time_scale": scale,
+                "play_rate": pl.scale if pl else scale * pr.fault_factor,
+                "faults": {"visuals": faults.visuals(), "cam": faults.cam_modes(), "n": len(faults.items)}, "tool": carried,
                 "t": round(t, 3), "duration": round(dur, 3), "epoch": pl.epoch if pl else 0, "key": key,
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
