@@ -86,6 +86,7 @@
   function measureBlocked() { return blocked() || (notHomed() ? "Erst referenzieren (G28)." : ""); }
   function measuring() { var o = offsets(); return !!(S.run && !S.run.done) || !!(o && o.running); }
   function simulated() {
+    if (!connected()) return false;
     var o = offsets(), t = state && state.twin;
     return S.sim || S.simCam || !!(o && o.simulated) || !!(t && typeof t === "object" && (t.simulation || t.d5x_simulation));
   }
@@ -277,6 +278,10 @@
     for (var i = 0; i < w.length; i++) if (re.test(w[i].name || "") && w[i].snapshot_url) return absolute(w[i].snapshot_url);
     var c = camInfo(id);
     return c ? absolute(c.snapshot) : "";
+  }
+  function clearPicture(id) {
+    var u = ui.cam[id];
+    u.loading = false; u.fails = 0; u.img.hidden = true; u.img.removeAttribute("src"); show(u.none, true); text(u.none, "Kein Bild");
   }
   // load the next picture aside and swap when it is there: no flicker
   function loadPicture(id) {
@@ -565,6 +570,7 @@
     show(ui.camNote, !!note);
     text(ui.camNote, note);
     CAMS.forEach(function (c) {
+      if (!connected()) clearPicture(c.id);
       var u = ui.cam[c.id], i = connected() ? camInfo(c.id) : null;
       text(u.role, i && i.role || c.role);
       text(u.badge, !i ? "–" : i.calibrated ? "kalibriert" : "nicht kalibriert");
@@ -739,7 +745,7 @@
         gen++;
         S = fresh();
         ui.flow.stepsKey = ui.flow.resultKey = "-";
-        CAMS.forEach(function (c) { var u = ui.cam[c.id]; u.loading = false; u.fails = 0; u.img.hidden = true; u.img.removeAttribute("src"); show(u.none, true); });
+        CAMS.forEach(function (c) { clearPicture(c.id); });
       }
       S.base = key;
       if (state && state.connected && !s.connected) { S.extra = {}; S.cams = null; S.camService = "unknown"; S.infoDone = false; S.sim = false; S.simCam = false; }
