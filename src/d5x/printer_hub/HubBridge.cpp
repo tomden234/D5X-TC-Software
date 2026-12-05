@@ -172,7 +172,7 @@ bool parse_request(const json &m, PageRequest &out, std::string &error)
     if (const auto t = m.find("timeoutMs"); t != m.end() && t->is_number()) {
         const double ms = t->get<double>();
         if (std::isfinite(ms) && ms > 0)
-            out.timeout = std::chrono::milliseconds((long long) std::clamp(ms, 500.0, 900000.0));
+            out.timeout = std::chrono::milliseconds((long long) std::clamp(ms, 500.0, 1800000.0));
     }
     return true;
 }

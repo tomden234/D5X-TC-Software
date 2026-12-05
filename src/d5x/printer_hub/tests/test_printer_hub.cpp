@@ -620,7 +620,7 @@ static void test_bridge_messages()
     CHECK(parse_request(json{{"id", 7}, {"method", "GET"}, {"path", "/server/info"}, {"timeoutMs", 1}}, r, e) &&
           r.timeout == std::chrono::milliseconds(500));
     CHECK(parse_request(json{{"id", 7}, {"method", "GET"}, {"path", "/server/info"}, {"timeoutMs", 1e12}}, r, e) &&
-          r.timeout == std::chrono::milliseconds(900000));
+          r.timeout == std::chrono::milliseconds(1800000));
     CHECK(!parse_request(json{{"id", 8}, {"method", "GET"}, {"path", "/access/x"}}, r, e) && r.id == 8 && !e.empty());
     CHECK(!parse_request(json{{"id", 9}, {"method", "POST"}, {"path", "/printer/print/start"}, {"body", "text"}}, r, e) && r.id == 9);
     CHECK(!parse_request(json{{"method", "GET"}, {"path", "/server/info"}}, r, e) && r.id < 0);
