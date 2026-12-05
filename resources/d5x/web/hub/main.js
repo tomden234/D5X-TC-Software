@@ -126,6 +126,7 @@
           n = D.log.filter(function (l) { return l.time > D.logSeen && l.kind !== "cmd"; }).length;
         }
         if (p[0] === "kalibrieren" && D.calRunning()) n = "läuft";
+        if (p[0] === "fehler" && faultsNow.length) n = "!";
         count.style.display = n ? "" : "none";
         H.text(count, n > 99 ? "99+" : String(n));
       });
@@ -155,6 +156,10 @@
       return null;
     });
     document.getElementById("banner").appendChild(box);
+    var what = el("span"), alarm = el("div", { "class": "bn err" }, H.ic("warn"), el("span", { "class": "msg" }, el("b", { text: "Fehler! " }), what),
+      el("button", { type: "button", "class": "btn sm danger", text: "Zum Fehlerfenster", onclick: function () { H.go("fehler"); } }));
+    frame.on(function () { alarm.style.display = faultsNow.length && D.page !== "fehler" ? "" : "none"; H.text(what, faultsNow.join(", ")); });
+    document.getElementById("banner").appendChild(alarm);
     // the slicer reports the progress of a file it is sending to the printer
     var pct = el("span"), up = el("div", { "class": "bn" }, H.ic("link"), el("span", { "class": "msg" }, el("b", { text: "Datei wird zum Drucker übertragen … " }), pct));
     frame.on(function () { var u = D.st && D.st.upload, on = typeof u === "number"; up.style.display = on ? "" : "none"; if (on) H.text(pct, u + " %"); });
@@ -190,6 +195,18 @@
     if (D.hello && built !== D.gen && !H.typingIn(document.getElementById("pagehost"))) H.go(D.page, true);
     H.refresh();
   });
+  // ---------- running faults of the phantom printer: banner on every page, mark in the rail ----------
+  var faultsNow = [];
+  function pollFaults() {
+    if (!D.hello || !D.connected() || !D.sim()) { if (faultsNow.length) { faultsNow = []; H.refresh(); } return; }
+    H.request("GET", "/phantom/faults").then(function (r) {
+      var s = r.ok && r.body && r.body.state, a = (s && s.active || []).filter(function (f) { return f.state !== "pending" && f.state !== "armed"; });
+      var names = a.map(function (f) { return f.name; });
+      if (names.join("|") !== faultsNow.join("|")) { faultsNow = names; H.refresh(); }
+    });
+  }
+  setInterval(pollFaults, 2500);
+
   H.on("toast", function (m) { H.toast(String(m.text || ""), m.kind); });
 
   // ---------- start ----------
