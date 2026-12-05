@@ -381,7 +381,7 @@ function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Sc
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
 function clockSync(s, rtt) {
-  const moving = !s.paused && (s.state === 'printing' || s.state === 'complete') && s.t < s.duration;
+  const moving = !s.paused && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
   const target = s.t + (moving ? s.time_scale * rtt / 2 : 0), err = target - clock.t;
   const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * s.time_scale, 0.5);
   clock.rate = s.time_scale; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
@@ -680,7 +680,7 @@ function frame(tn) {
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
   clockStep(dt); smStep(Math.min(dt, 0.1));
   const s = tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
-  const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : -1;
+  const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
   camStep(Math.min(dt, 0.1), tcp, s);
   const dpr = Math.min(devicePixelRatio || 1, dprCap), w = Math.max(1, cv.clientWidth * dpr | 0), h = Math.max(1, cv.clientHeight * dpr | 0);
@@ -730,7 +730,20 @@ setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= 
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
 startModel();
-poll(); requestAnimationFrame(frame);
+// ?renderer=kameras: no page, only the simulated cameras. Driven by a timer, so that it also runs without a visible
+// window and in a hidden frame (animation frames are held back there).
+function renderOnly() {
+  const tn = performance.now(), dt = tPrev === null ? 0 : Math.min(0.5, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
+  clockStep(dt);
+  const s = tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
+  const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
+  shown = {tcp, tool: carried, s};
+  if (last) cameraStep(tn, tcp, carried, s, 1, 1);
+  setTimeout(renderOnly, 40);
+}
+const RENDER_ONLY = Q.get('renderer') === 'kameras';
+if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
+poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
 </script>
 </body>
 </html>

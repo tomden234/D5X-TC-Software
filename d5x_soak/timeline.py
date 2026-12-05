@@ -25,7 +25,7 @@ from d5x_twin.planner import planner_limits
 
 TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
 WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
-HEAT = re.compile(r"^(M104|M109|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
+HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
@@ -89,6 +89,7 @@ class Builder:
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
         self.start_end = 0                  # segment index at which the start sequence ends
         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
+        self.cal_marks: list = []           # (segment index, tool): the tool has been looked at by K3
 
     # ------------------------------------------------------------------ basics
     def step(self, label: str, phase: str):
@@ -242,12 +243,13 @@ class Builder:
         for p in self.station[2:]:
             self.move(p, V_WIPE)
 
-    def offsets(self, tools):
-        """Offset calibration of the given tools only (those the print file uses)."""
+    def offsets(self, tools, first: int = 1, total: int | None = None):
+        """Offset calibration of the given tools only (those the print file uses). first/total: numbering when
+        the caller goes through its own list one tool at a time."""
         self.cal_tools = sorted(t for t in set(tools) if t in self.docks)
         which = ", ".join(f"T{t}" for t in self.cal_tools)
-        for k, t in enumerate(self.cal_tools, 1):
-            pre = f"Kalibrierung Werkzeugversatz {k}/{len(self.cal_tools)} ({which}): "
+        for k, t in enumerate(self.cal_tools, first):
+            pre = f"Kalibrierung Werkzeugversatz {k}/{total or len(self.cal_tools)} ({which}): "
             self.change_cal(t, pre)
             self.step(f"{pre}T{t} Höhe antasten", "start")
             self.move((0.0, 0.0, 60.0))
@@ -260,6 +262,7 @@ class Builder:
             c = self.cam_point
             self.move(c, 80.0)
             self.dwell(1.2)
+            self.cal_marks.append((len(self.P), t))
             self.move((c[0], c[1], 60.0), 80.0)
 
     def change_cal(self, t: int, prefix: str):
@@ -427,8 +430,9 @@ def used_tools(lines: list[str]) -> set[int]:
     return used
 
 
-def build(text: str, kin) -> Timeline:
-    """Timeline of a whole G-code file (bed coordinates = world, the bed of v15 is fixed)."""
+def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timeline:
+    """Timeline of a whole G-code file (bed coordinates = world, the bed of v15 is fixed). start/tool: where the
+    head is and what it carries when the file begins (default: parked above the bed, empty)."""
     raw = text.splitlines()
     lines = []
     for r in raw:
@@ -436,6 +440,9 @@ def build(text: str, kin) -> Timeline:
         if s:
             lines.append(s.upper())
     b = Builder(kin)
+    if start is not None:
+        b.start = b.pos = tuple(float(v) for v in start)
+    b.tool = tool
     gpos = [0.0, 0.0, 10.0]               # G-code position (differs from the head position after a sequence)
     rel, erel, e_abs, feed, accel = False, False, 0.0, 100.0, None
     has_start = any(s.startswith(("PRINT_START", "START_PRINT")) for s in lines)

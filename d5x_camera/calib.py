@@ -50,7 +50,7 @@ def intrinsics(images, kind="A4") -> dict:
             "reason": "" if cover.mean() > 0.7 else "Bildränder schlecht abgedeckt, Tafel auch in die Ecken halten"}
 
 
-def extrinsics(img, cam: str, K, dist, tg: dict | None = None) -> dict:
+def extrinsics(img, cam: str, K, dist, tg: dict | None = None, ref: dict | None = None) -> dict:
     """Pose of the camera in the machine frame from all visible world targets."""
     tg = tg or targets.load_targets()
     P, Q, seen = [], [], []
@@ -76,11 +76,11 @@ def extrinsics(img, cam: str, K, dist, tg: dict | None = None) -> dict:
     C = (-R.T @ tv).ravel()
     q, _ = cv2.projectPoints(P, rv, tv, K, dist)
     err = float(np.sqrt(np.mean(np.sum((q.reshape(-1, 2) - Q) ** 2, axis=1))))
-    n = cad.nominal(cam)
+    n = ref or cad.nominal(cam)
     dR = R @ n["R"].T
     return {"ok": bool(ok) and err < 2.0 and C[2] > 0, "seen": seen, "R": R, "t": tv.ravel(), "C": C, "reprojection_px": err, "angles": cad.angles(R),
             "delta_mm": C - n["C"], "delta_deg": math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(dR) - 1) / 2)))),
-            "advice": cad.advice(cam, R, C), "homography": bed_homography(K, R, tv.ravel()), "reason": "" if err < 2.0 else "Abweichung der Markerpunkte zu groß, Tafellage prüfen"}
+            "advice": cad.advice(cam, R, C, n), "homography": bed_homography(K, R, tv.ravel()), "reason": "" if err < 2.0 else "Abweichung der Markerpunkte zu groß, Tafellage prüfen"}
 
 
 def bed_homography(K, R, t) -> np.ndarray:

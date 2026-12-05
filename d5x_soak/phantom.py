@@ -14,9 +14,11 @@ gcode script, websocket). Own pages: GET / (overview), GET /phantom/jobs, GET /p
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -27,11 +29,11 @@ from email.policy import default as email_policy
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from d5x_twin.moonraker_mock import MockPrinter
+from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
-from . import timeline
+from . import camrender, hub as hubmod, timeline
 from .checks import TEXT, Checker, parse_i3
 
 VIEW = Path(__file__).with_name("phantom_view.html")
@@ -77,13 +79,40 @@ class PhantomPrinter(MockPrinter):
     def __init__(self, kin, time_scale: float = 20.0):
         super().__init__(kin, time_scale, start=(0.0, 0.0, 250.0))
         self.player: timeline.Player | None = None
+        self.player_key: str | None = None          # timeline the device page has to load for the player
         self.tool = 0
+        self.carried = -1                           # tool on the head, -1 = empty
+        self.hub = None                             # hub.Hub: G-code from outside and the printer objects
+        self.server_extra = {"d5x_simulation": True, "moonraker_version": "d5x-phantom (Simulation)", "api_version_string": "1.5.0",
+                             "klippy_connected": True, "failed_components": [], "warnings": [], "registered_directories": ["gcodes"],
+                             "components": ["klippy_apis", "file_manager", "history", "webcam", "machine", "data_store"], "websocket_count": 0}
+        self.info_extra = {"hostname": "d5x-phantom", "software_version": "d5x-phantom (Simulation)"}
+
+    def status(self) -> dict:
+        st = super().status()
+        return self.hub.objects(st) if self.hub else st
+
+    def run_script(self, script: str) -> str:
+        """G-code from outside (slicer, hub): read like Klipper, see hub.py."""
+        return self.hub.run(script) if self.hub else self.apply(script)
+
+    def apply(self, script: str) -> str:
+        """Take over a command of the running file (temperatures, fan): not logged, nothing is moved."""
+        for line in script.splitlines():
+            w = line.split(";")[0].upper().split()
+            if self.hub and w and w[0] in ("M106", "M107", "TURN_OFF_HEATERS", "PRINT_END", "END_PRINT"):
+                if w[0] == "M106":
+                    self.hub.command(" ".join(w))
+                else:
+                    self.hub.fan = 0.0
+        return MockPrinter.run_script(self, script)
 
     def _current(self):
         pl = self.player
         if pl is None:
             return super()._current()
         s = pl.tl.at(pl.now())
+        self.carried = s["tool"]
         if s["tool"] >= 0:
             self.tool = s["tool"]
         self.move_no, self.move_f = s["seg"], s["seg"] + s["frac"]
@@ -109,15 +138,6 @@ class PhantomPrinter(MockPrinter):
         with self.lock:
             for h in self.heaters.values():
                 h["temperature"] = max(h["target"], 25.0)
-
-    def _parse_script(self, script: str):
-        """A movement command from outside after a print takes the head back from the player."""
-        if self.player is not None and self.print_state != "printing" and re.search(r"^\s*(G0|G1|G28)\b", script, re.M | re.I):
-            with self.lock:
-                p = self.player.tl.at(self.player.now())["p"]
-                self.pos.update(X=float(p[0]), Y=float(p[1]), Z=float(p[2]))
-                self.player = None
-        return super()._parse_script(script)
 
 
 class Phantom:
@@ -165,10 +185,10 @@ class Phantom:
         if not path.is_file():
             raise FileNotFoundError(name)
         with self.lock:
-            if self.current is not None:
+            if self.current is not None or (self.pr.hub and (self.pr.hub.cal_running or self.pr.klippy_state != "ready")):
                 return False
             job = {"name": path.name, "plate": plate, "state": "prüft", "start": datetime.now().isoformat(timespec="seconds"),
-                   "findings": [], "progress": 0.0, "key": f"{path.name}@{time.time():.3f}"}
+                   "findings": [], "progress": 0.0, "key": f"{path.name}@{time.time():.3f}", "start_ts": round(time.time(), 1)}
             self.jobs.insert(0, job)
             self.current = job
             self.cancel.clear()
@@ -234,8 +254,12 @@ class Phantom:
             job["state"] = "Fehler"
             job["error"] = f"{type(e).__name__}: {e}"[:300]
         finally:
-            job["end"] = datetime.now().isoformat(timespec="seconds")
+            job["end"], job["end_ts"] = datetime.now().isoformat(timespec="seconds"), round(time.time(), 1)
+            if pr.hub:
+                pr.hub.fan = 0.0
+                pr.hub.info(f"Phantom: Druck beendet: {job['name']} ({job['state']}, Simulation)")
             with pr.lock:
+                pr.paused_at = None
                 pr.print_state = "complete" if job["state"].startswith("fertig") else ("cancelled" if job["state"] == "abgebrochen" else "error")
                 for h in pr.heaters.values():                 # the print end switches the (simulated) heaters off
                     h["target"] = 0.0
@@ -247,7 +271,14 @@ class Phantom:
     def _play(self, job: dict, text: str):
         """Compute the timeline of the whole job and run its clock to the end; switch the simulated heaters on the way."""
         pr = self.pr
-        tl = timeline.build(text, pr.kin)
+        begin, carried = None, -1
+        if pr.hub:                                   # the file starts where manual motions have left the head
+            moved = pr.hub.session is not None
+            pr.hub.abort_motion("Druckstart")
+            pr.hub.take_head()
+            if moved:
+                begin, carried = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"]), pr.carried
+        tl = timeline.build(text, pr.kin, begin, carried)
         colors, types = timeline.filament_info(text)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
         data = tl.pack({"colors": colors, "types": types, "key": job["key"], "notes": list(timeline.SEQUENCE_NOTES)})
@@ -260,9 +291,12 @@ class Phantom:
         with pr.lock:
             pr.motions.clear()
             pr.tags.clear()
-            pr.player, pr.paused_at, pr._heat_t = player, None, time.time()
-            pr.print_state, pr.filename = "printing", job["name"]
+            pr.player, pr.player_key, pr.paused_at, pr._heat_t = player, job["key"], None, time.time()
+            pr.print_state, pr.filename, pr.homed_axes = "printing", job["name"], "xyz"
             job["state"] = "druckt"
+        if pr.hub:
+            pr.hub.part_top = float(tl.path[:, 5].max()) if len(tl.path) else 0.0
+            pr.hub.info(f"Phantom: Druck gestartet: {job['name']} (Simulation)")
         done, epoch = 0, player.epoch
         while not self.cancel.is_set():
             t = player.now()
@@ -270,11 +304,12 @@ class Phantom:
             if jumped:
                 done, epoch = 0, player.epoch
             while done < len(tl.heat) and tl.heat[done][0] <= t:
-                pr.run_script(tl.heat[done][1])
+                pr.apply(tl.heat[done][1])
                 done += 1
             if jumped:
                 pr.settle_heaters()
             job["progress"] = t / tl.duration if tl.duration else 1.0
+            job["sim_s"], job["print_s"] = round(t, 1), round(max(t - tl.start_end, 0.0), 1)
             if t >= tl.duration:
                 break
             time.sleep(0.05)
@@ -282,7 +317,7 @@ class Phantom:
             player.pause()
         else:
             for _, line in tl.heat[done:]:
-                pr.run_script(line)
+                pr.apply(line)
 
     def _write_report(self, job: dict):
         f = job.get("findings", [])
@@ -379,7 +414,9 @@ def camera_list(raw: dict) -> list[dict]:
 
 
 class CameraFeeds:
-    """Latest JPEG per camera, pushed by the device page (the only place that renders the 3D scene)."""
+    """Latest JPEG per camera, pushed by the device page or by the windowless renderer (camrender.py)."""
+
+    FRESH = 10.0                                     # s: older pictures are not handed out as current
 
     def __init__(self):
         self.frames: dict[str, tuple[bytes, float, int]] = {}
@@ -397,13 +434,19 @@ class CameraFeeds:
     def want(self):
         self.asked = time.time()
 
-    def wait(self, cid: str, after: int, timeout=2.0):
-        with self.cond:
-            self.cond.wait_for(lambda: self.frames.get(cid, (b"", 0, 0))[2] != after, timeout)
-            return self.frames.get(cid)
+    def fresh(self, cid: str):
+        f = self.frames.get(cid)
+        return f if f and time.time() - f[1] <= self.FRESH else None
 
 
-def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
+def default_data_dir() -> Path:
+    """Results of the hub (calibrations): D5X_TWIN_DATA, else the folder d5x-twin-data beside the repository.
+    Not below %LOCALAPPDATA%, which a packaged app redirects into a private folder."""
+    env = os.environ.get("D5X_TWIN_DATA")
+    return Path(env) if env else Path(__file__).resolve().parents[2] / "d5x-twin-data"
+
+
+def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Path | None = None, headless: bool = False):
     from d5x_twin import Kinematics, load_machine, viewmesh
     from d5x_twin.moonraker_mock import create_app as mock_app
     from d5x_twin.planner import planner_limits
@@ -423,6 +466,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     app = mock_app(kin, pr)
     app.title = "D5X Phantom-Drucker (Digital Twin)"
     app.state.phantom = ph
+    data = Path(data_dir) if data_dir else Path(workdir) / "d5x-data"
+    pr.hub = hub = hubmod.Hub(ph, pr, data)
+    app.state.hub = hub
 
     model: dict = {}
     model_lock = threading.Lock()
@@ -439,6 +485,26 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     cams = camera_list(kin.m.raw)
     feeds = CameraFeeds()
     app.state.camera_feeds = feeds
+    renderer = None
+    if headless:
+        renderer = camrender.Renderer(feeds, data / "kamera-renderer")
+    app.state.renderer = renderer
+
+    def shutdown():
+        if renderer:
+            renderer.close()
+        hub.close()
+
+    app.router.on_shutdown.append(shutdown)
+    app.state.shutdown = shutdown
+
+    @app.middleware("http")
+    async def own_address(request: Request, call_next):
+        if renderer and not renderer.url:          # the port this service really listens on; always loopback
+            server = request.scope.get("server")
+            if server and server[1]:
+                renderer.url = f"http://127.0.0.1:{server[1]}/"
+        return await call_next(request)
     view_html = VIEW.read_text(encoding="utf-8")   # read once: page and routes of a running service always match
 
     @app.get("/", response_class=HTMLResponse)
@@ -475,33 +541,63 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         feeds.put(cid, data)
         return {"ok": True}
 
+    ids = {c["id"] for c in cams}
+
+    def no_picture() -> str:
+        if renderer is None:
+            return "noch kein Bild: die Geräte-Seite des Twin muss offen sein"
+        return "noch kein Bild: " + (renderer.error or "der Kamera-Renderer startet, in einigen Sekunden erneut versuchen")
+
     @app.get("/phantom/camera/{cid}.jpg")
     @app.get("/webcam/{cid}/snapshot")
-    def camera_snapshot(cid: str):
-        """Latest picture of a camera (like a webcam snapshot URL)."""
+    async def camera_snapshot(cid: str, wait: float = 3.0):
+        """Current picture of a camera (like a webcam snapshot URL)."""
+        if cid not in ids:
+            raise HTTPException(404, "unbekannte Kamera")
         feeds.want()
-        f = feeds.frames.get(cid)
+        end = time.time() + min(max(wait, 0.0), 20.0)
+        while not feeds.fresh(cid) and time.time() < end:
+            await asyncio.sleep(0.05)
+            feeds.want()
+        f = feeds.fresh(cid)
         if not f:
-            raise HTTPException(503, "noch kein Bild: die Geräte-Seite des Twin muss offen sein (http://127.0.0.1:7125/)")
-        return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame-Age": f"{time.time() - f[1]:.2f}"})
+            raise HTTPException(503, no_picture())
+        return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame-Age": f"{time.time() - f[1]:.2f}",
+                                                              "X-D5X-Simulation": "1"})
 
     @app.get("/phantom/camera/{cid}.mjpg")
     @app.get("/webcam/{cid}/stream")
-    def camera_stream(cid: str):
+    async def camera_stream(cid: str, request: Request):
         """MJPEG stream of a camera (multipart/x-mixed-replace), usable as <img src> and by Obico/Mainsail-style clients."""
+        if cid not in ids:
+            raise HTTPException(404, "unbekannte Kamera")
         feeds.want()
 
-        def gen():
-            n, idle = -1, 0
-            while idle < 15:
+        async def gen():
+            n, last = -1, time.time()
+            while time.time() - last < 90.0 and not await request.is_disconnected():
                 feeds.want()
-                f = feeds.wait(cid, n)
+                f = feeds.fresh(cid)
                 if f is None or f[2] == n:
-                    idle += 1
+                    await asyncio.sleep(0.05)
                     continue
-                idle, n = 0, f[2]
+                n, last = f[2], time.time()
                 yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(f[0])).encode() + b"\r\n\r\n" + f[0] + b"\r\n"
         return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
+
+    @app.get("/phantom/renderer")
+    def renderer_state():
+        return {"headless": renderer.info() if renderer else None, "wanted": feeds.wanted(),
+                "age_s": {c: (round(time.time() - f[1], 2) if (f := feeds.frames.get(c)) else None) for c in sorted(ids)}}
+
+    @app.get("/server/webcams/list")
+    def webcams(request: Request):
+        base = str(request.base_url).rstrip("/")
+        return {"result": {"webcams": [{"name": c["id"], "location": "printer", "service": "mjpegstreamer", "enabled": True, "icon": "mdiWebcam",
+                                        "target_fps": 2, "target_fps_idle": 2, "stream_url": f"{base}/webcam/{c['id']}/stream",
+                                        "snapshot_url": f"{base}/webcam/{c['id']}/snapshot", "flip_horizontal": False, "flip_vertical": False,
+                                        "rotation": 0, "aspect_ratio": "16:9", "source": "config", "uid": f"d5x-sim-{c['id']}",
+                                        "extra_data": {"d5x_simulation": True, "d5x_role": c["role"]}} for c in cams]}}
 
     @app.get("/phantom/live")
     def live():
@@ -514,18 +610,20 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
             paused = pl.paused if pl else pr.paused_at is not None
             heaters = {k: dict(x) for k, x in pr.heaters.items()}
             state, scale, tool = pr.print_state, pr.time_scale, pr.tool
+            manual = pl is not None and bool(pr.player_key) and pr.player_key.startswith("hand@")
+            player_key, held = pr.player_key, pr.carried
         if sample:
             p, v, t = sample["p"], sample["v"], t
-        carried = sample["tool"] if sample else -1
+        carried = sample["tool"] if sample else held
         st = kin.state(p, pr.axis, (0.0, 0.0), tool)
         job = ph.current or (ph.jobs[0] if ph.jobs else None)
         dur = pl.tl.duration if pl else 0.0
-        prog = 1.0 if state == "complete" and (not pl or t >= dur) else (t / dur if dur else (job or {}).get("progress", 0.0))
+        prog = 1.0 if state == "complete" and (not pl or manual or t >= dur) else (t / dur if dur else (job or {}).get("progress", 0.0))
         temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == carried,
                   "temperature": heaters[k]["temperature"], "target": heaters[k]["target"]}
                  for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters]
-        key = job["key"] if job and job.get("key") in ph.timelines else None
-        return {"state": state, "paused": paused and state in ("printing", "complete"), "time_scale": scale, "tool": carried,
+        key = player_key if pl and player_key in ph.timelines else None
+        return {"manual": manual, "state": state, "paused": paused and state in ("printing", "complete") and not manual, "time_scale": scale, "tool": carried,
                 "t": round(t, 3), "duration": round(dur, 3), "epoch": pl.epoch if pl else 0, "key": key,
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(dur - t, 0.0), 1),
@@ -550,18 +648,104 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
         """Extruded segments: float32 rows x0 y0 z0 x1 y1 z1 timeline-segment tool."""
         return Response(timeline_of(key)[0].path.tobytes(), media_type="application/octet-stream")
 
+    @app.exception_handler(HTTPException)
+    async def moonraker_error(request: Request, exc: HTTPException):
+        """Errors in Moonraker's shape (detail kept for the older pages of the twin)."""
+        return JSONResponse({"error": {"code": exc.status_code, "message": str(exc.detail)}, "detail": exc.detail},
+                            status_code=exc.status_code)
+
+    @app.exception_handler(GcodeError)
+    async def gcode_error(request: Request, exc: GcodeError):
+        return JSONResponse({"error": {"code": 400, "message": str(exc)}}, status_code=400)
+
+    def hub_gcode(command: str):
+        """A print button of the hub: the same as the G-code command, with its console lines."""
+        hub.run(command)
+        return {"result": "ok"}
+
     @app.post("/phantom/pause")
-    @app.post("/printer/print/pause")
     def pause():
-        pr.pause()
+        pr.pause()                                   # the device page also pauses a replay
         return {"result": "ok"}
 
     @app.post("/phantom/resume")
-    @app.post("/printer/print/resume")
     def resume():
         if pr.print_state in ("printing", "complete"):
             pr.resume()
         return {"result": "ok"}
+
+    @app.post("/printer/print/pause")
+    def print_pause():
+        return hub_gcode("PAUSE")
+
+    @app.post("/printer/print/resume")
+    def print_resume():
+        return hub_gcode("RESUME")
+
+    @app.post("/printer/emergency_stop")
+    def emergency_stop():
+        hub.log("M112", "command")
+        hub.emergency_stop()
+        return {"result": "ok"}
+
+    @app.post("/printer/firmware_restart")
+    @app.post("/printer/restart")
+    def firmware_restart():
+        hub.log("FIRMWARE_RESTART", "command")
+        hub.restart()
+        return {"result": "ok"}
+
+    @app.get("/printer/gcode/help")
+    def gcode_help():
+        return {"result": dict(hubmod.HELP)}
+
+    @app.get("/server/gcode_store")
+    def gcode_store(count: int = 1000):
+        return {"result": {"gcode_store": hub.gcode_store(count)}}
+
+    @app.get("/server/temperature_store")
+    def temperature_store():
+        return {"result": hub.temperature_store()}
+
+    @app.get("/server/history/list")
+    def history_list(limit: int = 50, start: int = 0, order: str = "desc", since: float | None = None, before: float | None = None):
+        every = hub.history(order=order, since=since, before=before)
+        return {"result": {"count": len(every), "jobs": every[max(start, 0):][:max(limit, 0)]}}
+
+    @app.get("/server/history/totals")
+    def history_totals():
+        return {"result": {"job_totals": hub.totals(), "auxiliary_totals": []}}
+
+    @app.get("/server/files/metadata")
+    def metadata(filename: str):
+        try:
+            return {"result": hub.metadata(filename)}
+        except FileNotFoundError:
+            raise HTTPException(404, f"Metadata not available for <{filename}>")
+
+    @app.get("/server/files/gcodes/{path:path}")
+    def gcodes_file(path: str):
+        """A stored file, or the preview picture inside it (.thumbs/<file>-<w>x<h>.png)."""
+        m = re.fullmatch(r"\.thumbs/([^/\]+)-(\d+)x(\d+)\.png", path)
+        name = Path((m.group(1) if m else path).replace("\\", "/")).name
+        f = ph.gdir / name
+        if not f.is_file():
+            raise HTTPException(404, "Datei nicht gefunden")
+        if m:
+            for w, h, data in hubmod.thumbnails(f):
+                if (w, h) == (int(m.group(2)), int(m.group(3))):
+                    return Response(data, media_type="image/png")
+            raise HTTPException(404, "keine Vorschau in der Datei")
+        return Response(f.read_bytes(), media_type="application/octet-stream")
+
+    @app.get("/machine/system_info")
+    def system_info():
+        return {"result": {"system_info": {"cpu_info": {"cpu_count": os.cpu_count(), "model": "D5X Phantom-Drucker (Simulation auf dem PC)"},
+                                           "distribution": {"name": "Simulation (kein Druckerrechner)", "id": "d5x-phantom", "version": ""},
+                                           "available_services": ["klipper", "moonraker"], "network": {}, "sd_info": {},
+                                           "service_state": {"klipper": {"active_state": "active", "sub_state": "simulated"},
+                                                             "moonraker": {"active_state": "active", "sub_state": "simulated"}},
+                                           "d5x_simulation": True}}}
 
     @app.post("/phantom/speed")
     def speed(x: float):
@@ -596,7 +780,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
 
     @app.get("/server/files/list")
     def files(root: str = "gcodes"):
-        return {"result": ph.files()}
+        return {"result": ph.files() if root == "gcodes" else []}
 
     @app.post("/server/files/upload")
     async def upload(request: Request):
@@ -620,6 +804,10 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
                 name = None
         if not name:
             raise HTTPException(400, "filename fehlt")
+        if pr.klippy_state != "ready":
+            raise HTTPException(400, "Printer is shutdown")
+        if hub.cal_running:
+            raise HTTPException(409, "Die Werkzeug-Kalibrierung läuft noch")
         try:
             if not ph.start(name):
                 raise HTTPException(409, "Es läuft schon ein Phantom-Druck")
@@ -630,6 +818,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
     @app.post("/printer/print/cancel")
     @app.post("/phantom/stop")
     def cancel():
+        if ph.current is not None:
+            hub.info("Druck wird abgebrochen (Simulation)")
         ph.stop()
         return {"result": "ok"}
 
@@ -670,6 +860,11 @@ def main(cfg: dict, port: int = 7125, time_scale: float = 20.0, workdir: str | N
         wd.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(wd / "phantom.log", "a", encoding="utf-8", buffering=1)
     print(f"D5X Phantom-Drucker: http://127.0.0.1:{port}/  (im Slicer: Moonraker, 127.0.0.1:{port}), Ordner {wd}", flush=True)
-    app = create_app(cfg, wd, time_scale)
+    data = default_data_dir()
+    print(f"Kalibrierdaten: {data}", flush=True)
+    app = create_app(cfg, wd, time_scale, data, headless=os.environ.get("D5X_PHANTOM_HEADLESS", "1") != "0")
     threading.Thread(target=app.state.model_bytes, daemon=True).start()      # ready before the page asks
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", ws=_ws_impl())
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", ws=_ws_impl(), timeout_graceful_shutdown=3)
+    finally:
+        app.state.shutdown()

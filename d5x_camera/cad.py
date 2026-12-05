@@ -58,9 +58,10 @@ def project(P, cam: dict):
     return q.reshape(-1, 2), z
 
 
-def advice(cam: str, R, C) -> list[str]:
-    """Deviation to the CAD pose as plain instructions."""
-    n = nominal(cam)
+def advice(cam: str, R, C, ref: dict | None = None) -> list[str]:
+    """Deviation to the CAD pose as plain instructions. ref: another target pose than the AP14 one (same keys as
+    nominal())."""
+    n = ref or nominal(cam)
     a, b, d = angles(R), angles(n["R"]), np.asarray(C) - n["C"]
     out = []
     dz, dd = d[2], a["down_deg"] - b["down_deg"]

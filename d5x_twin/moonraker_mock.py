@@ -29,6 +29,7 @@ from urllib.parse import parse_qsl
 
 import numpy as np
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 
 from .planner import plan as make_plan
 
@@ -42,6 +43,10 @@ def _worker_init(kin):
 
 def _worker_plan(path, limits):
     return make_plan(path, _WORKER_KIN, limits)
+
+
+class GcodeError(Exception):
+    """A command that Klipper would refuse: Moonraker answers 400 with the message."""
 
 
 class MockPrinter:
@@ -318,11 +323,11 @@ def create_app(kin, printer: MockPrinter | None = None, interval: float = 0.05):
 
     def server_info():
         return {"klippy_connected": True, "klippy_state": pr.klippy_state, "moonraker_version": "mock-dt2",
-                "api_version": [1, 5, 0], "components": ["mock"]}
+                "api_version": [1, 5, 0], "components": ["mock"], **getattr(pr, "server_extra", {})}
 
     def printer_info():
         return {"state": pr.klippy_state, "state_message": "Printer is ready (mock)", "hostname": "d5x-mock",
-                "software_version": "mock-dt2", "klipper_path": "", "python_path": ""}
+                "software_version": "mock-dt2", "klipper_path": "", "python_path": "", **getattr(pr, "info_extra", {})}
 
     @app.get("/server/info")
     def http_server_info():
@@ -354,7 +359,10 @@ def create_app(kin, printer: MockPrinter | None = None, interval: float = 0.05):
                 script = (await request.json()).get("script", "")
             except Exception:
                 script = ""
-        await asyncio.to_thread(pr.run_script, script)
+        try:
+            await asyncio.to_thread(pr.run_script, script)
+        except GcodeError as e:
+            return JSONResponse({"error": {"code": 400, "message": str(e)}}, status_code=400)
         return {"result": "ok"}
 
     @app.websocket("/websocket")
@@ -391,7 +399,11 @@ def create_app(kin, printer: MockPrinter | None = None, interval: float = 0.05):
                     subs.update(params.get("objects", {}))
                     res = {"eventtime": pr.eventtime(), "status": _select(pr.status(), subs)}
                 elif method == "printer.gcode.script":
-                    await asyncio.to_thread(pr.run_script, params.get("script", ""))
+                    try:
+                        await asyncio.to_thread(pr.run_script, params.get("script", ""))
+                    except GcodeError as e:
+                        await websocket.send_json({"jsonrpc": "2.0", "id": mid, "error": {"code": 400, "message": str(e)}})
+                        continue
                     res = "ok"
                 else:
                     await websocket.send_json({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}})
