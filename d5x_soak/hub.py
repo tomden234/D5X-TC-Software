@@ -110,7 +110,7 @@ class Hub:
         self.session: Session | None = None
         self.n_sessions = 0
         self.fan = 0.0
-        self.lights = dict.fromkeys(LIGHTS, 0.0)
+        self.lights = dict(dict.fromkeys(LIGHTS, 0.0), light_chamber=1.0)   # the chamber light is on at power-up
         self.scene = "off"
         self.feed = 25.0                                  # mm/s until the first F word (Klipper)
         self.erel = False
@@ -121,7 +121,6 @@ class Hub:
         self.part_top = 0.0
         self.manual_cap = 4.0                             # manual motions play at most this much faster than real
         self.cal_running, self.cal_current, self.cal_pending = False, -1, 0
-        self.lights_used = False                          # until somebody switches a light the picture stays as it is
         self.on_stop: list = []                           # called by emergency stop and restart (camera calibration)
         self.offsets_file = self.data / "d5x_tool_offsets.json"
         self.offsets: dict = {}
@@ -485,7 +484,6 @@ class Hub:
         if v is None or not 0.0 <= v <= 1.0:
             raise GcodeError("VALUE must be between 0.0 and 1.0")
         self.lights[pin] = v
-        self.lights_used = True
 
     def clear_faults(self):
         """The user went on or started anew: faults that have begun are gone, announced ones stay."""
@@ -874,6 +872,7 @@ class Hub:
         self.info("Klipper state: Shutdown. FIRMWARE_RESTART startet neu.")
 
     def restart(self):
+        self.lights["light_chamber"] = 1.0
         pr = self.pr
         if self.ph.current is not None:
             self.ph.stop()
