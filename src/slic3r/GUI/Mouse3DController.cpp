@@ -346,8 +346,6 @@ bool Mouse3DController::State::apply(const Mouse3DController::Params &params, Ca
             // D5X (Tom 2026-12-05, "axes swapped"): lifting/pushing the cap zooms, forward/back moves up/down
             if (!params.swap_yz && wxGetApp().app_config->get("d5x_3dmouse_zoom_lift") != "0")
                 translation = Vec3d(translation.x(), -translation.z(), translation.y());
-            // Tom's test on the device: zoom was right, both pan directions were the wrong way round
-            translation = Vec3d(-translation.x(), translation.y(), -translation.z());
 #endif
             double zoom_factor = camera.min_zoom() / camera.get_zoom();
 	        camera.set_target(camera.get_target() + zoom_factor * params.translation.scale * (translation.x() * camera.get_dir_right() + translation.z() * camera.get_dir_up()));
@@ -358,9 +356,6 @@ bool Mouse3DController::State::apply(const Mouse3DController::Params &params, Ca
             if (params.swap_yz)
                 rot = Vec3d(rot.x(), -rot.z(), rot.y());
             rot = Vec3d(rot.x() * pitchmult, rot.y() * yawmult, rot.z() * rollmult);
-#ifdef D5X_ENABLE
-            rot = -rot; // D5X: Tom's test on the device, every rotation was the wrong way round
-#endif
             camera.rotate_local_around_target(Vec3d(rot.x(), - rot.z(), rot.y()));
             camera.auto_type(Camera::EType::Perspective);
 	    } else {
