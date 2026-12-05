@@ -35,6 +35,7 @@ SEQUENCE_NOTES = (
 )
 # speeds of the sequences, mm/s
 V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
+V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
 # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
 MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
@@ -198,7 +199,7 @@ class Builder:
     def lift_clear(self):
         """Straight up above the printed part, never down."""
         if self.pos[2] < self.z_safe and self.pos[1] > -240.0:
-            self.move((self.pos[0], self.pos[1], self.z_safe), 60.0)
+            self.move((self.pos[0], self.pos[1], self.z_safe), 150.0)
 
     # ------------------------------------------------------------------ sequences
     def homing(self, phase="start"):
@@ -248,25 +249,29 @@ class Builder:
         x, y, z = self.docks[t]
         self.step(f"{prefix}T{t} ins Dock: Anfahrt", phase)
         self.lift_clear()
-        self.move((x, self.approach_y, z))
+        self.move((x, self.approach_y, z), V_TOOL)
         self.step(f"{prefix}T{t} im Dock ablegen", phase)
+        self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
         self.tool = -1
         self.dwell(0.3)
-        self.move((x, self.approach_y, z), V_DOCK)
+        self.move((x, y + ENGAGE, z), V_DOCK)
+        self.move((x, self.approach_y, z), V_DOCK_NEAR)
 
     def pick_tool(self, t: int, phase="change", prefix=""):
         x, y, z = self.docks[t]
         self.step(f"{prefix}T{t} holen: Anfahrt", phase)
         self.lift_clear()
-        self.move((x, self.approach_y, z))
+        self.move((x, self.approach_y, z), V_TOOL)
         self.step(f"{prefix}T{t} aus dem Dock aufnehmen", phase)
+        self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
         self.tool = t
         self.dwell(0.3)
-        self.move((x, self.approach_y, z), V_DOCK)
+        self.move((x, y + ENGAGE, z), V_DOCK)
+        self.move((x, self.approach_y, z), V_DOCK_NEAR)
 
     def change(self, t: int, phase="change"):
         if t == self.tool or t not in self.docks:

@@ -31,7 +31,7 @@ def main(argv=None) -> int:
             p.add_argument("--round", type=int, required=True)
         if n == "phantom":
             p.add_argument("--port", type=int, default=7125)
-            p.add_argument("--time-scale", type=float, default=20.0, help="so viel schneller als echt wird abgefahren")
+            p.add_argument("--time-scale", type=float, default=1.0, help="so viel schneller als echt wird abgefahren")
             p.add_argument("--dir", help="Ordner für Dateien und Berichte (Vorgabe: neben dem Dauerlauf-Ordner, phantom)")
     a = ap.parse_args(argv)
     from . import config, report

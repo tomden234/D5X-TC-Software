@@ -519,7 +519,7 @@ def camera_list(raw: dict) -> list[dict]:
         c = have.get(cid) or {}
         out.append({"id": cid, "role": d["role"], "lens": c.get("lens", "Arducam B0201"), "pos": list(c.get("position", d["pos"])),
                     "target": list(c.get("target", d["target"])), "hfov": float(c.get("hfov_deg", d["hfov"])), "k": d["k"],
-                    "size": [640, 360]})
+                    "size": [1920, 1080]})
     return out
 
 
@@ -1040,7 +1040,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     return app
 
 
-def main(cfg: dict, port: int = 7125, time_scale: float = 20.0, workdir: str | None = None):
+def main(cfg: dict, port: int = 7125, time_scale: float = 1.0, workdir: str | None = None):
     import uvicorn
 
     from d5x_twin.moonraker_mock import _ws_impl

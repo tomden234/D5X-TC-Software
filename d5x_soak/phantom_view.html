@@ -608,7 +608,7 @@ function scene(VP, e, tcp, carried, s, shell) {
 // Each camera renders the whole machine from its CAD pose into a small target, then a lens/sensor pass (barrel
 // distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. The pictures are not shown on
 // this page: they only feed the camera URLs (print centre), and are only rendered while somebody asks for them.
-const CW = 640, CH = 360;
+const CW = 1920, CH = 1080, CSS = 1.5;              // picture size; the scene is rendered larger and scaled down (smooth edges)
 let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 34, upBusy = false;
 const PCVS = `#version 300 es
 in vec2 q; out vec2 uv; void main(){ uv = q*0.5+0.5; gl_Position = vec4(q,0.0,1.0); }`;
@@ -619,9 +619,9 @@ void main(){
   const float a = 0.5625;
   vec2 p = vec2(uv.x*2.0-1.0, (uv.y*2.0-1.0)*a); float r2 = dot(p,p);
   vec2 q = p*(1.0 + k*r2)/s;
-  vec2 ca = q*0.0035*r2;
+  vec2 ca = vec2(0.0);
   vec2 u0 = vec2(q.x*0.5+0.5, q.y/(2.0*a)+0.5), du = vec2(ca.x*0.5, ca.y/(2.0*a));
-  vec2 px = vec2(0.7/640.0, 0.7/360.0);
+  vec2 px = vec2(0.33/1920.0, 0.33/1080.0);
   vec3 c = vec3(0.0);
   for (int i = 0; i < 4; i++) { vec2 d = vec2(i<2 ? -1.0 : 1.0, (i&1)==0 ? -1.0 : 1.0)*px;
     c += vec3(texture(src, u0+du+d).r, texture(src, u0+d).g, texture(src, u0-du+d).b); }
@@ -637,18 +637,19 @@ void main(){
   float edge = step(0.0, u0.x)*step(u0.x, 1.0)*step(0.0, u0.y)*step(u0.y, 1.0);
   o = vec4(c*mix(0.04, 1.0, edge), 1.0); }`;
 let PC = null, camTargets = null, camCanvas = null;
-function mkTarget(depth) {
+function mkTarget(depth, f = 1) {
+  const TW = Math.round(CW * f), TH = Math.round(CH * f);
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TW, TH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  if (depth) { const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CW, CH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  if (depth) { const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, TW, TH); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); return {tex, fb};
 }
 function camInit(list) {
   cams = list; PC = prog(PCVS, PCFS, ['q']);
-  camTargets = {scene: mkTarget(true)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
+  camTargets = {scene: mkTarget(true, CSS)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
   camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH;
 }
 async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (r.ok) camInit(await r.json()); else setTimeout(camLoad, 3000); } catch (x) { setTimeout(camLoad, 3000); } }
@@ -656,14 +657,14 @@ camLoad();
 function camRender(c, tcp, carried, s, tn, fm) {
   const fy = 2 * Math.atan(Math.tan(c.hfov * Math.PI / 360) * c.s * CH / CW);
   const VP = M.mul(M.persp(fy, CW / CH, 30, 5000), M.look(c.pos, c.target, [0, 0, 1]));   // near 30 mm: the camera's own printed housing is not in its picture
-  gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW, CH); gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW * CSS, CH * CSS); gl.disable(gl.SCISSOR_TEST);
   gl.clearColor(0.50, 0.52, 0.55, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
   scene(VP, c.pos, tcp, carried, s, false);
   gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST);
   // lens and sensor pass into the camera's own picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.viewport(0, 0, CW, CH);
   gl.useProgram(PC.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTargets.scene.tex); gl.uniform1i(PC.u.src, 0);
-  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.07);
+  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.0);
   gl.uniform3f(PC.u.tint, 1.03, 1.0, 0.95);
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   c.fr++;
@@ -674,7 +675,7 @@ function camUpload(c) {       // read the picture back and hand it to the servic
   const g = camCanvas.getContext('2d'), im = g.createImageData(CW, CH);
   for (let y = 0; y < CH; y++) im.data.set(px.subarray((CH - 1 - y) * CW * 4, (CH - y) * CW * 4), y * CW * 4);
   g.putImageData(im, 0, 0); c.up = performance.now(); upBusy = true;
-  camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.82);
+  camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.93);
 }
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
