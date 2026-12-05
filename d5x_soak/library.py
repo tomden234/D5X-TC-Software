@@ -33,10 +33,10 @@ BAD = {
                         {"dynamics"}, {"max_accel": 90000.0, "max_velocity": 1000.0}),
     # I1 1.2 (fixed bed, head held level): any tilt is refused
     "kippen_verboten": (_t("".join(f"G1 X0 Y0 Z100 A{a} B0 P0 Q0 E0.5 F600\n" for a in range(0, 16, 3))), {"reach"}, {}),
-    # delta-speed profile travel_acceleration 20000: the delta motors are over their limit (utilisation about 1.26);
-    # the planner maximum is 12000 since I1 D5X 01.00.04.00, so the old limit 20000 is set here to keep the case
-    "leerfahrt_20000": ("G90\nM83\nM204 S20000\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)),
-                        {"dynamics"}, {"max_accel": 20000.0}),
+    # CAD v15 (3 x NEMA 23 closed loop): 20000 mm/s^2 is within the motors, 40000 is not (utilisation about 1.65);
+    # the planner maximum is 12000 since I1 D5X 01.00.04.00, so the limit is raised for this case
+    "leerfahrt_40000": ("G90\nM83\nM204 S40000\nG1 X-200 Y0 Z5 F60000\n" + "".join(f"G1 X{200 * (-1) ** i} Y0 Z5 F60000\n" for i in range(4)),
+                        {"dynamics"}, {"max_accel": 40000.0}),
 }
 GOOD = {
     "quadrat_flach": (_sq(), {}),

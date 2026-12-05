@@ -70,7 +70,7 @@ class Firmware:
         lib = build(Path(out_dir))
         if sys.platform == "win32":
             os.add_dll_directory(str(lib.parent))
-        hull = json.loads((HERE / "head_hull_v12.json").read_text(encoding="utf-8"))["points"]      # as in AP9's printer.cfg
+        hull = json.loads((HERE / "head_hull_v15.json").read_text(encoding="utf-8"))["points"]      # as in AP9's printer.cfg
         self.g = geo.D5XGeometry({"head_hull_points": hull}, ffi, ffi.dlopen(str(lib)))
         self.offsets = {int(k): [float(x) for x in v] for k, v in (tool_offsets or {}).items()}
         self._tool = None

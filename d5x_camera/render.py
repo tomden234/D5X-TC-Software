@@ -72,7 +72,7 @@ def machine_shapes(tcp=(0.0, 0.0, 60.0)) -> list[dict]:
 
         import d5x_soak.firmware as fw
 
-        _hull = np.array(json.loads((Path(fw.__file__).with_name("head_hull_v12.json")).read_text(encoding="utf-8"))["points"], float)
+        _hull = np.array(json.loads((Path(fw.__file__).with_name("head_hull_v15.json")).read_text(encoding="utf-8"))["points"], float)
     a = np.linspace(0, 2 * np.pi, 97)
     ring = lambda r, z=0.0: np.stack([r * np.cos(a), r * np.sin(a), 0 * a + z], 1)  # noqa: E731
 

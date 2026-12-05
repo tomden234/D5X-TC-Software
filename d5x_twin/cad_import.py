@@ -46,7 +46,7 @@ V15_END_ZONE = 48.0
 
 def classify_v15(group: str, name: str) -> str:
     """Body of a part of CAD v15 (one STEP with named parts; groups as in the parts list)."""
-    if name == "CPAP_Schlauch_Kopf" or name.startswith("Feder_"):     # modelled in the reference pose only
+    if name == "CPAP_Schlauch_Kopf" or name.startswith(("Feder_", "Kopfleitung")):     # flexible / modelled in the reference pose only
         return "excluded"
     if group == "Kopf":
         return "head"
