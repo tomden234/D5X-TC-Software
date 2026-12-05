@@ -346,7 +346,7 @@
       if (typeof t === "string") return t;
       if (typeof t === "boolean") return t ? "erreichbar" : "nicht erreichbar";
       var ok = t.ok !== undefined ? t.ok : t.connected;
-      return [ok === undefined ? null : ok ? "erreichbar" : "nicht erreichbar", t.url || t.address, t.message || t.version].filter(Boolean).join(" · ") || "–";
+      return [ok === undefined ? null : ok ? "erreichbar" : "nicht erreichbar", t.url || t.address, t.text || t.message || t.version].filter(Boolean).join(" · ") || "–";
     }
     var twin = W.card("Digitaler Zwilling", "cube", null, W.bd(
       W.setrow("Dienst laut Slicer", "prüft Fahrten, z. B. beim Anteachen", H.t(v, "span", { "class": "r" }, twinText)),
