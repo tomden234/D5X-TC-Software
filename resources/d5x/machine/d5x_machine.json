@@ -326,7 +326,7 @@
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
     "planner": {
       "max_velocity": 1000.0,
-      "max_accel": 12000.0,
+      "max_accel": 18000.0,
       "square_corner_velocity": 8.0,
       "minimum_cruise_ratio": 0.5,
       "tilt_rate_max": 8.0,
@@ -337,7 +337,7 @@
       "carriage_speed_max": 1000.0,
       "slider_speed_max": 50.0,
       "assumed": true,
-      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 12000 mm/s2 (twin motor check of the Benchy run, Tom 2026-12-03: Ja, 10 000) until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 18000 mm/s2 (Tom 2026-12-05: travel 15000 with the v15 motors) until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
     },
     "safety_factor": 2.0,
     "motor_model": {
@@ -418,8 +418,8 @@
     "top_surface_speed_max": 250.0,
     "first_layer_speed": 60.0,
     "first_layer_acceleration": 2000.0,
-    "travel_acceleration": 10000.0,
-    "travel_acceleration_source": "Tom 2026-12-03 21:37 (decision card \"Ja, 10 000\"): the twin found a motor limit on a 14500 mm/s^2 travel move (Benchy, motor_delta); travel 10000 mm/s^2, planner maximum 12000 mm/s^2",
+    "travel_acceleration": 15000.0,
+    "travel_acceleration_source": "Tom 2026-12-05 (questionnaire, CAD v15 motors): travel 15000 mm/s^2, planner maximum 18000 mm/s^2; twin motor load about 65 % / 75 % (v15, 3 x NEMA 23 closed loop), to be confirmed by input shaping",
     "assumed": true,
     "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s, printing after material flow; quality caps assumed"
   },

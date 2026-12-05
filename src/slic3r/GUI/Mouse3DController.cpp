@@ -342,6 +342,11 @@ bool Mouse3DController::State::apply(const Mouse3DController::Params &params, Ca
     for (const QueueItem &input_queue_item : input_queue) {
     	if (input_queue_item.is_translation()) {
             Vec3d translation = params.swap_yz ? Vec3d(input_queue_item.vector.x() * xmult, - input_queue_item.vector.z() * zmult, input_queue_item.vector.y() * ymult) : Vec3d(input_queue_item.vector.x() * xmult, input_queue_item.vector.y() * ymult, input_queue_item.vector.z() * zmult);
+#ifdef D5X_ENABLE
+            // D5X (Tom 2026-12-05, "axes swapped"): lifting/pushing the cap zooms, forward/back moves up/down
+            if (!params.swap_yz && wxGetApp().app_config->get("d5x_3dmouse_zoom_lift") != "0")
+                translation = Vec3d(translation.x(), -translation.z(), translation.y());
+#endif
             double zoom_factor = camera.min_zoom() / camera.get_zoom();
 	        camera.set_target(camera.get_target() + zoom_factor * params.translation.scale * (translation.x() * camera.get_dir_right() + translation.z() * camera.get_dir_up()));
             if (translation.y() != 0.0)
@@ -617,6 +622,14 @@ void Mouse3DController::render_settings_dialog(GLCanvas3D& canvas) const
             imgui.text_colored(color,_L("Options:"));
             ImGui::SameLine(max_left_size + max_slider_txt_size - imgui.get_slider_icon_size().x + + space_size);
 
+#ifdef D5X_ENABLE
+            // D5X: one switch for the 3D view and the device page
+            bool zoom_lift = wxGetApp().app_config->get("d5x_3dmouse_zoom_lift") != "0";
+            if (imgui.bbl_checkbox(_L("Zoom by lifting the cap"), zoom_lift))
+                wxGetApp().app_config->set("d5x_3dmouse_zoom_lift", zoom_lift ? "1" : "0");
+            ImGui::Dummy({0.0, 0.0});
+            ImGui::SameLine(max_left_size + max_slider_txt_size - imgui.get_slider_icon_size().x + + space_size);
+#endif
             bool swap_yz = params_copy.swap_yz;
             if (imgui.bbl_checkbox(_L("Swap Y/Z axes"), swap_yz)) {
                 params_copy.swap_yz = swap_yz;

@@ -33,6 +33,7 @@
 #ifdef D5X_ENABLE
 #include <algorithm> // D5X: std::equal (SpaceMouse forwarding)
 #include "d5x/printer_hub/gui/TwinAutostart.hpp" // D5X: digital twin autostart
+#include "libslic3r/AppConfig.hpp"
 #endif
 #include <memory>
 #include <utility>
@@ -66,12 +67,15 @@ bool PrinterWebView::d5x_forward_spacemouse(const unsigned char *data, int lengt
         for (int i = 0; i < 3; ++i) r[i] = axis(1 + 2 * i);
     } else
         return false;
-    const int now[6] = {t[0], t[1], t[2], r[0], r[1], r[2]};
+    // The page pans with (t0, -t2) and zooms out with t1: hand it the same directions as the 3D view.
+    const bool lift = wxGetApp().app_config->get("d5x_3dmouse_zoom_lift") != "0";
+    const int  zoom_in = lift ? -t[2] : t[1], up = lift ? t[1] : t[2];
+    const int  now[6]  = {t[0], -zoom_in, -up, r[0], r[1], r[2]};
     if (std::equal(now, now + 6, last))
         return true;
     std::copy(now, now + 6, last);
     view->m_browser->RunScript(wxString::Format("window.d5xSpaceMouse && window.d5xSpaceMouse([%d,%d,%d],[%d,%d,%d]);",
-                                                t[0], t[1], t[2], r[0], r[1], r[2]));
+                                                now[0], now[1], now[2], now[3], now[4], now[5]));
     return true;
 }
 
