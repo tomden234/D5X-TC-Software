@@ -36,9 +36,207 @@ BG_FILES = {
 EXCLUDE = re.compile(r"Kopfversorgung|CPAP_Schlauch_Kopfraum|Schutzschlauch_Bett$|Schlauchverschraubung_Bett")
 
 
+V15_STEP = "D5X-TC_v15_Modell_mit_Werkstoffen.step"
+V15_PARTS_CSV = "D5X-TC_v15_Teileliste_Werkstoffe.csv"
+# groups of CAD v15 that form the chamber skin: kept as an own body so that views can hide them
+V15_SHELL = {"Waende", "Innenwand", "Daemmung", "Tueren", "Dichtung"}
+# zone at both arm ends (joint cups, springs sit 45 mm from the ball centres) that touches by design
+V15_END_ZONE = 48.0
+
+
+def classify_v15(group: str, name: str) -> str:
+    """Body of a part of CAD v15 (one STEP with named parts; groups as in the parts list)."""
+    if name == "CPAP_Schlauch_Kopf" or name.startswith("Feder_"):     # modelled in the reference pose only
+        return "excluded"
+    if group == "Kopf":
+        return "head"
+    if re.match(r"Schraube_(Kopftraeger|Sattel|Gelenkplatte)", name):
+        return "head"
+    if re.match(r"Schraube_(Wagen|Riemenklemme)_[ABC]", name):
+        return "carriage_" + re.search(r"_(?:Wagen|Riemenklemme|Fuehrungswagen)_([ABC])", name).group(1) + "1"
+    if group == "Wagen":
+        m = re.search(r"_([ABC])(_|$)", name)
+        return "carriage_" + m.group(1) + "1"                        # one carriage per tower, booked on arm ..1
+    if group == "Arme":
+        m = re.match(r"Arm_([ABC][12])$", name)
+        return "arm_" + m.group(1) if m else "excluded"
+    if group == "Bett":
+        return "excluded" if re.match(r"(Stellschraube|Druckfeder)_", name) else "bed"
+    if group in V15_SHELL:
+        return "shell"
+    return "static"
+
+
+def v15_part_table(csv_path: str | Path) -> dict:
+    """name -> (group, mass kg) from the parts list that the CAD writes next to the STEP."""
+    import csv
+
+    out = {}
+    with open(csv_path, encoding="utf-8-sig", newline="") as fh:
+        for row in list(csv.reader(fh, delimiter=";"))[1:]:
+            if len(row) > 6 and row[1]:                  # a designation may contain ";": mass is second to last
+                out[row[1]] = (row[0], float(row[-2].replace(".", "").replace(",", ".") or 0.0))
+    return out
+
+
+def find_v15(step_dir: str | Path):
+    """(step file, parts list) if `step_dir` holds a CAD v15 export, else None."""
+    d = Path(step_dir)
+    step = d / V15_STEP
+    for csv_path in (d / V15_PARTS_CSV, d.parent / V15_PARTS_CSV):
+        if step.exists() and csv_path.exists():
+            return step, csv_path
+    return None
+
+
+def _split_arm(mesh, A, B):
+    """(tube mesh, ends mesh) of an arm: triangles closer than V15_END_ZONE to a joint centre are the ends."""
+    import trimesh
+
+    u = (B - A) / np.linalg.norm(B - A)
+    L = float(np.linalg.norm(B - A))
+    v = mesh.vertices
+    s = (v - A) @ u
+    inner = (s > V15_END_ZONE) & (s < L - V15_END_ZONE)
+    tube = inner[mesh.faces].all(axis=1)
+    if not tube.any() or tube.all():          # a plain tube has long triangles: cut it at the zone borders
+        for d_ in (V15_END_ZONE, L - V15_END_ZONE):
+            v2, f2 = trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, 20.0, max_iter=12)
+            mesh = trimesh.Trimesh(v2, f2, process=True)
+            break
+        v = mesh.vertices
+        s = (v - A) @ u
+        inner = (s > V15_END_ZONE) & (s < L - V15_END_ZONE)
+        tube = inner[mesh.faces].all(axis=1)
+    return (trimesh.Trimesh(v, mesh.faces[tube], process=True), trimesh.Trimesh(v, mesh.faces[~tube], process=True))
+
+
+def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: float = 0.4, machine=None, log=print) -> dict:
+    """Like convert(), for CAD v15. Moving masses come from the parts list (`mass` on each part)."""
+    import trimesh
+
+    from .kinematics import Kinematics
+    from .machine import load_machine
+
+    t_all = time.time()
+    found = find_v15(step_dir)
+    if not found:
+        raise FileNotFoundError(f"{V15_STEP} and {V15_PARTS_CSV} not found in {step_dir}")
+    step, csv_path = found
+    cache = Path(cache) if cache else default_cache_dir()
+    (cache / "bodies").mkdir(parents=True, exist_ok=True)
+    for old in list((cache / "bodies").glob("*.npz")) + list(cache.glob("preview*.npz")):
+        old.unlink()
+    m = machine or load_machine()
+    kin = Kinematics(m)
+    ref = m.geometry.get("reference_pose", {"tcp": [0, 0, 150]})
+    hk = kin.hexa.ik(ref["tcp"])
+    table = v15_part_table(csv_path)
+    log(f"reading {step.name} ...")
+    parts = read_step_parts(str(step))
+    log(f"{len(parts)} parts read, {time.time() - t_all:.0f} s")
+    bodies: dict[str, dict] = {}
+    meta_list, unknown = [], []
+
+    def add(body, mesh, keep_exact):
+        if len(mesh.faces) == 0:
+            return True
+        hull_ok, hv, hf = True, None, None
+        if not keep_exact:
+            try:
+                h = mesh.convex_hull
+                vol = abs(mesh.volume) if mesh.is_volume else float(np.prod(mesh.extents))
+                if float(mesh.extents.max()) > 300.0 and h.volume > max(4.0 * vol, vol + 5.0e5):
+                    hull_ok = False
+                else:
+                    hv, hf = h.vertices, h.faces
+            except Exception:
+                hull_ok = False
+        if hv is None:
+            hv, hf, hull_ok = mesh.vertices, mesh.faces, False
+        b = bodies.setdefault(body, {"fv": [], "ff": [], "hv": [], "hf": [], "nf": 0, "nh": 0, "parts": 0})
+        b["fv"].append(mesh.vertices); b["ff"].append(mesh.faces + b["nf"]); b["nf"] += len(mesh.vertices)
+        b["hv"].append(hv); b["hf"].append(hf + b["nh"]); b["nh"] += len(hv)
+        b["parts"] += 1
+        return hull_ok
+
+    for k, (group, name, shp) in enumerate(parts):
+        # a part made of several solids is a sub-assembly with numbered leaves: its name is then in the path
+        cand = [name, re.sub(r"_\d+$", "", name)] + group.split("/")[::-1]
+        key = next((c for c in cand if c in table), name)
+        if key not in table:
+            unknown.append(f"{group}/{name}")
+        grp, mass = table.get(key, (group.split("/")[-1], 0.0))
+        body = classify_v15(grp, key)
+        small = grp == "Schrauben" or bool(re.search(r"Schraube_|Mutter|Nutenstein", key))
+        v, f = tessellate(shp, 1.5 if small else lin, 0.9 if small else 0.35)
+        if len(f) == 0:
+            continue
+        mesh = trimesh.Trimesh(v, f, process=True)
+        meta = {"bg": "v15", "group": grp, "name": key, "body": body, "triangles": int(len(mesh.faces)),
+                "bbox": np.round(np.r_[mesh.bounds[0], mesh.bounds[1]], 2).tolist(), "mass": mass,
+                "volume": round(float(abs(mesh.volume)) if mesh.is_volume else -1.0, 1)}
+        if mesh.is_volume and abs(mesh.volume) > 1e-3:
+            mp = mesh.mass_properties
+            meta["com"] = np.round(mp["center_mass"], 3).tolist()
+            meta["inertia_unit_density"] = np.round(mp["inertia"], 1).tolist()
+        if body.startswith("arm_"):
+            n = body[4:]
+            j = m.arm_names.index(n)
+            tube, ends = _split_arm(mesh, hk.Bw[j], hk.top[j])
+            add(f"arm_tube_{n}", tube, True)
+            meta["hull"] = add(f"arm_end_{n}", ends, True)
+        else:
+            meta["hull"] = add(body, mesh, body == "head")
+        meta_list.append(meta)
+        if k % 400 == 399:
+            log(f"  {k + 1} parts, {time.time() - t_all:.0f} s")
+    summary = {}
+    for name, b in bodies.items():
+        fv, ff = np.vstack(b["fv"]), np.vstack(b["ff"])
+        hv, hf = np.vstack(b["hv"]), np.vstack(b["hf"])
+        np.savez_compressed(cache / "bodies" / f"{name}.npz", full_v=fv.astype(np.float32), full_f=ff.astype(np.int32),
+                            hull_v=hv.astype(np.float32), hull_f=hf.astype(np.int32))
+        summary[name] = {"parts": b["parts"], "full_triangles": int(len(ff)), "hull_triangles": int(len(hf))}
+    # the parts list gives one mass per part: split it over the solids of a multi-solid part by volume
+    by_name: dict[str, list] = {}
+    for x in meta_list:
+        by_name.setdefault(x["name"], []).append(x)
+    for group_ in by_name.values():
+        if len(group_) > 1:
+            total = sum(max(x["volume"], 0.0) for x in group_)
+            if total > 0:
+                mass = group_[0]["mass"]
+                for x in group_:
+                    x["mass"] = round(mass * max(x["volume"], 0.0) / total, 6)
+    st = step.stat()
+    report = {"cad": "v15", "step_dir": str(step_dir), "linear_deflection": lin, "bodies": summary, "unknown_parts": unknown[:50],
+              "files": {"v15": {"file": step.name, "size": st.st_size, "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)), "parts": len(parts)}},
+              "reference_carriage_z": hk.zc.round(3).tolist()}
+    tool = [p for p in meta_list if p["name"] == "Werkzeug_am_Kopf"]
+    if tool:
+        bbs = np.array([p["bbox"] for p in tool])
+        bb = np.r_[bbs[:, :3].min(0), bbs[:, 3:].max(0)]
+        report["reference_check"] = {"tool": tool[0]["name"], "nozzle_tip_z": bb[2], "tool_centre_xy": [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2], "expected_tcp": ref["tcp"]}
+    sheet = [p for p in meta_list if p["name"] == "PEI_Blech"]
+    if sheet:
+        report["print_surface_z"] = sheet[0]["bbox"][5]
+    for X in "ABC":                                  # where the carriage balls really are, against the kinematics
+        ball = [p for p in meta_list if p["name"] == f"Kugelachse_Wagen_{X}"]
+        if ball:
+            bb = np.array(ball[0]["bbox"])
+            idx = [m.arm_names.index(X + "1"), m.arm_names.index(X + "2")]
+            report.setdefault("carriage_check", {})[X] = {"cad": ((bb[:3] + bb[3:]) / 2).round(2).tolist(),
+                                                          "kinematics": hk.top[idx].mean(0).round(2).tolist()}
+    report["seconds"] = round(time.time() - t_all, 1)
+    (cache / "parts.json").write_text(json.dumps(meta_list, indent=1, ensure_ascii=False), encoding="utf-8")
+    (cache / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+    return report
+
+
 def default_cache_dir() -> Path:
     base = os.environ.get("D5X_TWIN_CACHE") or os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~/.cache")), "d5x_twin")
-    return Path(base) / "geometry" / "v12"
+    return Path(base) / "geometry" / "v15"
 
 
 def classify(bg: str, group: str, name: str) -> str:
@@ -177,6 +375,8 @@ def convert(step_dir: str | Path, cache: str | Path | None = None, files: dict |
     from .kinematics import Kinematics
     from .machine import load_machine
 
+    if find_v15(step_dir):
+        return convert_v15(step_dir, cache, machine=machine, log=log)
     t_all = time.time()
     step_dir = Path(step_dir)
     cache = Path(cache) if cache else default_cache_dir()

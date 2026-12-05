@@ -71,13 +71,16 @@ class Machine:
         self.tower_names = [t["name"] for t in d["towers"]]
         self.tower_angle = {n: float(t["angle"]) for n, t in towers.items()}
         rc, pc = float(hx["carriage_joint_radius"]), float(hx["carriage_joint_tangential_offset"])
+        ctr = d.get("towers_center", [0.0, 0.0])          # v15: tower circle 20 mm towards the door
+        # v15: one carriage per tower carries both arms of the pair (3 motors); older machines have one per arm
+        self.shared_carriage = int(hx.get("carriages", 6)) == 3
         P = []
         for name in self.arm_names:              # A1 = tower A, s = -1; A2 = tower A, s = +1
             phi = math.radians(self.tower_angle[name[0]])
             u = np.array([math.cos(phi), math.sin(phi), 0.0])
             t = np.array([-u[1], u[0], 0.0])
             s = -1.0 if name[1] == "1" else 1.0
-            P.append(rc * u + s * pc * t)
+            P.append(np.array([ctr[0], ctr[1], 0.0]) + rc * u + s * pc * t)
         self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
         self.B = np.array([[j["x"], j["y"], 0.0] for j in hx["effector_joints"]])
         bed = d["bed"]

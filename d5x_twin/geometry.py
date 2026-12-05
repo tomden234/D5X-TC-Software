@@ -54,6 +54,7 @@ def body_transforms(ref: MachineState, st: MachineState, arm_names) -> dict:
         Rs = minimal_rotation(d0, d1)
         T[f"strut_{X}"] = (Rs, st.bed.pivot[i] - Rs @ r.bed.pivot[i])
     T["static"] = (np.eye(3), np.zeros(3))
+    T["shell"] = T["static"]
     return T
 
 
@@ -138,6 +139,12 @@ class Scene:
             P += [(e, "static"), (e, "bed")]
         if with_part:
             P += [("head", "part")] + [(a, "part") for a in arms] + [(e, "part") for e in ends]
+        if "shell" in self.objs:                                   # v15: chamber skin as an own body
+            P += [("head", "shell"), ("nozzle", "shell")] + [(a, "shell") for a in arms + ends]
+        if self.m.bed_fixed:
+            P = [p for p in P if p != ("bed", "static")]           # a fixed bed rests on its springs
+        if self.m.shared_carriage:                                 # v15: one carriage per tower carries both arms
+            P = [(a, b) for a, b in P if not (a.startswith("arm_tube_") and b.startswith("carriage_") and a[-2] == b[-2])]
         return [p for p in P if p[0] in self.objs and (p[1] in self.objs or p[1] == "part")]
 
     # ------------------------------------------------------------------ checks

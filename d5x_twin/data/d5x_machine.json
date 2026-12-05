@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "D5X-TC",
-  "cad_revision": "v12, Stand 01.12.2026, ohne Bettkippen (Tom, 2026-12-03 18:32); Ma\u00dfe und Motoren \u00e4ndern sich noch",
+  "cad_revision": "v15, Stand 04.12.2026: Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, Rahmen 809 x 1313 x 1633 mm",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -23,25 +23,25 @@
     {
       "name": "A",
       "angle": 210.0,
-      "axis_radius": 400.0,
-      "rail_radius": 365.0
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
     },
     {
       "name": "B",
       "angle": 330.0,
-      "axis_radius": 400.0,
-      "rail_radius": 365.0
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
     },
     {
       "name": "C",
       "angle": 90.0,
-      "axis_radius": 400.0,
-      "rail_radius": 365.0
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
     }
   ],
-  "towers_source": "machine7 TOW, TOW_R=400 (V9); rail R 365 from KONZEPT_v12 (Rundbett)",
+  "towers_source": "CAD v15 (04.12.2026), delta13m RT 390, delta15 TC -20 (centre of the tower circle 20 mm towards the door)",
   "hexapod": {
-    "type": "linear hexapod delta: 6 independent carriages (2 per tower), one arm each; the effector itself tilts",
+    "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
     "arm_names": [
       "A1",
       "A2",
@@ -50,44 +50,44 @@
       "C1",
       "C2"
     ],
-    "carriage_joint_radius": 290.0,
+    "carriage_joint_radius": 280.0,
     "carriage_joint_tangential_offset": 40.0,
-    "arm_length": 570.0,
+    "arm_length": 540.0,
     "arm_tube_diameter": 10.0,
     "arm_angle_max": 68.0,
-    "carriage_z_min": 425.0,
-    "carriage_z_max": 1299.0,
-    "joint_plane_height": 185.0,
+    "carriage_z_min": 455.0,
+    "carriage_z_max": 1266.0,
+    "joint_plane_height": 191.0,
     "effector_joints": [
       {
         "name": "A1",
-        "x": -88.791651,
-        "y": 83.791651
+        "x": -63.30127,
+        "y": 39.641016
       },
       {
         "name": "A2",
-        "x": -23.791651,
-        "y": -28.791651
+        "x": -23.30127,
+        "y": -29.641016
       },
       {
         "name": "B1",
-        "x": 23.791651,
-        "y": -28.791651
+        "x": 23.30127,
+        "y": -29.641016
       },
       {
         "name": "B2",
-        "x": 88.791651,
-        "y": 83.791651
+        "x": 63.30127,
+        "y": 39.641016
       },
       {
         "name": "C1",
-        "x": 65.0,
-        "y": 125.0
+        "x": 40.0,
+        "y": 80.0
       },
       {
         "name": "C2",
-        "x": -65.0,
-        "y": 125.0
+        "x": -40.0,
+        "y": 80.0
       }
     ],
     "effector_cone_limit": 55.0,
@@ -118,9 +118,10 @@
         "tilt": 0.0
       }
     ],
-    "source": "machine5 (P_CAR, THETA_MAX, CONE_EFF/CAR, eff_joints), machine7 (TOW_R-C_OFF = 290, ARM_L 570, H_FRAME 185, E_OFF 60), frame12 (ZC_MIN 425, ZC_MAX 1299), KONZEPT_v12 (error amplification <= 8), kin12.spec (target tilts), BOM BG2 pos. 3 (arm 570)",
+    "source": "CAD v15 (04.12.2026), delta15 kin: L 540, carriage z 460.2 ... 1248.4 needed, rail RAIL_Z0 409 length 910 with HGH20HA (92) gives 455 ... 1273; head joints r 50, centre 30 behind the nozzle, joint plane 191",
     "head_tilt_enabled": false,
-    "head_tilt_note": "Six carriages kept (Tom P1). The head is held level (P = Q = 0) until Tom decides on head tilting; set head_tilt_enabled to true to allow target_head_tilt again."
+    "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
+    "carriages": 3
   },
   "bed": {
     "kinematics": "fixed",
@@ -132,18 +133,18 @@
   },
   "drives": {
     "delta": {
-      "count": 6,
-      "motor": "Schrittmotor NEMA 17, 60 mm, 2 A, 83 Ncm, lange Welle 5 x 35 (mind. 32)",
-      "holding_torque": 0.83,
-      "rated_current": 2.0,
+      "count": 3,
+      "motor": "NEMA 23 Closed Loop, 76 mm, 5,0 A (StepperOnline 23HS30-5004D-E1000) mit CL57T",
+      "holding_torque": 2.0,
+      "rated_current": 5.0,
       "transmission": "belt AT3, pulley 22 teeth",
       "travel_per_rev": 66.0,
       "supply_voltage": 48.0,
-      "driver": "BTT Kraken (TMC2160)",
+      "driver": "STEPPERONLINE CL57T V4.1 (Closed Loop)",
       "full_steps_per_rev": 200,
       "microsteps": 16,
       "microsteps_assumed": true,
-      "source": "BOM BG1 pos. 30/44/45, Elektrik A1, UMBAU (AT3 z22 = 66 mm/rev)"
+      "source": "CAD v15 (04.12.2026), delta13n MOTORS, Stueckliste v15 (3 Motoren, 3 Regler), Riemen AT3 z22 = 66 mm je Umdrehung"
     }
   },
   "tools": [
@@ -159,9 +160,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": -175.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -176,9 +177,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": -125.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -193,9 +194,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": -75.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -210,9 +211,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": -25.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -227,9 +228,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": 25.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -244,9 +245,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": 75.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -261,9 +262,9 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": 125.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     },
     {
@@ -278,26 +279,26 @@
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
         "x": 175.0,
-        "y": -311.5,
+        "y": -281.5,
         "z_tip": 520.0,
-        "source": "machine7: xk(slot), Y_ROW = -246.5 - D_ROW(65), Z_TIP = 520"
+        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
       }
     }
   ],
   "docks": {
     "count": 8,
     "pitch": 50.0,
-    "y_row": -311.5,
+    "y_row": -281.5,
     "z_tip": 520.0,
     "safe_dx": 125.0,
-    "source": "machine7 (N_SLOTS 8, PITCH 50, Y_ROW, Z_TIP), machine5 SAFE_X"
+    "source": "CAD v15 (04.12.2026), dock row moved 30 mm inwards (DX 30), 8 docks, pitch 50, nozzle height 520, approach y -156.5 to -281.5"
   },
   "chamber": {
     "temperature_max": 55.0,
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "D5X-TC_v12_Detail-CAD_komplett_Stand_0112/STEP",
+    "step_dir": "D5X-TC_v15_Vollversion_Stand_0412/STEP",
     "reference_pose": {
       "tcp": [
         0.0,
@@ -313,11 +314,12 @@
         0.0
       ],
       "tool": 3,
-      "source": "cad7.POSES['ref'] (STEP files are exported in this pose; checked by tools/convert_cad.py)"
+      "source": "v12/modell15.py modell(): STEP exported with the nozzle at (0,0,150) and tool 4 (index 3) on the head"
     },
     "linear_deflection": 0.3,
     "clearance_min": 2.0,
-    "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README)."
+    "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
+    "step_file": "D5X-TC_v15_Modell_mit_Werkstoffen.step"
   },
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
@@ -342,21 +344,21 @@
       "source": "DYNAMIK_v12 / DT1 bom.py: usable torque = 0.7 x holding torque up to the corner speed n_c = U / (2 L I steps_per_rev), above it proportional to 1/n"
     },
     "delta": {
-      "inductance": 0.0036,
-      "inductance_assumed": true,
-      "rotor_inertia": 8.2e-06,
-      "rotor_inertia_assumed": true,
-      "pulley_inertia": 1.7785e-06,
+      "inductance": 0.0017,
+      "inductance_assumed": false,
+      "rotor_inertia": 4.8e-05,
+      "rotor_inertia_assumed": false,
+      "pulley_inertia": 3e-06,
       "pulley_inertia_assumed": true,
-      "pulley_inertia_source": "Al solid cylinders D 21.0 (pitch circle AT3 z22, UMBAU) x 20.5 (pulley, BOM BG1 pos. 45) and x 14 (idler, BOM BG1 pos. 42); upper bound",
+      "pulley_inertia_source": "CAD v15 (04.12.2026), delta13n J_ZUS: pulley + coupling + shaft",
       "belt_mass_per_m": 0.022,
-      "belt_length": 2.2,
-      "belt_source": "BRECO AT3 10 mm steel cord 0.022 kg/m (CAD study kraft12.BELTS); cut length 2200 mm (BOM BG1 pos. 44); the whole belt moves with the carriage speed, gravity cancels in the loop",
+      "belt_length": 1.94,
+      "belt_source": "BRECO AT3 10 mm steel cord 0.022 kg/m; 2 x (drive 1325 - idler 387) + 66 mm",
       "belt_force_max": 400.0,
       "belt_force_max_source": "BRECO AT3 10 mm F_Tzul 400 N (CAD study kraft12.BELTS)",
-      "friction": 3.0,
+      "friction": 4.0,
       "friction_assumed": true,
-      "friction_source": "DYNAMIK_v12 (guide + belt, per carriage)"
+      "friction_source": "CAD v15 (04.12.2026), delta13n F_FRIC"
     },
     "bed": {
       "inductance": 0.0028,
@@ -379,52 +381,23 @@
       "tube_outer_diameter": 10.0,
       "tube_inner_diameter": 8.0,
       "tube_source": "BOM BG2 pos. 3 (CFK tube 10 x 8, pultruded)",
-      "buckling_length": 570.0,
-      "buckling_length_source": "joint centre to joint centre (hexapod.arm_length); conservative",
+      "buckling_length": 540.0,
+      "buckling_length_source": "joint centre to joint centre (hexapod.arm_length)",
       "youngs_modulus": 110000.0,
       "youngs_modulus_assumed": true,
       "youngs_modulus_source": "CAD study kraft12.audit (E 110 GPa, N/mm^2 here)"
     },
     "lumped_masses": [
       {
-        "parts": "INDX_Smart_Head|Werkzeug_T4_am_Kopf",
+        "parts": "Zugfedern, CPAP-Schlauch, Halter, offene INDX-Netze",
         "body": "head",
-        "mass": 0.345,
-        "assumed": true,
-        "source": "CAD study kraft12 (INDX 345 g lt. Bondtech, smart head with tool); CAD meshes not closed, COM = bbox centre"
-      },
-      {
-        "parts": "Fuehrungsbogen_T4",
-        "body": "head",
-        "mass": 0.01,
-        "assumed": true,
-        "source": "printed PA-CF guide bow; CAD mesh not closed"
-      },
-      {
-        "parts": "CPAP_Kanaele",
-        "body": "head",
-        "mass": 0.03,
-        "assumed": true,
-        "source": "DYNAMIK_v12: CPAP parts incl. hose and holder 0.062 kg minus the modelled hose and holder; CAD mesh not closed"
-      },
-      {
-        "parts": "Kopfversorgung (share carried by the head)",
-        "body": "head",
-        "mass": 0.15,
+        "mass": 0.22,
         "at": "Schlauchhalter_Kopf",
         "assumed": true,
-        "source": "DYNAMIK_v12 (Kopfversorgung_Anteil_ANNAHME 0.150); the supply hose itself is only modelled in the reference pose"
-      },
-      {
-        "parts": "Fuehrungswagen_",
-        "body": "carriage_*|slider_*",
-        "mass": 0.1,
-        "per_part": true,
-        "assumed": true,
-        "source": "DYNAMIK_v12 M_CAR (MGN15H 0.100 kg); HIWIN catalogue to check; CAD mesh not closed"
+        "source": "CAD v15 delta15 kopfmasse: head 0.927 kg incl. half arm masses; the converted parts give 0.61 kg"
       }
     ],
-    "source": "DT2 (2026-12-02); densities per part name in d5x_twin/massprops.py (materials from the BOM)"
+    "source": "CAD v15 (04.12.2026), moving masses from the v15 parts list (Teileliste_Werkstoffe.csv), packaged as mass_v15.json in the twin"
   },
   "printing": {
     "description": "Print speed limits for the slicer profile (update_machine.py writes them into resources/profiles/D5X). Printing speed follows the material flow: Orca slows every line down to filament_max_volumetric_speed.",
@@ -455,10 +428,6 @@
       "reason": "real tool offsets unknown until calibration"
     },
     {
-      "path": "/drives/*/microsteps",
-      "reason": "microstepping not fixed yet (assumed 16)"
-    },
-    {
       "path": "/hexapod/head_tilt_reference",
       "reason": "15 deg is only Tom's comparison value"
     },
@@ -467,36 +436,12 @@
       "reason": "planner limits are conservative start values, to be tuned on the printer (input shaper, tests)"
     },
     {
-      "path": "/dynamics/delta/inductance",
-      "reason": "delta motor inductance not in the BOM (assumed 3.6 mH, DT1)"
-    },
-    {
-      "path": "/dynamics/delta/rotor_inertia",
-      "reason": "rotor inertia of the 60 mm NEMA 17 not in the BOM (assumed 8.2e-6 kg m^2, DT1)"
-    },
-    {
       "path": "/dynamics/delta/friction",
       "reason": "friction per carriage assumed 3 N (DYNAMIK_v12)"
     },
     {
-      "path": "/dynamics/bed/inductance",
-      "reason": "bed motor datasheet missing (assumed 2.8 mH, DT1)"
-    },
-    {
-      "path": "/dynamics/bed/rotor_inertia",
-      "reason": "bed motor datasheet missing (assumed 6.8e-6 kg m^2 without brake disc, DT1)"
-    },
-    {
-      "path": "/dynamics/bed/friction",
-      "reason": "friction per bed slider assumed 5 N"
-    },
-    {
       "path": "/dynamics/arm/youngs_modulus",
       "reason": "E of the CFK tube assumed 110 GPa (kraft12)"
-    },
-    {
-      "path": "/dynamics/lumped_masses",
-      "reason": "masses of parts without closed CAD meshes (INDX, MGN15H, CPAP, supply share) assumed"
     },
     {
       "path": "/dynamics/planner/max_accel",
@@ -517,9 +462,97 @@
   ],
   "inputs": {
     "bom": {
-      "file": "D5X-TC_v12_Bauteilliste.xlsx",
-      "sha256_16": "c1e15cdfe0e66d25",
-      "mtime": "2026-12-01 17:40"
+      "file": "D5X-TC_v15_Vollversion_Stand_0412/D5X-TC_v15_Stueckliste.xlsx"
     }
-  }
+  },
+  "towers_center": [
+    0.0,
+    -20.0
+  ],
+  "cleaning_station": {
+    "y": -285.0,
+    "wipe_z": 22.0,
+    "chute_x": -125.0,
+    "lip_x": -74.5,
+    "wiper_x": [
+      -46.0,
+      -14.0
+    ],
+    "path": [
+      [
+        -125.0,
+        -285.0,
+        30.0
+      ],
+      [
+        -125.0,
+        -285.0,
+        23.0
+      ],
+      [
+        -74.5,
+        -285.0,
+        23.0
+      ],
+      [
+        -100.0,
+        -285.0,
+        23.0
+      ],
+      [
+        -74.5,
+        -285.0,
+        23.0
+      ],
+      [
+        -46.0,
+        -285.0,
+        23.0
+      ],
+      [
+        -14.0,
+        -285.0,
+        23.0
+      ],
+      [
+        -14.0,
+        -285.0,
+        40.0
+      ]
+    ],
+    "drawer_litre": 2.7,
+    "source": "CAD v15 (04.12.2026), anbau15 STATION_X / Y0S / ZTS and the 7 checked cleaning poses (modell15 pruef)"
+  },
+  "cameras": [
+    {
+      "name": "K1",
+      "position": [
+        150.0,
+        477.0,
+        1012.0
+      ],
+      "target": [
+        0.0,
+        -60.0,
+        150.0
+      ],
+      "lens": "Arducam B0201, 120 deg",
+      "role": "overview bed and docks"
+    },
+    {
+      "name": "K3",
+      "position": [
+        0.0,
+        304.0,
+        12.0
+      ],
+      "target": [
+        0.0,
+        -200.0,
+        12.0
+      ],
+      "lens": "Arducam B0201",
+      "role": "first layer, level 12 mm above the bed"
+    }
+  ]
 }

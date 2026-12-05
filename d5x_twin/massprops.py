@@ -64,6 +64,8 @@ class Body:
 
 def body_of(cad_body: str) -> str | None:
     """Dynamic body of a CAD body (arm_tube_XN and arm_end_XN form one arm)."""
+    if re.match(r"arm_[ABC][12]$", cad_body):                  # CAD v15: one part per arm
+        return cad_body
     if cad_body in ("head", "bed"):
         return cad_body
     m = re.match(r"arm_(tube|end)_([ABC][12])$", cad_body)
@@ -107,10 +109,18 @@ class MassModel:
             if b is None:
                 continue
             if "com" in p and p.get("volume", -1) > 0:
-                rho, mat = density_for(b, p["name"])
+                if "mass" in p:                      # CAD v15 states the mass of every part
+                    if p["mass"] <= 0:
+                        continue
+                    rho = p["mass"] / (p["volume"] * 1e-6)
+                else:
+                    rho, mat = density_for(b, p["name"])
                 m = p["volume"] * rho * 1e-6
                 Ic = np.array(p["inertia_unit_density"], float) * rho * 1e-6
                 acc.setdefault(b, []).append((m, np.array(p["com"], float), Ic))
+            elif p.get("mass", 0) > 0:               # v15 part with an open mesh: box at its place
+                bb = np.array(p["bbox"], float)
+                acc.setdefault(b, []).append((p["mass"], (bb[:3] + bb[3:]) / 2, _box_inertia(p["mass"], bb[3:] - bb[:3])))
             else:
                 open_parts.setdefault(b, []).append(p)
         by_name = {p["name"]: p for p in parts}
@@ -162,7 +172,7 @@ class MassModel:
 
     @classmethod
     def packaged(cls) -> "MassModel":
-        p = Path(str(resources.files("d5x_twin") / "data" / "mass_v12.json"))
+        p = Path(str(resources.files("d5x_twin") / "data" / "mass_v15.json"))
         d = json.loads(p.read_text(encoding="utf-8"))
         return cls({k: Body.from_json(k, v) for k, v in d["bodies"].items()}, dict(d["source"], kind="packaged"))
 

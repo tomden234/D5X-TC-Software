@@ -237,6 +237,14 @@ class Dynamics:
             sgn = np.sign(vz[j]) if abs(vz[j]) > 1e-9 else np.sign(az[j])
             belt[j] = mcar * (az[j] + G) + FC[2] + d["friction"] * sgn
             rail[j] = float(np.hypot(FC[0], FC[1]))
+        if self.m.shared_carriage:
+            # v15: both arms of a tower hang on one carriage with one belt and one motor. The carriage body is booked
+            # on arm "..1"; the pair then reports the common belt force on both entries.
+            for a, b in ((0, 1), (2, 3), (4, 5)):
+                sgn = np.sign(vz[a]) if abs(vz[a]) > 1e-9 else np.sign(az[a])
+                total = belt[a] + belt[b] - d["friction"] * sgn          # friction only once
+                belt[a] = belt[b] = total
+                rail[a] = rail[b] = rail[a] + rail[b]
         r_p = d["travel"] / (2 * math.pi)
         torque = (belt + d["belt_mass"] * az) * r_p + d["J"] * az / r_p
         n = np.abs(vz) / d["travel"]
