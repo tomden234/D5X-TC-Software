@@ -43,7 +43,7 @@
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, W.tempsCard(v), toolsCard(v),
-        W.card("Kippachsen", "axes", el("span", { "class": "sm", text: "CAD v15: Bett fest" }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
+        W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v15: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
   };
 
   // ---------- Kameras (Variante 2: drei gleich groß, K1 als Ausschnitt) ----------
@@ -74,7 +74,7 @@
       el("div", { "class": "row", style: "gap:6px" }, el("span", { "class": "muted", text: "Standbild:" }), ["K1", "K2", "K3"].map(function (id) {
         return H.button(v, { key: "snap" + id, icon: "camera", label: id, reason: function () { return D.camera(id) ? null : "Keine Kamera"; } }, function () { snapshot(id); });
       })),
-      H.button(v, { label: "Zeitraffer", icon: "clock", reason: function () { return "Zeitraffer ist noch nicht angebunden"; } }, function () {}),
+      W.timelapseButton(v),
       H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight)
     ]);
     var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"));
@@ -86,14 +86,14 @@
           ["Bildwinkel", function () { var p = camPose(id); return p ? H.unit(p.hfov, 0, "°").replace(" °", "°") : "–"; }],
           ["Abweichung", function () { var c = calInfo(id); return c ? H.unit(c.error_px, 2, "px") : "–"; }],
           ["Zuletzt", function () { var c = calInfo(id); return c ? H.when(c.time) : "–"; }],
-          ["Erkennung", function () { return "nicht angebunden"; }]
+          ["Erkennung", W.obicoShort]
         ]),
         el("div", { "class": "row wrap", style: "margin-top:12px" }, H.button(v, { cls: "sm", icon: "target", label: "Kalibrieren" }, function () { H.go("kalibrieren"); }))));
     }));
     var note = H.t(v, "div", { "class": "hint", style: "margin-top:12px" }, function () {
       return !D.connected() ? "" : D.sim() ? "Simulation: Bilder und Lage stammen aus dem digitalen Zwilling." : "Lage und Bildwinkel meldet dieser Drucker nicht.";
     });
-    return el("div", {}, head, cams, cards, note);
+    return el("div", {}, head, cams, cards, el("div", { style: "margin-top:6px" }, W.timelapseRow(v)), note);
   };
 
   // ---------- Druckstatus ----------
@@ -181,13 +181,12 @@
     ])));
     var factors = W.card("Geschwindigkeit und Fluss", "refresh", null, W.bd(factorRow(v, "Geschwindigkeit", "speed_factor", "M220", 50, 200), factorRow(v, "Fluss", "extrude_factor", "M221", 80, 120),
       H.t(v, "div", { "class": "hint" }, function () { return D.connected() && !D.has("gcode_move") ? "Der Drucker meldet diese Werte nicht (gcode_move fehlt)." : ""; })));
-    var obico = W.card("Fehlererkennung (Obico)", "shield", el("span", { "class": "tag gray", text: "nicht angebunden" }), W.bd(el("div", { "class": "muted", text: "Es gibt noch keine Schnittstelle zu einer Fehlererkennung. Es wird deshalb keine Fehler-Wahrscheinlichkeit angezeigt." })));
     var msgs = W.card("Meldungen", "warn", null, H.block(v, { "class": "bd", style: "padding-top:6px;padding-bottom:6px" }, messages, function () {
       var m = messages();
       if (!m.length) return el("div", { "class": "muted", style: "padding:6px 0", text: D.connected() ? "Keine Meldungen." : "–" });
       return m.map(function (x) { return W.setrow(x[1], x[2], el("span", { "class": "tag " + x[0], text: x[0] === "err" ? "Fehler" : "Hinweis" })); });
     }));
-    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, numbers, W.cam(v, "K3"), factors, msgs, obico)));
+    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
   };
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------

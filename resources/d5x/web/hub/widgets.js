@@ -143,7 +143,7 @@
       if (fan) out[out.length - 1].appendChild(H.t(b, "b", {}, function () { var s = H.num(D.val(fan, "speed")); return s === null ? "–" : Math.round(s * 100) + " %"; }));
       else out[out.length - 1].appendChild(el("b", { text: "–" }));
       out.push(el("span", { "class": "spacer" }));
-      out.push(el("span", { "class": "muted mini", title: "Es gibt noch keine Schnittstelle zu einer Fehlererkennung" }, "Fehlererkennung (Obico): nicht angebunden"));
+      out.push(H.t(b, "span", { "class": "muted mini" }, function () { return W.obicoLine(); }));
       return out;
     });
     return el("div", { "class": "card job" }, W.bd(

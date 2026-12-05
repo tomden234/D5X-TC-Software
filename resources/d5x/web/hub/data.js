@@ -8,7 +8,7 @@
   function reset() {
     D.gen++;
     D.extra = {}; D.objects = null; D.info = null; D.pinfo = null; D.sys = null; D.help = null;
-    D.phCams = null; D.live = null; D.phJobs = null;
+    D.phCams = null; D.live = null; D.phJobs = null; D.watch = null; D.tiltCfg = null; D.tiltAsked = false;
     D.meta = {}; D.history = null; D.totals = null; D.histErr = null; D.files = null; D.filesErr = null;
     D.log = []; D.logErr = null; D.logSeen = 0; D.logClear = 0; D.local = [];
     D.temps = []; D.tempsSeeded = false;
@@ -356,6 +356,18 @@
     } },
     live: { every: function () { return D.sim() ? 1000 : 0; }, run: function (g) {
       return get("/phantom/live", this, g, function (r) { D.live = r.ok && r.result && r.result.state ? r.result : null; });
+    } },
+    watch: { every: function () { return !D.sim() ? 0 : D.watch === false ? 30000 : 2000; }, run: function (g) {
+      return get("/phantom/watch", this, g, function (r) {
+        var w = r.ok && r.result ? (r.result.obico ? r.result : r.result.result) : null;
+        if (w && w.obico) D.watch = w; else if (r.status === 404) D.watch = false;
+      });
+    } },
+    tiltcfg: { every: function () { return D.sim() || D.tiltAsked || !D.has("d5x_kinematics") ? 0 : 5000; }, run: function (g) {
+      return get("/printer/objects/query?configfile=settings", this, g, function (r) {
+        var c = r.ok && r.result && r.result.status && r.result.status.configfile;
+        if (r.ok) { D.tiltAsked = true; D.tiltCfg = (c && c.settings && c.settings.d5x_kinematics) || null; }
+      });
     } },
     tempstore: { every: function () { return D.tempsSeeded ? 0 : 5000; }, run: function (g) {
       if (!D.objects) return null;

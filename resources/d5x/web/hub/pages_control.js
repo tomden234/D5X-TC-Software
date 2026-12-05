@@ -109,8 +109,7 @@
         arrow("left", "X", -1), H.button(v, { icon: "home", cls: "icobtn", aria: "Referenzieren", title: "Alle referenzieren", reason: D.locked }, D.homeAll), arrow("right", "X", 1), gap(), el("b", { style: "text-align:center", text: "Z" }),
         gap(), arrow("down", "Y", -1), gap(), gap(), arrow("down", "Z", -1)),
       el("div", { "class": "row", style: "justify-content:center;margin-top:10px" }, H.button(v, { cls: "sm", label: "Motoren aus", reason: D.locked }, D.motorsOff))));
-    var tilt = W.card("Kippachsen", "axes", el("span", { "class": "sm", text: "nur Anzeige" }), W.bd(W.kv(v, [["Bett A / B", W.tiltText], ["Kopf", W.headTilt]]),
-      el("div", { "class": "hint", style: "margin-top:8px", text: "In der CAD v15 steht das Bett fest und der Kopf waagerecht. Deshalb gibt es keine Kipp-Regler." })));
+    var tilt = W.tiltCard(v);
     var zustand = W.card("D5X-Zustand", "cube", null, W.bd(W.kv(v, [
       ["X / Y / Z", function () { var p = D.position(); return p ? W.xyz([p[0], p[1], p[2]], 1) : "–"; }],
       ["Referenziert", function () { var h = D.homed(); return h === null ? "–" : h ? "ja" : "nein"; }],
@@ -336,7 +335,7 @@
         H.button(v, { label: "Gerätereiter" }, function () { D.open("device_tab"); }))));
     var cams = W.card("Kameras", "camera", null, W.bd(["K1", "K2", "K3"].map(function (id) {
       return W.setrow(id + " · " + W.CAMS[id], H.t(v, "small", {}, function () { var c = D.camera(id); return c ? c.stream || c.snapshot : "keine Adresse gemeldet"; }), W.toggle(v, id + " anzeigen", function () { return D.opt("cam_" + id, true); }, function (on) { D.setOpt("cam_" + id, on); }));
-    }), W.setrow("Fehlererkennung (Obico)", "noch nicht angebunden", el("span", { "class": "tag gray", text: "fehlt" }))));
+    }), W.setrow("Fehlererkennung (Obico)", "Schalter auf der Seite Druckstatus", H.t(v, "span", { "class": "r" }, W.obicoShort)), W.timelapseRow(v)));
     function note(title, sub, key) { return W.setrow(title, sub, W.toggle(v, title, function () { return D.opt(key, true); }, function (on) { D.setOpt(key, on); })); }
     var notes = W.card("Hinweise auf dieser Seite", "bell", null, W.bd(note("Druck fertig", "", "note_done"), note("Druckfehler", "gemeldet von Klipper", "note_error"), note("Filament fast leer", "unter 100 g laut Slicer", "note_spool"),
       el("div", { "class": "hint", style: "margin-top:8px", text: "Die Hinweise erscheinen nur, solange die Druckerzentrale läuft. Nachrichten auf das Handy gibt es noch nicht." })));
