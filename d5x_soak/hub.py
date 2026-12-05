@@ -27,6 +27,7 @@ from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 from d5x_twin.reach import Reachability
 
 from . import timeline
+from .faults import FaultEngine, FaultError
 
 LIGHTS = ("light_station", "light_cam_k1", "light_cam_k2", "light_chamber")
 SCENES = {"normal": (0.2, 0.2, 0.2, 0.6), "wipe": (1.0, 0.2, 0.6, 0.6), "camera": (0.8, 0.8, 0.8, 0.8), "off": (0.0, 0.0, 0.0, 0.0)}
@@ -52,6 +53,7 @@ HELP = {
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
+    "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
 
 
@@ -130,6 +132,11 @@ class Hub:
         self.rng = np.random.default_rng()
         self.closed = threading.Event()
         self._temp_t = 0.0
+        self.faults = FaultEngine(self._fault_act)       # Fehlersimulation (Training der Fehlerbehandlung), see faults.py
+        self.fault_msg: str | None = None
+        self._fault_t = time.time()
+        self._tc_flag = False
+        self._tf = 1.0
         self.thread = threading.Thread(target=self._tick, daemon=True)
         self.thread.start()
 
@@ -154,12 +161,67 @@ class Hub:
         while not self.closed.wait(0.05):
             try:
                 self.fire()
+                self.fault_tick()
                 if time.time() - self._temp_t >= 1.0:
                     self._temp_t = time.time()
                     self.sample()
             except Exception as e:                      # the clock must not die
                 self.log(f"!! Phantom-Fehler: {type(e).__name__}: {e}")
                 time.sleep(1.0)
+
+    # ------------------------------------------------------------------ fault simulation
+    def fault_ctx(self) -> dict:
+        pr = self.pr
+        with pr.lock:
+            pl, state, carried = pr.player, pr.print_state, pr.carried
+            sample = pl.tl.at(pl.now()) if pl else None
+            pos = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"])
+        step = sample["step"] if sample else None
+        tcp = [float(v) for v in (sample["p"] if sample else pos)]
+        return {"printing": state == "printing" or self.ph.current is not None, "paused": self.paused(), "phase": step["phase"] if step else None,
+                "tool": carried if sample is None else sample["tool"], "tcp": tcp, "part_top": self.part_top, "time_scale": pr.time_scale,
+                "toolchange": self._tc_flag}
+
+    def fault_tick(self):
+        now = time.time()
+        dt, self._fault_t = now - self._fault_t, now
+        if not self.faults.items:
+            self._tc_flag = False
+            return
+        self.faults.advance(min(dt, 1.0), self.fault_ctx())
+        self._tc_flag = False
+        f = self.faults.time_factor()                    # "too fast" / "too slow": the playback really runs faster or slower
+        if abs(f - self._tf) > 0.01:
+            self._tf = f
+            self.pr.fault_factor = f
+            if self.pr.player is not None:
+                self.pr.player.set_scale(self.pr.time_scale * f)
+
+    def _fault_act(self, kind: str, inst: dict, text: str):
+        if kind == "log":
+            return self.log(text, "response")
+        if kind == "message":
+            self.message = text
+            self.fault_msg = text
+        elif kind == "pause":
+            self.fault_msg = text
+            self.message = text
+            self.pause()
+        elif kind == "resume":
+            self.message = None
+            self.resume()
+        elif kind == "cancel":
+            self.fault_msg = text
+            self.cancel()
+        elif kind == "estop":
+            self.fault_msg = text
+            self.emergency_stop()
+
+    def fault_inject(self, fid: str, trigger: str | None = None, params: dict | None = None, force: bool = False) -> dict:
+        try:
+            return self.faults.inject(fid, self.fault_ctx(), trigger, params, force)
+        except FaultError as e:
+            raise GcodeError(str(e))
 
     def fire(self):
         """Report what the manual timeline has reached."""
@@ -181,7 +243,7 @@ class Hub:
         with self.lock:
             for k, h in heat.items():
                 s = self.temps.setdefault(k, {n: deque(maxlen=TEMP_SAMPLES) for n in ("temperatures", "targets", "powers")})
-                s["temperatures"].append(round(h["temperature"], 2))
+                s["temperatures"].append(self.faults.heater_overlay(k, round(h["temperature"], 2), h["target"]))
                 s["targets"].append(h["target"])
                 s["powers"].append(power(h))
 
@@ -413,6 +475,18 @@ class Hub:
             raise GcodeError("VALUE must be between 0.0 and 1.0")
         self.lights[pin] = v
 
+    def c_dx_fault(self, par):
+        """D5X_FAULT ID=<fall> [TRIGGER=now|toolchange] [FORCE=1]: spielt einen Fehler der Fehlersimulation ein (Simulation)."""
+        fid = par.get("ID", "").lower()
+        if not fid:
+            return self.info("D5X_FAULT ID=<fall>: Fälle siehe Seite /fehler oder GET /phantom/faults")
+        r = self.fault_inject(fid, par.get("TRIGGER", "").lower() or None, None, bool(int(_num(par, "FORCE", 0))))
+        self.info(f"Fehlersimulation: {r['name']} eingespielt (Zustand {r['state']})")
+
+    def c_dx_fault_clear(self, par):
+        n = self.faults.clear(int(_num(par, "ID", 0)) or None)
+        self.info(f"Fehlersimulation: {n} Fall/Fälle zurückgesetzt")
+
     def c_dx_light(self, par):
         ch = par.get("CHANNEL", "").lower()
         if ch not in self.lights:
@@ -579,6 +653,7 @@ class Hub:
             return self.info(f'Unknown command:"T{t}"')
         self._need_idle(f"T{t}")
         self._need_homed()
+        self._tc_flag = True
 
         def build(b, s):
             if b.change(t):
@@ -779,6 +854,7 @@ class Hub:
         while self.ph.current is not None and time.time() - t0 < 10.0:
             time.sleep(0.02)
         self.abort_motion("Neustart")
+        self.faults.clear()
         for f in self.on_stop:
             f("Neustart")
         self.take_head()
@@ -788,6 +864,7 @@ class Hub:
             pr.print_state, pr.filename, pr.klippy_state = "standby", "", "ready"
         self.erel, self.speed_factor, self.extrude_factor, self.homing_origin, self.saved, self.message = False, 1.0, 1.0, [0.0, 0.0, 0.0], {}, None
         self.fan = 0.0
+        self.fault_msg = None
         self.log("// Klipper state: Ready (neu gestartet, Simulation). Achsen sind nicht referenziert: G28.")
 
     # ------------------------------------------------------------------ status
@@ -797,6 +874,8 @@ class Hub:
         return [float(p[0]), float(p[1]), float(p[2])]
 
     def message_for(self) -> str:
+        if self.pr.klippy_state == "shutdown" and self.fault_msg:
+            return "Shutdown: " + self.fault_msg + " (Fehlersimulation)"
         return {"ready": "Printer is ready (Simulation)", "shutdown": "Shutdown due to webhooks request (Not-Halt, Simulation)"}.get(
             self.pr.klippy_state, self.pr.klippy_state)
 
@@ -837,7 +916,7 @@ class Hub:
         out = dict(st)
         out["webhooks"] = {"state": pr.klippy_state, "state_message": self.message_for()}
         out["print_stats"] = {"filename": pr.filename, "total_duration": round(total, 1), "print_duration": round(dur, 1), "filament_used": filament,
-                              "state": state, "message": (job or {}).get("error", "") if job else "",
+                              "state": state, "message": (self.fault_msg or (job or {}).get("error", "")) if job else (self.fault_msg or ""),
                               "info": {"total_layer": layers, "current_layer": layer}}
         out["virtual_sdcard"] = {"file_path": str(ph.gdir / pr.filename) if job else None, "progress": round(progress, 4), "is_active": printing and not paused,
                                  "file_position": int(size * progress), "file_size": size}
@@ -857,11 +936,13 @@ class Hub:
         out["motion_report"] = {**st["motion_report"], "live_extruder_velocity": 0.0}
         for k, h in pr.heaters.items():
             o = {**out[k], "power": power(out[k])}
+            o["temperature"] = self.faults.heater_overlay(k, o["temperature"], o["target"])
             if k.startswith("extruder"):
                 o["can_extrude"] = o["temperature"] >= MIN_EXTRUDE_TEMP
             out[k] = o
         out["heaters"] = {"available_heaters": list(pr.heaters), "available_sensors": list(pr.heaters)}
-        out["fan"] = {"speed": round(self.fan, 3), "rpm": None}
+        out["fan"] = {"speed": 0.0 if self.faults.fan_off() else round(self.fan, 3), "rpm": 0 if self.faults.fan_off() and self.fan > 0 else None}
+        out["d5x_faults"] = {"active": [{"id": i["id"], "state": i["state"], "progress": i["progress"]} for i in self.faults.state()["active"]], "simulated": True}
         for k, v in self.lights.items():
             out["output_pin " + k] = {"value": v}
         out["gcode_macro DX_LIGHT_SCENE"] = {"scene": self.scene}
