@@ -108,8 +108,10 @@ class Renderer:
                 self._start()
 
     def _start(self):
-        self.profile.mkdir(parents=True, exist_ok=True)
-        args = [self.exe, "--headless=new", f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--enable-gpu",
+        port = self.url.rstrip("/").rsplit(":", 1)[-1]
+        profile = self.profile.with_name(f"{self.profile.name}-{port}")     # two services never share a browser
+        profile.mkdir(parents=True, exist_ok=True)
+        args = [self.exe, "--headless=new", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--enable-gpu",
                 "--use-angle=d3d11", "--ignore-gpu-blocklist", "--mute-audio", "--disable-extensions", "--disable-background-networking",
                 "--disable-component-update", "--disable-sync", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                 "--remote-debugging-port=0", "--window-size=800,600", self.url.rstrip("/") + "/?renderer=kameras"]
