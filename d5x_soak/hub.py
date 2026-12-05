@@ -746,7 +746,9 @@ class Hub:
 
     def paused(self) -> bool:
         pr = self.pr
-        return pr.print_state == "printing" and (pr.player.paused if pr.player else pr.paused_at is not None)
+        if pr.print_state != "printing":
+            return False
+        return self.ph.parked() or (pr.player.paused if pr.player else pr.paused_at is not None)
 
     def cancel(self):
         if self.ph.current is None:
@@ -818,8 +820,9 @@ class Hub:
         step = sample["step"] if sample else None
         if job:
             if printing and pl:
-                progress = t / pl.tl.duration if pl.tl.duration else 0.0
-                total, dur = t, max(t - pl.tl.start_end, 0.0)
+                jt, jd = ph.job_clock(pl, t)
+                progress = jt / jd if jd else 0.0
+                total, dur = t, max(jt - pl.tl.start_end, 0.0)
                 m = re.search(r"Schicht (\d+)(?:/(\d+))?", step["label"]) if step else None
                 if m:
                     layer, layers = int(m.group(1)), int(m.group(2)) if m.group(2) else None

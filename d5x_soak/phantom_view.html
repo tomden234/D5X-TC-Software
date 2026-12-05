@@ -381,10 +381,11 @@ function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Sc
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
 function clockSync(s, rtt) {
-  const moving = !s.paused && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
-  const target = s.t + (moving ? s.time_scale * rtt / 2 : 0), err = target - clock.t;
+  const halted = s.halted !== undefined ? s.halted : s.paused;       // while parking the print is paused but moves
+  const moving = !halted && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
+  const target = s.t + (moving ? (s.rate || s.time_scale) * rtt / 2 : 0), err = target - clock.t;
   const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * s.time_scale, 0.5);
-  clock.rate = s.time_scale; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
+  clock.rate = s.rate || s.time_scale; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
   if (jumped) { clock.t = target; clock.err = 0; clock.snap = false; } else clock.err = err;
 }
 function clockStep(dt) {
@@ -720,9 +721,10 @@ function ui(s, tcp, carried) {
   if (manual) { const done = s.t >= tl.duration; ph = done ? ['Bereit', '--p-end'] : ['Handbetrieb', '--p-change']; if (done) { text = 'Handbetrieb beendet'; next = ''; } }
   setText('calleg', 'Start und Kalibrierung' + (tl && tl.cal_tools && tl.cal_tools.length ? ' (Versatz ' + toolNames(tl.cal_tools) + ')' : ''));
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')'; setText('steptext', text); setText('stepnext', next);
-  const p = s ? s.t / tl.duration : (last ? last.progress : 0) || 0;
+  const spliced = tl && tl.key.indexOf('#') >= 0;                      // pause motions in the timeline: the server counts
+  const p = s && !spliced ? s.t / tl.duration : (last ? last.progress : 0) || 0;
   setHTML($('pct'), Math.floor(100 * p + 1e-6) + '<small> %</small>'); $('progbar').style.width = (100 * p).toFixed(2) + '%';
-  if (s) { const rem = tl.duration - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
+  if (s) { const rem = spliced && last ? last.remaining_s : tl.duration - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
     setText('layer', tl.layers[s.step] || '–'); setText('tnow', dur(s.t)); setText('tend', dur(tl.duration)); }
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
