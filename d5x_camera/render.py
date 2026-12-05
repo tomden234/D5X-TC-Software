@@ -42,7 +42,7 @@ def picture(cam: dict, boards: dict, noise=3.0, blur=0.6, gain=1.0, seed=0, hide
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
-def calibration_set(cam: dict, n=16, seed=1, kind="A4") -> list[np.ndarray]:
+def calibration_set(cam: dict, n=16, seed=1, kind="A4", on_picture=None) -> list[np.ndarray]:
     """Pictures of a hand-held board in n positions (camera frame random, covering the image)."""
     r, out = np.random.default_rng(seed), []
     nx, ny, sq, *_ = targets.BOARDS[kind]
@@ -56,6 +56,8 @@ def calibration_set(cam: dict, n=16, seed=1, kind="A4") -> list[np.ndarray]:
         Rb = cv2.Rodrigues(np.array([r.uniform(-.6, .6), r.uniform(-.6, .6), r.uniform(-.3, .3)]))[0]
         o = c - Rb[:, 0] * W / 2 - Rb[:, 1] * H / 2
         C = -cam["R"].T @ cam["t"]
+        if on_picture:
+            on_picture(k + 1)
         out.append(picture(cam, {"b": {"board": kind, "origin": C + cam["R"].T @ o, "x_axis": cam["R"].T @ Rb[:, 0], "y_axis": cam["R"].T @ Rb[:, 1]}}, seed=k))
     return out
 

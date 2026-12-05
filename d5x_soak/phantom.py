@@ -33,7 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
-from . import camrender, hub as hubmod, timeline
+from . import camrender, hub as hubmod, hubcams, timeline
 from .checks import TEXT, Checker, parse_i3
 
 VIEW = Path(__file__).with_name("phantom_view.html")
@@ -86,7 +86,11 @@ class PhantomPrinter(MockPrinter):
         self.server_extra = {"d5x_simulation": True, "moonraker_version": "d5x-phantom (Simulation)", "api_version_string": "1.5.0",
                              "klippy_connected": True, "failed_components": [], "warnings": [], "registered_directories": ["gcodes"],
                              "components": ["klippy_apis", "file_manager", "history", "webcam", "machine", "data_store"], "websocket_count": 0}
-        self.info_extra = {"hostname": "d5x-phantom", "software_version": "d5x-phantom (Simulation)"}
+
+    @property
+    def info_extra(self) -> dict:
+        return {"hostname": "d5x-phantom", "software_version": "d5x-phantom (Simulation)",
+                "state_message": self.hub.message_for() if self.hub else "Printer is ready (Simulation)"}
 
     def status(self) -> dict:
         st = super().status()
@@ -589,6 +593,47 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     def renderer_state():
         return {"headless": renderer.info() if renderer else None, "wanted": feeds.wanted(),
                 "age_s": {c: (round(time.time() - f[1], 2) if (f := feeds.frames.get(c)) else None) for c in sorted(ids)}}
+
+    calibration = hubcams.CameraCalibration(cams, data, feeds, hub)
+    app.state.calibration = calibration
+
+    def base_of(request: Request) -> str:
+        return str(request.base_url).rstrip("/")
+
+    def known(cid: str) -> str:
+        if cid not in ids:
+            raise HTTPException(404, "unbekannte Kamera")
+        return cid
+
+    @app.get("/d5x/cameras")
+    def calibration_list(request: Request):
+        return {"result": {"cameras": calibration.overview(base_of(request))}}
+
+    @app.get("/d5x/cameras/{cid}")
+    def calibration_state(cid: str, request: Request):
+        return {"result": calibration.state(known(cid), base_of(request))}
+
+    @app.post("/d5x/cameras/{cid}/calibrate")
+    async def calibration_action(cid: str, request: Request):
+        known(cid)
+        action = request.query_params.get("action")
+        if action is None:
+            try:
+                action = (await request.json()).get("action")
+            except Exception:
+                action = None
+        error = calibration.action(cid, str(action))
+        if error:
+            raise HTTPException(400 if error.startswith("action") else 409, error)
+        return {"result": calibration.state(cid, base_of(request))}
+
+    @app.get("/d5x/cameras/{cid}/image")
+    def calibration_image(cid: str):
+        """The picture of the last pose measurement with the found corners (simulation)."""
+        f = data / f"kamera_{known(cid)}.jpg"
+        if not f.is_file():
+            raise HTTPException(404, "noch keine Aufnahme")
+        return Response(f.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/server/webcams/list")
     def webcams(request: Request):
