@@ -49,17 +49,16 @@ private:
     void spool_estimate(const nlohmann::json &message);
 
     std::string model_signature() const;
-    std::string booking_signature() const;
-    void        load_spools();
+    std::string current_booking() const;
     void        save_spools();
 
-    SpoolStore                m_spools;
+    SpoolStore               &m_spools; // shared with the booking on send (SpoolBooking.hpp)
     std::vector<AnalysedPart> m_parts;
     std::vector<Proposal>     m_proposals;
     std::vector<bool>         m_applied;
     bool                      m_analysed = false;
     std::string               m_analysis_signature;
-    std::set<std::string>     m_booked; // slice results already taken off the spools
+    std::set<std::string>    &m_booked; // slice results already taken off the spools
     nlohmann::json            m_estimate;
     nlohmann::json            m_message;
     int                       m_message_id = 0;

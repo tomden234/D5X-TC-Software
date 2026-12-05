@@ -3,7 +3,7 @@
 # Added by tests/CMakeLists.txt only with D5X_ENABLE=ON and BUILD_TESTS=ON.
 # Run: ctest --test-dir <build dir> -C Release -R "^d5x_speed" --output-on-failure
 
-add_executable(d5x_speed_tests test_speed_modes.cpp)
+add_executable(d5x_speed_tests test_speed_modes.cpp test_time_estimate.cpp)
 target_link_libraries(d5x_speed_tests d5x_speed Catch2::Catch2WithMain)
 target_compile_definitions(d5x_speed_tests PRIVATE "D5X_I1_PATH=\"${CMAKE_SOURCE_DIR}/resources/d5x/machine/d5x_machine.json\"")
 set_property(TARGET d5x_speed_tests PROPERTY FOLDER "d5x")

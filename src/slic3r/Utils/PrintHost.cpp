@@ -492,6 +492,10 @@ void PrintHostJobQueue::priv::perform_job(PrintHostJob the_job)
 
     if (success) {
         emit_progress(100);
+#ifdef D5X_ENABLE // D5X: book the filament of the sent plate off the spools
+        if (the_job.d5x_on_success)
+            the_job.d5x_on_success();
+#endif
         if (the_job.switch_to_device_tab) {
             const auto mainframe = GUI::wxGetApp().mainframe;
             mainframe->request_select_tab(TAB_ID_MONITOR);

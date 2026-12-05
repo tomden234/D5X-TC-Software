@@ -19,6 +19,8 @@ set_target_properties(d5x_toolheads PROPERTIES FOLDER "d5x")
 
 if (TARGET libslic3r_gui)
     target_sources(libslic3r_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SpoolBooking.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SpoolBooking.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ToolheadsBridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ToolheadsBridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ToolheadsPanel.hpp

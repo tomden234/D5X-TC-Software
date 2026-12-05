@@ -1,6 +1,7 @@
 // D5XSlicer (D5X-TC) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsBridge.hpp"
+#include "SpoolBooking.hpp"
 
 #include "d5x/toolheads/ToolSwap.hpp"
 
@@ -22,16 +23,12 @@
 
 #include <boost/algorithm/string/join.hpp>
 #include <boost/log/trivial.hpp>
-#include <boost/nowide/cstdio.hpp>
-#include <boost/nowide/fstream.hpp>
 
-#include <wx/datetime.h>
 #include <wx/utils.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <iterator>
 #include <locale>
 #include <map>
 #include <memory>
@@ -178,18 +175,7 @@ int instance_on_plate(PartPlate *plate, size_t object_idx)
 }
 
 // Filament use of the sliced current plate in grams, per filament index. Empty when not sliced.
-std::map<int, double> planned_grams()
-{
-    std::map<int, double> out;
-    PartPlate *plate = current_plate();
-    if (plate == nullptr || !plate->is_slice_result_valid() || plate->get_slice_result() == nullptr)
-        return out;
-    const GCodeProcessorResult &result = *plate->get_slice_result();
-    for (const auto &[id, volume] : result.print_statistics.total_volumes_per_extruder)
-        if (id < result.filament_densities.size())
-            out[int(id)] = volume * 0.001 * double(result.filament_densities[id]);
-    return out;
-}
+std::map<int, double> planned_grams() { return plate_grams(plater().get_partplate_list().get_curr_plate_index()); }
 
 void invalidate_slices()
 {
@@ -277,40 +263,13 @@ int config_int(const ModelConfig &config, const std::string &key)
     return o == nullptr ? 0 : o->getInt();
 }
 
-std::string spool_file() { return data_dir() + "/d5x_toolheads.json"; }
-
 } // namespace
 
-ToolheadsBridge::ToolheadsBridge() { load_spools(); }
-
-void ToolheadsBridge::load_spools()
-{
-    boost::nowide::ifstream f(spool_file(), std::ios::binary);
-    if (!f)
-        return;
-    const std::string text{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-    if (!m_spools.from_json(text)) {
-        BOOST_LOG_TRIVIAL(warning) << "D5X: spool data not readable, kept as d5x_toolheads.json.bad";
-        f.close();
-        boost::nowide::remove((spool_file() + ".bad").c_str());
-        boost::nowide::rename(spool_file().c_str(), (spool_file() + ".bad").c_str());
-    }
-}
+ToolheadsBridge::ToolheadsBridge() : m_spools(shared_spools()), m_booked(booked_plates()) {}
 
 void ToolheadsBridge::save_spools()
 {
-    const std::string tmp = spool_file() + ".tmp";
-    {
-        boost::nowide::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f << m_spools.to_json();
-        f.flush();
-        if (!f) {
-            notify("save_failed", "error");
-            return;
-        }
-    }
-    boost::nowide::remove(spool_file().c_str());
-    if (boost::nowide::rename(tmp.c_str(), spool_file().c_str()) != 0)
+    if (!save_shared_spools())
         notify("save_failed", "error");
 }
 
@@ -345,13 +304,9 @@ std::string ToolheadsBridge::model_signature() const
     return s.str();
 }
 
-std::string ToolheadsBridge::booking_signature() const
+std::string ToolheadsBridge::current_booking() const
 {
-    std::ostringstream s;
-    s << plater().get_partplate_list().get_curr_plate_index();
-    for (const auto &[tool, grams] : planned_grams())
-        s << '|' << tool << ':' << number(grams);
-    return s.str();
+    return booking_signature(plater().get_partplate_list().get_curr_plate_index(), planned_grams());
 }
 
 json ToolheadsBridge::state()
@@ -430,7 +385,7 @@ json ToolheadsBridge::state()
 
     s["plate"] = {{"number", plater().get_partplate_list().get_curr_plate_index() + 1},
                   {"sliced", !grams.empty()},
-                  {"booked", !grams.empty() && m_booked.count(booking_signature()) > 0}};
+                  {"booked", !grams.empty() && m_booked.count(current_booking()) > 0}};
 
     s["objects"]       = json::array();
     const Model &model = wxGetApp().model();
@@ -903,12 +858,10 @@ void ToolheadsBridge::book_plate(bool again)
     const std::map<int, double> grams = planned_grams();
     if (grams.empty())
         return notify("not_sliced", "error");
-    const std::string signature = booking_signature();
+    const std::string signature = current_booking();
     if (!again && m_booked.count(signature) > 0)
         return notify("already_booked", "error");
-    const int         plate = plater().get_partplate_list().get_curr_plate_index() + 1;
-    const std::string when  = wxDateTime::Now().Format("%d.%m. %H:%M").ToStdString();
-    if (!m_spools.book(grams, "Platte " + std::to_string(plate) + ", " + when))
+    if (!m_spools.book(grams, booking_label(plater().get_partplate_list().get_curr_plate_index(), false)))
         return notify("no_spool_weight", "error");
     m_booked.insert(signature);
     save_spools();

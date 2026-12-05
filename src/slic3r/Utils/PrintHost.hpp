@@ -110,6 +110,9 @@ struct PrintHostJob
     std::unique_ptr<PrintHost> printhost;
     bool switch_to_device_tab{false};
     bool cancelled = false;
+#ifdef D5X_ENABLE // D5X: runs in the upload thread once the upload has succeeded (spool booking)
+    std::function<void()> d5x_on_success;
+#endif
 
     PrintHostJob() {}
     PrintHostJob(const PrintHostJob&) = delete;
@@ -118,6 +121,9 @@ struct PrintHostJob
         , printhost(std::move(other.printhost))
         , switch_to_device_tab(other.switch_to_device_tab)
         , cancelled(other.cancelled)
+#ifdef D5X_ENABLE // D5X
+        , d5x_on_success(std::move(other.d5x_on_success))
+#endif
     {}
 
     PrintHostJob(DynamicPrintConfig *config)
@@ -131,6 +137,9 @@ struct PrintHostJob
         printhost   = std::move(other.printhost);
         switch_to_device_tab = other.switch_to_device_tab;
         cancelled = other.cancelled;
+#ifdef D5X_ENABLE // D5X
+        d5x_on_success = std::move(other.d5x_on_success);
+#endif
         return *this;
     }
 
