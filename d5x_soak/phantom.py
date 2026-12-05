@@ -205,6 +205,8 @@ class Phantom:
             self.jobs.insert(0, job)
             self.current = job
             self.cancel.clear()
+            if self.pr.hub:
+                self.pr.hub.clear_faults()                # a new print starts without old faults
             self._save()
         threading.Thread(target=self._run, args=(job, path), daemon=True).start()
         return True
@@ -368,6 +370,10 @@ class Phantom:
             play["pauses"] = play["pauses"] + [[ride.tl.t1[ride.i - 1] if ride.i else 0.0, ride.tl.duration]]
             play["pauses"][-1][0] = ride.cut_t
             self._swap(play, ride.tl, now)
+            with self.pr.lock:                           # nozzles go to standby while waiting
+                play["warm"] = {k: h["target"] for k, h in self.pr.heaters.items() if k.startswith("extruder") and h["target"] > pausemod.STANDBY_C}
+                for k in play["warm"]:
+                    self.pr.heaters[k]["target"] = pausemod.STANDBY_C
             if hub:
                 hub.info("Pause: der Drucker fährt zur Parkposition (Simulation)" if ride.cut_t <= now + 0.5 else
                          "Pause: erst wird der laufende Ablauf beendet, dann geparkt (Simulation)")
@@ -391,6 +397,9 @@ class Phantom:
                 if hub:
                     hub.info("Fortsetzen: Düse wischen, dann weiter drucken (Simulation)")
             play["parked"] = None
+            with self.pr.lock:
+                for k, target in play.pop("warm", {}).items():
+                    self.pr.heaters[k]["target"] = target
             self._swap(play, tl, now)
             return True
 
@@ -819,6 +828,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
                 "cams_wanted": feeds.wanted(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "light": hub.lights.get("light_chamber") if hub.lights_used else None,
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
@@ -861,6 +871,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     @app.post("/phantom/resume")
     def resume():
         if pr.print_state in ("printing", "complete"):
+            hub.clear_faults()                       # "Weiter" by hand: the cause has been dealt with
             pr.resume()
         return {"result": "ok"}
 

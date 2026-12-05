@@ -14,6 +14,7 @@ PARK_Y = 150.0               # far from docks and station; reachable up to z 480
 PARK_Z = 150.0               # at least this high
 PURGE_MM3 = 15.0             # flushed on resume: the nozzle has oozed while waiting
 INTERRUPTIBLE = (timeline.PRINT, timeline.TRAVEL)
+STANDBY_C = 150.0            # nozzles above this cool down to it while the print is paused
 
 
 def _t0(tl, i: int) -> float:
@@ -89,6 +90,11 @@ def find_cut(tl, t: float):
         return None
     if s["kind"] in INTERRUPTIBLE and 1e-6 < s["frac"] < 1.0 - 1e-6 and np.linalg.norm(tl.P[i + 1] - tl.P[i]) > 1e-6:
         return i, t, True
+    # anywhere over the bed (waiting, self test, ...) the head parks at once; only docks, station, probing and the
+    # top of the towers are finished first
+    free = all(p[1] > -150.0 and p[2] <= 470.0 for p in (tl.P[i], tl.P[i + 1]))
+    if free and s["kind"] != timeline.PROBE and t < tl.duration - 1.0 and 1e-6 < s["frac"] < 1.0 - 1e-6:
+        return i, t, True
     later = np.nonzero(np.isin(tl.kind, INTERRUPTIBLE) & (np.concatenate([[0.0], tl.t1[:-1]]) >= t - 1e-6))[0]
     if not len(later):
         return None
@@ -146,7 +152,10 @@ class Parked:
             label = tl.steps[int(tl.step[i])]
             b.step(label["label"], label["phase"])
             end = tuple(float(v) for v in tl.P[i + 1])
-            b.move(end, max(float(tl.trap[i][1]), 5.0), int(tl.kind[i]), float(tl.trap[i][3]))
+            if np.linalg.norm(np.array(end) - self.p) < 1e-6:    # an interrupted wait: what was left of it
+                b.dwell(float(tl.t1[i]) - self.cut_t, int(tl.kind[i]))
+            else:
+                b.move(end, max(float(tl.trap[i][1]), 5.0), int(tl.kind[i]), float(tl.trap[i][3]))
             if len(tl.path) and (tl.path[:, 6] == i).any() and len(b.P) > back:
                 b.path.append((*self.p, *end, len(b.P) - 1, max(self.tool, 0)))
         way = b.finish()

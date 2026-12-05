@@ -83,7 +83,7 @@ def test_printer_pause_parks_and_resume_wipes(app):
         assert not s["paused"] and objects(c, "print_stats")["print_stats"]["state"] == "printing"
         assert any("Düse wischen" in m for m in console(c))
         c.post("/phantom/speed?x=500")
-        until(lambda: live()["state"] == "complete")
+        until(lambda: live()["state"] == "complete", 180.0)
         assert hub.ph.jobs[0]["state"].startswith("fertig")
 
 
@@ -136,3 +136,12 @@ def test_pause_from_a_fault_parks_the_head(tmp_path, fault):
             c.post("/printer/print/resume")
         c.post("/printer/print/cancel")
         until(lambda: live()["state"] == "cancelled")
+
+
+def test_pause_while_waiting_over_the_bed_parks_at_once(app):
+    kin = app.state.hub.pr.kin
+    tl = timeline.build(LONG, kin)
+    heat = next(s["t"] for s in tl.steps if s["label"].startswith("Aufheizen: Bett"))
+    ride = pause.Parked(tl, kin, heat + 10.0)
+    assert ride.cut_t == pytest.approx(heat + 10.0)
+    assert ride.resumed()[0].duration > tl.duration

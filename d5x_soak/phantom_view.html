@@ -401,6 +401,7 @@ async function poll() {
     const t0 = performance.now();
     const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
     last = s; camsWanted = !!s.cams_wanted;
+    const lf = s.light == null ? '' : `brightness(${(0.35 + 1.4 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await loadJob(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
@@ -664,7 +665,7 @@ function camRender(c, tcp, carried, s, tn, fm) {
   // lens and sensor pass into the camera's own picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.viewport(0, 0, CW, CH);
   gl.useProgram(PC.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTargets.scene.tex); gl.uniform1i(PC.u.src, 0);
-  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.0);
+  gl.uniform1f(PC.u.k, c.k); gl.uniform1f(PC.u.s, c.s); gl.uniform1f(PC.u.t, tn / 1000); gl.uniform1f(PC.u.ev, (c.id === 'K3' ? 1.12 : 1.0) * (fm === 'dark' ? 0.03 : fm === 'bright' ? 3.4 : fm === 'noise' ? 0.8 : 1) * (last && last.light != null ? 0.35 + 1.1 * last.light : 1)); gl.uniform1f(PC.u.grain, fm === 'dark' ? 0.25 : fm === 'noise' ? 0.45 : 0.0);
   gl.uniform3f(PC.u.tint, 1.03, 1.0, 0.95);
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   c.fr++;

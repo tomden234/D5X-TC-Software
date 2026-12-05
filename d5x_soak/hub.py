@@ -121,6 +121,7 @@ class Hub:
         self.part_top = 0.0
         self.manual_cap = 4.0                             # manual motions play at most this much faster than real
         self.cal_running, self.cal_current, self.cal_pending = False, -1, 0
+        self.lights_used = False                          # until somebody switches a light the picture stays as it is
         self.on_stop: list = []                           # called by emergency stop and restart (camera calibration)
         self.offsets_file = self.data / "d5x_tool_offsets.json"
         self.offsets: dict = {}
@@ -484,6 +485,15 @@ class Hub:
         if v is None or not 0.0 <= v <= 1.0:
             raise GcodeError("VALUE must be between 0.0 and 1.0")
         self.lights[pin] = v
+        self.lights_used = True
+
+    def clear_faults(self):
+        """The user went on or started anew: faults that have begun are gone, announced ones stay."""
+        begun = [i["iid"] for i in list(self.faults.items) if i["state"] not in ("pending", "armed")]
+        for iid in begun:
+            self.faults.clear(iid)
+        if begun:
+            self.message = None
 
     def fault_info(self, r: dict):
         wait = f", kommt in {r['countdown']:.0f} s" if r["state"] == "pending" else f" (Zustand {r['state']})"
@@ -746,6 +756,7 @@ class Hub:
         self.pause()
 
     def c_resume(self, par):
+        self.clear_faults()
         self.resume()
 
     def c_cancel_print(self, par):
