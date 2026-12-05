@@ -55,6 +55,7 @@ class FaultEngine:
         self.speed = DEFAULT_SPEED                                 # 0: like the print clock
         self.monitors = dict.fromkeys(SENSORS, True)
         self.sensitivity = 1.0
+        self.camera_warns_only = False                             # camera AI set to "report only" instead of pausing
         self.items: list[dict] = []
         self._out: list[tuple] = []
         self.history: list[dict] = []
@@ -264,6 +265,8 @@ class FaultEngine:
 
     def _react(self, inst, spec):
         r = spec["react"]
+        if self.camera_warns_only and inst["detected_by"] == "cam_ai" and r["action"].startswith("pause"):
+            r = dict(r, action="warn")
         inst["reaction"] = r["action"]
         text = _fmt(r["msg"], inst)
         sev = "!! " if r["action"] in ("estop", "cancel") or r["action"].startswith("pause") else "// "

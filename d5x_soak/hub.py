@@ -138,6 +138,7 @@ class Hub:
         self._fault_t = time.time()
         self._tc_flag = False
         self._tf = 1.0
+        self.watch = None                                 # Obico stand-in, first layer, time lapse (needs the cameras)
         self.training = Training(self, self.data)          # Testlauf: viele Fehler nacheinander mit Auswertung
         self.thread = threading.Thread(target=self._tick, daemon=True)
         self.thread.start()
@@ -165,6 +166,8 @@ class Hub:
                 self.fire()
                 self.fault_tick()
                 self.training.tick()
+                if self.watch:
+                    self.watch.tick()
                 if time.time() - self._temp_t >= 1.0:
                     self._temp_t = time.time()
                     self.sample()

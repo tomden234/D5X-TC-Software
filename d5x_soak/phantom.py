@@ -38,6 +38,7 @@ from .checks import TEXT, Checker, parse_i3
 from .fault_catalog import CATEGORIES, SENSORS
 from .faults import FaultError
 from .training import TrainingError, run_csv
+from .watch import Watch
 
 VIEW = Path(__file__).with_name("phantom_view.html")
 PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
@@ -786,6 +787,37 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     def renderer_state():
         return {"headless": renderer.info() if renderer else None, "wanted": feeds.wanted(),
                 "age_s": {c: (round(time.time() - f[1], 2) if (f := feeds.frames.get(c)) else None) for c in sorted(ids)}}
+
+    watch = hub.watch = Watch(hub, feeds, data)
+
+    @app.get("/phantom/watch")
+    def watch_state():
+        return watch.state()
+
+    @app.post("/phantom/watch")
+    def watch_config(body: dict = Body(...)):
+        return watch.configure(body)
+
+    def watch_picture(get):
+        try:
+            return Response(get(), media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-D5X-Simulation": "1"})
+        except (KeyError, OSError):
+            raise HTTPException(404, "kein Bild")
+
+    @app.get("/phantom/watch/first.jpg")
+    def watch_first():
+        return watch_picture(lambda: (watch.dir / "erste_schicht.jpg").read_bytes())
+
+    @app.get("/phantom/watch/rec/{rid}")
+    def watch_frames(rid: str):
+        try:
+            return {"frames": watch.frames(rid)}
+        except KeyError:
+            raise HTTPException(404, "keine Aufnahme")
+
+    @app.get("/phantom/watch/rec/{rid}/{name}")
+    def watch_frame(rid: str, name: str):
+        return watch_picture(lambda: watch.picture(rid, name))
 
     calibration = hubcams.CameraCalibration(cams, data, feeds, hub)
     app.state.calibration = calibration
