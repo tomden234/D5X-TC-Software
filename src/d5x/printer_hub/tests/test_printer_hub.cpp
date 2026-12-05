@@ -4,6 +4,7 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/printer_hub/Station.hpp"
 #include "d5x/printer_hub/Anteach.hpp"
+#include "d5x/printer_hub/HubBridge.hpp"
 #include "d5x/printer_hub/HttpTransport.hpp"
 #include "d5x/printer_hub/MoonrakerClient.hpp"
 #include "d5x/printer_hub/SafeMotion.hpp"
@@ -19,6 +20,8 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <algorithm>
+#include <stdexcept>
 #include <thread>
 
 using namespace Slic3r::D5X::hub;
@@ -537,6 +540,7 @@ static void test_network_errors()
     r.timeout = std::chrono::milliseconds(3000);
     auto nf   = http.perform(r);
     CHECK(!nf.ok && nf.kind == ErrorKind::http && nf.http_status == 404 && nf.message.find("Object not found") != std::string::npos);
+    CHECK(nf.value.status == 404 && nf.value.body.find("Object not found") != std::string::npos);
     srv.join();
 
     // Moonraker client and twin client report the same kinds
@@ -568,6 +572,225 @@ static void test_network_errors()
     CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
 }
 
+// --- the page of the hub (HubBridge) --------------------------------------------------------------
+static void test_bridge_paths()
+{
+    std::string target, error;
+    auto        ok = [&](const char *method, const std::string &path) { return check_request_path(method, path, target, error); };
+    for (const char *p : {"/server/info", "/printer/objects/list", "/d5x/cameras/K1", "/phantom/cameras",
+                          "/server/files/metadata?filename=a..b.gcode", "/server/files/list?root=gcodes",
+                          "/server/files/metadata?filename=%2E%2E%2Fx"})
+        CHECK(ok("GET", p));
+    CHECK(ok("POST", "/printer/gcode/script"));
+    CHECK(ok("DELETE", "/server/files/gcodes/sub%2Fa.gcode"));
+    CHECK(ok("GET", "/machine/system_info"));
+    CHECK(ok("GET", "/machine/system_info?x=1"));
+    CHECK(!ok("POST", "/machine/system_info"));
+    CHECK(!ok("POST", "/machine/shutdown"));
+    CHECK(!ok("GET", "/machine/system_info/../reboot"));
+    CHECK(ok("GET", "/server/files/metadata?filename=Teil 1 \xC3\xA4.gcode") && target == "/server/files/metadata?filename=Teil%201%20%C3%A4.gcode");
+    for (const char *p : {"", "server/info", "//evil.example/server/info", "http://evil.example/server/info", "@evil.example/server/",
+                          "/access/api_key", "/serverx/info", "/server", "/server/../access/api_key", "/server/%2e%2e/access",
+                          "/server/%2E%2E%2Faccess", "/server/..%5Caccess", "/server\\info", "/server/./info", "/%2Fevil/server/",
+                          "/%73erver/info", "/server/info#x", "/server/info\r\nHost: evil", "/server/%0d%0a", "/server/%zz",
+                          "/server/%2", "/websocket", "/"})
+        CHECK(!ok("GET", p));
+    CHECK(!ok("PUT", "/server/info"));
+    CHECK(!ok("get", "/server/info"));
+    CHECK(!ok("GET", "/server/" + std::string(5000, 'a')));
+}
+
+static void test_bridge_messages()
+{
+    PageCommand c;
+    CHECK(parse_command(R"({"d5x":"hub","cmd":"ready"})", c) && c.cmd == "ready");
+    CHECK(!parse_command(R"({"d5x":"toolheads","cmd":"ready"})", c));
+    CHECK(!parse_command(R"({"d5x":"hub","cmd":"format_disk"})", c));
+    CHECK(!parse_command(R"({"d5x":"hub","cmd":7})", c));
+    CHECK(!parse_command("[1]", c));
+    CHECK(!parse_command("not json", c));
+
+    PageRequest r;
+    std::string e;
+    CHECK(parse_request(json{{"id", 4}, {"method", "GET"}, {"path", "/server/info"}}, r, e));
+    CHECK(r.id == 4 && r.body.empty() && r.timeout == std::chrono::seconds(8) && !r.emergency);
+    CHECK(parse_request(json{{"id", 5}, {"method", "POST"}, {"path", "/printer/gcode/script"}, {"body", {{"script", "G28"}}}}, r, e));
+    CHECK(json::parse(r.body)["script"] == "G28" && r.timeout == std::chrono::seconds(300) && !r.emergency);
+    CHECK(parse_request(json{{"id", 6}, {"method", "POST"}, {"path", "/printer/emergency_stop"}}, r, e) && r.emergency && r.body == "{}");
+    CHECK(parse_request(json{{"id", 7}, {"method", "GET"}, {"path", "/server/info"}, {"timeoutMs", 1}}, r, e) &&
+          r.timeout == std::chrono::milliseconds(500));
+    CHECK(parse_request(json{{"id", 7}, {"method", "GET"}, {"path", "/server/info"}, {"timeoutMs", 1e12}}, r, e) &&
+          r.timeout == std::chrono::milliseconds(900000));
+    CHECK(!parse_request(json{{"id", 8}, {"method", "GET"}, {"path", "/access/x"}}, r, e) && r.id == 8 && !e.empty());
+    CHECK(!parse_request(json{{"id", 9}, {"method", "POST"}, {"path", "/printer/print/start"}, {"body", "text"}}, r, e) && r.id == 9);
+    CHECK(!parse_request(json{{"method", "GET"}, {"path", "/server/info"}}, r, e) && r.id < 0);
+    CHECK(!parse_request(json{{"id", "1"}, {"method", "GET"}, {"path", "/server/info"}}, r, e) && r.id < 0);
+
+    CHECK(parse_request(json{{"id", 1}, {"method", "GET"}, {"path", "/server/info"}, {"timeoutMs", 1000}}, r, e));
+    HttpRequest h = make_http_request(Endpoint{"192.168.1.9:7125", "key"}, r);
+    CHECK(h.url == "http://192.168.1.9:7125/server/info" && h.method == "GET" && h.timeout == std::chrono::seconds(1));
+    CHECK(h.connect_timeout == std::chrono::seconds(1) && h.headers.size() == 1 && h.headers[0].second == "key");
+    CHECK(make_http_request(Endpoint{"", ""}, r).url.empty());
+
+    OpenCommand o;
+    CHECK(parse_open(json{{"what", "anteach"}}, o) && o.tool == -1);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 7}}, o) && o.tool == 7);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == -1);
+    CHECK(parse_open(json{{"what", "service"}, {"service", "soak"}}, o) && o.service == "soak");
+    CHECK(parse_open(json{{"what", "service"}, {"service", "rm"}}, o) && o.service.empty());
+    CHECK(!parse_open(json{{"what", "shell"}}, o));
+
+    CHECK(valid_option("camera.main_1", json("K1")) && !valid_option("", json(1)) && !valid_option("a b", json(1)) &&
+          !valid_option("x", json(std::string(20000, 'a'))));
+    std::map<std::string, std::string> settings{{"d5x_hub_theme", encode_option(json("dark"))},
+                                                {"d5x_hub_auto", encode_option(json(true))},
+                                                {"d5x_hub_zoom", encode_option(json(1.5))},
+                                                {"d5x_hub_old", "plain text"},
+                                                {"d5x_hub_", "1"},
+                                                {"d5x_twin_url", "x"}};
+    const json opts = options_from_settings(settings);
+    CHECK(opts.size() == 4 && opts["theme"] == "dark" && opts["auto"] == true && opts["zoom"] == 1.5 && opts["old"] == "plain text");
+
+    CHECK(is_hub_page_url("file:///C:/Program%20Files/x/resources/d5x/web/hub/index.html"));
+    CHECK(is_hub_page_url("file:///C:/x/d5x/web/hub/index.html#kameras"));
+    CHECK(!is_hub_page_url("http://evil.example/d5x/web/hub/index.html"));
+    CHECK(!is_hub_page_url("file:///C:/x/d5x/web/toolheads.html"));
+    CHECK(!is_hub_page_url("file:///C:/x/other.html?/d5x/web/hub/index.html"));
+}
+
+static void test_bridge_json()
+{
+    HelloInfo h;
+    h.dark     = true;
+    h.base     = "http://127.0.0.1:7125";
+    h.printers = {{"p1", "Drucker 1", "127.0.0.1:7125"}};
+    h.selected = "p1";
+    const json hello = hello_message(h);
+    CHECK(hello["type"] == "hello" && hello["dark"] == true && hello["printers"][0]["address"] == "127.0.0.1:7125");
+    CHECK(hello["selected"] == "p1" && hello["options"].is_object() && hello["options"].empty());
+
+    StateInfo s;
+    s.link      = LinkState::connected;
+    s.klippy    = "ready";
+    s.status    = json{{"toolhead", {{"homed_axes", "xyz"}}}};
+    s.webcams   = {Webcam{}, Webcam{}};
+    s.webcams[0].name       = "K1";
+    s.webcams[0].stream_url = "http://127.0.0.1:7125/webcam/";
+    s.webcams[1].enabled    = false;
+    s.station_count         = 12;
+    s.station_limit         = 100;
+    s.tools                 = {ToolSlot{0, "#ff0000", "PLA", "x", 0.4, -1.0}, ToolSlot{1, "#00ff00", "PETG", "y", 0.6, 250.0}};
+    s.log                   = {"a", "b"};
+    json st                 = state_message(s);
+    CHECK(st["type"] == "state" && st["connected"] == true && st["klippy"] == "ready" && st["status"].contains("toolhead"));
+    CHECK(st["webcams"].size() == 1 && st["webcams"][0]["name"] == "K1" && st["station"]["count"] == 12);
+    CHECK(st["tools"][0]["remainingG"].is_null() && st["tools"][1]["remainingG"] == 250.0 && st["upload"].is_null());
+    CHECK(st["log"].size() == 2 && st["twin"]["ok"] == false);
+    s.link           = LinkState::lost;
+    s.upload_percent = 40;
+    st               = state_message(s);
+    CHECK(st["connected"] == false && st["klippy"] == "" && st["status"].empty() && st["webcams"].empty() && st["station"].is_null());
+    CHECK(st["upload"] == 40 && st["tools"].size() == 2);
+
+    CHECK(toast_message("ok", "x") == (json{{"type", "toast"}, {"kind", "ok"}, {"text", "x"}}));
+    json ok = response_message(3, Result<HttpResponse>::success(HttpResponse{200, R"({"result":"ok"})"}));
+    CHECK(ok["type"] == "response" && ok["id"] == 3 && ok["ok"] == true && ok["status"] == 200 && ok["body"]["result"] == "ok" &&
+          !ok.contains("error"));
+    CHECK(response_message(4, Result<HttpResponse>::success(HttpResponse{200, "plain"}))["body"] == "plain");
+    auto failed  = Result<HttpResponse>::failure(ErrorKind::http, "HTTP 404: x", 404);
+    failed.value = HttpResponse{404, R"({"error":{"message":"x"}})"};
+    json nf      = response_message(5, failed);
+    CHECK(nf["ok"] == false && nf["status"] == 404 && nf["body"]["error"]["message"] == "x" && nf["error"] == "HTTP 404: x");
+    CHECK(error_response(6, "no", 0)["ok"] == false);
+
+    const std::string script = receive_script(toast_message("info", "a\xE2\x80\xA8\"b\xFF"));
+    CHECK(script.rfind("window.d5xHub && window.d5xHub.receive({", 0) == 0 && script.find("\\u2028") != std::string::npos);
+    CHECK(std::all_of(script.begin(), script.end(), [](unsigned char ch) { return ch >= 0x20 && ch < 0x7f; }));
+
+    const auto subs = hub_subscription({"toolhead", "extruder"}, {"configfile", "fan_generic exhaust", "gcode_macro T0",
+                                                                   "d5x_tool_offsets", "toolhead", "temperature_sensor mcu"});
+    auto       has  = [&subs](const char *n) { return std::count(subs.begin(), subs.end(), n) == 1; };
+    CHECK(has("toolhead") && has("extruder") && has("gcode_move") && has("d5x_tool_offsets") && has("fan_generic exhaust") &&
+          has("temperature_sensor mcu"));
+    CHECK(!has("configfile") && !has("gcode_macro T0"));
+}
+
+// Transport that answers only when the test lets it.
+struct GatedHttp : IHttp
+{
+    std::atomic<bool> open{false};
+    std::atomic<int>  finished{0};
+    Result<HttpResponse> perform(const HttpRequest &r) override
+    {
+        while (!open)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ++finished;
+        if (r.url == "throw")
+            throw std::runtime_error("boom");
+        return Result<HttpResponse>::success(HttpResponse{200, "{}"});
+    }
+};
+
+static bool wait_for(const std::function<bool()> &done)
+{
+    for (int i = 0; i < 1000; ++i) {
+        if (done())
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+
+static void test_request_runner()
+{
+    auto http = std::make_shared<GatedHttp>();
+    HttpRequest r;
+    r.url = "x";
+    {
+        RequestRunner run;
+        for (int i = 0; i < RequestRunner::MAX_PARALLEL; ++i)
+            CHECK(run.start(http, r, i));
+        CHECK(!run.start(http, r, 100));       // full
+        CHECK(run.start(http, r, 101, true));  // the emergency stop always goes out
+        CHECK(run.take().empty() && run.running() == RequestRunner::MAX_PARALLEL + 1);
+        http->open = true;
+        size_t got = 0;
+        CHECK(wait_for([&] {
+            got += run.take().size();
+            return got == size_t(RequestRunner::MAX_PARALLEL + 1);
+        }));
+        CHECK(run.running() == 0);
+        HttpRequest bad;
+        bad.url = "throw";
+        CHECK(run.start(http, bad, 7));
+        std::vector<RequestRunner::Done> done;
+        CHECK(wait_for([&] {
+            done = run.take();
+            return !done.empty();
+        }));
+        CHECK(!done.empty() && done[0].message["id"] == 7 && done[0].message["ok"] == false && done[0].message["error"] == "boom");
+        // the page was loaded again: the old answer is dropped
+        http->open = false;
+        CHECK(run.start(http, r, 8));
+        run.new_page();
+        http->open = true;
+        CHECK(wait_for([&] { return run.running() == 0; }));
+        CHECK(run.take().empty());
+        http->open = false;
+    }
+    // the runner is destroyed while a request is still running
+    http->finished = 0;
+    const auto t0  = std::chrono::steady_clock::now();
+    {
+        RequestRunner run;
+        CHECK(run.start(http, r, 1));
+    }
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(1));
+    http->open = true;
+    CHECK(wait_for([&] { return http->finished == 1; }));
+    CHECK(wait_for([&] { return http.use_count() == 1; })); // the worker let go of everything
+}
+
 static void test_station()
 {
     std::istringstream g("T1\nD5X_PRIME_STATION TOOL=1 TEMP=220 MM3=10.5 TYPE=PLA\nG1 X1\n"
@@ -593,6 +816,10 @@ int main()
     test_scripts();
     test_safe_motion();
     test_station();
+    test_bridge_paths();
+    test_bridge_messages();
+    test_bridge_json();
+    test_request_runner();
     test_network_errors();
     std::printf("d5x_printer_hub_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

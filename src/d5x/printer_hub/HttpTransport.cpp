@@ -267,8 +267,11 @@ Result<HttpResponse> BeastHttp::perform(const HttpRequest &req)
     HttpResponse resp;
     resp.status = static_cast<int>(parser.get().result_int());
     resp.body   = std::move(parser.get().body());
-    if (resp.status >= 400)
-        return R::failure(ErrorKind::http, "HTTP " + std::to_string(resp.status) + ": " + error_message_from_body(resp.body), resp.status);
+    if (resp.status >= 400) {
+        R r = R::failure(ErrorKind::http, "HTTP " + std::to_string(resp.status) + ": " + error_message_from_body(resp.body), resp.status);
+        r.value = std::move(resp); // the hub page gets the printer's own answer as well
+        return r;
+    }
     return R::success(std::move(resp));
 }
 

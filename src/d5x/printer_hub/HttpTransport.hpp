@@ -62,7 +62,7 @@ class IHttp
 public:
     virtual ~IHttp() = default;
     // Returns ok for any HTTP status < 400. Status >= 400 -> ErrorKind::http with the body in
-    // `message` (shortened), the status in `http_status`.
+    // `message` (shortened), the status in `http_status` and the full answer in `value`.
     virtual Result<HttpResponse> perform(const HttpRequest &request) = 0;
 };
 
