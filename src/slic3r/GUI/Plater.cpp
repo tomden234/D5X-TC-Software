@@ -2886,6 +2886,9 @@ Sidebar::Sidebar(Plater *parent)
         scrolled_sizer->Add(p->m_panel_printer_title, 0, wxEXPAND | wxALL, 0);
         // ORCA Bind with LEFT_DOWN, since closing a dialog over the title bar can send it a stray LEFT_UP
         auto toggle_printer_section = ([this] (wxMouseEvent & e) {
+#ifdef D5X_ENABLE
+            return; // D5X: the printer section has a tab of its own and does not fold
+#endif
             if (!p || !p->combo_printer || !p->m_text_printer_settings || !p->m_panel_printer_content || !m_scrolled_sizer)
                 return;
             // ORCA Show printer name on title when its folded to inform user without expanding it again
@@ -3276,6 +3279,9 @@ Sidebar::Sidebar(Plater *parent)
 #endif
     // ORCA Bind with LEFT_DOWN, since closing a dialog over the title bar can send it a stray LEFT_UP
     auto toggle_filament_section = ([this](wxMouseEvent &e) {
+#ifdef D5X_ENABLE
+        return; // D5X: the filament section has a tab of its own and does not fold
+#endif
         if (!p || !p->m_filament_area_wrapper || !m_scrolled_sizer || !p->m_bpButton_set_filament || !p->m_purge_mode_btn || !p->m_flushing_volume_btn || !p->m_bpButton_add_filament || !ams_btn)
             return;
         // ORCA exclude area of del button from titlebar collapse/expand feature to fix undesired collapse when user spams del filament button
@@ -5218,6 +5224,9 @@ void Sidebar::add_mixed_filament()
     if (dlg.ShowModal() == wxID_OK) {
         auto result = dlg.get_result();
         create_mixed_filament_from_result(this, result, color_strs);
+#ifdef D5X_ENABLE
+        D5X::Theme::unfold_mixed(this); // D5X: the list is folded by default, show the new entry
+#endif
     }
 }
 
@@ -5737,6 +5746,12 @@ void Sidebar::jump_to_option(const std::string& opt_key, Preset::Type type, cons
         return;
     if (type == Preset::TYPE_PRINT && tab == wxGetApp().get_tab(type))
         wxGetApp().params_panel()->switch_to_global();
+#ifdef D5X_ENABLE
+    // D5X: show the sidebar page the option belongs to
+    D5X::Theme::show_sidebar_tab(type == Preset::TYPE_PRINTER  ? D5X::Theme::PRINTER_TAB :
+                                 type == Preset::TYPE_FILAMENT ? D5X::Theme::FILAMENT_TAB :
+                                                                 D5X::Theme::PROCESS_TAB);
+#endif
     tab->activate_option(opt_key, category);
 }
 
@@ -7173,11 +7188,18 @@ void Sidebar::auto_calc_flushing_volumes_internal(const int modify_id, const int
 
 void Sidebar::jump_to_object(ObjectDataViewModelNode* item)
 {
+#ifdef D5X_ENABLE
+    D5X::Theme::show_sidebar_tab(D5X::Theme::PROCESS_TAB); // D5X: the object list is on this page
+#endif
     p->jump_to_object(item);
 }
 
 void Sidebar::can_search()
 {
+#ifdef D5X_ENABLE
+    if (p->m_search_bar->IsShown())
+        D5X::Theme::show_sidebar_tab(D5X::Theme::PROCESS_TAB); // D5X: the object search is on this page
+#endif
     p->can_search();
 }
 

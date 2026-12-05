@@ -1148,7 +1148,15 @@ public:
     // ORCA the top toolbar row: main toolbar, separator, gizmo bar and assemble view toolbar (not the collapse toolbar)
     float get_top_toolbar_width() const;
     float get_top_toolbar_height() const;
+#ifdef D5X_ENABLE
+    // D5X: in a narrow canvas the top toolbars take two rows (main toolbar, gizmos below); windows open below both.
+    int get_main_toolbar_height() const { return int(get_top_toolbar_height()); }
+    // Left and top edge of the gizmo bar in canvas pixels (3D and preview canvas).
+    float get_gizmo_toolbar_left() const;
+    float get_gizmo_toolbar_top() const;
+#else
     int get_main_toolbar_height() const { return m_main_toolbar.get_height(); }
+#endif
     int get_main_toolbar_width() const { return m_main_toolbar.get_width(); }
     float get_assemble_view_toolbar_width() const { return m_assemble_view_toolbar.get_width(); }
     float get_assemble_view_toolbar_height() const { return m_assemble_view_toolbar.get_height(); }
@@ -1587,6 +1595,9 @@ private:
     void _render_selection_center() { m_selection.render_center(m_gizmos.is_dragging()); }
 #endif // ENABLE_RENDER_SELECTION_CENTER
     void _check_and_update_toolbar_icon_scale();
+#ifdef D5X_ENABLE
+    bool m_d5x_toolbar_rows{false}; // D5X: two rows of top toolbars
+#endif
     void _render_overlays();
     void _render_overlay_toolbars();
     size_t _overlay_signature(const ImDrawData* draw_data) const;

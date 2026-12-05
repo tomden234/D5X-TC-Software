@@ -117,5 +117,9 @@
   "Drag to resize the list, double click for the automatic height": "Ziehen, um die Liste zu vergrößern oder zu verkleinern. Doppelklick: automatische Höhe",
   "Interface size": "Größe der Oberfläche",
   "Interface size %d %%: applies after a restart of the program.": "Größe der Oberfläche %d %%: gilt nach einem Neustart des Programms.",
-  "Applies after a restart (Ctrl + / Ctrl -)": "Gilt nach einem Neustart (Strg + / Strg -)"
+  "Applies after a restart (Ctrl + / Ctrl -)": "Gilt nach einem Neustart (Strg + / Strg -)",
+  "Light or dark": "Hell oder dunkel",
+  "Like Windows": "Wie Windows",
+  "Always light": "Immer hell",
+  "Always dark": "Immer dunkel"
 }

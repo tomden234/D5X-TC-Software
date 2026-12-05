@@ -18,6 +18,8 @@ add_test(NAME d5x_theme COMMAND d5x_theme_test ${CMAKE_SOURCE_DIR}/resources/d5x
 
 if (TARGET libslic3r_gui)
     target_sources(libslic3r_gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorMode.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorMode.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/RestartHint.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/RestartHint.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SidebarLayout.hpp

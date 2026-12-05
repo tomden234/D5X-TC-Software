@@ -27,6 +27,7 @@
 #ifdef D5X_ENABLE
 #include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
 #include "d5x/theme/gui/WebTheme.hpp" // D5X: AP3
+#include "d5x/theme/gui/ColorMode.hpp" // D5X: light / dark like Windows
 #include "d5x/DefaultPrinter.hpp" // D5X: D5X-TC always installed, default printer
 #include "d5x/theme/UiScale.hpp" // D5X: interface size
 #include "d5x/printer_hub/gui/TwinAutostart.hpp" // D5X: digital twin autostart
@@ -3362,6 +3363,9 @@ bool GUI_App::on_init_inner()
 
     BOOST_LOG_TRIVIAL(info) << get_system_info();
 
+#ifdef D5X_ENABLE
+    D5X::Theme::apply_color_mode_at_start(*app_config); // D5X: light / dark, default like Windows
+#endif
 // initialize label colors and fonts
     init_label_colours();
     init_fonts();
@@ -3457,6 +3461,9 @@ bool GUI_App::on_init_inner()
 
 #ifdef _MSW_DARK_MODE
     // app_config can be updated in check_older_app_config(), so check if dark_color_mode and sys_menu_enabled was changed
+#ifdef D5X_ENABLE
+    D5X::Theme::apply_color_mode_at_start(*app_config); // D5X: the configuration may come from an older version
+#endif
     if (bool new_dark_color_mode = dark_mode();
         init_dark_color_mode != new_dark_color_mode) {
 

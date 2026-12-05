@@ -9,6 +9,7 @@
 #include "ParamsPanel.hpp"
 #ifdef D5X_ENABLE
 #include "d5x/speed/gui/SpeedBar.hpp" // D5X: speed bar
+#include "d5x/theme/gui/SidebarLayout.hpp" // D5X: sidebar tabs
 #endif
 #include "Tab.hpp"
 #include "MainFrame.hpp"
@@ -297,7 +298,8 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
         m_tips_arrow = new ScalableButton(m_top_panel, wxID_ANY, "tips_arrow");
         m_tips_arrow->Hide();
 
-#ifndef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
+#ifdef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
+#else
         m_mode_icon = new ScalableButton(m_top_panel, wxID_ANY, "advanced"); // ORCA
         m_mode_icon->Bind(wxEVT_BUTTON, [this](wxCommandEvent e) {
             if (wxGetApp().get_mode() == comDevelop || m_mode_view == nullptr)
@@ -454,7 +456,8 @@ void ParamsPanel::create_layout()
         m_mode_sizer->Add(m_tips_arrow  , 0, wxALIGN_CENTER | wxLEFT , FromDIP(SidebarProps::ElementSpacing()));
         m_mode_sizer->AddSpacer(FromDIP(SidebarProps::IconSpacing())); // ensure there is spacing after control when sidebar has less width
         m_mode_sizer->AddStretchSpacer();
-#ifndef D5X_ENABLE // D5X: the view switch has its own row, see below
+#ifdef D5X_ENABLE // D5X: the view switch has its own row, see below
+#else
         m_mode_sizer->Add(m_mode_icon   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()));
         m_mode_sizer->Add(m_mode_view   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::WideSpacing()));
 #endif
@@ -781,6 +784,9 @@ void ParamsPanel::switch_to_object(bool with_tips)
 {
     m_mode_region->SetValue(true);
     set_active_tab(nullptr);
+#ifdef D5X_ENABLE
+    D5X::Theme::show_sidebar_tab(D5X::Theme::PROCESS_TAB); // D5X: the object settings are on this page
+#endif
     if (with_tips) {
         m_highlighter.init(std::pair(m_tips_arrow, &m_tips_arror_blink), m_top_panel);
         m_highlighter.blink();
