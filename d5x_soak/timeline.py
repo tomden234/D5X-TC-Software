@@ -1,0 +1,602 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Timeline of one phantom print: every motion of the whole job, computed once before the playback.
+
+The G-code of the slicer only says "PRINT_START", "T3", "D5X_PRIME_STATION"; what the machine does for these
+lives in the printer's macros. Here they are written out as motion on the CAD v15 positions (docks and cleaning
+station of the machine file): homing, self test, tool offset calibration of all tools, bed probing, every tool
+change, purge and wipe, print end. The choreography is an assumption until the macros of the real printer are
+taught (anteach): see SEQUENCE_NOTES.
+
+The result is one array per segment (end point, end time, trapezoid, carried tool, kind, step). The server only
+keeps the clock (Player); the device page gets the arrays once and moves the machine itself, so the playback is
+as smooth at 100x as at 1x and does not depend on how fast the server answers.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import struct
+import time
+
+import numpy as np
+
+from d5x_twin.planner import planner_limits
+
+TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
+WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
+HEAT = re.compile(r"^(M104|M109|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
+DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
+SEQUENCE_NOTES = (
+    "Werkzeugversatz: jedes Werkzeug tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
+    "Bettmessung: Düsentaster in einem Raster, Punktabstand 60 mm.",
+    "Dock: gerade in y von der Anfahrlinie zum Dockplatz und zurück, 20 mm/s (Makro _TOOLCHANGE, dock_f 1200).",
+    "Reinigung: Bahn der Teiledatei (cleaning_station.path), Spülmenge aus D5X_PRIME_STATION MM3.",
+)
+# speeds of the sequences, mm/s
+V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
+PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
+
+
+def filament_info(text: str) -> tuple[list[str], list[str]]:
+    """Filament colours and types per tool out of the configuration block of the slicer."""
+    col, typ = list(DEFAULT_COLORS), ["PLA"] * 8
+    m = re.search(r"^;\s*filament_colou?r\s*=\s*(.+)$", text, re.M)
+    if m:
+        for i, c in enumerate(m.group(1).split(";")[:8]):
+            c = c.strip().strip('"')
+            if re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", c):
+                col[i] = c[:7]
+    m = re.search(r"^;\s*filament_type\s*=\s*(.+)$", text, re.M)
+    if m:
+        for i, c in enumerate(m.group(1).split(";")[:8]):
+            if c.strip():
+                typ[i] = c.strip().strip('"')[:12]
+    return col, typ
+
+
+class Builder:
+    """Collects segments; knows the head position, the carried tool and the height of the printed part."""
+
+    def __init__(self, kin, limits: dict | None = None):
+        self.kin = kin
+        m = kin.m
+        self.lim = limits or planner_limits(m)
+        dk = m.raw["docks"]
+        self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"]}
+        self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
+        cs = m.raw.get("cleaning_station") or {}
+        self.station = [tuple(float(v) for v in p) for p in cs.get("path", [])]
+        cams = {c["name"]: c for c in m.raw.get("cameras", [])}
+        self.cam_point = (0.0, -40.0, float(cams.get("K3", {}).get("target", [0, 0, 12])[2]))
+        zref = float(kin.hexa.ik((0.0, 0.0, 0.0)).zc.max())
+        self.z_home = math.floor(m.zc_max - 5.0 - zref)
+        self.start = (0.0, 0.0, 250.0)
+        self.pos = self.start
+        self.tool = -1                      # carried tool, -1 = empty head
+        self.part_top = 0.0
+        # segments
+        self.P: list = []
+        self.V: list = []                   # commanded speed
+        self.A: list = []
+        self.K: list = []
+        self.T: list = []
+        self.S: list = []
+        self.D: list = []                   # dwell seconds (segments without motion)
+        self.steps: list = []
+        self.probes: list = []              # (segment index, x, y)
+        self.heat: list = []                # (segment index, line)
+        self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
+        self.start_end = 0                  # segment index at which the start sequence ends
+
+    # ------------------------------------------------------------------ basics
+    def step(self, label: str, phase: str):
+        if self.steps and self.steps[-1]["seg"] == len(self.P):
+            self.steps[-1] = {"label": label, "phase": phase, "seg": len(self.P)}
+        elif not self.steps or self.steps[-1]["label"] != label:
+            self.steps.append({"label": label, "phase": phase, "seg": len(self.P)})
+
+    def move(self, p, v: float = V_TRAVEL, kind: int = SEQ, a: float | None = None):
+        p = (float(p[0]), float(p[1]), float(p[2]))
+        if max(abs(p[i] - self.pos[i]) for i in range(3)) < 1e-6:
+            return
+        if not self.steps:
+            self.step("Drucken", "print")
+        self.P.append(p)
+        self.V.append(min(max(v, 0.1), self.lim["max_velocity"]))
+        self.A.append(min(a or self.lim["max_accel"], self.lim["max_accel"]))
+        self.K.append(kind)
+        self.T.append(self.tool)
+        self.S.append(len(self.steps) - 1)
+        self.D.append(0.0)
+        self.pos = p
+
+    def dwell(self, seconds: float, kind: int = SEQ):
+        if not self.steps:
+            self.step("Drucken", "print")
+        self.P.append(self.pos)
+        self.V.append(1.0)
+        self.A.append(self.lim["max_accel"])
+        self.K.append(kind)
+        self.T.append(self.tool)
+        self.S.append(len(self.steps) - 1)
+        self.D.append(max(float(seconds), 0.01))
+
+    @property
+    def z_safe(self) -> float:
+        return min(max(self.part_top + 5.0, 40.0), 480.0)
+
+    def lift_clear(self):
+        """Straight up above the printed part, never down."""
+        if self.pos[2] < self.z_safe and self.pos[1] > -240.0:
+            self.move((self.pos[0], self.pos[1], self.z_safe), 60.0)
+
+    # ------------------------------------------------------------------ sequences
+    def homing(self, phase="start"):
+        self.step("Referenzfahrt: alle Wagen zu den Endschaltern", phase)
+        x, y, z = self.pos
+        self.move((x, y, max(z, self.z_safe)), V_HOME)
+        self.move((0.0, 0.0, self.z_home), V_HOME)
+        self.dwell(0.4)
+        self.step("Referenzfahrt: langsam nachtasten", phase)
+        self.move((0.0, 0.0, self.z_home - 8.0), 30.0)
+        self.move((0.0, 0.0, self.z_home), V_HOME_SLOW)
+        self.dwell(0.4)
+
+    def self_test(self):
+        self.step("Selbsttest: Antriebe im Kreis", "start")
+        r, z = 150.0, 260.0
+        self.move((r, 0.0, z))
+        for k in range(1, 73):
+            a = 2 * math.pi * k / 72
+            self.move((r * math.cos(a), r * math.sin(a), z), V_TEST)
+        self.step("Selbsttest: Richtung Turm A, B, C und Hub", "start")
+        for n in ("A", "B", "C"):
+            a = math.radians(self.kin.m.tower_angle[n])
+            self.move((170.0 * math.cos(a), 170.0 * math.sin(a), 150.0), V_TEST)
+            self.move((0.0, 0.0, 150.0), V_TEST)
+        self.move((0.0, 0.0, 40.0), 150.0)
+        self.move((0.0, 0.0, 420.0), 150.0)
+        self.step("Selbsttest: Dockreihe prüfen (8 Werkzeuge)", "start")
+        xs = [d[0] for d in self.docks.values()]
+        z = self.docks[0][2]
+        self.move((min(xs), self.approach_y, z))
+        for i in sorted(self.docks):
+            self.move((self.docks[i][0], self.approach_y, z), 150.0)
+            self.dwell(0.25)
+        if self.station:
+            self.step("Selbsttest: Reinigungsstation anfahren", "start")
+            self.enter_station()
+            for p in self.station[1:]:
+                self.move(p, V_WIPE)
+            self.leave_station((0.0, 0.0, 150.0))
+
+    def dock_tool(self, phase="change", prefix=""):
+        """Park the carried tool in its dock."""
+        t = self.tool
+        if t < 0:
+            return
+        x, y, z = self.docks[t]
+        self.step(f"{prefix}T{t} ins Dock: Anfahrt", phase)
+        self.lift_clear()
+        self.move((x, self.approach_y, z))
+        self.step(f"{prefix}T{t} im Dock ablegen", phase)
+        self.move((x, y, z), V_DOCK)
+        self.dwell(0.5)
+        self.tool = -1
+        self.dwell(0.3)
+        self.move((x, self.approach_y, z), V_DOCK)
+
+    def pick_tool(self, t: int, phase="change", prefix=""):
+        x, y, z = self.docks[t]
+        self.step(f"{prefix}T{t} holen: Anfahrt", phase)
+        self.lift_clear()
+        self.move((x, self.approach_y, z))
+        self.step(f"{prefix}T{t} aus dem Dock aufnehmen", phase)
+        self.move((x, y, z), V_DOCK)
+        self.dwell(0.5)
+        self.tool = t
+        self.dwell(0.3)
+        self.move((x, self.approach_y, z), V_DOCK)
+
+    def change(self, t: int, phase="change"):
+        if t == self.tool or t not in self.docks:
+            return False
+        prefix = f"Werkzeugwechsel T{self.tool} → T{t}: " if self.tool >= 0 else f"Werkzeug T{t}: "
+        self.dock_tool(phase, prefix)
+        self.pick_tool(t, phase, prefix)
+        return True
+
+    def enter_station(self):
+        p0 = self.station[0]
+        if abs(self.pos[1] - p0[1]) < 1.0 and self.pos[2] <= 45.0:
+            return
+        self.lift_clear()
+        z = max(self.z_safe, 80.0)
+        self.move((p0[0], self.approach_y, z))
+        self.move(p0, 120.0)
+
+    def leave_station(self, to=None):
+        """Away from the station towards the bed, high enough above the part; `to` = point to travel on to."""
+        x, y, z = self.pos
+        zs = max(self.z_safe, to[2] if to else 0.0)
+        if y < -240.0:
+            self.move((x, y, max(z, 40.0)), 60.0)
+            self.move((x, -232.0 if zs < 300.0 else self.approach_y, max(zs, 40.0)), 150.0)
+        if to is not None:
+            self.move((to[0], to[1], max(to[2], self.z_safe)))
+
+    def wipe(self, mm3: float = 10.0, phase="wipe", prefix=""):
+        if not self.station or self.tool < 0:
+            return
+        who = f"{prefix}T{self.tool}"
+        self.step(f"{who}: zur Reinigungsstation", phase)
+        self.enter_station()
+        self.move(self.station[1], 40.0)
+        if mm3 > 0:
+            self.step(f"{who}: spülen ({mm3:.1f} mm³)", phase)
+            self.dwell(max(1.0, mm3 / PURGE_FLOW), PURGE)
+            self.dwell(0.6)
+        self.step(f"{who}: Düse abstreifen", phase)
+        for p in self.station[2:]:
+            self.move(p, V_WIPE)
+
+    def offsets(self):
+        for t in sorted(self.docks):
+            pre = f"Kalibrierung Werkzeugversatz {t + 1}/{len(self.docks)}: "
+            self.change_cal(t, pre)
+            self.step(f"{pre}T{t} Höhe antasten", "start")
+            self.move((0.0, 0.0, 60.0))
+            self.move((0.0, 0.0, 8.0), 80.0)
+            self.move((0.0, 0.0, 0.05), V_PROBE, PROBE)
+            self.dwell(0.4, PROBE)
+            self.probes.append((len(self.P), 0.0, 0.0))
+            self.move((0.0, 0.0, 8.0), 20.0)
+            self.step(f"{pre}T{t} Lage vor Kamera K3 messen", "start")
+            c = self.cam_point
+            self.move(c, 80.0)
+            self.dwell(1.2)
+            self.move((c[0], c[1], 60.0), 80.0)
+
+    def change_cal(self, t: int, prefix: str):
+        self.dock_tool("start", prefix)
+        self.pick_tool(t, "start", prefix)
+
+    def bed_probe(self, pitch: float = 60.0, r: float = 185.0):
+        n = int(r // pitch)
+        pts = []
+        for j in range(-n, n + 1):
+            row = [(i * pitch, j * pitch) for i in range(-n, n + 1) if math.hypot(i * pitch, j * pitch) <= r]
+            pts += row if j % 2 == 0 else row[::-1]
+        self.lift_clear()
+        for k, (x, y) in enumerate(pts, 1):
+            self.step(f"Bettmessung: Punkt {k}/{len(pts)}", "start")
+            self.move((x, y, 6.0), 250.0)
+            self.move((x, y, 0.05), V_PROBE * 2, PROBE)
+            self.dwell(0.15, PROBE)
+            self.probes.append((len(self.P), x, y))
+            self.move((x, y, 6.0), 30.0)
+
+    def start_sequence(self, tool: int, wipe_mm3: float | None):
+        """PRINT_START: wipe_mm3 = None when the file itself calls D5X_PRIME_STATION next."""
+        self.dock_tool("start")
+        self.homing("start")
+        self.self_test()
+        self.step("Aufheizen: Bett und Kammer", "start")
+        self.move((0.0, 0.0, 200.0))
+        self.dwell(20.0)
+        self.offsets()
+        self.dock_tool("start", "Kalibrierung abgeschlossen: ")
+        self.pick_tool(tool, "start", "Druckwerkzeug: ")
+        self.wipe(0.0, "start", "Vor der Bettmessung ")
+        self.step("Bettmessung: Anfahrt", "start")
+        self.leave_station((0.0, -120.0, 20.0))
+        self.bed_probe()
+        self.step("Düse aufheizen", "start")
+        self.move((0.0, 0.0, 60.0))
+        self.dwell(8.0)
+        if wipe_mm3 is not None:
+            self.wipe(wipe_mm3, "start")
+
+    def end_sequence(self):
+        self.step("Druckende: abheben", "end")
+        x, y, z = self.pos
+        self.move((x, y, max(min(z + 10.0, 500.0), self.z_safe)), 30.0)
+        self.dock_tool("end", "Druckende: ")
+        self.step("Druckende: parken, Heizungen aus", "end")
+        self.move((0.0, 0.0, self.z_home - 20.0))
+
+    # ------------------------------------------------------------------ result
+    def finish(self) -> "Timeline":
+        n = len(self.P)
+        P = np.array([self.start] + self.P, float).reshape(-1, 3)
+        d = np.linalg.norm(np.diff(P, axis=0), axis=1)
+        V = np.array(self.V, float)
+        A = np.array(self.A, float)
+        D = np.array(self.D, float)
+        # look-ahead like the planner (square corner velocity), without the minimum cruise ratio
+        J = np.zeros(n + 1)
+        if n > 1:
+            u = np.diff(P, axis=0) / np.maximum(d, 1e-12)[:, None]
+            c = np.clip(-(u[1:] * u[:-1]).sum(1), -1.0, 1.0)
+            s = np.sqrt(0.5 * (1.0 - c))
+            jd = self.lim["square_corner_velocity"] ** 2 * (math.sqrt(2.0) - 1.0) / self.lim["max_accel"]
+            with np.errstate(divide="ignore"):
+                v2 = np.where(s < 1.0 - 1e-9, s / np.maximum(1.0 - s, 1e-9) * jd * np.minimum(A[1:], A[:-1]), np.inf)
+            v2 = np.minimum(v2, np.minimum(V[1:], V[:-1]) ** 2)
+            v2[(d[1:] < 1e-9) | (d[:-1] < 1e-9)] = 0.0
+            J[1:n] = v2
+        v = J.tolist()
+        grow = (2.0 * A * d).tolist()
+        for i in range(n):
+            w = v[i] + grow[i]
+            if w < v[i + 1]:
+                v[i + 1] = w
+        for i in range(n - 1, -1, -1):
+            w = v[i + 1] + grow[i]
+            if w < v[i]:
+                v[i] = w
+        v = np.array(v)
+        v0, v1 = np.sqrt(v[:-1]), np.sqrt(v[1:])
+        vc = np.sqrt(np.minimum(V ** 2, 0.5 * (v[:-1] + v[1:]) + A * d))
+        vc = np.maximum(vc, np.maximum(v0, v1))
+        da, dd = (vc ** 2 - v0 ** 2) / (2 * A), (vc ** 2 - v1 ** 2) / (2 * A)
+        dur = (vc - v0) / A + (vc - v1) / A + np.maximum(d - da - dd, 0.0) / np.maximum(vc, 1e-9)
+        still = d < 1e-9
+        dur[still] = D[still]
+        v0[still] = vc[still] = v1[still] = 0.0
+        t1 = np.cumsum(dur)
+        total = float(t1[-1]) if n else 0.0
+
+        def t_of(seg: int) -> float:                 # time at which segment `seg` begins
+            return 0.0 if seg <= 0 else float(t1[min(seg, n) - 1])
+
+        steps = [{"label": s["label"], "phase": s["phase"], "t": round(t_of(s["seg"]), 3)} for s in self.steps]
+        return Timeline(P=P, t1=t1, trap=np.column_stack([v0, vc, v1, A]).astype(np.float32) if n else np.zeros((0, 4), np.float32),
+                        tool=np.array(self.T, np.int8), kind=np.array(self.K, np.uint8), step=np.array(self.S, np.uint16),
+                        steps=steps, probes=[[round(t_of(s), 3), x, y] for s, x, y in self.probes],
+                        heat=[(t_of(s), line) for s, line in self.heat],
+                        path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end))
+
+
+class Timeline:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+    def at(self, t: float) -> dict:
+        """Position, velocity vector, segment, carried tool and step at time t."""
+        n = len(self.t1)
+        if not n:
+            return {"p": self.P[0].copy(), "v": np.zeros(3), "seg": -1, "frac": 0.0, "tool": -1, "step": None, "kind": SEQ}
+        t = min(max(t, 0.0), self.duration)
+        i = min(int(np.searchsorted(self.t1, t, side="right")), n - 1)
+        t0 = float(self.t1[i - 1]) if i else 0.0
+        T = float(self.t1[i]) - t0
+        tau = min(max(t - t0, 0.0), T)
+        a, b = self.P[i], self.P[i + 1]
+        d = float(np.linalg.norm(b - a))
+        v0, vc, v1, acc = (float(x) for x in self.trap[i])
+        if d < 1e-9:
+            s, sd, f = 0.0, 0.0, tau / T if T > 0 else 1.0
+        else:
+            ta, td = (vc - v0) / acc, (vc - v1) / acc
+            if tau < ta:
+                s, sd = v0 * tau + 0.5 * acc * tau * tau, v0 + acc * tau
+            elif tau <= T - td:
+                s, sd = (vc ** 2 - v0 ** 2) / (2 * acc) + vc * (tau - ta), vc
+            else:
+                r = T - tau
+                s, sd = d - (v1 * r + 0.5 * acc * r * r), v1 + acc * r
+            s = min(max(s, 0.0), d)
+            f = s / d
+        tool = int(self.tool[i])
+        if t >= self.duration:
+            f, sd = 1.0, 0.0
+        return {"p": a + (b - a) * f, "v": (b - a) / d * sd if d > 1e-9 else np.zeros(3), "seg": i, "frac": f, "tool": tool,
+                "step": self.steps[int(self.step[i])] if self.steps else None, "kind": int(self.kind[i])}
+
+    def pack(self, extra: dict | None = None) -> bytes:
+        """Binary for the device page: uint32 header length, JSON header (padded to 8 bytes), then
+        t1 float64[n], P float32[3 (n+1)], trapezoid float32[4 n], tool int8[n], kind uint8[n], step uint16[n]."""
+        n = len(self.t1)
+        head = {"n": n, "duration": self.duration, "start_end": self.start_end, "steps": self.steps, "probes": self.probes, **(extra or {})}
+        h = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        h += b" " * (-(len(h) + 4) % 8)
+        return b"".join([struct.pack("<I", len(h)), h, self.t1.astype("<f8").tobytes(), self.P.astype("<f4").tobytes(),
+                         self.trap.astype("<f4").tobytes(), self.tool.tobytes(), self.kind.tobytes(), self.step.astype("<u2").tobytes()])
+
+
+def build(text: str, kin) -> Timeline:
+    """Timeline of a whole G-code file (bed coordinates = world, the bed of v15 is fixed)."""
+    raw = text.splitlines()
+    lines = []
+    for r in raw:
+        s = r.split(";")[0].strip()
+        if s:
+            lines.append(s.upper())
+    b = Builder(kin)
+    gpos = [0.0, 0.0, 10.0]               # G-code position (differs from the head position after a sequence)
+    rel, erel, e_abs, feed, accel = False, False, 0.0, 100.0, None
+    has_start = any(s.startswith(("PRINT_START", "START_PRINT")) for s in lines)
+    started = not has_start
+    wanted = None                         # tool asked for before PRINT_START
+    away = False                          # the head left the print position for a sequence
+    layers = re.search(r"TOTAL_LAYER=(\d+)", text)
+    layers = int(layers.group(1)) if layers else 0
+    layer = 0
+
+    def print_label():
+        t = f" mit T{b.tool}" if b.tool >= 0 else ""
+        return (f"Drucken{t}: Schicht {layer}" + (f"/{layers}" if layers else "")) if layer else f"Drucken{t}"
+
+    def prime_follows(i: int, through_t: bool = False) -> bool:
+        for s in lines[i + 1:i + 40]:
+            if s.startswith("D5X_PRIME_STATION"):
+                return True
+            if re.match(r"(G[0123]\s|PRINT_END|END_PRINT)", s) or (not through_t and re.fullmatch(r"T\d+", s)):
+                return False
+        return False
+
+    for i, s in enumerate(lines):
+        if s.startswith(("G0 ", "G1 ", "G2 ", "G3 ")):
+            w = {k: float(v) for k, v in WORD.findall(s[2:])}
+            if "F" in w:
+                feed = w["F"] / 60.0
+            new = [gpos[k] + w[c] if rel and c in w else w.get(c, gpos[k]) for k, c in enumerate("XYZ")]
+            de = 0.0
+            if "E" in w:
+                de = w["E"] if erel else w["E"] - e_abs
+                e_abs = e_abs + w["E"] if erel else w["E"]
+            xy = "X" in w or "Y" in w
+            if not (xy or "Z" in w):
+                continue
+            if not started:
+                gpos = new
+                continue
+            extrude = de > 0 and (new[0] != gpos[0] or new[1] != gpos[1])
+            if extrude and b.tool < 0:                       # a file without any T: it prints with tool 0
+                b.change(wanted if wanted is not None else 0)
+                away = True
+            if away and (xy or extrude):                 # back from a sequence: above the target first, then down
+                to = gpos if extrude else new
+                b.step("Zurück zum Druckteil", "change")
+                b.leave_station()
+                b.move((to[0], to[1], max(to[2], b.z_safe)), V_TRAVEL, TRAVEL)
+                b.move((to[0], to[1], to[2] if extrude else new[2]), 60.0, TRAVEL)
+                away = False
+                b.step(print_label(), "print")
+                if not extrude:
+                    gpos = new
+                    continue
+            elif away:                                   # only a height: wait for the first XY target
+                gpos = new
+                continue
+            if extrude:
+                if not b.steps or b.steps[-1]["phase"] != "print":
+                    b.step(print_label(), "print")
+                x0, y0, z0 = b.pos
+                b.move(new, feed, PRINT, accel)
+                if b.pos != (x0, y0, z0):
+                    b.path.append((x0, y0, z0, *b.pos, len(b.P) - 1, max(b.tool, 0)))
+                    b.part_top = max(b.part_top, b.pos[2])
+            else:
+                b.move(new, feed, TRAVEL, accel)
+            gpos = new
+            continue
+        if re.fullmatch(r"T\d+", s):
+            t = int(s[1:])
+            if t > 7:
+                continue
+            if not started:
+                wanted = t
+            elif b.change(t):
+                if not prime_follows(i):
+                    b.wipe(10.0, "wipe")
+                away = True
+            continue
+        if s.startswith("D5X_PRIME_STATION"):
+            if not started:
+                continue
+            m = re.search(r"\bTOOL=(\d+)", s)
+            t = int(m.group(1)) if m else max(b.tool, 0)
+            m = re.search(r"\bMM3=([0-9.]+)", s)
+            b.change(t)
+            if b.tool < 0:
+                b.change(0)
+            temp = re.search(r"\bTEMP=([0-9.]+)", s)
+            if temp:                                         # the macro heats the tool it primes
+                b.heat.append((len(b.P), f"M104 T{b.tool} S{temp.group(1)}"))
+            in_start = b.steps and b.steps[-1]["phase"] == "start" and not b.path
+            b.wipe(float(m.group(1)) if m else 10.0, "start" if in_start else "wipe")
+            if in_start:
+                b.start_end = len(b.P)
+            away = True
+            continue
+        if HEAT.match(s):
+            b.heat.append((len(b.P), s))
+        if s.startswith(("PRINT_START", "START_PRINT")):
+            m = re.search(r"\bTOOL=(\d+)", s)
+            tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
+            started = True
+            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0)
+            b.start_end = len(b.P)
+            away = True
+        elif s.startswith(("PRINT_END", "END_PRINT")):
+            if started and b.P:
+                b.end_sequence()
+                b.heat.append((len(b.P), "TURN_OFF_HEATERS"))
+        elif s == "G28" or s.startswith("G28 "):
+            if started and not has_start:
+                b.homing("start")
+                away = True
+        elif s.startswith("G4 "):
+            w = {k: float(v) for k, v in WORD.findall(s[2:])}
+            if started:
+                b.dwell(w.get("P", 0.0) / 1000.0 + w.get("S", 0.0))
+        elif s == "G90":
+            rel = False
+        elif s == "G91":
+            rel = True
+        elif s == "M82":
+            erel = False
+        elif s == "M83":
+            erel = True
+        elif s.startswith("G92"):
+            w = {k: float(v) for k, v in WORD.findall(s[3:])}
+            e_abs = w.get("E", e_abs)
+        elif s.startswith(("M204", "SET_VELOCITY_LIMIT")):
+            m = re.search(r"\bACCEL=([0-9.]+)", s) or (re.search(r"\b[SPT]([0-9.]+)", s[4:]) if s.startswith("M204") else None)
+            if m:
+                accel = float(m.group(1)) or None
+        elif s.startswith("SET_PRINT_STATS_INFO"):
+            m = re.search(r"CURRENT_LAYER=(\d+)", s)
+            if m:
+                layer = int(m.group(1))
+                if b.steps and b.steps[-1]["phase"] == "print":
+                    b.step(print_label(), "print")
+            elif (m := re.search(r"TOTAL_LAYER=(\d+)", s)):
+                layers = int(m.group(1))
+    return b.finish()
+
+
+class Player:
+    """The clock of the playback: simulated seconds, speed factor, pause, jumps."""
+
+    def __init__(self, tl: Timeline, scale: float = 20.0):
+        self.tl, self.scale = tl, float(scale)
+        self.t, self.wall, self.paused = 0.0, time.time(), False
+        self.epoch = 0                    # counts jumps, so that the page snaps instead of gliding
+
+    def now(self) -> float:
+        if self.paused:
+            return self.t
+        return min(self.tl.duration, self.t + (time.time() - self.wall) * self.scale)
+
+    def _rebase(self):
+        self.t, self.wall = self.now(), time.time()
+
+    def set_scale(self, s: float):
+        self._rebase()
+        self.scale = float(s)
+
+    def pause(self):
+        self._rebase()
+        self.paused = True
+
+    def resume(self):
+        if self.paused:
+            self.wall, self.paused = time.time(), False
+
+    def seek(self, t: float):
+        self.t, self.wall = min(max(float(t), 0.0), self.tl.duration), time.time()
+        self.epoch += 1
+
+    def next_step(self, phase: str = "change") -> float | None:
+        """Start time of the next block of steps of one phase after now."""
+        now = self.now()
+        prev = None
+        for s in self.tl.steps:
+            if s["phase"] == phase and prev != phase and s["t"] > now + 0.5:
+                return s["t"]
+            prev = s["phase"]
+        return None
