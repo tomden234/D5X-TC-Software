@@ -1,4 +1,4 @@
-# D5X-TC kinematics: linear hexapod delta head (6 carriages) + 3-PRS bed
+# D5X-TC kinematics: linear delta head (6 arms; 3 carriages in CAD v15, 6 in v12) + bed
 #
 # Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
 #
@@ -14,7 +14,11 @@ Toolhead position: [X, Y, Z, E, A, B, P, Q] (I3 v0.1)
   X Y Z  TCP in machine world coordinates; A B bed angles; P Q head tilt and
   azimuth. A, B, P, Q are registered as extra toolhead axes and are moved
   synchronously with X/Y/Z in the toolhead trapq (trapq_append_axes).
-Steppers: [stepper_a1] .. [stepper_c2] (carriage joint height, world z, mm)
+Steppers: carriage_count 3 (CAD v15, default): [stepper_a] [stepper_b]
+          [stepper_c], one carriage per tower with a parallel arm pair (both
+          arms of a pair have the same joint height while the head is level);
+          carriage_count 6 (CAD v12): [stepper_a1] .. [stepper_c2].
+          Carriage coordinate = carriage joint height, world z, mm.
           [stepper_bed_a] .. [stepper_bed_c] (bed slider: pivot height
           relative to the flat bed, mm)
 """
@@ -70,6 +74,8 @@ def read_geometry_params(cfg):
     D = d5xg.DEFAULTS
     p = {}
     p["tower_angles"] = _floatlist(cfg, "tower_angles", D["tower_angles"], 3)
+    p["towers_center"] = _floatlist(
+        cfg, "towers_center", D["towers_center"], 2)
     for name in ("effector_joints",):
         p[name] = _floatlist(cfg, name, D[name], 12)
     for name in ("effector_cone_axes", "carriage_cone_axes"):
@@ -303,13 +309,29 @@ class D5XKinematics:
         self.bed_fixed = dcfg.getchoice(
             "bed_kinematics", {"3-PRS": False, "fixed": True}, "3-PRS")
         self.head_tilt_enabled = dcfg.getboolean("head_tilt_enabled", True)
-        # Rails: 6 carriages (joint height, world z), 3 bed sliders (pivot
+        # D5X CAD v15: one carriage (= one motor) per tower. The two arms of
+        # a tower share the carriage joint height, which only works for a
+        # level head. carriage_count: 6 keeps the v12 layout (one stepper per
+        # arm, head tilt possible).
+        self.carriage_count = dcfg.getchoice(
+            "carriage_count", {"3": 3, "6": 6}, "3")
+        if self.carriage_count == 3 and self.head_tilt_enabled:
+            raise config.error(
+                "d5x: carriage_count 3 (one carriage per tower) needs"
+                " head_tilt_enabled: False")
+        if self.carriage_count == 3:
+            names = d5xg.CARRIAGE_NAMES
+            self.arm_of_rail = [0, 2, 4]  # first arm of each tower
+        else:
+            names = d5xg.ARM_NAMES
+            self.arm_of_rail = list(range(6))
+        # Rails: carriages (joint height, world z), 3 bed sliders (pivot
         # height relative to the flat bed; position_min/max = slider stroke)
         self.head_rails = [
             stepper.LookupMultiRail(
                 config.getsection("stepper_" + name), need_position_minmax=False
             )
-            for name in d5xg.ARM_NAMES
+            for name in names
         ]
         self.bed_rails = [] if self.bed_fixed else [
             stepper.LookupMultiRail(config.getsection("stepper_bed_" + name))
@@ -325,7 +347,8 @@ class D5XKinematics:
         self.ffi_main, self.ffi_lib = ffi_main, ffi_lib
         self.geo = d5xg.D5XGeometry(params, ffi_main, ffi_lib)
         for idx, rail in enumerate(self.head_rails):
-            rail.setup_itersolve("d5x_carriage_stepper_alloc", self.geo.geom, idx)
+            rail.setup_itersolve("d5x_carriage_stepper_alloc", self.geo.geom,
+                                 self.arm_of_rail[idx])
         for idx, rail in enumerate(self.bed_rails):
             rail.setup_itersolve("d5x_slider_stepper_alloc", self.geo.geom, idx)
         self.rails = self.head_rails + self.bed_rails
@@ -365,13 +388,14 @@ class D5XKinematics:
         # Head home pose: forward kinematics of the carriage endstops
         ends = [r.get_homing_info().position_endstop for r in self.head_rails]
         guess = [0.0, 0.0, max(ends) - 900.0, 0.0, 0.0, 0.0]
-        home, it = self.geo.head_fk(ends, guess)
+        home, it = self.geo.head_fk(self._arm_heights(ends), guess)
         if home is None:
             raise config.error("d5x: carriage position_endstop values have"
                                " no head pose (forward kinematics failed)")
         p_home, q_home = d5xg.head_angles(home[3], home[4])
         if p_home > 0.05 or abs(home[5]) > 0.05:
             hint = self.geo.head_ik(self.geo.pose7(0.0, 0.0, home[2]))
+            hint = [hint[k] for k in self.arm_of_rail]
             raise config.error(
                 "d5x: the carriage position_endstop values describe a tilted"
                 " head (tilt %.3f deg, yaw %.3f deg). For an untilted home"
@@ -394,6 +418,13 @@ class D5XKinematics:
             "klippy:connect", self._handle_connect
         )
         self.set_position([0.0, 0.0, 0.0], "")
+
+    def _arm_heights(self, zc):
+        """Carriage heights -> joint heights of the six arms (the arms of one
+        tower share their carriage)."""
+        if self.carriage_count == 3:
+            return [zc[k // 2] for k in range(6)]
+        return list(zc)
 
     def _handle_connect(self):
         # Register A, B, P, Q as extra toolhead axes (G-code letters)
@@ -452,7 +483,7 @@ class D5XKinematics:
     def calc_position(self, stepper_positions):
         zc = [stepper_positions[rail.get_name()] for rail in self.head_rails]
         cur = self.pose_from_position(self.toolhead.get_position())
-        res, it = self.geo.head_fk(zc, cur[:3] + cur[5:7] + [0.0])
+        res, it = self.geo.head_fk(self._arm_heights(zc), cur[:3] + cur[5:7] + [0.0])
         if res is None:
             # not a set of positions (eg homing distance check): mean height
             return [0.0, 0.0, sum(zc) / len(zc)]

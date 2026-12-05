@@ -37,10 +37,8 @@ def test_example_printer_cfg_options_known():
     assert not unknown, unknown
 
 
-def test_example_matches_defaults():
-    """printer.cfg geometry = I1 defaults in d5x_geometry.DEFAULTS"""
-    D = geometry_module().DEFAULTS
-    cp = read_cfg(ROOT / "config" / "d5x" / "printer.cfg")
+def _check_matches(cfg_name, D):
+    cp = read_cfg(ROOT / "config" / "d5x" / cfg_name)
     sec = dict(cp.items("d5x_kinematics"))
     for key, val in D.items():
         if key not in sec or key.startswith("head_hull"):
@@ -50,6 +48,34 @@ def test_example_matches_defaults():
         ref = val if isinstance(val, list) else [val]
         assert len(cfg_vals) == len(ref), key
         assert max(abs(a - b) for a, b in zip(cfg_vals, ref)) < 1e-9, key
+
+
+def test_example_matches_v12_params():
+    """printer.cfg (archived v12 example) = explicit v12 parameters"""
+    from v12_params import V12_PARAMS
+    _check_matches("printer.cfg", V12_PARAMS)
+
+
+def test_v15_cfg_matches_defaults():
+    """printer_v15.cfg geometry = defaults of d5x_geometry.py (CAD v15)"""
+    _check_matches("printer_v15.cfg", geometry_module().DEFAULTS)
+
+
+def test_v15_cfg():
+    cp = read_cfg(ROOT / "config" / "d5x" / "printer_v15.cfg")
+    assert not sorted(set(cp.options("d5x_kinematics")) - known_options())
+    assert cp.get("d5x_kinematics", "carriage_count") == "3"
+    assert cp.get("d5x_kinematics", "head_tilt_enabled") == "False"
+    assert cp.get("d5x_kinematics", "bed_kinematics") == "fixed"
+    assert float(cp.get("printer", "max_accel")) == 18000
+    assert float(cp.get("d5x_kinematics", "effector_cone_limit")) == 57
+    names = sorted(x for x in cp.sections() if x.startswith("stepper_"))
+    assert names == ["stepper_a", "stepper_b", "stepper_c"]
+    for n in names:
+        assert float(cp.get(n, "rotation_distance")) == 66
+        assert float(cp.get(n, "position_endstop")) <= 1266
+    hull = ROOT / "config" / "d5x" / cp.get("d5x_kinematics", "head_hull_file")
+    assert hull.exists()
 
 
 def test_test_config_options_known():
@@ -74,3 +100,4 @@ def test_delta_fest_cfg():
     assert not [s for s in cp.sections() if s.startswith("stepper_bed")]
     assert float(cp.get("printer", "max_velocity")) == 1000
     assert len([s for s in cp.sections() if s.startswith("stepper_") and not s.startswith("stepper_bed")]) == 6
+    assert cp.get("d5x_kinematics", "carriage_count") == "6"

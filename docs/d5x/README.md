@@ -55,3 +55,9 @@ python scripts/d5x/compare_sim.py out/i3_testpath --plot vergleich.png
 # Läufe mit einem Firmware-Stand bis 6bc9fd12 (jedes set_position setzte das Schrittraster neu an):
 python scripts/d5x/compare_sim.py out/i3_testpath --reanchor-all
 ```
+
+## CAD V15 (2026-12-05, Branch `delta-v15`)
+- Kopf: 3 Wagen/Motoren (je Turm ein Wagen mit paralleler Armpaar), Option `carriage_count: 3` (Standard) mit `[stepper_a]`, `[stepper_b]`, `[stepper_c]`. `carriage_count: 6` bleibt für das alte v12-Layout (`stepper_a1`..`c2`). Mit 3 Wagen ist `head_tilt_enabled: False` Pflicht.
+- Neue Option `towers_center` (x, y): Turmkreis um 0, -20 verschoben. Standardwerte in `d5x_geometry.py` sind jetzt V15 (aus dem Twin, `d5x_soak/firmware`): Arm 540, Gelenkebene 191, Radius 280, Gelenkkegel 57 Grad, Wagenhub 455..1266, Kopfhülle `head_hull_v15.json`.
+- Beispiel: `config/d5x/printer_v15.cfg` (max_accel 18000, Endschalter 1262). Die v12-Beispiele tragen `carriage_count: 6`.
+- Tests: `test/d5x/test_v15_geometry.py`; die Twin-Vergleiche der alten Tests laufen mit `v12_params.py` gegen die archivierte v12-Kippmaschine.

@@ -77,6 +77,16 @@ def geometry_module():
 
 
 def make_geometry(params=None):
+    """Geometry of CAD v12 (6 carriages, archived tilt machine) unless params
+    are given: the legacy tests and tooling compare against the v12 twin."""
+    from v12_params import V12_PARAMS
+    ffi, lib = load_lib()
+    mod = geometry_module()
+    return mod, mod.D5XGeometry(params or dict(V12_PARAMS), ffi, lib)
+
+
+def make_geometry_v15(params=None):
+    """Geometry with the defaults of d5x_geometry.py (CAD v15)."""
     ffi, lib = load_lib()
     mod = geometry_module()
     return mod, mod.D5XGeometry(params or {}, ffi, lib)

@@ -19,42 +19,43 @@ Pose conventions (I3 v0.1):
 
 import math
 
-# Default values: I1 d5x_machine.json schema 1.1.0 (CAD v12, Stand 0112) and
-# the digital twin (DT1/DT2). Cone axes = Hexapod.cone_axes() of the twin
-# (smallest cones around all arm directions of the CAD design poses).
+# Default values: I1 d5x_machine.json (CAD v15, 04.12.2026: 3 carriages, tower
+# circle 20 mm towards the door). Cone axes = Hexapod.cone_axes() of the twin.
 DEFAULTS = {
-    # head (hexapod delta)
+    # head (delta)
     "tower_angles": [210.0, 330.0, 90.0],
-    "carriage_joint_radius": 290.0,
+    "towers_center": [0.0, -20.0],
+    "carriage_joint_radius": 280.0,
     "carriage_joint_tangential_offset": 40.0,
-    "arm_length": 570.0,
-    "joint_plane_height": 185.0,
+    "arm_length": 540.0,
+    "joint_plane_height": 191.0,
     "effector_joints": [
-        -88.791651, 83.791651, -23.791651, -28.791651, 23.791651, -28.791651,
-        88.791651, 83.791651, 65.0, 125.0, -65.0, 125.0,
+        -63.30127, 39.641016, -23.30127, -29.641016,
+        23.30127, -29.641016, 63.30127, 39.641016,
+        40, 80, -40, 80,
     ],
     "effector_cone_axes": [
-        -0.372801352, -0.349569884, 0.85954642,
-        -0.391609807, -0.313642887, 0.865025953,
-        0.391609807, -0.313642887, 0.865025953,
-        0.372801352, -0.349569884, 0.85954642,
-        -0.042608247, 0.337919538, 0.940210042,
-        0.042608247, 0.337919538, 0.940210042,
+        -0.410646107, -0.34866343, 0.84249842,
+        -0.405632407, -0.367464113, 0.83691844,
+        0.405632407, -0.367464113, 0.83691844,
+        0.410646107, -0.34866343, 0.84249842,
+        1.99614678e-05, 0.387713985, 0.921779727,
+        -1.99614678e-05, 0.387713985, 0.921779727,
     ],
     "carriage_cone_axes": [
-        -0.333442277, -0.307155964, 0.891331286,
-        -0.402551055, -0.203328687, 0.892530164,
-        0.402551055, -0.203328687, 0.892530164,
-        0.333442277, -0.307155964, 0.891331286,
-        -0.078841531, 0.494965733, 0.865328225,
-        0.078841531, 0.494965733, 0.865328225,
+        -0.436215758, -0.259840645, 0.861509519,
+        -0.415274192, -0.277564427, 0.86631711,
+        0.415274192, -0.277564427, 0.86631711,
+        0.436215758, -0.259840645, 0.861509519,
+        0.00335481286, 0.525350309, 0.850879426,
+        -0.00335481286, 0.525350309, 0.850879426,
     ],
     "arm_angle_max": 68.0,
-    "effector_cone_limit": 55.0,
+    "effector_cone_limit": 57.0,
     "carriage_cone_limit": 40.0,
     "error_amplification_max": 8.0,
-    "carriage_z_min": 425.0,
-    "carriage_z_max": 1299.0,
+    "carriage_z_min": 455.0,
+    "carriage_z_max": 1266.0,
     # bed (3-PRS)
     "bed_star_joint_radius": 270.0,
     "bed_star_joint_z": -20.0,
@@ -78,15 +79,28 @@ DEFAULTS = {
     # stricter than the body itself. A point hull from the CAD
     # (head_hull_file, scripts/d5x/make_head_hull.py) replaces it.
     "head_hull": [
-        (3.2, 20.6), (6.0, 24.1), (8.0, 30.5), (10.0, 31.2), (12.0, 35.2),
-        (15.0, 75.2), (20.0, 46.5), (25.0, 40.1), (30.0, 46.5), (40.0, 65.4),
-        (60.0, 72.8), (80.0, 75.2), (120.0, 87.7), (160.0, 154.9),
-        (200.0, 154.9), (247.0, 52.5),
+        (3.2, 20.6),
+        (6, 24.0),
+        (8, 30.4),
+        (10, 31.2),
+        (12, 35.2),
+        (15, 68.0),
+        (20, 46.5),
+        (25, 39.2),
+        (30, 62.8),
+        (40, 65.3),
+        (60, 66.0),
+        (80, 66.0),
+        (120, 66.2),
+        (160, 94.9),
+        (200, 52.2),
+        (247, 52.2),
     ],
     "head_hull_points": None,
 }
 
 ARM_NAMES = ["a1", "a2", "b1", "b2", "c1", "c2"]
+CARRIAGE_NAMES = ["a", "b", "c"]  # CAD v15: one carriage per tower
 LEG_NAMES = ["a", "b", "c"]
 
 # Index order of the limit table (kin_d5x.c, enum LIM_*)
@@ -137,7 +151,8 @@ def carriage_xy(params):
         ux, uy = math.cos(phi), math.sin(phi)
         tx, ty = -uy, ux
         s = -1.0 if k % 2 == 0 else 1.0
-        out += [rc * ux + s * pc * tx, rc * uy + s * pc * ty]
+        cx, cy = params.get("towers_center", (0.0, 0.0))
+        out += [cx + rc * ux + s * pc * tx, cy + rc * uy + s * pc * ty]
     return out
 
 
