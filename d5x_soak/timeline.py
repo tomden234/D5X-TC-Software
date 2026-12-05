@@ -3,7 +3,7 @@
 
 The G-code of the slicer only says "PRINT_START", "T3", "D5X_PRIME_STATION"; what the machine does for these
 lives in the printer's macros. Here they are written out as motion on the CAD v15 positions (docks and cleaning
-station of the machine file): homing, self test, tool offset calibration of all tools, bed probing, every tool
+station of the machine file): homing, self test, tool offset calibration of the tools the file uses, bed probing, every tool
 change, purge and wipe, print end. The choreography is an assumption until the macros of the real printer are
 taught (anteach): see SEQUENCE_NOTES.
 
@@ -28,7 +28,7 @@ WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
 SEQUENCE_NOTES = (
-    "Werkzeugversatz: jedes Werkzeug tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
+    "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster in einem Raster, Punktabstand 60 mm.",
     "Dock: gerade in y von der Anfahrlinie zum Dockplatz und zurück, 20 mm/s (Makro _TOOLCHANGE, dock_f 1200).",
     "Reinigung: Bahn der Teiledatei (cleaning_station.path), Spülmenge aus D5X_PRIME_STATION MM3.",
@@ -88,6 +88,7 @@ class Builder:
         self.heat: list = []                # (segment index, line)
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
         self.start_end = 0                  # segment index at which the start sequence ends
+        self.cal_tools: list = []           # tools whose offset the start sequence calibrates
 
     # ------------------------------------------------------------------ basics
     def step(self, label: str, phase: str):
@@ -241,9 +242,12 @@ class Builder:
         for p in self.station[2:]:
             self.move(p, V_WIPE)
 
-    def offsets(self):
-        for t in sorted(self.docks):
-            pre = f"Kalibrierung Werkzeugversatz {t + 1}/{len(self.docks)}: "
+    def offsets(self, tools):
+        """Offset calibration of the given tools only (those the print file uses)."""
+        self.cal_tools = sorted(t for t in set(tools) if t in self.docks)
+        which = ", ".join(f"T{t}" for t in self.cal_tools)
+        for k, t in enumerate(self.cal_tools, 1):
+            pre = f"Kalibrierung Werkzeugversatz {k}/{len(self.cal_tools)} ({which}): "
             self.change_cal(t, pre)
             self.step(f"{pre}T{t} Höhe antasten", "start")
             self.move((0.0, 0.0, 60.0))
@@ -277,17 +281,19 @@ class Builder:
             self.probes.append((len(self.P), x, y))
             self.move((x, y, 6.0), 30.0)
 
-    def start_sequence(self, tool: int, wipe_mm3: float | None):
-        """PRINT_START: wipe_mm3 = None when the file itself calls D5X_PRIME_STATION next."""
+    def start_sequence(self, tool: int, wipe_mm3: float | None, used=()):
+        """PRINT_START: wipe_mm3 = None when the file itself calls D5X_PRIME_STATION next; used = the further
+        tools of the file (the start tool is always calibrated)."""
         self.dock_tool("start")
         self.homing("start")
         self.self_test()
         self.step("Aufheizen: Bett und Kammer", "start")
         self.move((0.0, 0.0, 200.0))
         self.dwell(20.0)
-        self.offsets()
-        self.dock_tool("start", "Kalibrierung abgeschlossen: ")
-        self.pick_tool(tool, "start", "Druckwerkzeug: ")
+        self.offsets({tool, *used})
+        if self.tool != tool:                          # else the start tool was calibrated last and stays on the head
+            self.dock_tool("start", "Kalibrierung abgeschlossen: ")
+            self.pick_tool(tool, "start", "Druckwerkzeug: ")
         self.wipe(0.0, "start", "Vor der Bettmessung ")
         self.step("Bettmessung: Anfahrt", "start")
         self.leave_station((0.0, -120.0, 20.0))
@@ -356,7 +362,8 @@ class Builder:
                         tool=np.array(self.T, np.int8), kind=np.array(self.K, np.uint8), step=np.array(self.S, np.uint16),
                         steps=steps, probes=[[round(t_of(s), 3), x, y] for s, x, y in self.probes],
                         heat=[(t_of(s), line) for s, line in self.heat],
-                        path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end))
+                        path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
+                        cal_tools=list(self.cal_tools))
 
 
 class Timeline:
@@ -399,11 +406,25 @@ class Timeline:
         """Binary for the device page: uint32 header length, JSON header (padded to 8 bytes), then
         t1 float64[n], P float32[3 (n+1)], trapezoid float32[4 n], tool int8[n], kind uint8[n], step uint16[n]."""
         n = len(self.t1)
-        head = {"n": n, "duration": self.duration, "start_end": self.start_end, "steps": self.steps, "probes": self.probes, **(extra or {})}
+        head = {"n": n, "duration": self.duration, "start_end": self.start_end, "steps": self.steps, "probes": self.probes,
+                "cal_tools": self.cal_tools, **(extra or {})}
         h = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         h += b" " * (-(len(h) + 4) % 8)
         return b"".join([struct.pack("<I", len(h)), h, self.t1.astype("<f8").tobytes(), self.P.astype("<f4").tobytes(),
                          self.trap.astype("<f4").tobytes(), self.tool.tobytes(), self.kind.tobytes(), self.step.astype("<u2").tobytes()])
+
+
+def used_tools(lines: list[str]) -> set[int]:
+    """Tools the file asks for after PRINT_START: T<n> and D5X_PRIME_STATION TOOL=<n> (lines: upper case, no comments)."""
+    used, started = set(), False
+    for s in lines:
+        if s.startswith(("PRINT_START", "START_PRINT")):
+            started = True
+        elif started:
+            m = re.fullmatch(r"T(\d+)", s) or (re.search(r"\bTOOL=(\d+)", s) if s.startswith("D5X_PRIME_STATION") else None)
+            if m and int(m.group(1)) <= 7:
+                used.add(int(m.group(1)))
+    return used
 
 
 def build(text: str, kin) -> Timeline:
@@ -518,7 +539,7 @@ def build(text: str, kin) -> Timeline:
             m = re.search(r"\bTOOL=(\d+)", s)
             tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
             started = True
-            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0)
+            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0, used_tools(lines))
             b.start_end = len(b.P)
             away = True
         elif s.startswith(("PRINT_END", "END_PRINT")):

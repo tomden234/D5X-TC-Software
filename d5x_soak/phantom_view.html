@@ -6,10 +6,10 @@
 <title>D5X Phantom-Drucker</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--bg:#eef0f2;--panel:#ffffff;--panel2:#f4f5f7;--line:#dfe2e6;--text:#1f2226;--muted:#575d66;--accent:#007a33;--accent-ink:#ffffff;
+:root{color-scheme:light;--bg:#eef0f2;--panel:#ffffff;--panel2:#f4f5f7;--line:#dfe2e6;--text:#1f2226;--muted:#575d66;--accent:#007a33;--accent-ink:#ffffff;
   --warn:#8a5000;--bad:#b3261e;--stage1:#fbfcfd;--stage2:#d5d9de;--chip:rgba(255,255,255,.92);--top:#2b2e33;--top-ink:#f2f3f4;
   --p-start:#2f62b5;--p-change:#a85708;--p-wipe:#7a45b0;--p-print:#00742f;--p-end:#575e67}
-:root[data-theme="dark"]{--bg:#17181a;--panel:#222427;--panel2:#2b2e32;--line:#383b41;--text:#eceef0;--muted:#a6acb5;--accent:#2ec866;--accent-ink:#06220f;
+:root[data-theme="dark"]{color-scheme:dark;--bg:#17181a;--panel:#222427;--panel2:#2b2e32;--line:#383b41;--text:#eceef0;--muted:#a6acb5;--accent:#2ec866;--accent-ink:#06220f;
   --warn:#f0a040;--bad:#ef6a60;--stage1:#34373d;--stage2:#141517;--chip:rgba(38,40,44,.92);--top:#101113;--top-ink:#e8eaec}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13.5px/1.4 'Segoe UI',system-ui,sans-serif}
@@ -20,7 +20,8 @@ header .logo{font-weight:700;letter-spacing:.02em;white-space:nowrap}
 header .logo b{color:var(--accent)}
 header .tab{align-self:stretch;display:flex;align-items:center;border-bottom:2px solid var(--accent);font-weight:600}
 header .sim{margin-left:auto;font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header button{background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:3px 10px;color:inherit;white-space:nowrap}
+header select{font:inherit;cursor:pointer;background:var(--top);border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:3px 6px;color:inherit}
+option{background:var(--panel);color:var(--text)}
 main{display:grid;grid-template-columns:minmax(0,1fr) 372px;min-height:0}
 #left{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
 #stage{position:relative;overflow:hidden;min-height:0;background:radial-gradient(120% 90% at 50% 35%,var(--stage1),var(--stage2))}
@@ -35,6 +36,8 @@ canvas#c.drag{cursor:grabbing}
 #viewpanel{position:absolute;right:12px;top:52px;padding:10px 14px;display:none;z-index:3}
 #viewpanel.open{display:block}
 #viewpanel label{display:flex;gap:8px;align-items:center;padding:3px 0;white-space:nowrap}
+#camsel{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;color:inherit;cursor:pointer}
+label[for=camsel]{margin-bottom:5px;padding-bottom:8px!important;border-bottom:1px solid var(--line)}
 #viewpanel button{margin-top:6px;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 #views{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:flex;gap:2px;padding:3px;max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center}
 #views button,.seg button{border:0;background:transparent;border-radius:7px;padding:5px 11px;white-space:nowrap}
@@ -113,7 +116,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 <header>
   <span class="logo"><b>D5X</b>-TC</span><span class="tab">Gerät</span><span>Phantom-Drucker</span>
   <span class="sim">Nur Simulation im Digital Twin: kein echter Drucker, nichts wird geheizt oder extrudiert</span>
-  <button id="theme">Hell / Dunkel</button>
+  <select id="theme" title="Darstellung" aria-label="Darstellung"><option value="system">Darstellung: wie Windows</option><option value="light">Darstellung: Hell</option><option value="dark">Darstellung: Dunkel</option></select>
 </header>
 <main>
 <section id="left">
@@ -123,6 +126,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div id="stepcard" class="chip"><span id="phase">Bereit</span><div id="steptext">Warte auf einen Druckauftrag</div><div id="stepnext"></div></div>
     <button id="viewbtn" class="chip">Anzeige ▾</button>
     <div id="viewpanel" class="chip">
+      <label for="camsel">Kamera <select id="camsel"><option value="auto">Auto (folgt dem Geschehen)</option><option value="bett">fest: Druckbett</option><option value="gesamt">fest: Gesamt</option><option value="docks">fest: Docks</option><option value="station">fest: Station</option><option value="kopf">fest: Kopf (fährt mit)</option><option value="frei" hidden>frei (Maus)</option></select></label>
       <label><input type="checkbox" id="showShell"> Wände und Türen</label>
       <label><input type="checkbox" id="showFrame" checked> Rahmen und Türme</label>
       <label><input type="checkbox" id="showEquip" checked> Elektronik und Filamentbox</label>
@@ -139,7 +143,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
   <div id="scrubbox">
     <div id="scrub" title="Klicken springt an diese Stelle"><canvas></canvas><div id="head"></div></div>
     <div id="scrubinfo"><span id="tnow">–</span>
-      <span><i style="background:var(--p-start)"></i>Start und Kalibrierung<i style="background:var(--p-print)"></i>Drucken<i style="background:var(--p-change)"></i>Werkzeugwechsel<i style="background:var(--p-wipe)"></i>Reinigen</span>
+      <span><i style="background:var(--p-start)"></i><span id="calleg">Start und Kalibrierung</span><i style="background:var(--p-print)"></i>Drucken<i style="background:var(--p-change)"></i>Werkzeugwechsel<i style="background:var(--p-wipe)"></i>Reinigen</span>
       <span id="tend">–</span></div>
   </div>
 </section>
@@ -189,14 +193,16 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d);
 function dur(s) { s = Math.max(0, Math.round(s)); const h = s / 3600 | 0, m = s % 3600 / 60 | 0; return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + (s % 60) + ' s' : s + ' s'; }
-// theme and layout: ?theme=hell|dunkel, ?layout=rechts|links|unten
+// theme and layout: ?theme=system|hell|dunkel, ?layout=rechts|links|unten
 const store = {get: k => { try { return localStorage.getItem(k); } catch (x) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (x) {} }};
-const qt = {hell: 'light', dunkel: 'dark', light: 'light', dark: 'dark'}[Q.get('theme')];
-let theme = qt || store.get('d5x.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-function setTheme(t) { theme = t; document.documentElement.dataset.theme = t; scrubDirty = true; }
-let scrubDirty = true;
-setTheme(theme);
-$('theme').onclick = () => { setTheme(theme === 'dark' ? 'light' : 'dark'); store.set('d5x.theme', theme); };
+const qt = {system: 'system', hell: 'light', dunkel: 'dark', light: 'light', dark: 'dark'}[Q.get('theme')];
+const winDark = matchMedia('(prefers-color-scheme: dark)');
+let themeWish = qt || store.get('d5x.theme'), theme = 'light', scrubDirty = true;   // wish: system (follows Windows) | light | dark
+if (themeWish !== 'light' && themeWish !== 'dark') themeWish = 'system';
+function applyTheme() { theme = themeWish === 'system' ? (winDark.matches ? 'dark' : 'light') : themeWish; document.documentElement.dataset.theme = theme; $('theme').value = themeWish; scrubDirty = true; }
+applyTheme();
+winDark.addEventListener('change', applyTheme);
+$('theme').onchange = e => { themeWish = e.target.value; store.set('d5x.theme', themeWish); applyTheme(); };
 if (Q.get('layout')) document.documentElement.dataset.layout = Q.get('layout');
 // ------------------------------------------------------------------ math (column-major 4x4)
 const M = {
@@ -463,8 +469,12 @@ const PRESETS = {
   kopf: {tgt: null, dist: 520, yaw: -1.25, pitch: 0.30}};
 const cam = {tgt: [0, -40, 115], dist: 960, yaw: -1.32, pitch: 0.50};
 let view = 'auto', gliding = true, autoWant = 'bett';
-function setView(v) { if (!(v in PRESETS) && v !== 'auto') v = 'auto'; view = v; gliding = true; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
-$('views').addEventListener('click', e => { const v = e.target.dataset.v; if (v) setView(v); });
+const isView = v => v === 'auto' || (v !== 'prozess' && Object.prototype.hasOwnProperty.call(PRESETS, v));
+function showView(v) { document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('camsel').value = v; }
+function setView(v) { if (!isView(v) && v !== 'prozess') v = 'auto'; view = v; gliding = true; showView(v); }
+function chooseView(v) { setView(v); store.set('d5x.view', view); }     // the user's setting, kept across reloads
+$('views').addEventListener('click', e => { const v = e.target.dataset.v; if (v) chooseView(v); });
+$('camsel').onchange = e => chooseView(e.target.value);
 function autoView(s) {       // bed while printing; the wider frame while tools are changed, cleaned or calibrated
   if (!tl || !s) return 'bett';
   const st = tl.steps[s.step];
@@ -487,7 +497,7 @@ function camStep(dt, tcp, s) {
   if (view !== 'auto' && Math.abs(dy) < 0.002 && Math.abs(p.dist * narrow - cam.dist) < 1 && Math.abs(tgt[2] - cam.tgt[2]) < 0.5) gliding = false;
 }
 function eye() { const cp = Math.cos(cam.pitch); return [cam.tgt[0] + cam.dist * cp * Math.cos(cam.yaw), cam.tgt[1] + cam.dist * cp * Math.sin(cam.yaw), cam.tgt[2] + cam.dist * Math.sin(cam.pitch)]; }
-function hands() { if (view !== 'kopf') { gliding = false; document.querySelectorAll('#views button').forEach(b => b.classList.remove('on')); view = 'frei'; } }
+function hands() { if (view !== 'kopf') { gliding = false; view = 'frei'; showView(view); } }      // moved by hand: not saved
 function pan(dx, dy) { const s = cam.dist * 0.0012, r = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0];
   const u = [-Math.sin(cam.pitch) * Math.cos(cam.yaw), -Math.sin(cam.pitch) * Math.sin(cam.yaw), Math.cos(cam.pitch)];
   for (let i = 0; i < 3; i++) cam.tgt[i] += (-dx * r[i] + dy * u[i]) * s; }
@@ -601,6 +611,7 @@ function frame(tn) {
     slow = f < 28 ? slow + 1 : 0; if (slow > 3 && dprCap > 1) dprCap = 1; }
   requestAnimationFrame(frame);
 }
+const toolNames = a => (a || []).map(i => 'T' + i).join(', ');
 function ui(s, tcp, carried) {
   toolTiles(carried);
   setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(s ? s.speed : 0, 0));
@@ -609,10 +620,11 @@ function ui(s, tcp, carried) {
   if (checking) { ph = ['Prüfung', '--p-start']; text = 'Der Twin prüft die Datei und berechnet den Ablauf …'; }
   else if (s) {
     const st = tl.steps[s.step];
-    if (st) { ph = PHASES[st.phase]; text = st.label; const n = tl.steps.slice(s.step + 1).find(x => x.phase !== st.phase || st.phase !== 'print'); next = n ? 'Danach: ' + n.label : ''; }
+    if (st) { ph = PHASES[st.phase]; if (st.label.startsWith('Kalibrierung Werkzeugversatz')) ph = ['Kalibrierung ' + toolNames(tl.cal_tools), ph[1]]; text = st.label; const n = tl.steps.slice(s.step + 1).find(x => x.phase !== st.phase || st.phase !== 'print'); next = n ? 'Danach: ' + n.label : ''; }
     if (s.t >= tl.duration) { ph = ['Fertig', '--p-print']; text = 'Ablauf beendet'; next = 'Klick in die Zeitleiste spielt ab dort erneut'; }
     else if (last.state === 'cancelled') { ph = ['Abgebrochen', '--p-end']; next = ''; }
   }
+  setText('calleg', 'Start und Kalibrierung' + (tl && tl.cal_tools && tl.cal_tools.length ? ' (Versatz ' + toolNames(tl.cal_tools) + ')' : ''));
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')'; setText('steptext', text); setText('stepnext', next);
   const p = s ? s.t / tl.duration : (last ? last.progress : 0) || 0;
   setHTML($('pct'), Math.floor(100 * p + 1e-6) + '<small> %</small>'); $('progbar').style.width = (100 * p).toFixed(2) + '%';
@@ -621,8 +633,8 @@ function ui(s, tcp, carried) {
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
-window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, step: () => shown.s && tl.steps[shown.s.step].label};
-setView(Q.get('ansicht') || 'auto');
+window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
 startModel();
