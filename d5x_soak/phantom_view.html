@@ -623,7 +623,9 @@ function ui(s, tcp, carried) {
 // handle for the headless probe (tools/ui_probe.py)
 window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, step: () => shown.s && tl.steps[shown.s.step].label};
 setView(Q.get('ansicht') || 'auto');
-loadModel().catch(x => $('load').textContent = 'Modell nicht geladen: ' + x.message);
+// retries: the service may still be starting or building the display model
+function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
+startModel();
 poll(); requestAnimationFrame(frame);
 </script>
 </body>

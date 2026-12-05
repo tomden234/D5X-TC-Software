@@ -388,10 +388,12 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0):
 
     app.state.model_bytes = model_bytes
 
+    view_html = VIEW.read_text(encoding="utf-8")   # read once: page and routes of a running service always match
+
     @app.get("/", response_class=HTMLResponse)
     def index():
         """The device page: 3D twin of the printer, the whole job as motion, status and temperatures."""
-        return VIEW.read_text(encoding="utf-8")
+        return view_html
 
     @app.get("/auftraege", response_class=HTMLResponse)
     def jobs_page():
