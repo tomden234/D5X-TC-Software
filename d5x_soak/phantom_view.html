@@ -353,6 +353,9 @@ async function loadModel() {
     const idx = new Uint32Array(buf.slice(o, o + 12 * b.nf)); const m = H.materials[b.mat];
     return {...meshVAO(pos, nrm, idx), layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]]}; });
   model = H; $('load').style.display = 'none'; buildLabels();
+  if (H.cad === 'stick') { const w = document.createElement('div'); w.textContent = 'CAD-Modell nicht gefunden: nur vereinfachte Darstellung ohne Rahmen und Kopf';
+    w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px';
+    document.body.appendChild(w); }
 }
 // ------------------------------------------------------------------ job data: timeline and printed lines
 let tl = null, part = {vao: null, n: 0, seg: null}, loading = '', retry = 0;

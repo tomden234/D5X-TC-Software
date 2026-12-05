@@ -235,7 +235,16 @@ def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: floa
 
 
 def default_cache_dir() -> Path:
-    base = os.environ.get("D5X_TWIN_CACHE") or os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~/.cache")), "d5x_twin")
+    """D5X_TWIN_CACHE, else the folder d5x-twin-cache beside the repository if it holds a converted CAD,
+    else %LOCALAPPDATA%. A packaged (MSIX) app redirects its writes there into a private folder, so a cache
+    converted from such an app is invisible to the service that Windows or the slicer starts."""
+    base = os.environ.get("D5X_TWIN_CACHE")
+    if not base:
+        beside = Path(__file__).resolve().parents[2] / "d5x-twin-cache"
+        if (beside / "geometry" / "v15" / "report.json").exists():
+            base = beside
+        else:
+            base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~/.cache")), "d5x_twin")
     return Path(base) / "geometry" / "v15"
 
 
