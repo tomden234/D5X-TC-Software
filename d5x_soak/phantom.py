@@ -771,7 +771,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     @app.get("/server/files/gcodes/{path:path}")
     def gcodes_file(path: str):
         """A stored file, or the preview picture inside it (.thumbs/<file>-<w>x<h>.png)."""
-        m = re.fullmatch(r"\.thumbs/([^/\]+)-(\d+)x(\d+)\.png", path)
+        m = re.fullmatch(r"\.thumbs/([^/]+)-(\d+)x(\d+)\.png", path)
         name = Path((m.group(1) if m else path).replace("\\", "/")).name
         f = ph.gdir / name
         if not f.is_file():
