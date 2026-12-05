@@ -91,7 +91,7 @@ const char *STEP_TEXT[AnteachDialog::S_COUNT] = {
     "Home the printer at the printer (Mainsail or display) with the hand on the emergency stop. "
     "The assistant does not home by itself, it only checks.",
     "Park the bed (D5X_PARK_BED) and set the head to 0 deg at the printer (tilt mode off). The assistant only checks.",
-    "Move the head radially at 0 deg to the dock (bed in park pose), dock slowly, centre the nozzle tip on the mark with "
+    "Move the head straight along Y to the dock (bed in park pose), dock slowly, centre the nozzle tip on the mark with "
     "the jog buttons and take over the position. Retract before going to the next dock.",
     "Enter the coordinates of the purge position (waste chute) or take the placeholder, move there, correct with the "
     "jog buttons and take over the position.",

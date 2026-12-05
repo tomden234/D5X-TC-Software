@@ -128,9 +128,9 @@ static const std::unordered_map<std::string, const char *> &german_table()
          "referenziert nicht selbst, er prüft nur."},
         {"Park the bed (D5X_PARK_BED) and set the head to 0 deg at the printer (tilt mode off). The assistant only checks.",
          "Bett am Drucker in die Parkpose fahren (D5X_PARK_BED), Kopf 0°, Kippmodus aus. Der Assistent prüft nur."},
-        {"Move the head radially at 0 deg to the dock (bed in park pose), dock slowly, centre the nozzle tip on the mark with "
+        {"Move the head straight along Y to the dock (bed in park pose), dock slowly, centre the nozzle tip on the mark with "
          "the jog buttons and take over the position. Retract before going to the next dock.",
-         "Kopf radial mit 0° zum Dock fahren (Bett in Parkpose), langsam andocken, Düsenspitze mit den Tipptasten mittig "
+         "Kopf gerade in Y-Richtung zum Dock fahren (Bett in Parkpose), langsam andocken, Düsenspitze mit den Tipptasten mittig "
          "über die Markierung setzen und Position übernehmen. Vor dem nächsten Dock zurückziehen."},
         {"Enter the coordinates of the purge position (waste chute) or take the placeholder, move there, correct with the "
          "jog buttons and take over the position.",

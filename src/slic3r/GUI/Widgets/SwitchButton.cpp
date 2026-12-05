@@ -335,7 +335,8 @@ namespace {
 // D5X: the labels of the segmented control; the third one names developer mode while it is on.
 std::vector<wxString> d5x_mode_labels(bool dev_mode)
 {
-    return {_L("Simple"), _L("Advanced"), dev_mode ? _L("Developer") : _L("Expert")};
+    return {_L_CONTEXT("Simple", "Settings Mode"), _L_CONTEXT("Advanced", "Settings Mode"),
+            dev_mode ? _L_CONTEXT("Developer", "Settings Mode") : _L_CONTEXT("Expert", "Settings Mode")};
 }
 }
 #endif

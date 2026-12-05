@@ -63,10 +63,10 @@ MachineNominal MachineNominal::builtin()
 {
     MachineNominal m;
     m.schema_version = "1.1.0";
-    m.machine        = "D5X-TC v12";
-    m.source         = "built-in copy of I1 (CAD v12 Stand 0112)";
+    m.machine        = "D5X-TC v15";
+    m.source         = "built-in copy of I1 (CAD v15 Stand 0412)";
     for (int t = 0; t < 8; ++t) {
-        m.docks[t].tip    = {-175.0 + 50.0 * t, -311.5, 520.0};
+        m.docks[t].tip    = {-175.0 + 50.0 * t, -281.5, 520.0};
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
     return m;
@@ -143,8 +143,8 @@ AnteachData AnteachData::defaults(const MachineNominal &m)
         p.nominal_source  = m.docks[t].source;
         d.points.push_back(p);
     }
-    // Prime station (R1-F3): no CAD position yet (D1-F8: "kommen spaeter", coordinates + anteach).
-    // Placeholders = AP9 macro _PRIME_STATION (prime 0/-240/30, wipe stroke +30 mm in X).
+    // Cleaning station of CAD v15 (I1 cleaning_station: y -285, chute x -125, lip -74.5, wipers -46 / -14,
+    // wipe height 22 mm). Design values, not measured: every point is anteached on the real printer.
     auto add = [&d](const char *id, PointKind k, Vec3 p, const char *src) {
         AnteachPoint a;
         a.id              = id;
@@ -154,15 +154,15 @@ AnteachData AnteachData::defaults(const MachineNominal &m)
         a.nominal_source  = src;
         d.points.push_back(a);
     };
-    add("purge", PointKind::purge, {0.0, -240.0, 30.0}, "placeholder = AP9 _PRIME_STATION prime_x/y/z (assumed)");
-    add("wiper_start", PointKind::wiper_start, {10.0, -240.0, 30.0}, "placeholder next to the purge position (assumed)");
-    add("wiper_end", PointKind::wiper_end, {40.0, -240.0, 30.0}, "placeholder, AP9 wipe stroke 30 mm (assumed)");
+    add("purge", PointKind::purge, {-125.0, -285.0, 30.0}, "CAD v15: above the purge chute");
+    add("wiper_start", PointKind::wiper_start, {-46.0, -285.0, 23.0}, "CAD v15: first wiper");
+    add("wiper_end", PointKind::wiper_end, {-14.0, -285.0, 23.0}, "CAD v15: second wiper");
     add("cal_ref", PointKind::calibration, {0.0, 0.0, 10.0}, "placeholder: reference mark 10 mm above the bed centre (assumed)");
-    // AP13: more points of the prime station (eject = "purge"); same placeholder area, all assumed
-    add("prime_in", PointKind::station, {0.0, -240.0, 40.0}, "placeholder above the eject position (AP13, assumed)");
-    add("bin_check", PointKind::station, {0.0, -240.0, 35.0}, "placeholder for looking into the chute (AP13, assumed)");
-    add("brush_start", PointKind::station, {-10.0, -240.0, 30.0}, "placeholder brass brush (AP13, assumed, optional)");
-    add("brush_end", PointKind::station, {-40.0, -240.0, 30.0}, "placeholder brass brush (AP13, assumed, optional)");
+    // AP13: more points of the prime station (eject = "purge")
+    add("prime_in", PointKind::station, {-125.0, -285.0, 40.0}, "CAD v15: above the eject position");
+    add("bin_check", PointKind::station, {-125.0, -285.0, 35.0}, "CAD v15: for looking into the chute (assumed height)");
+    add("brush_start", PointKind::station, {-74.5, -285.0, 23.0}, "CAD v15: chute lip");
+    add("brush_end", PointKind::station, {-100.0, -285.0, 23.0}, "CAD v15: end of the lip stroke");
     d.created = d.updated = now_iso8601();
     return d;
 }

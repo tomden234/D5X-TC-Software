@@ -102,7 +102,8 @@ SampleClass classify(const TwinVerdict &v, const Segment &seg, const MachineNomi
 bool in_dock_zone(const Vec3 &p, int tool, const MachineNominal &m, const SafetyLimits &lim);
 // Dock whose zone contains p, or -1.
 int dock_zone_of(const Vec3 &p, const MachineNominal &m, const SafetyLimits &lim);
-// Radial approach point of a dock tip (R1-F8): tip moved towards the bed centre by docks.safe_dx.
+// Approach point of a dock tip (CAD v15): straight in front of the dock, docks.safe_dx towards the middle (+Y).
+// A radial approach would cross the neighbouring docks.
 Vec3 dock_approach_point(const Vec3 &tip, const MachineNominal &m);
 
 // --- planning (pure functions; `current` = commanded TCP from toolhead.position)

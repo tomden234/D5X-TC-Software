@@ -44,7 +44,7 @@ struct MachineNominal
     };
     std::array<Dock, 8> docks{};
     double              dock_pitch{50.0};
-    double              dock_safe_dx{125.0}; // radial approach distance (I1 docks.safe_dx, R1-F8)
+    double              dock_safe_dx{125.0}; // approach distance in +Y (I1 docks.safe_dx, CAD v15)
     double              chamber_temp_max{55.0};
 
     // Values of I1 1.0.0/1.1.0 (CAD v12 Stand 0112) for when the file cannot be read.

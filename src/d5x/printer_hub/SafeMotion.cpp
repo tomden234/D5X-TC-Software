@@ -86,7 +86,7 @@ bool in_dock_zone(const Vec3 &p, int t, const MachineNominal &m, const SafetyLim
     if (t < 0 || t > 7)
         return false;
     const Vec3 &d = m.docks[t].tip;
-    // The dock row lies at negative y (front, R1-F8 radial approach from the bed centre); "out" = towards the frame.
+    // The dock row lies at negative y (front, v15 approach straight along Y); "out" = towards the frame.
     const double dy_out = d[1] <= 0 ? lim.dock_zone_y_out : lim.dock_zone_y_in;
     const double dy_in  = d[1] <= 0 ? lim.dock_zone_y_in : lim.dock_zone_y_out;
     return std::abs(p[0] - d[0]) <= lim.dock_zone_half_x && p[1] >= d[1] - dy_out && p[1] <= d[1] + dy_in &&
@@ -103,11 +103,8 @@ int dock_zone_of(const Vec3 &p, const MachineNominal &m, const SafetyLimits &lim
 
 Vec3 dock_approach_point(const Vec3 &tip, const MachineNominal &m)
 {
-    const double r = std::hypot(tip[0], tip[1]);
-    if (r < 1e-6)
-        return tip;
-    const double s = std::max(0.0, r - m.dock_safe_dx) / r;
-    return {tip[0] * s, tip[1] * s, tip[2]};
+    // v15: the dock row is a straight line, the head enters every dock straight along Y
+    return {tip[0], tip[1] + (tip[1] <= 0 ? m.dock_safe_dx : -m.dock_safe_dx), tip[2]};
 }
 
 SampleClass classify(const TwinVerdict &v, const Segment &seg, const MachineNominal &m, const SafetyLimits &lim, std::string *why)
@@ -180,7 +177,7 @@ MovePlan plan_approach(const AnteachPoint &p, const Vec3 &cur, const MachineNomi
         return plan;
     }
     if (p.kind == PointKind::dock) {
-        // R1-F8 / AP9 _TOOLCHANGE: to the dock height, then to the radial approach point (head 0 deg, bed parked)
+        // R1-F8 / AP9 _TOOLCHANGE: to the dock height, then to the approach point (head 0 deg, bed parked)
         const Vec3 a  = dock_approach_point(p.target(), m);
         const Vec3 up = {cur[0], cur[1], a[2]};
         add_segment(plan, cur, up, lim.travel_speed, SegmentRole::travel);
