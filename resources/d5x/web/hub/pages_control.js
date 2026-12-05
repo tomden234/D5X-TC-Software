@@ -51,7 +51,7 @@
     svg.appendChild(S("circle", { r: RADIUS, fill: "var(--orgbg)", stroke: "var(--org)", "stroke-opacity": .4 }));
     [70, 140].forEach(function (r) { svg.appendChild(S("circle", { r: r, fill: "none", stroke: "var(--org)", "stroke-opacity": .25 })); });
     svg.appendChild(S("path", { d: "M-210 0H210M0 -210V210", stroke: "var(--org)", "stroke-opacity": .25 }));
-    svg.appendChild(S("text", { x: 0, y: -216, "text-anchor": "middle", "font-size": 14, fill: "var(--tx3)", text: "hinten" }));
+    svg.appendChild(S("text", { x: 0, y: -190, "text-anchor": "middle", "font-size": 14, fill: "var(--tx3)", text: "hinten" }));
     svg.appendChild(S("text", { x: 0, y: 229, "text-anchor": "middle", "font-size": 14, fill: "var(--tx3)", text: "vorn (Docks)" }));
     // towers of CAD v15: A 210°, B 330°, C 90°
     [["A", 210], ["B", 330], ["C", 90]].forEach(function (t) {
@@ -117,7 +117,7 @@
       ["Wagen (mm)", function () { var c = D.val("d5x_kinematics", "carriage_z"); return Array.isArray(c) ? c.map(function (n) { return H.de(n, 0); }).join(" / ") : "–"; }],
       ["Trockenlauf", function () { var d = D.val("d5x_kinematics", "dry_run"); return d === null ? "–" : d ? "an" : "aus"; }],
       ["Geschwindigkeit", function () { var s = H.num(D.val("motion_report", "live_velocity")); return s === null ? "–" : H.unit(s, 0, "mm/s"); }]
-    ], "mono")));
+    ], "tight")));
     var fetch = W.card("Werkzeug holen", "tool", null, H.block(v, { "class": "bd toolbtns" }, D.toolsKey, function (b) {
       var out = [];
       for (var i = 0; i < 8; i++) (function (i) {
@@ -350,7 +350,7 @@
     }
     var twin = W.card("Digitaler Zwilling", "cube", null, W.bd(
       W.setrow("Dienst laut Slicer", "prüft Fahrten, z. B. beim Anteachen", H.t(v, "span", { "class": "r" }, twinText)),
-      W.setrow("Dieser Drucker", "", H.t(v, "span", { "class": "r" }, function () { return !D.connected() ? "–" : D.sim() ? "Phantom-Drucker (Simulation)" : "echter Drucker (keine Simulation erkannt)"; })),
+      W.setrow("Dieser Drucker", "", H.t(v, "span", { "class": "r" }, function () { return !D.connected() ? "–" : D.sim() ? "Phantom-Drucker (Simulation)" : "keine Simulation erkannt"; })),
       H.block(v, {}, D.sim, function (b) {
         if (!D.sim()) return null;
         return W.setrow("Wiedergabe-Geschwindigkeit", "nur beim Phantom-Drucker", el("div", { "class": "seg" }, [1, 20, 50, 100].map(function (x) {

@@ -93,6 +93,7 @@ html[data-theme=dark] .btn.pet { color: #0e1415; }
 .grow { flex: 1; min-width: 0; }
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 18px; }
+.kv.tight > .v { white-space: nowrap; overflow-wrap: normal; }
 .kv > .k { color: var(--tx2); } .kv > .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
 .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sep { height: 1px; background: var(--line2); margin: 12px 0; }
@@ -266,7 +267,7 @@ td.name { overflow-wrap: anywhere; min-width: 150px; font-weight: 600; }
   main { padding: 14px 14px 18px; }
   .ov { grid-template-columns: minmax(0, 1fr) 280px; }
   .ov .ovcams { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .ov .ovcams > .cam { grid-column: 1 / -1; aspect-ratio: 16/9; height: auto; }
+  .ov .ovcams > .cam { grid-column: 1 / -1; aspect-ratio: 2/1; height: auto; min-height: 0; }
   .ov .ovcams .stack { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ov .trow { padding-left: 10px; padding-right: 10px; gap: 7px; }
   .ov .toolnoz { display: none; }
