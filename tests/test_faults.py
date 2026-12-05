@@ -137,7 +137,7 @@ def test_visuals_and_clear():
     e.inject("spaghetti", PRINT)
     run(e, PRINT, 10)
     v = e.visuals()
-    assert len(v) > 10 and all(len(b["p"]) == 3 and b["r"] > 0 for b in v)
+    assert len(v) > 10 and all(b["r"] > 0 and all(len(p) == 3 for p in b["pts"]) for b in v if b["k"] == "tube")
     assert e.clear() == 1 and e.visuals() == [] and e.state()["active"] == []
 
 
@@ -191,7 +191,35 @@ def test_debris_lies_at_the_part_not_at_the_head():
     e, _ = engine()
     e.inject("spaghetti", dict(PRINT, tcp=[-175.0, -250.0, 520.0], part_pos=[10.0, 20.0, 3.0]))
     run(e, PRINT, 5)
-    assert all(abs(b["p"][0] - 10) <= 30 and abs(b["p"][1] - 20) <= 30 for b in e.visuals() if not b.get("follow"))
+    tubes = [b for b in e.visuals() if b["k"] == "tube" and len(b["pts"]) > 1]
+    assert tubes and all(abs(p[0] - 10) <= 75 and abs(p[1] - 20) <= 75 for b in tubes for p in b["pts"])
+
+
+def test_stringing_pulls_threads_before_the_camera_sees_them():
+    e, _ = engine()
+    ctx = dict(PRINT, seg=10, travels=lambda a, b: [([0.0, 0.0, 2.0], [30.0, 0.0, 2.0])])
+    e.inject("stringing", ctx, delay=0)
+    seen = []
+    for k in range(400):
+        e.advance(0.2, dict(ctx, seg=11 + k))
+        if e.items[0]["t_detect"] is not None:
+            break
+        seen.append(len(e.visuals()))
+    assert e.items[0]["t_detect"] is not None and seen[-1] >= 20 and seen[len(seen) // 3] < seen[-1]
+    assert e.items[0]["threads"]
+
+
+def test_loose_part_warped_corner_and_no_growth_while_paused():
+    e, _ = engine()
+    e.configure(monitors={k: False for k in SENSORS})
+    ctx = dict(PRINT, seg=50)
+    e.inject("part_detach", ctx, delay=0)
+    e.inject("warp_corner", ctx, delay=0)
+    run(e, ctx, 4)
+    v = {b["k"]: b for b in e.visuals()}
+    assert v["loose"]["seg"] == 50 and v["loose"]["tilt"] > 0 and v["warp"]["lift"] > 0
+    run(e, dict(ctx, paused=True), 3)
+    assert {b["k"]: b for b in e.visuals()}["warp"]["lift"] == v["warp"]["lift"]
 
 
 # ---------------------------------------------------------------------- im Phantom-Drucker

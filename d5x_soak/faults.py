@@ -13,6 +13,7 @@ import math
 import random
 import threading
 
+from . import faultfx
 from .fault_catalog import CATALOG, CATEGORIES, SENSORS
 
 LEVEL = {"warn": 1, "pause": 2, "pause_retry": 2, "cancel": 3, "estop": 4}
@@ -181,7 +182,9 @@ class FaultEngine:
         tcp = list(ctx.get("tcp") or (0.0, 0.0, 250.0))
         part = ctx.get("part_pos")                                 # last printed point: the part, wherever the head is now
         inst["anchor"] = {"tcp": tcp, "part": list(part or tcp), "top": float(part[2] if part else ctx.get("part_top", 0.0)),
-                          "tool": int(ctx.get("tool", -1))}
+                          "tool": int(ctx.get("tool", -1)), "seg": ctx.get("seg"),
+                          "print": ctx["part"]() if ctx.get("part") else None}
+        inst["vp"], inst["scan"], inst["threads"], inst["drops"] = 0.0, ctx.get("seg"), [], []
         self._event(inst, "onset", f"Fehler beginnt: {spec['desc']}")
 
     def _healthy_cams(self, spec, inst) -> list[str]:
@@ -199,9 +202,11 @@ class FaultEngine:
         if st in ("resolved", "stuck", "damage", "finished"):
             if inst["t_onset"] is not None:
                 inst["progress"] = min(1.0, (self.t - inst["t_onset"]) / max(spec["develop"], 0.1))
+                self._grow(inst, spec, ctx)
             return
         age = self.t - inst["t_onset"]
         inst["progress"] = min(1.0, age / max(spec["develop"], 0.1))
+        self._grow(inst, spec, ctx)
         if st == "developing":
             while inst["next_check"] <= age:
                 inst["next_check"] += PERIOD
@@ -221,6 +226,22 @@ class FaultEngine:
             self._retry(inst, spec)
         if inst["state"] in ("detected", "reacted") and spec["esc"] is not None and inst["reaction"] not in HANDLED and age >= spec["esc"]:
             self._damage(inst, spec)
+
+    def _grow(self, inst, spec, ctx):
+        """What is to be seen: it stops growing once the printer has stopped; travel moves leave threads."""
+        kind = spec["visual"]
+        if kind in faultfx.FROZEN_ON_PAUSE and (inst["reaction"] in HANDLED or ctx.get("paused")):
+            return
+        inst["vp"] = inst["progress"]
+        seg = ctx.get("seg")
+        if kind == "strings" and seg is not None and inst["scan"] is not None and seg > inst["scan"]:
+            if ctx.get("travels"):
+                inst["threads"] = (inst["threads"] + ctx["travels"](inst["scan"], seg))[-60:]
+            inst["scan"] = seg
+        if kind == "spaghetti" and ctx.get("part_pos") and len(inst["drops"]) < 40:
+            p = list(ctx["part_pos"])
+            if not inst["drops"] or math.dist(inst["drops"][-1], p) > 4.0:
+                inst["drops"].append(p)
 
     # ------------------------------------------------------------------ detection, reaction, damage
     def _check(self, inst, spec) -> bool:
@@ -377,19 +398,15 @@ class FaultEngine:
                     out[i["params"].get("cam", "K2")] = m
             return out
 
-    # ------------------------------------------------------------------ visuals for the 3D page and the camera pictures
+    # ------------------------------------------------------------------ shapes for the 3D page and the camera pictures
     def visuals(self) -> list[dict]:
         with self.lock:
             out = []
             for i in self.items:
                 if i["t_onset"] is None:
                     continue
-                spec = CATALOG[i["id"]]
-                out += _visual(spec["visual"], i, spec)
-                mark = {"detected": [1.0, 0.8, 0.1], "retrying": [1.0, 0.8, 0.1], "reacted": [1.0, 0.8, 0.1], "damage": [1.0, 0.1, 0.05],
-                        "stuck": [1.0, 0.4, 0.05]}.get(i["state"])
-                if mark:
-                    out.append({"p": [34, -40, 45], "follow": True, "r": 5.0, "c": mark, "pulse": 1.4})
+                running = i["state"] in ("developing", "detected", "retrying") and i["reaction"] not in HANDLED
+                out += faultfx.visual(CATALOG[i["id"]]["visual"], i, running)
             return out
 
     # ------------------------------------------------------------------ state for the page
@@ -409,46 +426,3 @@ class FaultEngine:
             return {"t": round(self.t, 1), "speed": self.speed, "sensitivity": self.sensitivity, "monitors": dict(self.monitors),
                     "active": [self._view(i) for i in self.items], "history": list(self.history), "cam_modes": self.cam_modes(),
                     "time_factor": round(self.time_factor(), 2), "grades": GRADES, "sensors": SENSORS, "categories": CATEGORIES}
-
-
-def _visual(kind: str, inst: dict, spec: dict) -> list[dict]:
-    """Blobs in world mm; "follow" adds the nozzle position. Fixed seeds: the picture of one case does not flicker."""
-    pr, a = inst["progress"], inst["anchor"]
-    ax, ay = a["part"][0], a["part"][1]
-    top = max(a["top"], 1.0)
-    rg = random.Random(inst["iid"] * 7919)
-    out: list[dict] = []
-    debris, orange, grey = [0.93, 0.16, 0.38], [1.0, 0.45, 0.1], [0.5, 0.5, 0.52]
-    if kind == "detach":
-        k = min(1.0, pr * 1.3)
-        for j in range(10):
-            ang = rg.uniform(0, 6.283)
-            rad = rg.uniform(0, 14)
-            out.append({"p": [ax + math.cos(ang) * rad + k * 55, ay + math.sin(ang) * rad - k * 25, max(top * (1 - 0.7 * k) * rg.uniform(0.3, 1), 0.6) + k * rg.uniform(0, 5)],
-                        "r": 4.0 + rg.uniform(0, 2.5), "c": debris})
-    elif kind == "warp":
-        for ang in (0.4, 2.0, 3.6, 5.2):
-            out.append({"p": [ax + math.cos(ang) * 38, ay + math.sin(ang) * 38, 1 + pr * 9], "r": 3.5 + 2 * pr, "c": debris})
-    elif kind == "spaghetti":
-        for j in range(int(6 + 38 * pr)):
-            out.append({"p": [ax + rg.uniform(-30, 30), ay + rg.uniform(-30, 30), 1 + rg.uniform(0, 1) * (6 + 28 * pr)], "r": 1.6 + rg.uniform(0, 1.6), "c": orange})
-    elif kind == "lump":
-        out.append({"p": [0, -9, -1], "follow": True, "r": 2.5 + 5.5 * pr, "c": orange})
-    elif kind == "strings":
-        for j in range(int(4 + 22 * pr)):
-            out.append({"p": [ax + rg.uniform(-35, 35), ay + rg.uniform(-35, 35), top * rg.uniform(0.2, 1.1)], "r": 0.7, "c": [0.9, 0.9, 0.85]})
-    elif kind == "strand":
-        for j in range(6):
-            out.append({"p": [rg.uniform(-1, 1), rg.uniform(-9, -7), -3 - j * 6 * (0.3 + pr)], "follow": True, "r": 1.4, "c": orange})
-    elif kind == "tool_drop":
-        k = min(1.0, max(0.0, pr * 2 - 0.4))
-        out.append({"p": [ax, ay, max(6.0, a["tcp"][2] * (1 - k))], "r": 10.0, "c": grey})
-    elif kind == "hot":
-        out.append({"p": [0, -10, 4], "follow": True, "r": 5.0 + 6.0 * pr, "c": [1.0, 0.25, 0.05], "pulse": 0.8})
-    elif kind == "impact":
-        if pr > 0.15:
-            out.append({"p": [0, -9, 0], "follow": True, "r": 7.0 + 4.0 * pr, "c": [1.0, 0.1, 0.1], "pulse": 2.2})
-    elif kind == "drip":
-        for j in range(int(2 + 8 * pr)):
-            out.append({"p": [a["tcp"][0] + rg.uniform(-4, 4), a["tcp"][1] + rg.uniform(-4, 4), rg.uniform(0.5, 3)], "r": 1.4, "c": orange})
-    return out

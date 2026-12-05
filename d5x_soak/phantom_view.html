@@ -290,6 +290,7 @@ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); vec3 c = shade(col.
 // printed lines: one instance per extruded segment, 18 vertices (top, two sides) built in the shader
 const PVS = `#version 300 es
 in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[8];
+uniform mat4 looseM; uniform float looseSeg; uniform vec4 warpA; uniform float warpTop;   // fault simulation: warpA = corner x, y, radius, lift
 out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
 void main(){
   const vec3 V[18] = vec3[18](vec3(0,1,1),vec3(1,1,1),vec3(1,-1,1), vec3(0,1,1),vec3(1,-1,1),vec3(0,-1,1),
@@ -300,6 +301,8 @@ void main(){
   vec2 d = a1.xy - a0.xy; float l = max(length(d), 1e-5); vec2 u = d/l, s = vec2(-u.y, u.x);
   vec3 p = mix(a0, b, k.x); p.xy += s*k.y*0.23 + u*(k.x*2.0-1.0)*0.12; p.z -= (1.0-k.z)*0.22;
   nn = face == 0 ? vec3(s*k.y*0.55, 0.83) : vec3(s*k.y, k.z > 0.5 ? 0.45 : -0.15);
+  if (warpA.w > 0.0) { float f = clamp(1.0 - length(p.xy - warpA.xy)/warpA.z, 0.0, 1.0); p.z += warpA.w*f*f*(1.0 - 0.55*clamp(p.z/warpTop, 0.0, 1.0)); }
+  if (meta.x <= looseSeg) { p = (looseM*vec4(p,1.0)).xyz; nn = mat3(looseM)*nn; }
   w = p; cc = TC[int(meta.y)]; kk = vec2(k.y, k.z); gl_Position = VP*vec4(p,1.0); }`;
 const PFS = `#version 300 es
 precision highp float; in vec3 w; in vec3 nn; in vec3 cc; in vec2 kk; uniform vec3 eye; out vec4 o;
@@ -331,10 +334,10 @@ function prog(vs, fs, attrs) { const p = gl.createProgram();
 const P = prog(VS, FS, ['p', 'n']), PP = prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
 function meshVAO(pos, nrm, idx) { const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const add = (i, data, size, type, norm, stride) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, stride, 0); };
-  add(0, pos, 3, gl.FLOAT, false, 0); add(1, nrm, 3, gl.BYTE, true, 4);
+    gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, stride, 0); return b; };
+  const bufs = [add(0, pos, 3, gl.FLOAT, false, 0), add(1, nrm, 3, gl.BYTE, true, 4)];
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-  gl.bindVertexArray(null); return {vao, n: idx.length}; }
+  gl.bindVertexArray(null); return {vao, n: idx.length, bufs: [...bufs, ib]}; }
 const QUAD = (() => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); return vao; })();
 function ball() { const pos = [], nrm = [], idx = [], A = 16, B = 10;
@@ -342,6 +345,33 @@ function ball() { const pos = [], nrm = [], idx = [], A = 16, B = 10;
   for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   return meshVAO(new Float32Array(pos), new Int8Array(nrm), new Uint32Array(idx)); }
 const BALL = ball();
+// ------------------------------------------------------------------ fault simulation: filament shapes (see faultfx.py)
+function tube(pts, r) { const S = 5, pos = [], nrm = [], idx = [];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  pts.forEach((p, j) => { const d = unit(sub(pts[Math.min(j + 1, pts.length - 1)], pts[Math.max(j - 1, 0)])), u = unit(cross(d, Math.abs(d[2]) < 0.95 ? [0, 0, 1] : [1, 0, 0])), v = cross(d, u);
+    for (let i = 0; i < S; i++) { const a = 2 * Math.PI * i / S, n = [0, 1, 2].map(k => Math.cos(a) * u[k] + Math.sin(a) * v[k]); pos.push(...n.map((c, k) => p[k] + c * r)); nrm.push(...n.map(c => c * 127), 0); } });
+  for (let j = 0; j + 1 < pts.length; j++) for (let i = 0; i < S; i++) { const a = j * S + i, b = j * S + (i + 1) % S; idx.push(a, b, a + S, b, b + S, a + S); }
+  return meshVAO(new Float32Array(pos), new Int8Array(nrm), new Uint32Array(idx)); }
+const LUMP = (() => { const pos = [], nrm = [], idx = [], A = 22, B = 14;
+  for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const t = Math.PI * j / B, f = 2 * Math.PI * (i % A) / A, v = [Math.sin(t) * Math.cos(f), Math.sin(t) * Math.sin(f), Math.cos(t)];
+    const k = 1 + 0.28 * Math.sin(5 * v[0] + 3 * v[2]) * Math.sin(6 * v[1] - 2 * v[2]) + 0.16 * Math.sin(11 * v[2] + 7 * v[0]); pos.push(v[0] * k, v[1] * k, v[2] * k * 0.8); nrm.push(...v.map(c => c * 127), 0); }
+  for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  return meshVAO(new Float32Array(pos), new Int8Array(nrm), new Uint32Array(idx)); })();
+const tubes = new Map();
+function dropMesh(m) { gl.deleteVertexArray(m.vao); m.bufs.forEach(b => gl.deleteBuffer(b)); }
+function cachedTube(v) { if (!v._k) v._k = v.r + JSON.stringify(v.pts); let m = tubes.get(v._k); if (!m) tubes.set(v._k, m = tube(v.pts, v.r)); return m; }
+function pruneTubes(list) { const keep = new Set(list.filter(v => v.k === 'tube' && !v.to_nozzle).map(v => v.r + JSON.stringify(v.pts))); for (const [k, m] of tubes) if (!keep.has(k)) { dropMesh(m); tubes.delete(k); } }
+const faultList = () => (last && last.faults && last.faults.visuals) || [];
+function shaken(tcp) { const q = faultList().find(v => v.k === 'shake'); if (!q) return tcp; const t = performance.now() / 1000;
+  return [tcp[0] + q.amp * Math.sin(t * 61), tcp[1] + q.amp * Math.sin(t * 47 + 1), tcp[2]]; }
+function rot(axis, a) { const [x, y, z] = axis, c = Math.cos(a), s = Math.sin(a), t = 1 - c;   // column major
+  return [t*x*x + c, t*x*y + s*z, t*x*z - s*y, 0, t*x*y - s*z, t*y*y + c, t*y*z + s*x, 0, t*x*z + s*y, t*y*z - s*x, t*z*z + c, 0, 0, 0, 0, 1]; }
+const move = p => M.move(p[0], p[1], p[2]);
+function looseMatrix(q) { const p = q.pivot, c = [q.center[0], q.center[1], 0];            // tip about the corner, then turn about the centre and shift
+  const tip = M.mul(move(p), M.mul(rot(q.axis, -q.tilt), move(p.map(v => -v))));
+  const turn = M.mul(move([c[0] + q.d[0], c[1] + q.d[1], 0]), M.mul(rot([0, 0, 1], q.yaw), move(c.map(v => -v))));
+  return M.mul(turn, tip); }
 // ------------------------------------------------------------------ model
 let model = null;
 async function loadModel() {
@@ -399,7 +429,7 @@ async function poll() {
   try {
     const t0 = performance.now();
     const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
-    last = s; camsWanted = !!s.cams_wanted;
+    last = s; camsWanted = !!s.cams_wanted; pruneTubes(faultList());
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await loadJob(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
@@ -551,6 +581,9 @@ function scene(VP, e, tcp, carried, s, shell) {
   // floor shadow
   gl.useProgram(PG.p); gl.uniformMatrix4fv(PG.u.VP, false, VP); gl.bindVertexArray(QUAD);
   blendOn(); gl.uniform1i(PG.u.mode, 1); gl.uniform3f(PG.u.size, 760, 760, -224); gl.drawArrays(gl.TRIANGLES, 0, 6); blendOff();
+  tcp = shaken(tcp);
+  const FV = faultList(), lost = FV.find(v => v.k === 'tool');
+  if (lost && lost.tool === carried) carried = -1;
   if (model) {
     const K = model.kin, sol = ik(K, tcp), headMo = M.move(tcp[0] - K.refTcp[0], tcp[1] - K.refTcp[1], tcp[2] - K.refTcp[2]);
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.VP, false, VP); gl.uniform3fv(P.u.eye, e);
@@ -569,7 +602,9 @@ function scene(VP, e, tcp, carried, s, shell) {
     }
     // tools: one on the head (if any), the others in their docks, in the colour of their filament
     for (let i = 0; i < K.docks.length; i++) {
-      const at = i === carried ? tcp : K.docks[i], Mo = M.move(at[0], at[1], at[2]);
+      const at = i === carried ? tcp : K.docks[i];
+      let Mo = M.move(at[0], at[1], at[2]);
+      if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
       for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(colors[i]) : null);
     }
     // purge: the strand grows at the nozzle, then drops into the chute
@@ -577,13 +612,21 @@ function scene(VP, e, tcp, carried, s, shell) {
       if (s.kind === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 1.2 - 2.2 * s.frac], 0.8 + 3.2 * Math.cbrt(s.frac));
       else if (s.seg > 0 && tl.kind[s.seg - 1] === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 3.4 - 95 * s.frac * s.frac], 4);
     }
-    // fault simulation: debris, strands, hot spots, markers (positions in world mm, "follow" = relative to the nozzle)
-    const FV = last && last.faults && last.faults.visuals;
-    if (FV && FV.length) {
-      const now = performance.now() / 1000;
+    // fault simulation: threads, loose filament, clots, hot spots (positions in world mm, "follow" = relative to the nozzle)
+    {
+      const now = performance.now() / 1000, plain = {spec: [0.25, 24]};
+      const tint = v => v.c || hex(colors[Math.max(0, v.tool || 0) % colors.length]);
+      const rel = p => [tcp[0] + p[0], tcp[1] + p[1], tcp[2] + p[2]];
       for (const v of FV) {
-        const k = v.pulse ? 1 + 0.3 * Math.sin(now * v.pulse * 6.283) : 1;
-        blob(v.c, v.follow ? [tcp[0] + v.p[0], tcp[1] + v.p[1], tcp[2] + v.p[2]] : v.p, v.r * k);
+        if (v.k === 'tube' && v.to_nozzle) {                       // sagging from a fixed point to the moving nozzle
+          const a = v.pts[0], d = Math.hypot(tcp[0] - a[0], tcp[1] - a[1], tcp[2] - a[2]);
+          if (d < 1 || d > v.max) continue;
+          const line = Array.from({length: 10}, (_, i) => { const f = i / 9, b = 4 * f * (1 - f);
+            return [a[0] + (tcp[0] - a[0]) * f + b * Math.sin(f * 9) * 0.8, a[1] + (tcp[1] - a[1]) * f, Math.max(0.2, a[2] + (tcp[2] - a[2]) * f - b * 0.08 * d)]; });
+          const m = tube(line, v.r); draw({...m, ...plain}, M.I, tint(v)); dropMesh(m);
+        } else if (v.k === 'tube') draw({...cachedTube(v), ...plain}, v.follow ? move(tcp) : M.I, tint(v));
+        else if (v.k === 'lump') { const p = v.follow ? rel(v.p) : v.p; draw({vao: LUMP.vao, n: LUMP.n, ...plain}, M.move(p[0], p[1], p[2], v.r), tint(v)); }
+        else if (v.k === 'ball') { const p = v.follow ? rel(v.p) : v.p; draw({vao: BALL.vao, n: BALL.n, ...plain}, M.move(p[0], p[1], p[2], v.r * (v.pulse ? 1 + 0.25 * Math.sin(now * v.pulse * 6.283) : 1)), v.c, v.glow); }
       }
     }
     // bed probing and offset calibration: the points touched so far
@@ -596,8 +639,11 @@ function scene(VP, e, tcp, carried, s, shell) {
     gl.useProgram(PG.p); gl.bindVertexArray(QUAD); blendOn(); gl.uniform1i(PG.u.mode, 0); gl.uniform1f(PG.u.R, K.printR); gl.uniform3f(PG.u.ink, 0.93, 0.9, 0.82); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.05); gl.drawArrays(gl.TRIANGLES, 0, 6); blendOff();
     // printed part, up to the nozzle
     if ($('showPart').checked && part.vao && part.n && s) {
-      let lo = 0, hi = part.n; while (lo < hi) { const mid = (lo + hi) >> 1; if (part.seg[mid] <= s.seg) lo = mid + 1; else hi = mid; }
+      const cut = FV.filter(v => v.k === 'cut').reduce((a, v) => Math.min(a, v.seg), s.seg), bend = FV.find(v => v.k === 'warp'), free = FV.find(v => v.k === 'loose');
+      let lo = 0, hi = part.n; while (lo < hi) { const mid = (lo + hi) >> 1; if (part.seg[mid] <= cut) lo = mid + 1; else hi = mid; }
       if (lo) { gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.VP, false, VP); gl.uniform3fv(PP.u.eye, e); gl.uniform1f(PP.u.curSeg, s.seg); gl.uniform1f(PP.u.curFrac, s.frac);
+        gl.uniform4f(PP.u.warpA, ...(bend ? [bend.corner[0], bend.corner[1], bend.radius, bend.lift] : [0, 0, 1, 0])); gl.uniform1f(PP.u.warpTop, bend ? bend.top : 1);
+        gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
         gl.uniform3fv(PP.u.TC, colors.flatMap(hex)); gl.bindVertexArray(part.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, lo); }
     }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }

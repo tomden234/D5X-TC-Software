@@ -180,7 +180,36 @@ class Hub:
         tcp = [float(v) for v in (sample["p"] if sample else pos)]
         return {"printing": state == "printing" or self.ph.current is not None, "paused": self.paused(), "phase": step["phase"] if step else None,
                 "tool": carried if sample is None else sample["tool"], "tcp": tcp, "part_top": self.part_top, "part_pos": self._part_pos(pl, sample), "time_scale": pr.time_scale,
-                "toolchange": self._tc_flag}
+                "toolchange": self._tc_flag, "seg": sample["seg"] if sample else None,
+                "part": (lambda: self._print_shape(pl.tl, sample["seg"])) if sample else None,
+                "travels": (lambda a, b: self._travels(pl.tl, a, b)) if sample else None}
+
+    @staticmethod
+    def _print_shape(tl, seg: int) -> dict | None:
+        """Centre, radius, outermost corner and sample points of the lines printed up to segment seg."""
+        path = tl.path
+        rows = path[:int(path[:, 6].searchsorted(seg, "right"))] if len(path) else path
+        if not len(rows):
+            return None
+        xyz = np.asarray(rows[:, 3:6], float)
+        centre = (xyz[:, :2].min(0) + xyz[:, :2].max(0)) / 2
+        far = np.linalg.norm(xyz[:, :2] - centre, axis=1)
+        pts = xyz[:: max(1, len(xyz) // 300)]
+        return {"center": centre.tolist(), "radius": float(far.max()), "corner": xyz[int(far.argmax()), :2].tolist(),
+                "top": float(xyz[:, 2].max()), "pts": pts.tolist()}
+
+    @staticmethod
+    def _travels(tl, a: int, b: int) -> list:
+        """Travel moves over the bed between the segments a and b, as (start, end): where a hair can be pulled."""
+        idx = a + np.nonzero(tl.kind[a:b] == timeline.TRAVEL)[0]
+        if not len(idx):
+            return []
+        out = []
+        for run in np.split(idx, np.nonzero(np.diff(idx) > 1)[0] + 1)[-60:]:
+            p, q = np.asarray(tl.P[run[0]], float), np.asarray(tl.P[run[-1] + 1], float)
+            if 3.0 < np.linalg.norm(q[:2] - p[:2]) < 250.0 and max(np.hypot(*p[:2]), np.hypot(*q[:2])) < 185.0:
+                out.append((p.tolist(), q.tolist()))
+        return out
 
     @staticmethod
     def _part_pos(pl, sample) -> list | None:
