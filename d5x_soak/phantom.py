@@ -358,7 +358,7 @@ class Phantom:
             hub = self.pr.hub
             now = play["player"].now()
             try:
-                ride = pausemod.Parked(play["tl"], self.pr.kin, now, pausemod.reachable_with(hub.reach) if hub else None)
+                ride = pausemod.Parked(play["tl"], self.pr.kin, now)
             except ValueError:                           # only the end sequence is left: nothing to pause
                 if hub:
                     hub.info("Pause: der Druck ist schon beim Druckende und läuft aus (Simulation)")

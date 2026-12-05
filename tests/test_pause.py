@@ -106,3 +106,33 @@ def test_resume_before_the_head_left_forgets_the_pause_and_cancel_while_parked(a
         c.post("/printer/print/cancel")
         until(lambda: live()["state"] == "cancelled")
         assert not live()["paused"] and hub.ph.play is None
+
+
+@pytest.mark.parametrize("fault", ["part_detach", "nozzle_clog"])
+def test_pause_from_a_fault_parks_the_head(tmp_path, fault):
+    from fastapi.testclient import TestClient
+
+    app = phantom.create_app(config.load(), tmp_path / "work", time_scale=100.0, data_dir=tmp_path / "data")   # own clock thread
+    with TestClient(app) as c:
+        hub = app.state.hub
+        live = lambda: c.get("/phantom/live").json()
+        c.post("/phantom/speed?x=0.1")
+        c.post("/server/files/upload", files={"file": ("lang.gcode", LONG.encode())}, data={"print": "true"})
+        until(lambda: live()["state"] == "printing" and live()["key"])
+        _, t = printing_segment(hub.ph.play["tl"])
+        c.post(f"/phantom/seek?t={t}")
+        hub.faults.configure(200.0, None, 3.0)
+        assert c.post("/phantom/faults/inject", json={"id": fault, "delay": 0, "force": True}).status_code == 200
+        until(lambda: live()["paused"])
+        c.post("/phantom/speed?x=500")
+        until(lambda: any("pausiert" in m for m in console(c)))
+        if fault == "part_detach":
+            until(lambda: live()["halted"])
+            assert hub.position()[1] == pytest.approx(pause.PARK_Y, abs=0.5)
+            c.post("/printer/print/resume")
+            assert not live()["paused"]
+        c.post("/phantom/faults/clear", json={})
+        if live()["paused"]:
+            c.post("/printer/print/resume")
+        c.post("/printer/print/cancel")
+        until(lambda: live()["state"] == "cancelled")

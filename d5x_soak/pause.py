@@ -5,13 +5,12 @@ Both motions are spliced into the timeline of the job, so the printed part stays
 new: pause = job up to the cut + park; resume = that + wipe and way back + the rest of the job."""
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from d5x_soak import timeline
 
-PARK_Y = 150.0               # far from docks and station, in front of the printed part
+PARK_Y = 150.0               # far from docks and station; reachable up to z 480 (checked 05.12.2026). No check at run
+                             # time: beside the G-code check it takes minutes and held up the pause
 PARK_Z = 150.0               # at least this high
 PURGE_MM3 = 15.0             # flushed on resume: the nozzle has oozed while waiting
 INTERRUPTIBLE = (timeline.PRINT, timeline.TRAVEL)
@@ -100,7 +99,7 @@ def find_cut(tl, t: float):
 class Parked:
     """One pause: the timeline up to the park position, and what is needed to go on."""
 
-    def __init__(self, tl, kin, t: float, reachable=None):
+    def __init__(self, tl, kin, t: float):
         cut = find_cut(tl, t)
         if cut is None:
             raise ValueError("nichts mehr zu pausieren")
@@ -118,8 +117,6 @@ class Parked:
         b.leave_station()                                    # only moves if the head is at the station
         b.move((b.pos[0], b.pos[1], max(z, b.pos[2])), 60.0)
         park = (0.0, PARK_Y, max(z, b.pos[2]))
-        if reachable is not None and not reachable(park):
-            park = (0.0, 0.0, park[2])
         b.step("Pause: zur Parkposition", "wipe")
         b.move(park, 150.0)
         b.step("Pause: geparkt. „Weiter“ wischt zuerst die Düse", "wipe")
@@ -162,12 +159,3 @@ class Parked:
 def job_time(t: float, pauses: list) -> float:
     """Time in the job without the pause motions spliced in. pauses: [start, end] in the current timeline."""
     return t - sum(min(max(t - a, 0.0), b - a) for a, b in pauses)
-
-
-def reachable_with(reach):
-    """Park position check with the reachability test of the hub."""
-    def ok(p) -> bool:
-        r = reach.reachable(tuple(p))
-        return not ({x["code"] for x in r.to_json()["reasons"]} - {"build_volume"}) and math.hypot(p[0], p[1]) <= 340.0
-
-    return ok
