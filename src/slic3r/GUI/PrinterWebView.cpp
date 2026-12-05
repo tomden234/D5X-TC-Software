@@ -70,7 +70,7 @@ bool PrinterWebView::d5x_forward_spacemouse(const unsigned char *data, int lengt
     // The page pans with (t0, -t2) and zooms out with t1: hand it the same directions as the 3D view.
     const bool lift = wxGetApp().app_config->get("d5x_3dmouse_zoom_lift") != "0";
     const int  zoom_in = lift ? -t[2] : t[1], up = lift ? t[1] : t[2];
-    const int  now[6]  = {t[0], -zoom_in, -up, r[0], r[1], r[2]};
+    const int  now[6]  = {-t[0], -zoom_in, up, r[0], r[1], r[2]};
     if (std::equal(now, now + 6, last))
         return true;
     std::copy(now, now + 6, last);
