@@ -117,7 +117,7 @@
       ["Wagen (mm)", function () { var c = D.val("d5x_kinematics", "carriage_z"); return Array.isArray(c) ? c.map(function (n) { return H.de(n, 0); }).join(" / ") : "–"; }],
       ["Trockenlauf", function () { var d = D.val("d5x_kinematics", "dry_run"); return d === null ? "–" : d ? "an" : "aus"; }],
       ["Geschwindigkeit", function () { var s = H.num(D.val("motion_report", "live_velocity")); return s === null ? "–" : H.unit(s, 0, "mm/s"); }]
-    ], "tight")));
+    ])));
     var fetch = W.card("Werkzeug holen", "tool", null, H.block(v, { "class": "bd toolbtns" }, D.toolsKey, function (b) {
       var out = [];
       for (var i = 0; i < 8; i++) (function (i) {

@@ -43,7 +43,7 @@
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, W.tempsCard(v), toolsCard(v),
-        W.card("Kippachsen", "axes", el("span", { "class": "sm", text: "CAD v15: Bett fest" }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]], "tight")))));
+        W.card("Kippachsen", "axes", el("span", { "class": "sm", text: "CAD v15: Bett fest" }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
   };
 
   // ---------- Kameras (Variante 2: drei gleich groß, K1 als Ausschnitt) ----------
