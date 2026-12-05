@@ -136,6 +136,9 @@ class Watch:
         if not m or self.hub.paused():
             return
         layer = int(m.group(1))
+        job["layer"] = layer                                  # shown while parked, also if no page asked before
+        if m.group(2):
+            job["layers"] = int(m.group(2))
         if layer == 1:
             if self.settings["first_layer"] or self.settings["timelapse"]:
                 self.feeds.want()                             # the cameras are warm when the picture is due
