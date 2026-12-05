@@ -166,6 +166,7 @@
 #ifdef D5X_ENABLE
 #include "d5x/gui/FiveAxisPanel.hpp" // D5X: "5 Axes" tab (AP7)
 #include "d5x/MachineFeatures.hpp" // D5X: tilt functions only when I1 allows them
+#include "d5x/toolheads/gui/ToolheadsPanel.hpp" // D5X: tab "Toolheads" (8 heads, nozzles, spools)
 #endif
 #include <wx/defs.h>
 #include <cassert>
@@ -1267,6 +1268,10 @@ void MainFrame::update_layout()
             m_tabpanel->RemovePage(size_t(idx));
             m_tabpanel->InsertPage(prepare_pos + 1, D5X::TAB_ID_FIVE_AXIS, page, _L("5 Axes"), "d5x_tab_five_axis");
         }
+#endif
+#ifdef D5X_ENABLE
+        // D5X: tab "Toolheads" right after Prepare (src/d5x/toolheads)
+        D5X::Toolheads::insert_toolheads_tab(m_tabpanel, prepare_pos + 1);
 #endif
         m_main_sizer->Add(m_tabpanel, 1, wxEXPAND | wxTOP, 0);
 

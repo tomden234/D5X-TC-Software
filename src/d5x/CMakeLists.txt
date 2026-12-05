@@ -150,3 +150,6 @@ add_test(NAME d5x_tilt COMMAND d5x_tilt_test
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/d5x_settings_0.20mm_pla.json)
 # AP2 (printer hub "Druckerzentrale"): core library, GUI sources for libslic3r_gui, tests.
 add_subdirectory(printer_hub)
+
+# Tab "Toolheads": eight tools, nozzles, spools, detail detection (src/d5x/toolheads).
+add_subdirectory(toolheads)
