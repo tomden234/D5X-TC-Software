@@ -193,10 +193,13 @@ void PrinterHubPanel::create_view()
         return;
     }
     m_view->Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &PrinterHubPanel::on_script_message, this);
-    // the view shows the hub page and nothing else: only this page may talk to the printer
+    // The view shows the hub page and, in a frame of it, the fault simulation of the selected printer. Only the hub
+    // page may talk to the printer through the slicer (see on_script_message).
     m_view->Bind(wxEVT_WEBVIEW_NAVIGATING, [](wxWebViewEvent &e) {
         const std::string url = utf8(e.GetURL());
-        if (url.empty() || url == "about:blank" || is_hub_page_url(url))
+        std::string       address, key, twin;
+        HubConnection::address_from_app(address, key, twin);
+        if (url.empty() || url == "about:blank" || is_hub_page_url(url) || is_fault_page_url(url, url_origin(address)))
             e.Skip();
         else {
             BOOST_LOG_TRIVIAL(warning) << "D5X printer hub: navigation refused";

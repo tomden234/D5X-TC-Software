@@ -3,7 +3,7 @@
   "use strict";
   var H = window.H, D = H.D, W = H.W, el = H.el;
   var PAGES = [["uebersicht", "Übersicht", "grid"], ["kameras", "Kameras", "camera"], ["druckstatus", "Druckstatus", "printer"], ["werkzeuge", "Werkzeuge & Filament", "tool"],
-    ["temperaturen", "Temperaturen", "thermo"], ["bewegung", "Bewegung", "move"], ["konsole", "Konsole", "term"], ["verlauf", "Verlauf", "hist"], ["kalibrieren", "Kalibrieren", "target"], ["einstellungen", "Einstellungen", "gear"]];
+    ["temperaturen", "Temperaturen", "thermo"], ["bewegung", "Bewegung", "move"], ["konsole", "Konsole", "term"], ["verlauf", "Verlauf", "hist"], ["kalibrieren", "Kalibrieren", "target"], ["fehler", "Fehler", "warn"], ["einstellungen", "Einstellungen", "gear"]];
   var frame = H.view(), page = H.view(), built = null, pending = 0;
 
   function render() {
@@ -46,6 +46,43 @@
     calib.shown = on;
   }
 
+  // ---------- section "Fehler": the fault simulation of the phantom printer, its own page in a frame ----------
+  var fault = { src: "", asked: "", ok: false };
+  function showFault(on) {
+    var box = document.getElementById("fault");
+    box.hidden = !on;
+    if (on) faultUpdate();
+  }
+  function faultNote(text) {
+    var box = document.getElementById("fault");
+    fault.src = "";
+    if (box.textContent === text && !box.querySelector("iframe")) return;
+    box.textContent = "";
+    box.appendChild(el("div", { "class": "waiting", text: text }));
+  }
+  function faultUpdate() {
+    var box = document.getElementById("fault");
+    if (box.hidden) return;
+    if (!D.connected()) { fault.asked = ""; return faultNote("Nicht mit dem Drucker verbunden."); }
+    var base = D.base().replace(/\/+$/, ""), src = base + "/fehler?eingebettet=1&theme=" + document.documentElement.dataset.theme;
+    if (fault.asked !== base) {
+      fault.asked = base; fault.ok = false;
+      faultNote("Suche die Fehlersimulation …");
+      H.request("GET", "/phantom/faults").then(function (r) {
+        if (fault.asked !== base) return;
+        fault.ok = r.ok;
+        if (r.ok) faultUpdate();
+        else faultNote(r.status === 404 ? "Die Fehlersimulation ist noch nicht verfügbar. Es gibt sie nur beim Phantom-Drucker (digitaler Zwilling)."
+          : "Die Fehlersimulation antwortet nicht. Bitte den Bereich noch einmal öffnen.");
+      });
+      return;
+    }
+    if (!fault.ok || fault.src === src) return;
+    fault.src = src;
+    box.textContent = "";
+    box.appendChild(el("iframe", { src: src, title: "Fehlersimulation" }));
+  }
+
   H.go = function (id, keep) {
     if (!PAGES.some(function (p) { return p[0] === id; })) id = "uebersicht";
     var main = document.getElementById("main"), host = document.getElementById("pagehost");
@@ -55,12 +92,14 @@
     D.page = id; built = D.gen;
     page = H.view();
     host.textContent = "";
-    if (id !== "kalibrieren") {
+    if (id !== "kalibrieren" && id !== "fehler") {
       var node = H.pages[id](page);
       node.classList.add("page");
       host.appendChild(node);
     }
     showCalib(id === "kalibrieren");
+    if (id === "fehler") { if (!keep) fault.asked = ""; document.getElementById("pagehost").hidden = true; }
+    showFault(id === "fehler");
     main.scrollTop = top;
     D.pageChanged();
     render();
@@ -132,6 +171,7 @@
     var first = !D.hello;
     D.hello = m;
     theme(!!m.dark);
+    faultUpdate();
     var key = String(m.selected) + "|" + (m.base || "");
     var changed = !first && key !== printer;
     printer = key;
@@ -145,6 +185,7 @@
     if (D.st && base && m.base && m.base !== base) { D.reset(); H.closeModal(false); }
     D.st = m;
     if (calib.mounted) calibCall("update", m);
+    faultUpdate();
     if (was && !D.connected()) D.reset(), D.st = m;
     if (D.hello && built !== D.gen && !H.typingIn(document.getElementById("pagehost"))) H.go(D.page, true);
     H.refresh();

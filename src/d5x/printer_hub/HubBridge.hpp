@@ -75,6 +75,9 @@ nlohmann::json options_from_settings(const std::map<std::string, std::string> &s
 // The web view may only show (and take commands from) the hub page itself.
 bool is_hub_page_url(const std::string &url);
 
+// The one page the hub may show in a frame: the fault simulation of the selected printer (base = http://host:port).
+bool is_fault_page_url(const std::string &url, const std::string &base);
+
 // ------------------------------------------------------------------------------------------------
 // slicer -> page
 

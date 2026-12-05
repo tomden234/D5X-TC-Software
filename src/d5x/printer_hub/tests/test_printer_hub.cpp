@@ -656,6 +656,12 @@ static void test_bridge_messages()
     CHECK(!is_hub_page_url("http://evil.example/d5x/web/hub/index.html"));
     CHECK(!is_hub_page_url("file:///C:/x/d5x/web/toolheads.html"));
     CHECK(!is_hub_page_url("file:///C:/x/other.html?/d5x/web/hub/index.html"));
+    CHECK(is_fault_page_url("http://127.0.0.1:7125/fehler?eingebettet=1&theme=dark", "http://127.0.0.1:7125"));
+    CHECK(is_fault_page_url("http://127.0.0.1:7125/fehler", "http://127.0.0.1:7125"));
+    CHECK(!is_fault_page_url("http://127.0.0.1:7125/fehlerx", "http://127.0.0.1:7125"));
+    CHECK(!is_fault_page_url("http://127.0.0.1:7125/", "http://127.0.0.1:7125"));
+    CHECK(!is_fault_page_url("http://evil.example/fehler", "http://127.0.0.1:7125"));
+    CHECK(!is_fault_page_url("/fehler", ""));
 }
 
 static void test_bridge_json()

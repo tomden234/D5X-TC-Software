@@ -250,6 +250,14 @@ bool is_hub_page_url(const std::string &url)
     return path.size() >= end.size() && path.compare(path.size() - end.size(), end.size(), end) == 0;
 }
 
+bool is_fault_page_url(const std::string &url, const std::string &base)
+{
+    if (base.empty())
+        return false;
+    const std::string page = base + "/fehler";
+    return starts_with(url, page.c_str()) && (url.size() == page.size() || url[page.size()] == '?');
+}
+
 // ------------------------------------------------------------------------------------------------
 json hello_message(const HelloInfo &info)
 {
