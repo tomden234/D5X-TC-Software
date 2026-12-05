@@ -2,23 +2,35 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SidebarLayout.hpp"
 
+#include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/Notebook.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/ParamsPanel.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/wxExtensions.hpp"
 
 #include "d5x/MachineFeatures.hpp"
+#include "d5x/theme/UiScale.hpp"
 
 #include <wx/dcclient.h>
+#include <wx/menu.h>
+#include <wx/msgdlg.h>
 #include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
+#include <wx/utils.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace Slic3r { namespace D5X { namespace Theme {
 
@@ -36,11 +48,18 @@ void draw_card(wxWindow *win, wxDC &dc, const wxRect &rect)
     dc.DrawRoundedRectangle(rect, win->FromDIP(RADIUS));
 }
 
-void clear(wxWindow *win, wxDC &dc)
+void clear(wxDC &dc)
 {
     dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour(APP_BACKGROUND))));
     dc.Clear();
-    (void) win;
+}
+
+// A click on a title bar folds its section; the rail and the chevrons send the same click.
+void click_title(wxWindow *title)
+{
+    wxMouseEvent e(wxEVT_LEFT_DOWN);
+    e.SetEventObject(title);
+    title->GetEventHandler()->ProcessEvent(e);
 }
 
 void make_cards(wxPanel *scrolled, wxSizer *sizer, const std::vector<wxWindow *> &titles)
@@ -70,7 +89,7 @@ void make_cards(wxPanel *scrolled, wxSizer *sizer, const std::vector<wxWindow *>
     GUI::wxGetApp().UpdateDarkUI(scrolled);
     scrolled->Bind(wxEVT_PAINT, [scrolled, titles](wxPaintEvent &) {
         wxPaintDC dc(scrolled);
-        clear(scrolled, dc);
+        clear(dc);
         const int edge = scrolled->FromDIP(EDGE), inset = scrolled->FromDIP(INSET);
         const wxSize size = scrolled->GetClientSize();
         for (size_t i = 0; i < titles.size(); ++i) {
@@ -83,6 +102,61 @@ void make_cards(wxPanel *scrolled, wxSizer *sizer, const std::vector<wxWindow *>
     scrolled->Bind(wxEVT_SIZE, [scrolled](wxSizeEvent &e) { scrolled->Refresh(); e.Skip(); });
     for (wxWindow *title : titles) // a section was folded or grew
         title->Bind(wxEVT_MOVE, [scrolled](wxMoveEvent &e) { scrolled->Refresh(); e.Skip(); });
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Size of the user interface
+// ---------------------------------------------------------------------------------------------------
+
+int chosen_scale() { return D5X::ui_scale_percent_from(GUI::wxGetApp().app_config->get(D5X::UI_SCALE_KEY)); }
+
+wxString scale_message(int percent)
+{
+    return wxString::Format(_L("Interface size %d %%: applies after a restart of the program."), percent);
+}
+
+void choose_scale(int percent)
+{
+    GUI::wxGetApp().app_config->set(D5X::UI_SCALE_KEY, std::to_string(percent));
+    GUI::wxGetApp().app_config->save();
+}
+
+void popup_scale_menu(wxWindow *anchor)
+{
+    wxMenu    menu;
+    const int current = chosen_scale();
+    for (const int percent : D5X::UI_SCALES) {
+        const int id = wxWindow::NewControlId();
+        menu.AppendRadioItem(id, wxString::Format("%d %%", percent))->Check(percent == current);
+        menu.Bind(wxEVT_MENU, [percent](wxCommandEvent &) {
+            choose_scale(percent);
+            if (percent != D5X::ui_scale_percent())
+                wxMessageBox(scale_message(percent), _L("Interface size"), wxOK | wxICON_INFORMATION, GUI::wxGetApp().GetTopWindow());
+        }, id);
+    }
+    menu.AppendSeparator();
+    menu.Append(wxID_ANY, _L("Applies after a restart (Ctrl + / Ctrl -)"))->Enable(false);
+    anchor->PopupMenu(&menu);
+}
+
+// Ctrl + and Ctrl - step through the sizes; Orca uses '+' and '-' only without Ctrl.
+void bind_scale_keys(wxWindow *frame)
+{
+    frame->Bind(wxEVT_CHAR_HOOK, [](wxKeyEvent &e) {
+        const int code      = e.GetKeyCode();
+        const int direction = code == '+' || code == '=' || code == WXK_NUMPAD_ADD ? 1 :
+                              code == '-' || code == WXK_NUMPAD_SUBTRACT           ? -1 :
+                                                                                     0;
+        // AltGr arrives as Ctrl + Alt
+        if (direction == 0 || !e.ControlDown() || e.AltDown()) {
+            e.Skip();
+            return;
+        }
+        const int percent = D5X::ui_scale_step(chosen_scale(), direction);
+        choose_scale(percent);
+        if (GUI::Plater *plater = GUI::wxGetApp().plater())
+            plater->get_notification_manager()->push_notification(std::string(scale_message(percent).utf8_str()));
+    });
 }
 
 wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
@@ -106,14 +180,7 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
         sizer->Add(btn, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, rail->FromDIP(10));
         return btn;
     };
-    // A click on the title bar folds a section; the rail sends the same click.
-    auto fold = [](wxWindow *title) {
-        return [title] {
-            wxMouseEvent e(wxEVT_LEFT_DOWN);
-            e.SetEventObject(title);
-            title->GetEventHandler()->ProcessEvent(e);
-        };
-    };
+    auto fold = [](wxWindow *title) { return [title] { click_title(title); }; };
     if (titles.size() > 1) {
         add("printer", _L("Printer"), fold(titles[0]));
         add("filament", _L("Filament"), fold(titles[1]));
@@ -135,13 +202,14 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
     });
     add("search", _L("Search"), [] { GUI::wxGetApp().sidebar().search(); });
     sizer->AddStretchSpacer(1);
+    add("d5x_rail_zoom", _L("Interface size"), [rail] { popup_scale_menu(rail); });
     add("settings", _L("Preferences"), [] { GUI::wxGetApp().open_preferences(); });
     sizer->AddSpacer(rail->FromDIP(EDGE));
     rail->SetSizer(sizer);
 
     rail->Bind(wxEVT_PAINT, [rail](wxPaintEvent &) {
         wxPaintDC dc(rail);
-        clear(rail, dc);
+        clear(dc);
         const int    edge = rail->FromDIP(EDGE);
         const wxSize size = rail->GetClientSize();
         draw_card(rail, dc, wxRect(edge, edge, size.x - edge, size.y - 2 * edge));
@@ -150,20 +218,416 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
     return rail;
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Adaption to the window size
+// ---------------------------------------------------------------------------------------------------
+
+int em() { return GUI::wxGetApp().em_unit(); }
+
+// Heights are stored in tenths of the em unit, so they survive a change of the display or UI scale.
+int stored_px(const char *key) { return std::max(0, std::atoi(GUI::wxGetApp().app_config->get(key).c_str())) * em() / 10; }
+
+void store_px(const char *key, int px) { GUI::wxGetApp().app_config->set(key, std::to_string(px * 10 / std::max(1, em()))); }
+
+bool stored_flag(const char *key) { return GUI::wxGetApp().app_config->get(key) == "1"; }
+
+void store_flag(const char *key, bool on)
+{
+    if (stored_flag(key) != on)
+        GUI::wxGetApp().app_config->set(key, std::string(on ? "1" : "0"));
+}
+
+// Small "folded / open" arrow in a title row.
+class Chevron : public wxPanel
+{
+public:
+    Chevron(wxWindow *parent, std::function<void()> on_click) : wxPanel(parent, wxID_ANY)
+    {
+        SetMinSize(FromDIP(wxSize(18, 18)));
+        SetBackgroundColour(*wxWHITE);
+        GUI::wxGetApp().UpdateDarkUI(this);
+        SetCursor(wxCursor(wxCURSOR_HAND));
+        SetToolTip(_L("Fold or open this section"));
+        Bind(wxEVT_LEFT_DOWN, [on_click](wxMouseEvent &) { on_click(); });
+        Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
+            wxPaintDC dc(this);
+            dc.SetPen(wxPen(StateColor::darkModeColorFor(wxColour("#6B6B6B")), FromDIP(2)));
+            const wxSize s = GetClientSize();
+            const int    x = s.x / 2, y = s.y / 2, a = FromDIP(4), b = FromDIP(2);
+            if (m_folded) {
+                dc.DrawLine(x - b, y - a, x + b, y);
+                dc.DrawLine(x + b, y, x - b, y + a);
+            } else {
+                dc.DrawLine(x - a, y - b, x, y + b);
+                dc.DrawLine(x, y + b, x + a, y - b);
+            }
+        });
+    }
+    void set_folded(bool folded)
+    {
+        if (folded != m_folded) {
+            m_folded = folded;
+            Refresh();
+        }
+    }
+
+private:
+    bool m_folded{false};
+};
+
+// Handle below a list: drag to resize it, double click for the automatic height.
+class Grip : public wxPanel
+{
+public:
+    Grip(wxWindow *parent, wxWindow *list, const char *key, std::function<void()> changed)
+        : wxPanel(parent, wxID_ANY), m_list(list), m_key(key), m_changed(std::move(changed))
+    {
+        SetMinSize(wxSize(-1, FromDIP(9)));
+        SetBackgroundColour(*wxWHITE);
+        GUI::wxGetApp().UpdateDarkUI(this);
+        SetCursor(wxCursor(wxCURSOR_SIZENS));
+        SetToolTip(_L("Drag to resize the list, double click for the automatic height"));
+        Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
+            wxPaintDC    dc(this);
+            const wxSize s = GetClientSize();
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(StateColor::darkModeColorFor(wxColour("#CECECE"))));
+            dc.DrawRoundedRectangle((s.x - FromDIP(36)) / 2, (s.y - FromDIP(3)) / 2, FromDIP(36), FromDIP(3), FromDIP(1));
+        });
+        Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { Refresh(); e.Skip(); });
+        Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) {
+            m_start_y      = wxGetMousePosition().y;
+            m_start_height = m_list->GetSize().y;
+            if (!HasCapture())
+                CaptureMouse();
+        });
+        Bind(wxEVT_MOTION, [this](wxMouseEvent &) {
+            if (!HasCapture())
+                return;
+            store_px(m_key, std::max(FromDIP(34), m_start_height + wxGetMousePosition().y - m_start_y));
+            m_changed();
+        });
+        Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) {
+            if (HasCapture())
+                ReleaseMouse();
+        });
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [](wxMouseCaptureLostEvent &) {});
+        Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent &) {
+            store_px(m_key, 0);
+            m_changed();
+        });
+    }
+
+private:
+    wxWindow             *m_list;
+    const char           *m_key;
+    std::function<void()> m_changed;
+    int                   m_start_y{0}, m_start_height{0};
+};
+
+// The scrolling view around Orca's sidebar panel. It does not scroll to a child that gets the focus.
+class Viewport : public wxScrolledWindow
+{
+public:
+    explicit Viewport(wxWindow *parent) : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL)
+    {
+        SetScrollRate(0, FromDIP(20));
+    }
+    bool ShouldScrollToChildOnFocus(wxWindow *) override { return false; }
+};
+
+struct Fit
+{
+    SidebarSections s;
+    Viewport       *view     = nullptr;
+    wxPanel        *scrolled = nullptr;
+    wxSizer        *sizer    = nullptr;
+    Grip           *filament_grip = nullptr, *mixed_grip = nullptr;
+    Chevron        *printer_chevron = nullptr, *filament_chevron = nullptr, *mixed_chevron = nullptr;
+    wxSize          last_client;
+    int             last_height = -1;
+    bool            restored    = false;
+    bool            running     = false;
+
+    // height of one row of a filament list
+    int row() const { return view->FromDIP(34) * D5X::ui_scale_percent() / 100; }
+
+    static int content_height(wxScrolledWindow *list) { return list->GetSizer() ? list->GetSizer()->GetMinSize().y : 0; }
+
+    static bool set_list_height(wxScrolledWindow *list, int h)
+    {
+        if (list->GetMinSize().y == h && list->GetMaxSize().y == h)
+            return false;
+        list->SetMaxSize(wxSize(-1, h));
+        list->SetMinSize(wxSize(0, h));
+        return true;
+    }
+
+    // Height the sidebar needs when the process settings keep their minimum.
+    int needed_height(int min_params) const
+    {
+        int needed = 0;
+        for (wxSizerItem *item : sizer->GetChildren()) {
+            if (!item->IsShown())
+                continue;
+            if (item->GetWindow() != nullptr && item->GetWindow() == s.params_panel)
+                needed += min_params;
+            else if (item->GetSizer() != nullptr && item->GetSizer() == s.object_sizer)
+                needed += 24 * em();
+            else
+                needed += item->CalcMin().y;
+        }
+        return needed;
+    }
+
+    // Folded sections are remembered across restarts.
+    void remember_sections()
+    {
+        const bool has_printer  = s.printer_title && s.printer_content;
+        const bool has_filament = s.filament_title && s.filament_area;
+        if (!restored) {
+            restored = true;
+            if (has_printer && stored_flag("d5x_printer_folded") && s.printer_content->IsShown())
+                click_title(s.printer_title);
+            if (has_filament && stored_flag("d5x_filament_folded") && s.filament_area->IsShown())
+                click_title(s.filament_title);
+        } else {
+            if (has_printer)
+                store_flag("d5x_printer_folded", !s.printer_content->IsShown());
+            if (has_filament)
+                store_flag("d5x_filament_folded", !s.filament_area->IsShown());
+        }
+        if (printer_chevron && has_printer)
+            printer_chevron->set_folded(!s.printer_content->IsShown());
+        if (filament_chevron && has_filament)
+            filament_chevron->set_folded(!s.filament_area->IsShown());
+    }
+
+    void run()
+    {
+        if (running || !view->IsShownOnScreen() || view->GetClientSize().x <= 0 || view->GetClientSize().y <= 0)
+            return;
+        running = true;
+        remember_sections();
+
+        const int height     = view->GetClientSize().y;
+        const int min_params = std::clamp(height * 2 / 5, 24 * em(), 32 * em());
+        bool      changed    = false;
+        if (s.params_panel && s.params_panel->GetMinSize().y != min_params) {
+            s.params_panel->SetMinSize(wxSize(-1, min_params));
+            changed = true;
+        }
+
+        // mixed filaments: folded state
+        if (s.mixed_title && s.mixed_list && s.mixed_title->IsShown()) {
+            const bool folded = stored_flag("d5x_mixed_folded");
+            if (s.mixed_list->IsShown() == folded) {
+                s.mixed_list->Show(!folded);
+                changed = true;
+            }
+            if (mixed_chevron)
+                mixed_chevron->set_folded(folded);
+        }
+
+        // heights of both lists: dragged by the user, else a share of the view height
+        struct List
+        {
+            wxScrolledWindow *window;
+            Grip             *grip;
+            const char       *key;
+            double            share;
+            int               content;
+            int               target;
+            bool              automatic;
+        };
+        List lists[] = {{s.mixed_list, mixed_grip, "d5x_mixed_height", 0.22, 0, 0, true},
+                        {s.filament_list, filament_grip, "d5x_filament_height", 0.28, 0, 0, true}};
+        for (List &l : lists) {
+            if (!l.window)
+                continue;
+            l.content      = content_height(l.window);
+            const int user = stored_px(l.key);
+            l.automatic    = user == 0;
+            const int cap  = l.automatic ? std::max(2 * row(), int(height * l.share)) :
+                                           std::clamp(user, row(), std::max(row(), height * 3 / 5));
+            l.target       = std::min(l.content, cap);
+        }
+        // too tall: lists with automatic height give way (down to two rows) before the sidebar scrolls
+        const bool area_shown = !s.filament_area || s.filament_area->IsShown();
+        if (area_shown) {
+            int needed = needed_height(min_params);
+            // what the lists will add or remove compared with their present height
+            for (const List &l : lists)
+                if (l.window && l.window->IsShown())
+                    needed += l.target - l.window->GetMinSize().y;
+            for (List &l : lists) {
+                if (needed <= height || !l.window || !l.automatic || !l.window->IsShown())
+                    continue;
+                const int smaller = std::max(std::min(l.content, 2 * row()), l.target - (needed - height));
+                if (smaller < l.target) {
+                    needed -= l.target - smaller;
+                    l.target = smaller;
+                }
+            }
+        }
+        for (List &l : lists) {
+            if (!l.window)
+                continue;
+            if (set_list_height(l.window, l.target)) {
+                l.window->InvalidateBestSize(); // also that of its parents
+                changed = true;
+            }
+            if (l.grip) {
+                const bool show = l.window->IsShown() && l.content > row() * 3 / 2;
+                if (l.grip->IsShown() != show) {
+                    l.grip->Show(show);
+                    l.grip->InvalidateBestSize();
+                    changed = true;
+                }
+            }
+        }
+        const int total  = std::max(height, needed_height(min_params));
+        wxSize    client = view->GetClientSize();
+        if (changed || total != last_height || client != last_client) {
+            view->SetVirtualSize(client.x, total);
+            client = view->GetClientSize(); // the scroll bar may have come or gone
+            view->SetVirtualSize(client.x, total);
+            const wxPoint origin = view->CalcScrolledPosition(wxPoint(0, 0));
+            scrolled->SetSize(0, origin.y, client.x, total, wxSIZE_ALLOW_MINUS_ONE);
+            sizer->Layout();
+            if (s.filament_area && s.filament_area->IsShown())
+                s.filament_area->Layout();
+            for (const List &l : lists)
+                if (l.window && l.window->IsShown())
+                    l.window->FitInside();
+            scrolled->Refresh();
+            last_client = client;
+            last_height = total;
+        }
+        running = false;
+    }
+};
+
+std::map<wxWindow *, std::weak_ptr<Fit>> &fits()
+{
+    static std::map<wxWindow *, std::weak_ptr<Fit>> f;
+    return f;
+}
+
+// Inserts a chevron before the content of a title row.
+Chevron *add_chevron(wxWindow *title, std::function<void()> on_click)
+{
+    if (!title || !title->GetSizer())
+        return nullptr;
+    auto *chevron = new Chevron(title, std::move(on_click));
+    title->GetSizer()->Insert(0, chevron, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, title->FromDIP(2));
+    title->Layout();
+    return chevron;
+}
+
+// Inserts a drag handle below a list in the sizer of its parent.
+Grip *add_grip(wxScrolledWindow *list, const char *key, std::function<void()> changed)
+{
+    if (!list || !list->GetParent()->GetSizer())
+        return nullptr;
+    wxSizer *sizer = list->GetParent()->GetSizer();
+    size_t   pos   = 0;
+    for (wxSizerItem *item : sizer->GetChildren()) {
+        if (item->GetWindow() == list)
+            break;
+        ++pos;
+    }
+    if (pos >= sizer->GetItemCount())
+        return nullptr;
+    auto *grip = new Grip(list->GetParent(), list, key, std::move(changed));
+    grip->Hide();
+    sizer->Insert(pos + 1, grip, 0, wxEXPAND);
+    return grip;
+}
+
+Viewport *make_fit(wxWindow *sidebar, wxPanel *scrolled, wxSizer *scrolled_sizer, const SidebarSections &s)
+{
+    auto fit      = std::make_shared<Fit>();
+    fit->s        = s;
+    fit->scrolled = scrolled;
+    fit->sizer    = scrolled_sizer;
+    fit->view     = new Viewport(sidebar);
+    fit->view->SetBackgroundColour(wxColour(APP_BACKGROUND));
+    GUI::wxGetApp().UpdateDarkUI(fit->view);
+    fit->view->SetMinSize(wxSize(1, 1));
+    scrolled->Reparent(fit->view);
+
+    std::weak_ptr<Fit> weak  = fit;
+    auto               refit = [weak] {
+        if (auto f = weak.lock()) {
+            f->last_height = -1;
+            f->run();
+        }
+    };
+    fit->filament_grip = add_grip(s.filament_list, "d5x_filament_height", refit);
+    fit->mixed_grip    = add_grip(s.mixed_list, "d5x_mixed_height", refit);
+
+    wxWindow *printer_title = s.printer_title, *filament_title = s.filament_title;
+    fit->printer_chevron  = add_chevron(printer_title, [printer_title] { click_title(printer_title); });
+    fit->filament_chevron = add_chevron(filament_title, [filament_title] { click_title(filament_title); });
+    auto fold_mixed       = [refit] {
+        store_flag("d5x_mixed_folded", !stored_flag("d5x_mixed_folded"));
+        refit();
+    };
+    fit->mixed_chevron = add_chevron(s.mixed_title, fold_mixed);
+    for (wxWindow *w : {s.mixed_title, s.mixed_label})
+        if (w) {
+            w->SetCursor(wxCursor(wxCURSOR_HAND));
+            w->Bind(wxEVT_LEFT_DOWN, [fold_mixed](wxMouseEvent &) { fold_mixed(); });
+        }
+
+    Viewport *view = fit->view;
+    // the handlers own the shared pointer: it lives as long as the view
+    view->Bind(wxEVT_SIZE, [fit](wxSizeEvent &e) {
+        e.Skip();
+        fit->view->CallAfter([weak = std::weak_ptr<Fit>(fit)] {
+            if (auto f = weak.lock())
+                f->run();
+        });
+    });
+    // sections fold and lists grow in many places of Orca's code
+    view->Bind(wxEVT_IDLE, [weak](wxIdleEvent &e) {
+        e.Skip();
+        if (auto f = weak.lock())
+            f->run();
+    });
+    fits()[sidebar] = fit;
+    return view;
+}
+
 } // namespace
 
+void refit_sidebar(wxWindow *sidebar)
+{
+    const auto it = fits().find(sidebar);
+    if (it != fits().end())
+        if (auto fit = it->second.lock()) {
+            fit->last_height = -1;
+            fit->run();
+        }
+}
+
 void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled, wxSizer *scrolled_sizer,
-                   const std::vector<wxWindow *> &titles)
+                   const SidebarSections &sections)
 {
     std::vector<wxWindow *> cards;
-    std::copy_if(titles.begin(), titles.end(), std::back_inserter(cards), [](wxWindow *w) { return w != nullptr; });
+    for (wxWindow *title : {sections.printer_title, sections.filament_title, sections.process_title})
+        if (title)
+            cards.push_back(title);
     make_cards(scrolled, scrolled_sizer, cards);
 
     sidebar_sizer->Detach(scrolled);
     auto *row = new wxBoxSizer(wxHORIZONTAL);
     row->Add(make_rail(sidebar, cards), 0, wxEXPAND);
-    row->Add(scrolled, 1, wxEXPAND);
+    row->Add(make_fit(sidebar, scrolled, scrolled_sizer, sections), 1, wxEXPAND);
     sidebar_sizer->Add(row, 1, wxEXPAND);
+
+    bind_scale_keys(wxGetTopLevelParent(sidebar));
 }
 
 }}} // namespace Slic3r::D5X::Theme

@@ -21,6 +21,17 @@ public:
     static wxAuiPaneInfo sidebar_pane_info();
 
     wxAuiFloatingFrame* CreateFloatingFrame(wxWindow* parent, const wxAuiPaneInfo& pane) override;
+
+#ifdef D5X_ENABLE
+    // D5X: keeps the docked width of `window`'s pane between a minimum and a share of the window width.
+    // The width the user dragged is remembered and comes back when the window grows again.
+    void d5x_limit_sidebar_width(wxWindow* window);
+
+private:
+    void d5x_fit_sidebar_width(wxWindow* window);
+    int  m_d5x_applied_width{0};
+    int  m_d5x_wanted_width{0};
+#endif
 };
 
 }} // namespace Slic3r::GUI

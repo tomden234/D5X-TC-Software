@@ -7,6 +7,9 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Preset.hpp"
 #include "ParamsPanel.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/speed/gui/SpeedBar.hpp" // D5X: speed bar
+#endif
 #include "Tab.hpp"
 #include "MainFrame.hpp"
 #include "GUI_App.hpp"
@@ -294,6 +297,7 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
         m_tips_arrow = new ScalableButton(m_top_panel, wxID_ANY, "tips_arrow");
         m_tips_arrow->Hide();
 
+#ifndef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
         m_mode_icon = new ScalableButton(m_top_panel, wxID_ANY, "advanced"); // ORCA
         m_mode_icon->Bind(wxEVT_BUTTON, [this](wxCommandEvent e) {
             if (wxGetApp().get_mode() == comDevelop || m_mode_view == nullptr)
@@ -303,6 +307,7 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
             m_mode_view->SelectAndNotify((selection + 1) % 3);
         });
         m_mode_icon->SetToolTip(_L("Cycle settings visibility"));
+#endif
         m_mode_view = new ModeSwitchButton(m_top_panel);
         bool isDevMode = wxGetApp().get_mode() == comDevelop;
         m_mode_view->SetSelection(mode_to_selection(isDevMode ? comExpert : wxGetApp().get_saved_mode()));
@@ -435,7 +440,11 @@ void ParamsPanel::create_layout()
 
     m_left_sizer = new wxBoxSizer( wxVERTICAL );
     // BBS: new layout
+#ifdef D5X_ENABLE
+    m_left_sizer->SetMinSize( wxSize(30 * em_unit(this), -1 ) ); // D5X: follows the sidebar width
+#else
     m_left_sizer->SetMinSize( wxSize(40 * em_unit(this), -1 ) );
+#endif
 
     if (m_top_panel) {
         m_mode_sizer = new wxBoxSizer( wxHORIZONTAL );
@@ -445,14 +454,27 @@ void ParamsPanel::create_layout()
         m_mode_sizer->Add(m_tips_arrow  , 0, wxALIGN_CENTER | wxLEFT , FromDIP(SidebarProps::ElementSpacing()));
         m_mode_sizer->AddSpacer(FromDIP(SidebarProps::IconSpacing())); // ensure there is spacing after control when sidebar has less width
         m_mode_sizer->AddStretchSpacer();
+#ifndef D5X_ENABLE // D5X: the view switch has its own row, see below
         m_mode_sizer->Add(m_mode_icon   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()));
         m_mode_sizer->Add(m_mode_view   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::WideSpacing()));
+#endif
         m_mode_sizer->Add(m_setting_btn , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::WideSpacing()));
         m_mode_sizer->Add(m_compare_btn , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
         //m_mode_sizer->Add( m_search_btn, 0, wxALIGN_CENTER );
         //m_mode_sizer->AddSpacer(16);
         m_mode_sizer->SetMinSize(-1, FromDIP(30));
+#ifdef D5X_ENABLE
+        // D5X: below the title row the view "Simple | Advanced | Expert" over the full width, then the speed bar
+        const D5X::speed::SpeedBar d5x_speed = D5X::speed::make_speed_bar(m_top_panel);
+        m_d5x_speed_rescale                  = d5x_speed.rescale;
+        auto *d5x_rows = new wxBoxSizer(wxVERTICAL);
+        d5x_rows->Add(m_mode_sizer, 0, wxEXPAND);
+        d5x_rows->Add(m_mode_view, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
+        d5x_rows->Add(d5x_speed.window, 0, wxEXPAND | wxALL, FromDIP(SidebarProps::TitlebarMargin()));
+        m_top_panel->SetSizer(d5x_rows);
+#else
         m_top_panel->SetSizer(m_mode_sizer);
+#endif
         //m_left_sizer->Add( m_top_panel, 0, wxEXPAND );
     }
 
@@ -724,7 +746,11 @@ void ParamsPanel::msw_rescale()
     if (m_search_btn) m_search_btn->msw_rescale();
     if (m_compare_btn) m_compare_btn->msw_rescale();
     if (m_tips_arrow) m_tips_arrow->msw_rescale();
+#ifdef D5X_ENABLE
+    m_left_sizer->SetMinSize(wxSize(30 * em_unit(this), -1)); // D5X: follows the sidebar width
+#else
     m_left_sizer->SetMinSize(wxSize(40 * em_unit(this), -1));
+#endif
     if (m_mode_sizer)
         m_mode_sizer->SetMinSize(-1, 3 * em_unit(this));
     if (m_mode_region)
@@ -734,6 +760,10 @@ void ParamsPanel::msw_rescale()
     {
         m_mode_view->Rescale();
     }
+#ifdef D5X_ENABLE
+    if (m_d5x_speed_rescale) // D5X: speed bar
+        m_d5x_speed_rescale();
+#endif
     for (auto tab : {m_tab_print, m_tab_print_plate, m_tab_print_object, m_tab_print_part, m_tab_print_layer, m_tab_filament, m_tab_printer}) {
         if (tab) dynamic_cast<Tab*>(tab)->msw_rescale();
     }

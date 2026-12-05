@@ -97,6 +97,7 @@ add_subdirectory(filament_group)
 # D5X: AP11 Catch2 tests of the multi-nozzle module (src/d5x/multinozzle), only with D5X_ENABLE=ON.
 if (D5X_ENABLE)
     add_subdirectory(d5x/multinozzle)
+    add_subdirectory(d5x/speed) # D5X: speed modes of the sidebar
 endif ()
 
 # End-to-end checks of the orca-slicer binary. Linux only: they read result.json, which the CLI

@@ -1,10 +1,11 @@
-// D5XSlicer (D5X-TC) - AP3: layout "V3 Luftig" of the left sidebar (cards and a slim icon rail).
+// D5XSlicer (D5X-TC) - AP3: layout "V3 Luftig" of the left sidebar (cards and a slim icon rail) and
+// its adaption to the window size: the sidebar scrolls as a whole when the window is too small, the
+// process settings keep a minimum height, the filament lists can be folded and resized by dragging.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 
-#include <vector>
-
 class wxPanel;
+class wxScrolledWindow;
 class wxSizer;
 class wxWindow;
 
@@ -13,10 +14,33 @@ namespace Slic3r { namespace D5X { namespace Theme {
 // Width of the rail in device independent pixels. The sidebar pane is made wider by this amount.
 constexpr int RAIL_WIDTH = 48;
 
-// Called once at the end of the Sidebar constructor. `titles` are the title bars of the sections in their
-// order (printer, filament, process); each one starts a new card. Nothing is re-parented except the place of
-// `scrolled` in `sidebar_sizer`, so Orca's own show/hide and layout code keeps working.
+// Limits of the sidebar width: at least this many em units, at most this share of the window width.
+constexpr int SIDEBAR_MIN_EM      = 45;
+constexpr int SIDEBAR_MAX_PERCENT = 45;
+
+// Windows of the sidebar whose size or visibility the layout manages. Null pointers are allowed.
+struct SidebarSections
+{
+    wxWindow         *printer_title   = nullptr;
+    wxWindow         *printer_content = nullptr;
+    wxWindow         *filament_title  = nullptr;
+    wxWindow         *filament_area   = nullptr; // everything below the filament title
+    wxScrolledWindow *filament_list   = nullptr;
+    wxWindow         *mixed_title     = nullptr; // title row of the mixed filaments
+    wxWindow         *mixed_label     = nullptr; // the labelled line in it
+    wxScrolledWindow *mixed_list      = nullptr;
+    wxWindow         *process_title   = nullptr;
+    wxWindow         *params_panel    = nullptr; // process settings
+    wxSizer          *object_sizer    = nullptr; // object list (view "Objects")
+};
+
+// Called once at the end of the Sidebar constructor. The title bars of the sections (printer,
+// filament, process) each start a new card. `scrolled` moves into a scrolling view inside
+// `sidebar`; its children and Orca's own show/hide and layout code stay as they are.
 void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled, wxSizer *scrolled_sizer,
-                   const std::vector<wxWindow *> &titles);
+                   const SidebarSections &sections);
+
+// Sizes the lists and the scrolling view again. Called after Orca set list sizes of its own.
+void refit_sidebar(wxWindow *sidebar);
 
 }}} // namespace Slic3r::D5X::Theme

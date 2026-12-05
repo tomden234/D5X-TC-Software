@@ -60,6 +60,8 @@ public:
     // window.d5xSpaceMouse([tx,ty,tz],[rx,ry,rz]) (the D5X twin page steers its 3D view with it;
     // WebView2 offers no WebHID device chooser). Returns true when the page took it.
     static bool d5x_forward_spacemouse(const unsigned char *data, int length);
+    // D5X: loads the printer page again if it has not loaded yet (the twin has just been started).
+    static void d5x_reload_if_offline();
 #endif
 
 private:

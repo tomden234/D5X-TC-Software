@@ -1,5 +1,8 @@
 #include "libslic3r/Utils.hpp"
 #include "Label.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/UiScale.hpp" // D5X: interface size
+#endif
 #include "StaticBox.hpp"
 #include <wx/font.h>
 #include <string>
@@ -32,6 +35,9 @@ wxFont Label::sysFont(int size, bool bold)
 //#endif
 #ifndef __APPLE__
     size = size * 4 / 5;
+#endif
+#ifdef D5X_ENABLE
+    size = (size * Slic3r::D5X::ui_scale_percent() + 50) / 100; // D5X: interface size
 #endif
 
 #ifdef D5X_ENABLE

@@ -1,4 +1,7 @@
 #include "SwitchButton.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/SegmentedControl.hpp" // D5X: labelled mode switch
+#endif
 #include "Button.hpp"
 #include "Label.hpp"
 #include "StaticBox.hpp"
@@ -308,15 +311,45 @@ void ModeSwitchButton::SetSelection(int selection)
 
 void ModeSwitchButton::SelectAndNotify(int selection)
 {
+#ifdef D5X_ENABLE
+    // D5X: all three segments work in developer mode too; "Simple"/"Advanced" leave it.
+    if (!IsEnabled() || (m_dev_mode && selection >= 2))
+        return;
+    if (m_dev_mode) {
+        SetDevMode(false);
+        SetSelection(selection);
+        Slic3r::GUI::wxGetApp().set_mode(Slic3r::ConfigOptionMode(m_selection));
+        return;
+    }
+#else
     if (m_dev_mode || !IsEnabled())
         return;
+#endif
 
     SetSelection(selection);
     Slic3r::GUI::wxGetApp().save_mode(m_selection);
 }
 
+#ifdef D5X_ENABLE
+namespace {
+// D5X: the labels of the segmented control; the third one names developer mode while it is on.
+std::vector<wxString> d5x_mode_labels(bool dev_mode)
+{
+    return {_L("Simple"), _L("Advanced"), dev_mode ? _L("Developer") : _L("Expert")};
+}
+}
+#endif
+
 void ModeSwitchButton::Rescale()
 {
+#ifdef D5X_ENABLE
+    // D5X: labelled segments instead of the three dots; as wide as the sizer makes it
+    SetCornerRadius(0);
+    SetMinSize(wxSize(Slic3r::D5X::Theme::segments_width(this, d5x_mode_labels(false)), Slic3r::D5X::Theme::segments_height(this)));
+    SetMaxSize(wxDefaultSize);
+    Refresh();
+    return;
+#endif
     const wxSize button_size = FromDIP(wxSize(48, 18));
     SetMinSize(button_size);
     SetMaxSize(button_size);
@@ -356,6 +389,12 @@ void ModeSwitchButton::doRender(wxDC& dc)
     dc.SetPen(*wxTRANSPARENT_PEN);
     dc.SetBrush(wxBrush(GetBackgroundColour()));
     dc.DrawRectangle(bounds);
+
+#ifdef D5X_ENABLE
+    // D5X: segmented control "Simple | Advanced | Expert"
+    Slic3r::D5X::Theme::draw_segments(this, dc, bounds, d5x_mode_labels(m_dev_mode), m_dev_mode ? 2 : m_selection, m_enabled);
+    return;
+#endif
 
     int    states   = state_handler.states();
     double v_center = bounds.height / 2.0;
@@ -417,10 +456,12 @@ void ModeSwitchButton::doRender(wxDC& dc)
 
 void ModeSwitchButton::mouseDown(wxMouseEvent& event)
 {
+#ifndef D5X_ENABLE
     if (m_dev_mode){
         Slic3r::GUI::wxGetApp().troubleshoot();
         return;
     }
+#endif
 
     if (!IsEnabled()) {
         event.Skip();

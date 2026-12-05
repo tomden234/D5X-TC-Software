@@ -34,6 +34,9 @@
 #include <wx/version.h>
 #include <wx/toplevel.h>
 #include <wx/string.h>
+#ifdef D5X_ENABLE
+#include "d5x/theme/UiScale.hpp" // D5X: interface size
+#endif
 #include "Event.hpp"
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Color.hpp"
@@ -252,7 +255,12 @@ private:
         // Linux specific issue : get_dpi_for_window(this) still doesn't responce to the Display's scale in new wxWidgets(3.1.3).
         // So, calculate the m_em_unit value from the font size, as before
 #if !defined(__WXGTK__)
+#ifdef D5X_ENABLE
+        // D5X: interface size
+        m_em_unit = std::max<size_t>(Slic3r::D5X::ui_scale_percent() < 100 ? 9 : 10, 10.0f * m_scale_factor * Slic3r::D5X::ui_scale());
+#else
         m_em_unit = std::max<size_t>(10, 10.0f * m_scale_factor);
+#endif
 #else
         // initialize default width_unit according to the width of the one symbol ("m") of the currently active font of this window.
         m_em_unit = std::max<size_t>(10, this->GetTextExtent("m").x - 1);

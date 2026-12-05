@@ -3662,8 +3662,19 @@ Sidebar::Sidebar(Plater *parent)
     // D5X: AP3 - cards and icon rail of the layout "V3 Luftig"
     {
         auto *d5x_params = ((MainFrame*) parent->GetParent())->m_param_panel;
-        D5X::Theme::setup_sidebar(this, sizer, p->scrolled, m_scrolled_sizer,
-                                  {p->m_panel_printer_title, p->m_panel_filament_title, d5x_params ? d5x_params->get_top_panel() : nullptr});
+        D5X::Theme::SidebarSections d5x;
+        d5x.printer_title   = p->m_panel_printer_title;
+        d5x.printer_content = p->m_panel_printer_content;
+        d5x.filament_title  = p->m_panel_filament_title;
+        d5x.filament_area   = p->m_filament_area_wrapper;
+        d5x.filament_list   = p->m_panel_filament_content;
+        d5x.mixed_title     = p->m_panel_mixed_title;
+        d5x.mixed_label     = p->m_text_mixed_title;
+        d5x.mixed_list      = p->m_mixed_scroll_area;
+        d5x.process_title   = d5x_params ? d5x_params->get_top_panel() : nullptr;
+        d5x.params_panel    = d5x_params;
+        d5x.object_sizer    = p->sizer_params;
+        D5X::Theme::setup_sidebar(this, sizer, p->scrolled, m_scrolled_sizer, d5x);
     }
 #endif
 }
@@ -4821,6 +4832,10 @@ void Sidebar::update_mixed_filament_list()
     size_t total = wxGetApp().preset_bundle->filament_presets.size();
     obj_list()->update_objects_list_filament_column(total);
 
+#ifdef D5X_ENABLE
+    D5X::Theme::refit_sidebar(this); // D5X: list heights follow the window height and the drag handle
+#endif
+
     // Sync mixed filament colors into the config used by 3D view rendering.
     plater->update_filament_colors_in_full_config();
     obj_list()->update_filament_colors();
@@ -5492,6 +5507,9 @@ void Sidebar::update_filaments_area_height()
     p->m_panel_filament_content->SetMinSize({-1, min_size.y});
 
     update_filaments_counter();
+#ifdef D5X_ENABLE
+    D5X::Theme::refit_sidebar(this); // D5X: list heights follow the window height and the drag handle
+#endif
 }
 
 void Sidebar::update_filaments_counter(bool force_layout)
@@ -5514,7 +5532,11 @@ void Sidebar::update_filaments_counter(bool force_layout)
 
 void Sidebar::msw_rescale()
 {
+#ifdef D5X_ENABLE
+    SetMinSize(wxSize(D5X::Theme::SIDEBAR_MIN_EM * wxGetApp().em_unit(), -1)); // D5X: with the icon rail
+#else
     SetMinSize(wxSize(39 * wxGetApp().em_unit(), -1));
+#endif
     p->m_panel_printer_title->GetSizer()->SetMinSize(-1, 3 * wxGetApp().em_unit());
     p->m_panel_filament_title->GetSizer()
         ->SetMinSize(-1, 3 * wxGetApp().em_unit());
@@ -8063,6 +8085,9 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         // Keep tracking the current sidebar size, by storing it using `best_size`, which will be stored
         // in the config and re-applied when the app is opened again.
         m_aui_mgr.track_docked_size(this->sidebar);
+#ifdef D5X_ENABLE
+        m_aui_mgr.d5x_limit_sidebar_width(this->sidebar); // D5X: width limited relative to the window
+#endif
 
         // Hide sidebar initially, will re-show it after initialization when we got proper window size
         sidebar.Hide();
