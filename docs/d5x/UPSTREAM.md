@@ -148,6 +148,17 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |
 | `src/slic3r/GUI/PrinterWebView.cpp/.hpp`, `MainFrame.cpp` (RegisterRawInputDevices), `GUI_App.cpp` (WM_INPUT) | D5X: SpaceMouse reaches the device page as `window.d5xSpaceMouse(t, r)` while it is shown; raw input also while the WebView2 page has the focus (RIDEV_INPUTSINK) | Tom 2026-12-03, twin 3D view |
 | `src/slic3r/GUI/PrinterWebView.cpp/.hpp` (OnError) | D5X: the printer page is reloaded every 5 s while the printer is offline, so the device tab connects by itself | Tom 2026-12-03, phantom printer always connected |
+| `src/slic3r/GUI/Plater.cpp` | `Sidebar::Sidebar()`, `update_filaments_area_height()`, `update_mixed_filament_list()`, `msw_rescale()`, Layout-Aktualisierung nach dem Andocken | `setup_sidebar()` mit `SidebarSections`, `refit_sidebar()`, Mindestbreite 45 em, `d5x_limit_sidebar_width()` | Seitenleiste passt sich der Fenstergröße an | UI |
+| `src/slic3r/GUI/AuiMgr.cpp/.hpp` | neue Methode `d5x_limit_sidebar_width()` | Breite der Seitenleiste: Mindestbreite, höchstens 45 % des Fensters, gezogene Breite wird gemerkt (`d5x_sidebar_width`) | Seitenleiste ziehbar ohne Abschneiden | UI |
+| `src/slic3r/GUI/ParamsPanel.cpp/.hpp` | `create_layout()`, `msw_rescale()`, Mode-Zeile | Modus-Auswahl in voller Breite, Tempo-Leiste (`d5x/speed`), Mindestbreite 30 statt 40 em | Bedienbarkeit | UI |
+| `src/slic3r/GUI/Widgets/SwitchButton.cpp` | `ModeSwitchButton` | Segmentschalter „Einfach / Erweitert / Experte“ (Entwicklermodus: „Entwickler“) statt Punkt-Schieber | dritte Stellung war unverständlich | UI |
+| `src/slic3r/GUI/Widgets/TabCtrl.cpp/.hpp` | `SetWrapRows()`, `relayout()`, `doRender()` | Reiter brechen in weitere Zeilen um | kein Reiter wird abgeschnitten | UI |
+| `src/slic3r/GUI/Tab.cpp` | Aufbau der Prozessseite, Entwicklermodus | Umbruch der Reiter, altes Modus-Symbol entfällt, Schalter bleibt im Entwicklermodus bedienbar | wie oben | UI |
+| `src/slic3r/GUI/Widgets/Label.cpp` | Include-Block, `sysFont()` | Schriftgröße mal Oberflächengröße (`d5x/theme/UiScale.hpp`) | Oberfläche 90/100/115/130 % | UI |
+| `src/slic3r/GUI/GUI_Utils.hpp` | Include-Block, `update_em_unit()` | em-Einheit mal Oberflächengröße | wie oben | UI |
+| `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `on_init_inner()` vor `Label::initSysFont()` und nach `mainframe->Show(true)` | Einstellung `d5x_ui_scale` lesen; `ensure_twin_running()` | Oberflächengröße; Digital Twin startet selbst | UI |
+| `src/slic3r/GUI/PrinterWebView.cpp/.hpp` | `Show()`, neue Methode `d5x_reload_if_offline()` | startet den Digital Twin beim Öffnen des Geräte-Reiters und lädt die Seite, sobald er antwortet | Digital Twin startet selbst | UI |
+| `tests/CMakeLists.txt` | D5X-Block | `add_subdirectory(d5x/speed)` nur wenn ON | Catch2-Test der Tempo-Stufen | UI |
 | `src/CMakeLists.txt` | nach `configure_file(… OrcaSlicer.rc.in …)` | eigene `.rc`-Datei nur wenn ON | Programmsymbol | AP3 |
 
 Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gelistet, damit nichts übersehen wird):
@@ -171,6 +182,7 @@ Hinweise zu AP4 (Farbwerkzeuge, `src/d5x/color`):
 - Die Texte des Dialogs (`_L(...)`) stehen noch nicht in `localization/i18n/list.txt` (Orca-Datei; das
   OFF-Prüfskript würde die Änderung melden). Nachtragen zusammen mit den deutschen Übersetzungen (AP3).
 | `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
+| `tests/d5x/speed/**` | UI: Catch2-Tests der Tempo-Stufen (`d5x_speed_tests`, CTest `d5x_speed`), nur mit `D5X_ENABLE=ON` gebaut | UI |
 | `tests/d5x/multinozzle/**` | AP11: Catch2-Tests (`d5x_multinozzle_tests`, CTest `d5x_multinozzle`), nur mit `D5X_ENABLE=ON` gebaut; nutzt `tests/fff_print/test_helpers.cpp` | AP11 |
 | `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`D5X-TC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
 

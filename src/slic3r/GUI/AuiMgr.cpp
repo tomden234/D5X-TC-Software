@@ -1,6 +1,14 @@
 #include "AuiMgr.hpp"
 
 #include "GUI_App.hpp"
+#ifdef D5X_ENABLE
+#include "libslic3r/AppConfig.hpp"
+#include "d5x/theme/gui/SidebarLayout.hpp" // D5X: sidebar width limits
+#include <wx/utils.h>
+#include <algorithm>
+#include <cstdlib>
+#include <string>
+#endif
 #ifdef __WXGTK__
 #include "LinuxDisplayBackend.hpp"
 #endif
@@ -64,6 +72,61 @@ void AuiMgr::track_docked_size(wxWindow* window)
         evt.Skip();
     });
 }
+
+#ifdef D5X_ENABLE
+void AuiMgr::d5x_limit_sidebar_width(wxWindow* window)
+{
+    window->Bind(wxEVT_IDLE, [this, window](wxIdleEvent& evt) {
+        evt.Skip();
+        d5x_fit_sidebar_width(window);
+    });
+}
+
+void AuiMgr::d5x_fit_sidebar_width(wxWindow* window)
+{
+    wxAuiPaneInfo& pane = GetPane(window);
+    if (!pane.IsOk() || !pane.IsShown() || !pane.IsDocked() ||
+        (pane.dock_direction != wxAUI_DOCK_LEFT && pane.dock_direction != wxAUI_DOCK_RIGHT))
+        return;
+    // not while a sash is being dragged: Update() would drop the drag
+    if (wxGetMouseState().LeftIsDown())
+        return;
+    const int managed = GetManagedWindow()->GetClientSize().x;
+    if (managed < window->FromDIP(500))
+        return;
+    const int em        = wxGetApp().em_unit();
+    const int min_width = D5X::Theme::SIDEBAR_MIN_EM * em;
+    const int max_width = std::max(min_width, managed * D5X::Theme::SIDEBAR_MAX_PERCENT / 100);
+    for (size_t i = 0; i < m_docks.GetCount(); ++i) {
+        wxAuiDockInfo& dock = m_docks.Item(i);
+        if (dock.dock_direction != pane.dock_direction || dock.dock_layer != pane.dock_layer || dock.dock_row != pane.dock_row)
+            continue;
+        const int current = dock.size;
+        if (m_d5x_wanted_width == 0) {
+            // stored in tenths of the em unit
+            const int stored   = std::atoi(wxGetApp().app_config->get("d5x_sidebar_width").c_str()) * em / 10;
+            m_d5x_wanted_width = stored > 0 ? stored : current;
+        } else if (m_d5x_applied_width != 0 && current != m_d5x_applied_width) { // dragged by the user
+            m_d5x_wanted_width = std::clamp(current, min_width, max_width);
+            wxGetApp().app_config->set("d5x_sidebar_width", std::to_string(m_d5x_wanted_width * 10 / std::max(1, em)));
+        }
+        const int  target   = std::clamp(m_d5x_wanted_width, min_width, max_width);
+        const bool min_new  = pane.min_size.x != min_width;
+        m_d5x_applied_width = current;
+        if (current != target || min_new) {
+            pane.MinSize(min_width, pane.min_size.y);
+            dock.size = target;
+            Update(); // `dock` is not valid after this
+            for (size_t j = 0; j < m_docks.GetCount(); ++j) {
+                const wxAuiDockInfo& d = m_docks.Item(j);
+                if (d.dock_direction == pane.dock_direction && d.dock_layer == pane.dock_layer && d.dock_row == pane.dock_row)
+                    m_d5x_applied_width = d.size;
+            }
+        }
+        return;
+    }
+}
+#endif
 
 wxAuiPaneInfo AuiMgr::sidebar_pane_info()
 {

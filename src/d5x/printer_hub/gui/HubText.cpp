@@ -28,6 +28,7 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"pellets", "Pellets"},
         {"counter not reported", "Zähler nicht gemeldet"},
         {"The service could not be started.", "Der Dienst konnte nicht gestartet werden."},
+        {"The digital twin could not be started.", "Der Digital Twin konnte nicht gestartet werden."},
         {"Python of the D5X environment not found", "Python der D5X-Umgebung nicht gefunden"},
         {"Folder of the digital twin not found", "Ordner des Digital Twin nicht gefunden"},
         {"The waste bin does not have enough room for this print. Print anyway?", "Der Abfallbehälter reicht für diesen Druck nicht. Trotzdem drucken?"},

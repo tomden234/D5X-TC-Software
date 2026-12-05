@@ -4,6 +4,9 @@
 
 #include <map>
 #include <string>
+#ifdef D5X_ENABLE
+#include <functional>
+#endif
 #include <utility>
 #include <vector>
 #include <memory>
@@ -90,6 +93,9 @@ class ParamsPanel : public wxPanel
         bool m_tips_arror_blink{false};
         ScalableButton* m_mode_icon { nullptr }; // ORCA
         ModeSwitchButton* m_mode_view { nullptr };
+#ifdef D5X_ENABLE
+        std::function<void()> m_d5x_speed_rescale; // D5X: speed bar below the view switch
+#endif
         //wxBitmapButton* m_search_button { nullptr };
         wxStaticLine* m_staticline_print { nullptr };
         //wxBoxSizer* m_print_sizer { nullptr };

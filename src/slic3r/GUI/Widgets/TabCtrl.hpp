@@ -33,6 +33,17 @@ public:
 public:
     virtual bool SetFont(wxFont const& font) override;
 
+#ifdef D5X_ENABLE
+    // D5X: all tabs stay visible; they continue in a further row when the control is too narrow
+    void SetWrapRows();
+
+private:
+    bool m_wrap_rows = false;
+    void relayoutRows();
+
+public:
+#endif
+
 public:
     int AppendItem(const wxString& item, int image = -1, int selImage = -1, void* clientData = nullptr);
     int AppendItem(const wxString& item, const wxBitmap& bitmap, void* clientData = nullptr);

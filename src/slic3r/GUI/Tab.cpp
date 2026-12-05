@@ -481,6 +481,7 @@ void Tab::create_preset_tab()
     m_top_sizer->Add(m_search_item      , 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::ContentMargin()));
 
     if (dynamic_cast<TabPrint*>(this) == nullptr) {
+#ifndef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
         m_mode_icon = new ScalableButton(m_top_panel, wxID_ANY, "advanced"); // ORCA
         m_mode_icon->SetToolTip(_L("Cycle settings visibility"));
         m_mode_icon->Bind(wxEVT_BUTTON, [this](wxCommandEvent e) {
@@ -491,10 +492,15 @@ void Tab::create_preset_tab()
             m_mode_view->SelectAndNotify((selection + 1) % 3);
         });
         m_top_sizer->Add(m_mode_icon, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::WideSpacing()));
+#endif
         m_mode_view = new ModeSwitchButton(m_top_panel);
         if (wxGetApp().get_mode() == comDevelop) {
             m_mode_view->SetSelection(mode_to_selection(comExpert));
+#ifdef D5X_ENABLE
+            m_mode_view->SetDevMode(true); // D5X: stays usable, "Simple"/"Advanced" leave developer mode
+#else
             m_mode_view->Enable(false);
+#endif
         } else {
             m_mode_view->SetSelection(mode_to_selection(wxGetApp().get_saved_mode()));
         }
@@ -516,6 +522,9 @@ void Tab::create_preset_tab()
         wxTR_NO_BUTTONS | wxTR_HIDE_ROOT | wxTR_SINGLE | wxTR_NO_LINES | wxBORDER_NONE | wxWANTS_CHARS | wxTR_FULL_ROW_HIGHLIGHT);
     m_tabctrl->Bind(wxEVT_RIGHT_DOWN, [](auto &e) {}); // disable right select
     m_tabctrl->SetFont(Label::Body_14);
+#ifdef D5X_ENABLE
+    m_tabctrl->SetWrapRows(); // D5X: category tabs are never cut
+#endif
     //m_left_sizer->Add(m_tabctrl, 1, wxEXPAND);
     const int img_sz = int(32 * scale_factor + 0.5f);
     m_icons = new wxImageList(img_sz, img_sz, false, 1);

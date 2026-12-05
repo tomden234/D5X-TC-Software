@@ -32,6 +32,7 @@
 
 #ifdef D5X_ENABLE
 #include <algorithm> // D5X: std::equal (SpaceMouse forwarding)
+#include "d5x/printer_hub/gui/TwinAutostart.hpp" // D5X: digital twin autostart
 #endif
 #include <memory>
 #include <utility>
@@ -72,6 +73,14 @@ bool PrinterWebView::d5x_forward_spacemouse(const unsigned char *data, int lengt
     view->m_browser->RunScript(wxString::Format("window.d5xSpaceMouse && window.d5xSpaceMouse([%d,%d,%d],[%d,%d,%d]);",
                                                 t[0], t[1], t[2], r[0], r[1], r[2]));
     return true;
+}
+
+void PrinterWebView::d5x_reload_if_offline()
+{
+    PrinterWebView *view = if_built();
+    // a hidden view still has the url deferred and loads it in Show()
+    if (view != nullptr && view->m_browser != nullptr && !view->m_url_loaded && !view->m_url.IsEmpty() && view->IsShownOnScreen())
+        view->m_browser->LoadURL(view->m_url);
 }
 #endif
 
@@ -287,6 +296,11 @@ void PrinterWebView::load_url(wxString& url, wxString apikey)
 
 bool PrinterWebView::Show(bool show)
 {
+#ifdef D5X_ENABLE
+    // D5X: the device tab opens: start the digital twin if the printer preset points at it
+    if (show)
+        D5X::hub::gui::ensure_twin_running();
+#endif
     if (show && std::exchange(m_reset_on_show, false))
         reset_browser();
     if (show && !m_url_deferred.empty()) {

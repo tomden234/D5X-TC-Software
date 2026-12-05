@@ -264,8 +264,65 @@ WXLRESULT TabCtrl::MSWWindowProc(WXUINT nMsg, WXWPARAM wParam, WXLPARAM lParam)
 
 #endif
 
+#ifdef D5X_ENABLE
+void TabCtrl::SetWrapRows()
+{
+    m_wrap_rows = true;
+    SetAutoLayout(false); // the buttons are placed by relayoutRows(), not by the sizer
+    relayout();
+}
+
+// D5X: places every button; a new row starts when the next one would be cut.
+void TabCtrl::relayoutRows()
+{
+    const int width = GetSize().x;
+    if (width <= 0 || btns.empty())
+        return;
+    const int edge = FromDIP(6), max_gap = FromDIP(16), line = border_width * 4;
+    int row_height = 0;
+    for (const Button* btn : btns)
+        row_height = std::max(row_height, btn->GetMinSize().y);
+    int y = 0;
+    for (size_t first = 0; first < btns.size();) {
+        size_t end = first;
+        int    sum = 0;
+        while (end < btns.size() && (end == first || sum + btns[end]->GetMinSize().x <= width - 2 * edge))
+            sum += btns[end++]->GetMinSize().x;
+        const int count = int(end - first);
+        const int gap   = count > 1 ? std::max(0, std::min(max_gap, (width - 2 * edge - sum) / (count - 1))) : 0;
+        int       x     = edge;
+        for (size_t i = first; i < end; ++i) {
+            const int w = std::min(btns[i]->GetMinSize().x, width - 2 * edge);
+            btns[i]->Show();
+            btns[i]->SetSize(x, y, w, row_height);
+            x += w + gap;
+        }
+        y += row_height + line;
+        first = end;
+    }
+    if (GetMinSize().y != y) {
+        SetMinSize(wxSize(GetMinSize().x, y));
+        CallAfter([this] {
+            // the settings page below moves down or up
+            if (wxWindow* parent = GetParent()) {
+                parent->Layout();
+                if (parent->GetParent())
+                    parent->GetParent()->Layout();
+            }
+        });
+    }
+    Refresh();
+}
+#endif
+
 void TabCtrl::relayout()
 {
+#ifdef D5X_ENABLE
+    if (m_wrap_rows) {
+        relayoutRows();
+        return;
+    }
+#endif
     int offset = 10;
     int item   = sel + 1;
     int first  = 0;
@@ -370,6 +427,12 @@ void TabCtrl::doRender(wxDC& dc)
 #endif
     dc.SetPen(wxPen(c, 1));
     dc.SetBrush(c);
+#ifdef D5X_ENABLE
+    if (m_wrap_rows) { // D5X: under the selected button, whichever row it is in
+        dc.DrawRoundedRectangle(x1 - radius, btns[sel]->GetRect().GetBottom() + 1, x2 + radius * 2 - x1, border_width * 3, radius);
+        return;
+    }
+#endif
     dc.DrawRoundedRectangle(x1 - radius, size.y - BS2 - border_width * 3, x2 + radius * 2 - x1, border_width * 3, radius);
 #endif
 }

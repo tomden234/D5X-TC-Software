@@ -102,5 +102,18 @@
   "Printer": "Drucker",
   "Search": "Suchen",
   "Preferences": "Einstellungen",
-  "The theme was changed. Please restart the program so that this page is readable.": "Das Farbschema wurde geändert. Bitte das Programm neu starten, damit diese Seite lesbar ist."
+  "The theme was changed. Please restart the program so that this page is readable.": "Das Farbschema wurde geändert. Bitte das Programm neu starten, damit diese Seite lesbar ist.",
+  "Advanced view": "Erweitert",
+  "Print tempo": "Tempo",
+  "Turbo": "Turbo",
+  "Print quieter and gentler: 60 % speed, 50 % acceleration of the saved preset": "Leiser und schonender drucken: 60 % Geschwindigkeit, 50 % Beschleunigung des gespeicherten Profils",
+  "The speeds of the saved preset": "Die Geschwindigkeiten des gespeicherten Profils",
+  "Faster: 125 % speed, 120 % acceleration, within the limits of the printer": "Schneller: 125 % Geschwindigkeit, 120 % Beschleunigung, innerhalb der Grenzen des Druckers",
+  "Fastest: 150 % speed, 140 % acceleration, within the limits of the printer": "Am schnellsten: 150 % Geschwindigkeit, 140 % Beschleunigung, innerhalb der Grenzen des Druckers",
+  "Open all speed settings": "Alle Geschwindigkeitseinstellungen öffnen",
+  "Fold or open this section": "Abschnitt ein- oder ausklappen",
+  "Drag to resize the list, double click for the automatic height": "Ziehen, um die Liste zu vergrößern oder zu verkleinern. Doppelklick: automatische Höhe",
+  "Interface size": "Größe der Oberfläche",
+  "Interface size %d %%: applies after a restart of the program.": "Größe der Oberfläche %d %%: gilt nach einem Neustart des Programms.",
+  "Applies after a restart (Ctrl + / Ctrl -)": "Gilt nach einem Neustart (Strg + / Strg -)"
 }

@@ -52,6 +52,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/TwinAutostart.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/TwinAutostart.cpp
     )
     target_link_libraries(libslic3r_gui d5x_printer_hub)
 endif ()

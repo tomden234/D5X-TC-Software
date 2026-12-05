@@ -28,6 +28,8 @@
 #include "d5x/AppIdentity.hpp" // D5X: data folder name of the fork
 #include "d5x/theme/gui/WebTheme.hpp" // D5X: AP3
 #include "d5x/DefaultPrinter.hpp" // D5X: D5X-TC always installed, default printer
+#include "d5x/theme/UiScale.hpp" // D5X: interface size
+#include "d5x/printer_hub/gui/TwinAutostart.hpp" // D5X: digital twin autostart
 #endif
 #include "BuildCommit.hpp"
 #include "Downloader.hpp"
@@ -3262,6 +3264,10 @@ bool GUI_App::on_init_inner()
     wxLog::SetLogLevel(wxLOG_Message);
 #endif
 
+#ifdef D5X_ENABLE
+    // D5X: interface size, before the fonts are made
+    D5X::ui_scale_percent() = D5X::ui_scale_percent_from(app_config->get(D5X::UI_SCALE_KEY));
+#endif
     ::Label::initSysFont();
 
     // Register wxInspector plugins for Orca custom controls
@@ -3855,6 +3861,11 @@ bool GUI_App::on_init_inner()
 #endif
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 95); wxYield(); }
     mainframe->Show(true);
+#ifdef D5X_ENABLE
+    // D5X: start the digital twin if the selected printer is the local one and nothing answers
+    if (is_editor())
+        CallAfter([] { D5X::hub::gui::ensure_twin_running(); });
+#endif
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";

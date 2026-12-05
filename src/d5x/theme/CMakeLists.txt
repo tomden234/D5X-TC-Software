@@ -22,6 +22,9 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/RestartHint.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SidebarLayout.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SidebarLayout.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SegmentedControl.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/SegmentedControl.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/UiScale.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/WebTheme.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/WebTheme.cpp
     )
