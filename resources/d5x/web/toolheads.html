@@ -30,7 +30,7 @@ section{margin-top:22px;scroll-margin-top:60px}
 h2{font-size:21px;line-height:1.25;margin-bottom:4px}
 h3{font-size:16px;margin-bottom:8px}
 .lead{color:var(--muted);margin-bottom:12px;max-width:90ch}
-.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr))}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(max(255px,calc(25% - 9px)),100%),1fr))}
 .two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));align-items:start}
 .card{background:var(--panel);border-radius:14px;padding:14px 16px;min-width:0;border:1px solid transparent}
 .card.used{border-color:var(--petrol)}
