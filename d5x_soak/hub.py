@@ -28,6 +28,7 @@ from d5x_twin.reach import Reachability
 
 from . import timeline
 from .faults import FaultEngine, FaultError
+from .training import Training
 
 LIGHTS = ("light_station", "light_cam_k1", "light_cam_k2", "light_chamber")
 SCENES = {"normal": (0.2, 0.2, 0.2, 0.6), "wipe": (1.0, 0.2, 0.6, 0.6), "camera": (0.8, 0.8, 0.8, 0.8), "off": (0.0, 0.0, 0.0, 0.0)}
@@ -137,6 +138,7 @@ class Hub:
         self._fault_t = time.time()
         self._tc_flag = False
         self._tf = 1.0
+        self.training = Training(self, self.data)          # Testlauf: viele Fehler nacheinander mit Auswertung
         self.thread = threading.Thread(target=self._tick, daemon=True)
         self.thread.start()
 
@@ -162,6 +164,7 @@ class Hub:
             try:
                 self.fire()
                 self.fault_tick()
+                self.training.tick()
                 if time.time() - self._temp_t >= 1.0:
                     self._temp_t = time.time()
                     self.sample()

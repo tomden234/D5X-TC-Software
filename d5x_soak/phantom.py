@@ -35,6 +35,9 @@ from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
 from . import camrender, hub as hubmod, hubcams, pause as pausemod, timeline
 from .checks import TEXT, Checker, parse_i3
+from .fault_catalog import CATEGORIES, SENSORS
+from .faults import FaultError
+from .training import TrainingError, run_csv
 
 VIEW = Path(__file__).with_name("phantom_view.html")
 PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
@@ -684,6 +687,40 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     def fault_config(body: dict = Body(...)):
         hub.faults.configure(body.get("speed"), body.get("monitors"), body.get("sensitivity"))
         return hub.faults.state()
+
+    def training_call(fn):
+        try:
+            return fn()
+        except (TrainingError, FaultError) as e:
+            raise HTTPException(400, str(e))
+
+    def csv_file(text: str, name: str):
+        return Response(text.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    @app.get("/phantom/training")
+    def training_state():
+        return {**hub.training.state(), "files": [f["path"] for f in ph.files()], "categories": CATEGORIES, "sensors": SENSORS}
+
+    @app.post("/phantom/training/start")
+    def training_start(body: dict = Body(default={})):
+        return training_call(lambda: hub.training.start(body))
+
+    @app.post("/phantom/training/stop")
+    def training_stop():
+        return hub.training.stop()
+
+    @app.get("/phantom/training/checklist.csv")
+    def training_checklist():
+        return csv_file(hub.training.store.checklist_csv(), "d5x_fehler_pruefliste.csv")
+
+    @app.get("/phantom/training/run/{rid}")
+    def training_run(rid: str):
+        return training_call(lambda: hub.training.store.load(rid))
+
+    @app.get("/phantom/training/run/{rid}/csv")
+    def training_run_csv(rid: str):
+        return training_call(lambda: csv_file(run_csv(hub.training.store.load(rid)), f"d5x_testlauf_{Path(rid).name}.csv"))
 
     @app.get("/phantom/cameras")
     def cameras():
