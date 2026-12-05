@@ -1,6 +1,7 @@
 // D5XSlicer (D5X-TC) - printer hub (AP2): connection state shared by the hub tab and the anteach dialog.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "HubConnection.hpp"
+#include "d5x/printer_hub/HubBridge.hpp"
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -37,6 +38,8 @@ HubConnection::HubConnection() : m_http(make_default_http()) {}
 HubConnection::~HubConnection()
 {
     disconnect();
+    if (m_info_thread.joinable())
+        m_info_thread.join();
     if (m_twin_thread.joinable())
         m_twin_thread.join();
 }
@@ -102,6 +105,7 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
     add_log("connect " + client->endpoint().base_url);
 
     m_connect_thread = std::thread([this, session, client]() {
+        std::vector<std::string> objects = hub_subscription(m_model.names().subscription(), {});
         auto info = client->server_info();
         if (session != m_session)
             return;
@@ -122,7 +126,9 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
                 std::lock_guard<std::mutex> lock(m_mutex);
                 m_snap.hostname = p.value.value("hostname", "");
             }
-            if (auto q = client->query(m_model.names().subscription()); q.ok && q.value.contains("status"))
+            if (auto l = client->objects_list(); l.ok)
+                objects = hub_subscription(m_model.names().subscription(), l.value);
+            if (auto q = client->query(objects); q.ok && q.value.contains("status"))
                 on_status(q.value["status"], q.value.value("eventtime", 0.0));
             if (auto cams = client->webcams(); cams.ok) {
                 std::lock_guard<std::mutex> lock(m_mutex);
@@ -134,7 +140,7 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
             return;
         // Live status; the stream keeps retrying while the printer is offline.
         auto stream = std::make_unique<StatusStream>(
-            client->endpoint(), m_model.names().subscription(),
+            client->endpoint(), objects,
             [this, session](const json &st, double t, bool) {
                 if (session == m_session)
                     on_status(st, t);
@@ -233,6 +239,48 @@ void HubConnection::check_twin()
             touch();
         }
         m_twin_busy = false;
+    });
+}
+
+nlohmann::json HubConnection::raw_status() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_model.raw();
+}
+
+void HubConnection::refresh_info()
+{
+    check_twin();
+    if (m_info_busy.exchange(true))
+        return;
+    if (m_info_thread.joinable())
+        m_info_thread.join();
+    std::shared_ptr<MoonrakerClient> client;
+    unsigned                         session = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_snap.link == LinkState::connected)
+            client = m_client;
+        session = m_session;
+    }
+    if (!client) {
+        m_info_busy = false;
+        return;
+    }
+    m_info_thread = std::thread([this, client, session]() {
+        auto cams = client->webcams();
+        auto info = client->printer_info();
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (session == m_session) {
+                if (cams.ok)
+                    m_snap.webcams = cams.value;
+                if (info.ok)
+                    m_snap.hostname = info.value.value("hostname", "");
+                touch();
+            }
+        }
+        m_info_busy = false;
     });
 }
 

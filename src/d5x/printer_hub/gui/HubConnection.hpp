@@ -52,7 +52,10 @@ public:
     void disconnect();
     bool connected_or_connecting() const;
 
-    HubSnapshot snapshot() const;
+    HubSnapshot    snapshot() const;
+    nlohmann::json raw_status() const; // merged Moonraker objects, for the hub page
+    // Re-reads webcams, printer name and twin state in the background (they may appear after the connect).
+    void refresh_info();
     void        add_log(const std::string &line);
     void        check_twin(); // async
 
@@ -75,6 +78,8 @@ private:
     HubSnapshot                      m_snap;
     std::thread                      m_connect_thread;
     std::thread                      m_twin_thread;
+    std::thread                      m_info_thread;
+    std::atomic<bool>                m_info_busy{false};
     std::atomic<bool>                m_twin_busy{false};
     std::atomic<unsigned>            m_session{0};
 };

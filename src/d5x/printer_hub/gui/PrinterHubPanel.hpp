@@ -1,35 +1,37 @@
 // D5XSlicer (D5X-TC) - printer hub tab "Druckerzentrale" (AP2).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
-// Status, temperatures (bed 2 zones, chamber, 8 tools), position and D5X state, two cameras from
-// Moonraker's webcam list, print job (print the plate via Orca's Print flow, print a file via Orca's
-// Moonraker PrintHost class, pause/resume/cancel) and the anteach assistant.
-// Placeholder style only (Tom chooses the design on 2026-12-03, theme = AP3); layout after the
-// D2 sketch V1 "Geraet".
+// The tab shows resources/d5x/web/hub/index.html in a web view. The page sends commands as script
+// messages (window.wx.postMessage) and gets hello, state, response and toast messages through
+// window.d5xHub.receive(); the protocol is in ../HubBridge.hpp. Its HTTP requests go to the selected
+// printer only, off the UI thread. The anteach assistant, the service dialogs, printing a plate or a
+// file and the connection settings stay native windows, opened by the page.
 #pragma once
 
 #include "HubConnection.hpp"
+#include "d5x/printer_hub/HubBridge.hpp"
 
 #include <wx/panel.h>
 #include <wx/timer.h>
 
-#include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
-class wxButton;
-class wxGauge;
 class wxStaticText;
-class wxTextCtrl;
+class wxWebView;
+class wxWebViewEvent;
 class Notebook; // Orca's tab book (src/slic3r/GUI/Notebook.hpp), global namespace
 
 namespace Slic3r {
 namespace D5X {
 namespace hub {
 namespace gui {
-
-class CameraView;
 
 class PrinterHubPanel : public wxPanel
 {
@@ -41,48 +43,62 @@ public:
 
     void connect_from_settings();
     void open_anteach(int start_step = 0);
+    void open_anteach_tool(int tool); // the assistant at the dock of this tool (0..7)
 
     std::shared_ptr<HubConnection> connection() const { return m_conn; }
 
 private:
-    void build();
-    void refresh(bool force = false);
+    void on_tick();
+    void watch_address(); // another printer or address was chosen: follow it
+
+    // web view
+    void create_view();
+    void show_notice(const wxString &text);
+    void on_script_message(wxWebViewEvent &event);
+    void handle(const std::string &text);
+    void send(const nlohmann::json &message);
+    void toast(const char *kind, const wxString &text);
+    void push_hello();
+    void push_state();
+    void deliver_responses();
+
+    HelloInfo hello_info() const;
+    StateInfo state_info() const;
+
+    // commands of the page
+    void do_request(const nlohmann::json &message);
+    void do_open(const nlohmann::json &message);
+    bool select_printer(const std::string &id);
+    void set_option(const nlohmann::json &message);
+    void open_service(const std::string &service);
+    void open_device_tab();
     void on_print_plate();
     void on_print_file();
     void run_job(const std::string &what, std::function<std::string()> job); // returns error text or ""
 
     std::shared_ptr<HubConnection> m_conn;
+    std::shared_ptr<IHttp>         m_http{make_default_http()};
+    RequestRunner                  m_requests;
     wxTimer                        m_timer;
-    unsigned                       m_last_gen{~0u};
+    unsigned                       m_tick{0};
     bool                           m_auto_tried{false};
+    std::string                    m_url, m_key, m_twin_url; // what m_conn was connected with
+    LinkState                      m_last_link{LinkState::stopped};
 
-    wxStaticText *m_address{nullptr};
-    wxStaticText *m_link{nullptr};
-    wxButton     *m_btn_connect{nullptr};
-    wxButton     *m_btn_disconnect{nullptr};
-    wxButton     *m_btn_anteach{nullptr};
-    std::array<CameraView *, 2> m_cams{};
-    wxStaticText *m_job_file{nullptr};
-    wxStaticText *m_job_state{nullptr};
-    wxGauge      *m_gauge{nullptr};
-    wxButton     *m_btn_pause{nullptr};
-    wxButton     *m_btn_resume{nullptr};
-    wxButton     *m_btn_cancel{nullptr};
-    wxButton     *m_btn_print_plate{nullptr};
-    wxButton     *m_btn_print_file{nullptr};
-    wxTextCtrl   *m_log{nullptr};
-    std::array<wxStaticText *, 11> m_temps{}; // bed inner, bed outer, chamber, T0..T7
-    std::array<wxStaticText *, 11> m_temp_names{};
-    wxStaticText *m_motion{nullptr};
-    wxStaticText *m_d5x{nullptr};
-    wxStaticText *m_twin{nullptr};
-    wxStaticText *m_station{nullptr};
-    wxStaticText *m_footer{nullptr};
+    wxWebView    *m_view{nullptr};
+    wxStaticText *m_notice{nullptr};
+    bool          m_view_failed{false};
+    bool          m_page_ready{false};
+    unsigned      m_waiting{0}; // half seconds without "ready"
+    unsigned      m_ready_tick{0};
+    std::string   m_last_hello, m_last_state;
 
-    std::thread                m_job;
-    std::atomic<bool>          m_job_busy{false};
-    std::atomic<int>           m_upload_percent{-1};
-    std::shared_ptr<bool>      m_alive{std::make_shared<bool>(true)};
+    std::thread                              m_job;
+    std::atomic<bool>                        m_job_busy{false};
+    std::atomic<bool>                        m_job_cancel{false};
+    std::atomic<int>                         m_upload_percent{-1};
+    std::mutex                               m_job_mutex;
+    std::vector<std::pair<bool, std::string>> m_job_results; // ok, error text
 };
 
 // D5X hook (MainFrame::init_tabpanel): adds the tab after Orca's "Device" tab.

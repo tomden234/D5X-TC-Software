@@ -45,6 +45,9 @@ public:
 
     static std::string default_file();
 
+    // Opens the dock step with the dock of this tool (0..7) selected.
+    void select_tool(int tool);
+
 private:
     void build();
     void show_step(int step);

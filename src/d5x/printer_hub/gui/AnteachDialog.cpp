@@ -354,6 +354,17 @@ void AnteachDialog::show_step(int step)
     Layout();
 }
 
+void AnteachDialog::select_tool(int tool)
+{
+    if (tool < 0 || tool >= 8)
+        return;
+    show_step(S_DOCKS);
+    if (tool < m_points->GetItemCount()) {
+        m_points->SetItemState(tool, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
+        m_points->EnsureVisible(tool);
+    }
+}
+
 void AnteachDialog::fill_points()
 {
     m_points->DeleteAllItems();
