@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<!-- D5XSlicer (D5X-TC) - page of the tab "Werkzeugköpfe" (src/d5x/toolheads). License: AGPL-3.0.
+     Gets the state from the slicer (window.d5xToolheads.receive) and sends commands back
+     (window.wx.postMessage). No external libraries. Colours: theme V3 "Luftig" (resources/d5x/themes). -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werkzeugköpfe</title>
+<style>
+@font-face{font-family:'D5X Page';font-weight:400;src:local('Source Sans Pro'),url('../fonts/SourceSansPro-Regular.ttf')}
+@font-face{font-family:'D5X Page';font-weight:600 700;src:local('Source Sans Pro Semibold'),url('../fonts/SourceSansPro-Semibold.ttf')}
+:root{--bg:#EFF1F0;--panel:#FAFBFA;--alt:#F1F3F2;--input:#F4F6F5;--hover:#E9EDEC;--border:#DCE1E0;--strong:#869291;
+  --text:#1D2223;--muted:#566060;--petrol:#0A7A80;--petrol-hover:#08696E;--petrol-soft:#D9ECEC;--petrol-text:#07686D;--on-petrol:#FFFFFF;
+  --orange:#DE6A14;--orange-soft:#FCE7D5;--orange-text:#A24C0C;--on-orange:#1D1A17;--warn:#875800;--warn-soft:#F6EACB;
+  --danger:#B3322B;--danger-soft:#F7DEDB;--ok:#276F45;--ok-soft:#DCEFE3;color-scheme:light}
+html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A3233;--border:#2F3637;--strong:#6E7A79;
+  --text:#E2E7E6;--muted:#9DA8A6;--petrol:#3BB2B0;--petrol-hover:#52C2BF;--petrol-soft:#193536;--petrol-text:#5CC6C3;--on-petrol:#0E1415;
+  --orange:#F08C3A;--orange-soft:#3A2817;--orange-text:#F5A262;--on-orange:#1A1410;--warn:#E5B04F;--warn-soft:#352B16;
+  --danger:#F07A6E;--danger-soft:#3B1F1C;--ok:#66C28C;--ok-soft:#173025;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);font:15px/1.4 'D5X Page','Segoe UI',sans-serif}
+body{overflow-x:hidden}
+nav{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:8px clamp(10px,2.5vw,28px)}
+nav a{color:var(--text);text-decoration:none;padding:5px 12px;border-radius:999px;cursor:pointer;font-weight:600}
+nav a:hover{background:var(--hover)}
+nav .printer{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);min-width:0}
+main{padding:6px clamp(10px,2.5vw,28px) 60px;max-width:1700px;margin:0 auto}
+section{margin-top:22px;scroll-margin-top:60px}
+h2{font-size:21px;line-height:1.25;margin-bottom:4px}
+h3{font-size:16px;margin-bottom:8px}
+.lead{color:var(--muted);margin-bottom:12px;max-width:90ch}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr))}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));align-items:start}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px;min-width:0;border:1px solid transparent}
+.card.used{border-color:var(--petrol)}
+.head{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.head .name{font-size:22px;font-weight:700}
+.head .sub{color:var(--muted);font-size:13px}
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:600;background:var(--alt);color:var(--muted)}
+.badge.petrol{background:var(--petrol-soft);color:var(--petrol-text)}
+.badge.orange{background:var(--orange-soft);color:var(--orange-text)}
+.head .badge{margin-left:auto}
+label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}
+select,input[type=number],input[type=text]{width:100%;min-width:0;height:32px;border-radius:7px;border:1px solid var(--border);background:var(--input);color:var(--text);font:inherit;padding:0 8px}
+select:focus,input:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--petrol);outline-offset:1px}
+input[type=color]{width:44px;height:36px;border:1px solid var(--strong);border-radius:10px;background:var(--input);padding:3px;cursor:pointer;flex:0 0 auto}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--petrol);vertical-align:-3px;margin-right:8px;flex:0 0 auto}
+.check{display:flex;align-items:flex-start;color:var(--text);font-size:15px;margin:8px 0}
+.check input{margin-top:2px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{min-height:34px;border-radius:10px;border:1px solid var(--border);background:var(--alt);color:var(--text);font:inherit;font-weight:600;padding:4px 16px;cursor:pointer}
+button:hover:not(:disabled){background:var(--hover)}
+button.primary{background:var(--petrol);border-color:var(--petrol);color:var(--on-petrol)}
+button.primary:hover:not(:disabled){background:var(--petrol-hover)}
+button.second{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
+button.second:hover:not(:disabled){background:var(--orange);filter:brightness(1.07)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row.end{margin-top:12px}
+.bar{height:8px;border-radius:999px;background:var(--alt);overflow:hidden;margin:10px 0 4px;display:flex}
+.bar i{display:block;height:100%;background:var(--petrol)}
+.bar i.plan{background:var(--orange)}
+.small{font-size:13px;color:var(--muted)}
+.note{border-radius:10px;padding:8px 12px;margin-top:8px;background:var(--alt);font-size:14px}
+.note.warn{background:var(--warn-soft);color:var(--warn)}
+.note.danger{background:var(--danger-soft);color:var(--danger)}
+.note.ok{background:var(--ok-soft);color:var(--ok)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.role{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.role .title{flex:1 1 170px;min-width:0}
+.role .row{flex:1 1 230px;flex-wrap:nowrap;min-width:0}
+.obj{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;padding:8px 0;border-top:1px solid var(--border)}
+.obj .title{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;align-self:center}
+.obj .pick{flex:0 1 190px;min-width:130px}
+.obj .pick label{margin-top:0}
+.obj.part .title{padding-left:20px;color:var(--muted)}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--strong);vertical-align:-2px;margin-right:6px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:5px 8px;border-top:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;border-top:0}
+td:first-child{overflow-wrap:anywhere}
+.proposal{display:flex;flex-direction:column;gap:6px}
+.proposal .row{margin-top:auto}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:min(600px,94vw);padding:10px 18px;border-radius:10px;background:var(--text);color:var(--panel);z-index:20;display:none}
+#toast.error{background:var(--danger);color:var(--panel)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:30;padding:14px}
+#modal .card{max-width:480px;max-height:100%;overflow:auto}
+#waiting{padding:40px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<nav>
+  <a data-go="tools">Werkzeuge</a><a data-go="purpose">Zwecke</a><a data-go="parts">Teile</a><a data-go="detail">Detailerkennung</a><a data-go="spools">Spulen</a>
+  <div class="printer" id="printer"></div>
+</nav>
+<main>
+  <div id="waiting">Verbinde mit dem Slicer …</div>
+  <section id="tools"></section>
+  <section id="purpose"></section>
+  <section id="parts"></section>
+  <section id="detail"></section>
+  <section id="spools"></section>
+</main>
+<div id="toast" role="status"></div>
+<div id="modal"><div class="card" role="dialog" aria-modal="true"><h3 id="modalTitle"></h3><p id="modalText"></p>
+  <div class="row end"><button class="primary" id="modalOk">Ja</button><button id="modalNo">Abbrechen</button></div></div></div>
+<script>
+(function () {
+  "use strict";
+  var state = null, pending = false, lastMessage = 0, toastTimer = 0;
+  var ui = { swapA: 0, swapB: 1, swapFilament: true, swapNozzle: true, swapKeep: true, sensitivity: 1,
+             calc: { feed: 1000, angle: 720, core: 100, full: 200, weight: 1000, error: 1 } };
+  if (/\(dark\)/.test(navigator.userAgent)) document.documentElement.className = "dark";
+
+  function send(cmd, data) {
+    var m = data || {};
+    m.d5x = "toolheads";
+    m.cmd = cmd;
+    if (window.wx && window.wx.postMessage) window.wx.postMessage(JSON.stringify(m));
+  }
+
+  // ---- DOM helpers (all texts go through textContent) ----
+  function el(tag, props) {
+    var e = document.createElement(tag);
+    for (var k in props || {}) {
+      if (props[k] === undefined || props[k] === null) continue;
+      if (k === "text") e.textContent = props[k];
+      else if (k === "class") e.className = props[k];
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), props[k]);
+      else if (k === "checked" || k === "disabled" || k === "value") e[k] = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      if (Array.isArray(c)) c.forEach(function (x) { if (x) e.appendChild(x); });
+      else e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return e;
+  }
+  function select(options, value, onchange, disabled) {
+    var s = el("select", { disabled: !!disabled });
+    options.forEach(function (o) { s.appendChild(el("option", { value: String(o[0]), text: o[1] })); });
+    s.value = String(value);
+    s.addEventListener("change", function () { var v = s.value; s.blur(); onchange(v); });
+    return s;
+  }
+  function numberInput(value, props, onchange) {
+    var p = { type: "number", value: value === null || value === undefined ? "" : String(value) };
+    for (var k in props) p[k] = props[k];
+    var i = el("input", p);
+    i.addEventListener("change", function () { onchange(i.value === "" ? null : Number(i.value)); });
+    i.addEventListener("keydown", function (e) { if (e.key === "Enter") i.blur(); });
+    return i;
+  }
+  function check(text, value, onchange, disabled) {
+    var c = el("input", { type: "checkbox", checked: !!value, disabled: !!disabled });
+    c.addEventListener("change", function () { var v = c.checked; c.blur(); onchange(v); });
+    return el("label", { class: "check" }, c, el("span", { text: text }));
+  }
+  function field(text, control) { return el("div", {}, el("label", { text: text }), control); }
+  function button(text, cls, onclick, disabled) {
+    return el("button", { text: text, class: cls, disabled: !!disabled, onclick: function (e) { e.currentTarget.blur(); onclick(); } });
+  }
+  function note(text, cls) { return el("div", { class: "note " + (cls || ""), text: text }); }
+  function fill(id) {
+    var s = document.getElementById(id);
+    s.textContent = "";
+    for (var i = 1; i < arguments.length; i++) if (arguments[i]) s.appendChild(arguments[i]);
+  }
+  function fmt(v, digits) { return Number(v).toLocaleString("de-DE", { maximumFractionDigits: digits === undefined ? 2 : digits }); }
+  function pct(v) { return fmt(v * 100, v < 0.01 ? 1 : 0) + " %"; }
+  function ask(title, text, yes) {
+    var m = document.getElementById("modal");
+    document.getElementById("modalTitle").textContent = title;
+    document.getElementById("modalText").textContent = text;
+    m.style.display = "flex";
+    var ok = document.getElementById("modalOk"), no = document.getElementById("modalNo");
+    function close() { m.style.display = "none"; ok.onclick = no.onclick = null; }
+    ok.onclick = function () { close(); yes(); };
+    no.onclick = close;
+    ok.focus();
+  }
+
+  // ---- names ----
+  function T(id) { return "T" + (id - 1); } // filament id (1-based) -> tool name
+  function tool(id) { return state.tools[id - 1]; }
+  function toolText(t) {
+    return "T" + t.index + " · " + fmt(t.nozzle) + " mm" + (t.type ? " · " + t.type : "");
+  }
+  function toolOptions(first) {
+    var o = first ? [[0, first]] : [];
+    state.tools.forEach(function (t) { if (t.editable) o.push([t.index + 1, toolText(t)]); });
+    return o;
+  }
+  var NOZZLE_TYPE = { brass: "Messing", hardened_steel: "Stahl gehärtet", stainless_steel: "Edelstahl", tungsten_carbide: "Wolframkarbid", undefine: "unbekannt" };
+  var ROLES = [
+    ["outer_wall_filament_id", "Außenwände", "sichtbare Oberfläche, feine Details"],
+    ["inner_wall_filament_id", "Innenwände", ""],
+    ["sparse_infill_filament_id", "Füllung", "grobe Düse spart Zeit bei großen Teilen"],
+    ["internal_solid_filament_id", "Massive Füllung", ""],
+    ["top_surface_filament_id", "Oberseite", ""],
+    ["bottom_surface_filament_id", "Unterseite", ""],
+    ["support_filament", "Stützen", ""],
+    ["support_interface_filament", "Stütz-Kontaktschicht", "anderes Material lässt sich leicht lösen"]
+  ];
+
+  // ---- header ----
+  function renderHeader() {
+    var p = state.printer, box = document.getElementById("printer");
+    box.textContent = "";
+    box.appendChild(el("span", { text: p.name }));
+    if (p.dirty) box.appendChild(button("Druckerprofil speichern …", "", function () { send("save_printer"); }));
+    if (state.process.dirty) box.appendChild(button("Prozessprofil speichern …", "", function () { send("save_process"); }));
+  }
+
+  // ---- tools ----
+  function toolCard(t) {
+    var card = el("div", { class: "card" + (t.used ? " used" : "") });
+    var colour = el("input", { type: "color", value: /^#[0-9a-f]{6}/i.test(t.colour) ? t.colour.slice(0, 7) : "#808080",
+                               title: "Filamentfarbe von T" + t.index, disabled: !t.editable });
+    colour.addEventListener("change", function () { var v = colour.value; colour.blur(); send("set_colour", { tool: t.index, colour: v }); });
+    card.appendChild(el("div", { class: "head" }, colour,
+      el("div", {}, el("div", { class: "name", text: "T" + t.index }), el("div", { class: "sub", text: "Filament " + (t.index + 1) })),
+      el("span", { class: "badge" + (t.used ? " petrol" : ""), text: t.used ? "auf dieser Platte" : "nicht benutzt" })));
+
+    var filaments = state.filaments.map(function (f) { return [f.name, f.label + (f.type ? "  (" + f.type + ")" : "")]; });
+    var fs = select(filaments, t.preset, function (v) { send("set_filament", { tool: t.index, preset: v }); }, !t.editable);
+    fs.title = t.preset;
+    card.appendChild(field("Filament", fs));
+
+    var choices = state.nozzleChoices.slice();
+    if (!choices.some(function (d) { return Math.abs(d - t.nozzle) < 1e-6; })) choices.push(t.nozzle);
+    choices.sort(function (a, b) { return a - b; });
+    var current = choices.filter(function (d) { return Math.abs(d - t.nozzle) < 1e-6; })[0];
+    card.appendChild(el("div", { class: "pair" },
+      field("Düse", select(choices.map(function (d) { return [d, fmt(d) + " mm"]; }), current,
+        function (v) { send("set_nozzle", { tool: t.index, diameter: Number(v) }); })),
+      field("Düsenmaterial", select(state.nozzleTypes.map(function (n) { return [n, NOZZLE_TYPE[n] || n]; }), t.nozzleType,
+        function (v) { send("set_nozzle_type", { tool: t.index, type: v }); }))));
+    if (t.minLayer && t.maxLayer)
+      card.appendChild(el("div", { class: "small", text: "Schichten " + fmt(t.minLayer) + " bis " + fmt(t.maxLayer) + " mm" }));
+    if (t.used && Number(t.maxLayer) > 0 && state.process.layerHeight > Number(t.maxLayer) + 1e-6)
+      card.appendChild(note("Schichthöhe " + fmt(state.process.layerHeight) + " mm ist zu hoch für diese Düse.", "warn"));
+    if (/-CF|-GF/.test(t.type) && t.nozzleType === "brass")
+      card.appendChild(note("Faserverstärktes Filament nutzt Messingdüsen schnell ab.", "warn"));
+
+    // spool
+    var known = t.remainingG !== null, planned = t.plannedG || 0;
+    if (known) {
+      var cap = Math.max(t.capacityG, t.remainingG, 1);
+      var plan = Math.min(planned, t.remainingG);
+      card.appendChild(el("div", { class: "bar", title: "grün: bleibt, orange: braucht diese Platte" },
+        el("i", { style: "width:" + (100 * (t.remainingG - plan) / cap) + "%" }),
+        el("i", { class: "plan", style: "width:" + (100 * plan / cap) + "%" })));
+    }
+    card.appendChild(el("div", { class: "pair" },
+      field("Rest auf Spule (g)", numberInput(known ? Math.round(t.remainingG * 10) / 10 : null, { min: "0", step: "10", placeholder: "unbekannt", disabled: !t.editable },
+        function (v) { send("set_spool", { tool: t.index, remaining: v, capacity: t.capacityG }); })),
+      field("Volle Spule (g)", numberInput(t.capacityG, { min: "1", step: "50", disabled: !t.editable },
+        function (v) { send("set_spool", { tool: t.index, remaining: t.remainingG, capacity: v || 1000 }); }))));
+    if (t.plannedG !== null) {
+      card.appendChild(el("div", { class: "small", text: "Diese Platte: " + fmt(t.plannedG, 1) + " g" +
+        (known ? " · danach etwa " + fmt(Math.max(0, t.remainingG - planned), 0) + " g" : "") }));
+      if (known && planned > t.remainingG) card.appendChild(note("Spule reicht nicht: es fehlen etwa " + fmt(planned - t.remainingG, 0) + " g.", "danger"));
+      else if (known && t.remainingG - planned < 30) card.appendChild(note("Es wird knapp.", "warn"));
+    }
+    return card;
+  }
+
+  function swapCard() {
+    var n = state.tools.length;
+    if (ui.swapA >= n) ui.swapA = 0;
+    if (ui.swapB >= n) ui.swapB = n - 1;
+    var opts = state.tools.filter(function (t) { return t.editable; }).map(function (t) { return [t.index, toolText(t)]; });
+    var go = button("Tauschen", "primary", function () {
+      var what = ui.swapFilament && ui.swapNozzle ? "Filament, Spule und Werkzeugkopf" : ui.swapFilament ? "Filament und Spule" : "den Werkzeugkopf (Düse)";
+      ask("T" + ui.swapA + " und T" + ui.swapB + " tauschen?",
+        "Getauscht wird " + what + "." + (ui.swapFilament && ui.swapKeep ? " Objekte, Teile, Bemalung und Zwecke werden mit umnummeriert, der Druck sieht danach gleich aus." : "") +
+        " Rückgängig: einfach noch einmal tauschen.",
+        function () { send("swap", { a: ui.swapA, b: ui.swapB, filament: ui.swapFilament, nozzle: ui.swapNozzle, keep: ui.swapKeep }); });
+    }, opts.length < 2 || ui.swapA === ui.swapB || (!ui.swapFilament && !ui.swapNozzle));
+    return el("div", { class: "card", style: "margin-top:12px" },
+      el("h3", { text: "Zwei Werkzeuge tauschen" }),
+      el("div", { class: "pair" },
+        field("Werkzeug", select(opts, ui.swapA, function (v) { ui.swapA = Number(v); render(); })),
+        field("mit", select(opts, ui.swapB, function (v) { ui.swapB = Number(v); render(); }))),
+      el("div", { class: "row" },
+        check("Filament und Spule", ui.swapFilament, function (v) { ui.swapFilament = v; render(); }),
+        check("Werkzeugkopf (Düse)", ui.swapNozzle, function (v) { ui.swapNozzle = v; render(); }),
+        check("Modell mitnehmen (Druck bleibt gleich)", ui.swapKeep && ui.swapFilament, function (v) { ui.swapKeep = v; render(); }, !ui.swapFilament)),
+      el("div", { class: "row end" }, go));
+  }
+
+  function renderTools() {
+    var p = state.printer;
+    fill("tools", el("h2", { text: "Werkzeuge" }),
+      el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
+      p.d5x ? null : note("Gewählt ist nicht der D5X-TC. Wähle in „Vorbereiten“ den Drucker D5X-TC, um alle 8 Werkzeuge zu sehen.", "warn"),
+      el("div", { class: "grid" }, state.tools.map(toolCard)),
+      p.toolCount > 1 ? swapCard() : null);
+  }
+
+  // ---- purposes ----
+  function renderPurpose() {
+    var roles = el("div", { class: "card" }, el("h3", { text: "Welches Werkzeug druckt was" }));
+    ROLES.forEach(function (r) {
+      var v = state.roles[r[0]] || 0;
+      var chosen = v > 0 && tool(v);
+      roles.appendChild(el("div", { class: "role" },
+        el("div", { class: "title" }, el("div", { text: r[1] }), r[2] ? el("div", { class: "small", text: r[2] }) : null),
+        el("div", { class: "row" },
+          el("span", { class: "swatch", style: "flex:0 0 auto;" + (chosen ? "background:" + chosen.colour : "visibility:hidden") }),
+          select(toolOptions(r[0].indexOf("support") === 0 ? "Standard (aktuelles Werkzeug)" : "Standard (Werkzeug des Teils)"), v,
+            function (x) { send("set_role", { key: r[0], tool: Number(x) }); }))));
+    });
+
+    var pr = state.process;
+    var support = el("div", { class: "card" }, el("h3", { text: "Stützen und Schichten" }),
+      check("Stützen erzeugen", pr.support, function (v) { send("set_option", { key: "enable_support", value: v ? "1" : "0" }); }),
+      check("Füllung über mehrere Schichten zusammenfassen (für grobe Düse)", pr.infillCombination,
+        function (v) { send("set_option", { key: "infill_combination", value: v ? "1" : "0" }); }),
+      el("div", { class: "pair" },
+        field("Abstand Stütze oben (mm)", numberInput(pr.supportTopZ, { min: "0", step: "0.05" },
+          function (v) { if (v !== null) send("set_option", { key: "support_top_z_distance", value: String(v) }); })),
+        field("Abstand Kontaktlinien (mm)", numberInput(pr.interfaceSpacing, { min: "0", step: "0.1" },
+          function (v) { if (v !== null) send("set_option", { key: "support_interface_spacing", value: String(v) }); }))),
+      field("Schichthöhe (mm)", numberInput(pr.layerHeight, { min: "0.04", step: "0.02" },
+        function (v) { if (v !== null) send("set_option", { key: "layer_height", value: String(v) }); })));
+
+    var iv = state.roles.support_interface_filament || 0;
+    if (iv > 0 && tool(iv)) {
+      var others = state.tools.filter(function (t) { return t.used && t.index !== iv - 1; });
+      var differs = others.some(function (t) { return t.type !== tool(iv).type; });
+      if (differs && (pr.supportTopZ > 0 || pr.interfaceSpacing > 0)) {
+        support.appendChild(note("Die Kontaktschicht ist aus anderem Material. Dann geht Abstand 0: glatte Unterseite, trotzdem lösbar.", "warn"));
+        support.appendChild(el("div", { class: "row end" },
+          button("Abstände auf 0 setzen", "second", function () { send("set_option", { key: "other_material_interface", value: "1" }); })));
+      } else if (!differs && others.length && pr.supportTopZ === 0)
+        support.appendChild(note("Abstand 0 mit gleichem Material: Stützen verschweißen mit dem Teil.", "danger"));
+    }
+    fill("purpose", el("h2", { text: "Zwecke" }),
+      el("p", { class: "lead", text: "Gilt für alle Objekte (Prozessprofil „" + pr.name + "“). Einstellungen einzelner Objekte oder Teile haben Vorrang." }),
+      el("div", { class: "two" }, roles, support));
+  }
+
+  // ---- parts ----
+  function pick(title, control) { return el("div", { class: "pick" }, el("label", { text: title }), control); }
+  function objectRow(o, p) {
+    var target = p || o;
+    var name = el("div", { class: "title" });
+    name.appendChild(document.createTextNode(target.name || "(ohne Name)"));
+    if (p && p.modifier) name.appendChild(el("span", { class: "badge", text: "Modifizierer", style: "margin-left:8px" }));
+    if (target.painted) name.appendChild(el("span", { class: "badge orange", text: "bemalt", style: "margin-left:8px" }));
+    if (!p && !o.onPlate) name.appendChild(el("span", { class: "badge", text: "andere Platte", style: "margin-left:8px" }));
+    var ids = { object: o.id, part: p ? p.id : 0 };
+    function set(key) { return function (v) { send("set_part", { object: ids.object, part: ids.part, key: key, tool: Number(v) }); }; }
+    return el("div", { class: "obj" + (p ? " part" : "") }, name,
+      pick("Werkzeug", select(toolOptions(p ? "wie das Objekt" : null), target.tool, set("extruder"))),
+      pick("Feine Details (Außenwand)", select(toolOptions("Standard"), target.walls, set("outer_wall_filament_id"))));
+  }
+  function renderParts() {
+    var card = el("div", { class: "card" });
+    if (!state.objects.length) card.appendChild(el("div", { class: "small", text: "Noch kein Modell geladen." }));
+    state.objects.forEach(function (o) {
+      card.appendChild(objectRow(o));
+      o.parts.forEach(function (p) { card.appendChild(objectRow(o, p)); });
+    });
+    card.appendChild(el("div", { class: "row end" }, button("In „Vorbereiten“ ansehen oder Flächen bemalen", "", function () { send("open_prepare"); })));
+    fill("parts", el("h2", { text: "Teile" }),
+      el("p", { class: "lead", text: "Welche Düse druckt welches Objekt oder Teil. Einzelne Flächen weist du in „Vorbereiten“ mit dem Farbpinsel einem Werkzeug zu." }),
+      card);
+  }
+
+  // ---- detail detection ----
+  function proposalText(p) {
+    var n = p.numbers, t = p.tool ? T(p.tool) : "", title = "", why = "", extra = [];
+    var share = "Typische Wandbreite " + fmt(n.median || 0) + " mm. " + pct(n.fine || 0) + " der Wandfläche sind schmaler als zwei Bahnen der " +
+      fmt(n.nozzle || 0) + "-mm-Düse, " + pct(n.lost || 0) + " schmaler als eine Bahn (gehen verloren).";
+    if (p.kind === "fine_part") {
+      title = "„" + p.part + "“ ganz mit " + t + " (" + fmt(n.fine_nozzle) + " mm) drucken";
+      why = share + " Das Teil ist insgesamt fein.";
+    } else if (p.kind === "fine_walls") {
+      title = "„" + p.part + "“: Außenwände mit " + t + " (" + fmt(n.fine_nozzle) + " mm)";
+      why = share + " Die feine Düse zeichnet die Details, der Rest bleibt schnell.";
+      extra.push(["Das kostet Werkzeugwechsel in jeder Schicht.", ""]);
+    } else if (p.kind === "no_fine_nozzle") {
+      title = "„" + p.part + "“: Details feiner als die Düse";
+      why = share + " Keine eingesetzte Düse ist feiner. Eine Düse bis etwa " + fmt(n.wanted) + " mm würde sie drucken.";
+    } else if (p.kind === "coarse_infill") {
+      title = "Füllung grob mit " + t + " (" + fmt(n.fine_nozzle) + " mm)";
+      why = "Großes Teil (mindestens " + fmt(n.width, 0) + " mm breit, " + pct(n.density) + " Füllung). Die grobe Füllung wird über mehrere Schichten zusammengefasst.";
+      extra.push(["Spart nur Zeit, wenn die grobe Düse deutlich mehr Material pro Sekunde schafft (angenommen: doppelt so viel).", ""]);
+    } else if (p.kind === "enable_support") {
+      title = "Stützen einschalten";
+      why = fmt(n.overhang, 1) + " cm² Fläche hängen steiler als 45° über.";
+    } else if (p.kind === "support_interface") {
+      title = "Stütz-Kontaktschicht aus " + t + (tool(p.tool) && tool(p.tool).type ? " (" + tool(p.tool).type + ")" : "");
+      why = "Dieses Material haftet kaum am Modell: Abstand 0, glatte Unterseite, Stützen lösen sich leicht.";
+      extra.push(["Haftung mit den echten Filamenten einmal an einem kleinen Teil prüfen.", "warn"]);
+    }
+    if (n.layer_height) extra.push(["Dazu wird die Schichthöhe auf " + fmt(n.layer_height) + " mm gesenkt (höchstens 75 % der feinen Düse).", "warn"]);
+    if (p.differentFilament && (p.kind === "fine_part" || p.kind === "fine_walls" || p.kind === "coarse_infill"))
+      extra.push(["In " + t + " steckt anderes Material oder eine andere Farbe. Soll das Teil gleich aussehen, dort dasselbe Filament einlegen.", "warn"]);
+    return { title: title, why: why, extra: extra };
+  }
+  function renderDetail() {
+    var a = state.analysis;
+    var bar = el("div", { class: "row" },
+      el("div", { style: "flex:0 1 260px;min-width:180px" },
+        select([[0, "Nur deutliche Fälle"], [1, "Normal"], [2, "Auch kleine Details"]], ui.sensitivity, function (v) { ui.sensitivity = Number(v); })),
+      button("Aktuelle Platte analysieren", "primary", function () { send("analyse", { sensitivity: ui.sensitivity }); }, !state.objects.length));
+    var box = el("div", {}, bar);
+    if (a) {
+      if (a.stale) box.appendChild(note("Modell, Platte oder Düsen haben sich geändert. Bitte neu analysieren.", "warn"));
+      var open = a.proposals.filter(function (p) { return p.applicable && !p.applied; });
+      if (!a.proposals.length) box.appendChild(note("Keine Vorschläge: Die eingesetzten Düsen passen zu diesem Modell.", "ok"));
+      var grid = el("div", { class: "grid", style: "margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))" });
+      a.proposals.forEach(function (p) {
+        var x = proposalText(p);
+        var c = el("div", { class: "card proposal" }, el("h3", { text: x.title }), el("div", { text: x.why }));
+        x.extra.forEach(function (e) { c.appendChild(note(e[0], e[1])); });
+        if (p.applicable) c.appendChild(el("div", { class: "row end" },
+          p.applied ? el("span", { class: "badge petrol", text: "übernommen" }) :
+          button("Übernehmen", "second", function () { send("apply_proposal", { index: p.index }); }, a.stale)));
+        grid.appendChild(c);
+      });
+      box.appendChild(grid);
+      if (open.length > 1) box.appendChild(el("div", { class: "row end" }, button("Alle übernehmen", "primary", function () { send("apply_all"); }, a.stale)));
+      var rows = el("tbody", {});
+      a.parts.forEach(function (p) {
+        rows.appendChild(el("tr", {}, el("td", { text: p.name }), el("td", { text: T(p.tool) }),
+          el("td", { text: p.valid ? fmt(p.thinnest) + " mm" : "nicht messbar" }), el("td", { text: p.valid ? fmt(p.median) + " mm" : "" }),
+          el("td", { text: p.valid ? pct(p.fine) : "" }), el("td", { text: p.valid ? pct(p.lost) : "" })));
+      });
+      box.appendChild(el("div", { class: "card tablewrap", style: "margin-top:12px" }, el("table", {},
+        el("thead", {}, el("tr", {}, ["Teil", "Werkzeug", "dünnste Stellen", "typische Breite", "unter 2 Bahnen", "unter 1 Bahn"].map(function (h) { return el("th", { text: h }); }))),
+        rows)));
+    }
+    fill("detail", el("h2", { text: "Detailerkennung" }),
+      el("p", { class: "lead", text: "Misst die waagrechten Wandbreiten der Modelle auf der aktuellen Platte und schlägt vor, welche Düse was drucken soll. Nichts wird ohne „Übernehmen“ geändert; Zuordnungen am Modell lassen sich mit Strg+Z zurücknehmen." }),
+      box);
+  }
+
+  // ---- spools ----
+  function renderSpools() {
+    var pl = state.plate;
+    var book = el("div", { class: "card" }, el("h3", { text: "Verbrauch abbuchen" }),
+      el("div", { class: "small", text: pl.sliced ? "Platte " + pl.number + " ist gesliced. Abgebucht wird nur bei Spulen mit eingetragenem Rest." :
+        "Platte " + pl.number + " zuerst slicen, dann steht hier der Verbrauch." }),
+      el("div", { class: "small", text: "Nicht enthalten: Spülmenge an der Prime-Station und Fehldrucke. Ab und zu wiegen und den Rest korrigieren." }),
+      el("div", { class: "row end" },
+        button(pl.booked ? "Noch einmal abbuchen" : "Diese Platte abbuchen", "primary", function () {
+          if (pl.booked) ask("Noch einmal abbuchen?", "Dieser Druck wurde schon abgebucht. Hast du ihn ein zweites Mal gedruckt?", function () { send("book_plate", { again: true }); });
+          else send("book_plate");
+        }, !pl.sliced),
+        button("Letzte Buchung zurücknehmen", "", function () { send("undo_booking"); }, !state.history.length)));
+    state.history.slice().reverse().slice(0, 5).forEach(function (h) {
+      book.appendChild(el("div", { class: "line" }, el("span", { text: h.label }), el("span", { text: fmt(h.grams, 1) + " g" })));
+    });
+
+    function calc(label, key, step) {
+      return field(label, numberInput(ui.calc[key], { min: "0", step: step }, function (v) { ui.calc[key] = v || 0; }));
+    }
+    var e = state.estimate;
+    var feas = el("div", { class: "card" }, el("h3", { text: "Rest aus der Spulendrehung schätzen: machbar?" }),
+      el("p", { text: "Ja, aber nur mit zusätzlicher Hardware, die noch nicht gebaut ist: ein Drehgeber an der Spulenachse (z. B. Magnet und Winkelsensor) und die geförderte Länge aus der Drucker-Firmware. Aus Länge L und Drehwinkel φ folgt der Wickelradius r = L / φ, daraus die Restmenge: m = m_voll · (r² − r_Kern²) / (r_voll² − r_Kern²)." }),
+      el("p", { style: "margin-top:8px", text: "Grenzen: Kern- und Außendurchmesser jeder Spulensorte müssen bekannt sein; Spiel und Federweg zwischen Spule und Extruder verfälschen kurze Messwege; am vollen Rand ändert sich der Radius nur langsam. Brauchbar erst über etwa einen Meter oder mehr. Eine Waage unter der Spule (Wägezelle) misst das Gewicht direkt und ist wahrscheinlich einfacher und genauer; dafür braucht man das Leergewicht der Spule." }),
+      el("h3", { style: "margin-top:12px", text: "Probierrechner" }),
+      el("div", { class: "pair" },
+        calc("Geförderte Länge (mm)", "feed", "100"), calc("Drehwinkel der Spule (°)", "angle", "10"),
+        calc("Kerndurchmesser (mm)", "core", "1"), calc("Außendurchmesser voll (mm)", "full", "1"),
+        calc("Filament voll (g)", "weight", "50"), calc("Winkelfehler (°)", "error", "0.5")),
+      el("div", { class: "row end" }, button("Schätzen", "", function () { send("spool_estimate", JSON.parse(JSON.stringify(ui.calc))); })));
+    if (e) feas.appendChild(e.valid ? note("Wickelradius " + fmt(e.radius, 1) + " mm, Rest etwa " + fmt(e.remaining, 0) + " g (± " + fmt(e.uncertainty, 0) + " g durch den Winkelfehler).", "ok")
+                                    : note("Bitte alle Werte größer als 0 eingeben; außen größer als der Kern.", "warn"));
+    fill("spools", el("h2", { text: "Spulen" }),
+      el("p", { class: "lead", text: "Rest je Spule oben an der Werkzeugkarte eintragen. D5XSlicer zieht den vom Slicer berechneten Verbrauch ab." }),
+      el("div", { class: "two" }, book, feas));
+  }
+
+  var MESSAGES = {
+    nozzle_set: function (a) { return "T" + a.tool + ": Düse " + fmt(a.diameter) + " mm eingestellt."; },
+    swapped: function (a) { return "T" + a.a + " und T" + a.b + " getauscht."; },
+    applied: function (a) { return a.count === 1 ? "Vorschlag übernommen." : a.count + " Vorschläge übernommen."; },
+    booked: function () { return "Verbrauch abgebucht."; },
+    booking_undone: function () { return "Buchung zurückgenommen."; },
+    not_sliced: function () { return "Die Platte ist noch nicht gesliced."; },
+    already_booked: function () { return "Dieser Druck wurde schon abgebucht."; },
+    no_spool_weight: function () { return "Bei den benutzten Werkzeugen ist kein Spulenrest eingetragen."; },
+    nothing_to_analyse: function () { return "Auf der aktuellen Platte liegt kein Modell."; },
+    analysis_stale: function () { return "Die Analyse ist veraltet. Bitte neu analysieren."; },
+    preset_unavailable: function () { return "Dieses Filament passt nicht zum gewählten Drucker."; },
+    bad_value: function () { return "Dieser Wert ist nicht möglich."; },
+    save_failed: function () { return "Die Spulendaten konnten nicht gespeichert werden."; },
+    failed: function (a) { return "Das hat nicht geklappt: " + (a.detail || ""); }
+  };
+  function showMessage(m) {
+    if (!m || m.id === lastMessage) return;
+    lastMessage = m.id;
+    var t = document.getElementById("toast");
+    t.textContent = MESSAGES[m.code] ? MESSAGES[m.code](m.args || {}) : m.code;
+    t.className = m.kind === "error" ? "error" : "";
+    t.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.style.display = "none"; }, m.kind === "error" ? 7000 : 3500);
+  }
+
+  // A running input is never replaced under the user's fingers.
+  function editing() {
+    var a = document.activeElement;
+    return a && (a.tagName === "SELECT" || (a.tagName === "INPUT" && a.type !== "checkbox"));
+  }
+  function render() {
+    if (!state) return;
+    if (editing()) { pending = true; return; }
+    pending = false;
+    var y = window.scrollY;
+    document.getElementById("waiting").style.display = "none";
+    renderHeader(); renderTools(); renderPurpose(); renderParts(); renderDetail(); renderSpools();
+    window.scrollTo(0, y);
+  }
+  document.addEventListener("focusout", function () { setTimeout(function () { if (pending) render(); }, 0); });
+  Array.prototype.forEach.call(document.querySelectorAll("nav a"), function (a) {
+    a.tabIndex = 0;
+    function go() { document.getElementById(a.getAttribute("data-go")).scrollIntoView({ behavior: "smooth" }); }
+    a.addEventListener("click", go);
+    a.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+  });
+
+  window.d5xToolheads = {
+    receive: function (s) {
+      state = s;
+      document.documentElement.className = s.dark ? "dark" : "";
+      showMessage(s.message);
+      render();
+    }
+  };
+
+  // The script message handler may appear a moment after the page.
+  var tries = 0;
+  (function hello() {
+    if (state) return;
+    send("ready");
+    if (++tries < 40) setTimeout(hello, 500);
+    else document.getElementById("waiting").textContent = "Keine Verbindung zum Slicer. Bitte den Reiter neu öffnen oder D5XSlicer neu starten.";
+  })();
+})();
+</script>
+</body>
+</html>

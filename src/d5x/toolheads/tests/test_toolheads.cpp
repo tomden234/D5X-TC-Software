@@ -1,0 +1,215 @@
+// D5XSlicer (D5X-TC) - tests of the toolheads tab core (detail detection, proposals, spools, swap).
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include <catch2/catch_all.hpp>
+
+#include "d5x/toolheads/DetailAnalysis.hpp"
+#include "d5x/toolheads/Proposals.hpp"
+#include "d5x/toolheads/SpoolStore.hpp"
+#include "d5x/toolheads/ToolSwap.hpp"
+
+#include "libslic3r/Model.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/TriangleSelector.hpp"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+using namespace Slic3r;
+using namespace Slic3r::D5X::Toolheads;
+using Catch::Approx;
+
+namespace {
+
+indexed_triangle_set box(double x, double y, double z, double lift = 0.)
+{
+    indexed_triangle_set its = its_make_cube(x, y, z);
+    for (auto &v : its.vertices)
+        v.z() += float(lift);
+    return its;
+}
+
+std::vector<ToolInfo> three_tools()
+{
+    return {{1, 0.4, "PLA", "#FFFFFF", false}, {2, 0.2, "PLA", "#FFFFFF", false}, {3, 1.0, "PLA", "#FFFFFF", false}};
+}
+
+const Proposal *find(const std::vector<Proposal> &list, ProposalKind kind)
+{
+    for (const Proposal &p : list)
+        if (p.kind == kind)
+            return &p;
+    return nullptr;
+}
+
+PartInfo part_of(const indexed_triangle_set &its, int tool = 1)
+{
+    PartInfo p;
+    p.object_id = 7;
+    p.volume_id = 8;
+    p.tool      = tool;
+    p.stats     = analyse_part(its, 0.);
+    return p;
+}
+
+std::string value_of(const Proposal &p, const std::string &key)
+{
+    for (const auto &[k, v] : p.process)
+        if (k == key)
+            return v;
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("analysis of a cube", "[toolheads]")
+{
+    const PartStats s = analyse_part(box(20., 20., 20.), 0.);
+    REQUIRE(s.valid());
+    CHECK(s.volume_mm3 == Approx(8000.).epsilon(0.001));
+    CHECK(s.wall_area_mm2 == Approx(1600.).epsilon(0.001));
+    CHECK(s.overhang_area_mm2 == Approx(0.).margin(1e-6)); // the bottom lies on the bed
+    CHECK(s.percentile(0.01) == Approx(20.).margin(0.01));
+    CHECK(s.percentile(0.99) == Approx(20.).margin(0.01));
+    CHECK(s.fraction_below(1.) == Approx(0.));
+}
+
+TEST_CASE("analysis of a thin wall and of a floating plate", "[toolheads]")
+{
+    const PartStats thin = analyse_part(box(0.5, 40., 20.), 0.);
+    REQUIRE(thin.valid());
+    CHECK(thin.percentile(0.5) == Approx(0.5).margin(0.01));
+    CHECK(thin.fraction_below(0.6) > 0.95);
+
+    const PartStats lifted = analyse_part(box(30., 20., 2., 10.), 0.);
+    CHECK(lifted.overhang_area_mm2 == Approx(600.).epsilon(0.001));
+
+    CHECK_FALSE(analyse_part(indexed_triangle_set(), 0.).valid());
+}
+
+TEST_CASE("thin part goes to the fine nozzle", "[toolheads]")
+{
+    const auto proposals = recommend(three_tools(), {part_of(box(0.5, 40., 20.))}, ProcessInfo());
+    const Proposal *p = find(proposals, ProposalKind::FinePart);
+    REQUIRE(p != nullptr);
+    CHECK(p->tool == 2);
+    CHECK(p->part_key == "extruder");
+    CHECK(p->object_id == 7);
+    CHECK(value_of(*p, "layer_height") == "0.12"); // 0.2 mm layers are too high for 0.2 mm
+    CHECK_FALSE(p->different_filament);
+}
+
+TEST_CASE("thin part without a finer nozzle", "[toolheads]")
+{
+    const std::vector<ToolInfo> tools = {{1, 0.4, "PLA", "#FFFFFF", false}};
+    const auto proposals = recommend(tools, {part_of(box(0.25, 40., 20.))}, ProcessInfo());
+    const Proposal *p = find(proposals, ProposalKind::NoFineNozzle);
+    REQUIRE(p != nullptr);
+    CHECK_FALSE(p->applicable());
+    CHECK(p->numbers.at("wanted") < 0.4);
+}
+
+TEST_CASE("large block gets coarse infill, small cube nothing", "[toolheads]")
+{
+    CHECK(recommend(three_tools(), {part_of(box(20., 20., 20.))}, ProcessInfo()).empty());
+
+    const auto proposals = recommend(three_tools(), {part_of(box(150., 150., 40.))}, ProcessInfo());
+    const Proposal *p = find(proposals, ProposalKind::CoarseInfill);
+    REQUIRE(p != nullptr);
+    CHECK(p->tool == 3);
+    CHECK(value_of(*p, "sparse_infill_filament_id") == "3");
+    CHECK(value_of(*p, "infill_combination") == "1");
+}
+
+TEST_CASE("overhang asks for support and a release interface", "[toolheads]")
+{
+    const std::vector<ToolInfo> tools = {{1, 0.4, "PLA", "#FFFFFF", false}, {2, 0.4, "PETG", "#000000", false}};
+    const auto proposals = recommend(tools, {part_of(box(30., 20., 2., 10.))}, ProcessInfo());
+    REQUIRE(find(proposals, ProposalKind::EnableSupport) != nullptr);
+    const Proposal *p = find(proposals, ProposalKind::SupportInterface);
+    REQUIRE(p != nullptr);
+    CHECK(p->tool == 2);
+    CHECK(value_of(*p, "support_interface_filament") == "2");
+    CHECK(value_of(*p, "support_top_z_distance") == "0");
+    CHECK(value_of(*p, "enable_support") == "1");
+}
+
+TEST_CASE("spool bookkeeping", "[toolheads]")
+{
+    SpoolStore store;
+    CHECK_FALSE(store.spool(0).known());
+    store.set(0, 500., 1000.);
+    store.set(1, 10., 750.);
+    CHECK(store.book({{0, 120.}, {1, 30.}, {5, 4.}}, "plate 1"));
+    CHECK(store.spool(0).remaining_g == Approx(380.));
+    CHECK(store.spool(1).remaining_g == Approx(0.));
+    CHECK_FALSE(store.spool(5).known());
+
+    SpoolStore copy;
+    REQUIRE(copy.from_json(store.to_json()));
+    CHECK(copy.spool(0).remaining_g == Approx(380.));
+    CHECK(copy.spool(1).capacity_g == Approx(750.));
+    REQUIRE(copy.history().size() == 1);
+
+    copy.swap_tools(0, 4);
+    CHECK(copy.spool(4).remaining_g == Approx(380.));
+    CHECK_FALSE(copy.spool(0).known());
+    REQUIRE(copy.undo_last());
+    CHECK(copy.spool(4).remaining_g == Approx(500.));
+    CHECK(copy.spool(1).remaining_g == Approx(10.));
+    CHECK_FALSE(copy.undo_last());
+
+    CHECK_FALSE(copy.from_json("not json"));
+    CHECK_FALSE(copy.from_json("{\"version\":2}"));
+    CHECK(copy.spool(4).remaining_g == Approx(500.));
+}
+
+TEST_CASE("remaining filament from the spool rotation", "[toolheads]")
+{
+    // radius 75 mm on a 100 / 200 mm spool: (75^2 - 50^2) / (100^2 - 50^2) = 5/12
+    const double pi = 3.14159265358979323846;
+    const auto   e  = estimate_from_rotation(75. * 2. * pi, 360., 100., 200., 1200.);
+    REQUIRE(e.valid);
+    CHECK(e.radius_mm == Approx(75.));
+    CHECK(e.remaining_g == Approx(500.));
+    CHECK(e.uncertainty_g > 0.);
+    CHECK_FALSE(estimate_from_rotation(100., 0., 100., 200., 1000.).valid);
+    CHECK_FALSE(estimate_from_rotation(100., 90., 200., 100., 1000.).valid);
+}
+
+TEST_CASE("swapping two tools keeps the model assignments", "[toolheads]")
+{
+    Model        model;
+    ModelObject *object = model.add_object();
+    ModelVolume *volume = object->add_volume(TriangleMesh(its_make_cube(10., 10., 10.)));
+    object->config.set("extruder", 1);
+    object->config.set("outer_wall_filament_id", 3);
+    volume->config.set("extruder", 3);
+    {
+        TriangleSelector selector(volume->mesh());
+        selector.set_facet(0, EnforcerBlockerType::Extruder3);
+        volume->mmu_segmentation_facets.set(selector);
+    }
+
+    const auto changed = swap_model_filaments(model, 1, 3);
+    CHECK(changed == std::vector<size_t>{0});
+    CHECK(object->config.option("extruder")->getInt() == 3);
+    CHECK(object->config.option("outer_wall_filament_id")->getInt() == 1);
+    CHECK(volume->config.option("extruder")->getInt() == 1);
+    CHECK_FALSE(volume->mmu_segmentation_facets.get_facets(*volume, EnforcerBlockerType::Extruder1).indices.empty());
+    CHECK(volume->mmu_segmentation_facets.get_facets(*volume, EnforcerBlockerType::Extruder3).indices.empty());
+}
+
+TEST_CASE("swapping project filament data", "[toolheads]")
+{
+    DynamicPrintConfig project;
+    project.set_key_value("filament_colour", new ConfigOptionStrings({"#111111", "#222222", "#333333"}));
+    project.set_key_value("flush_volumes_matrix", new ConfigOptionFloats({0, 12, 13, 21, 0, 23, 31, 32, 0}));
+    swap_project_filaments(project, 3, 1, 3);
+    CHECK(project.option<ConfigOptionStrings>("filament_colour")->values == std::vector<std::string>{"#333333", "#222222", "#111111"});
+    CHECK(project.option<ConfigOptionFloats>("flush_volumes_matrix")->values ==
+          std::vector<double>{0, 32, 31, 23, 0, 21, 13, 12, 0});
+    CHECK(swapped(1, 1, 3) == 3);
+    CHECK(swapped(2, 1, 3) == 2);
+}
