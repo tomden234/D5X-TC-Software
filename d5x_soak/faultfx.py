@@ -50,7 +50,7 @@ def strings(inst: dict, pr: float) -> list[dict]:
     tool = a["tool"]
     spans = [(p, q) for p, q in inst.get("threads", [])]
     pts, top = g["pts"], max(g["top"], 1.0)
-    for j in range(int(34 * pr)):
+    for j in range(int(46 * pr)):
         rg = _rg(inst, j)
         p, q = rg.choice(pts), rg.choice(pts)
         for _ in range(6):
@@ -69,9 +69,9 @@ def strings(inst: dict, pr: float) -> list[dict]:
             b = 4 * t * (1 - t)
             line.append(_r((p[0] + (q[0] - p[0]) * t + side * b * rg.uniform(0.7, 1.0), p[1] + (q[1] - p[1]) * t + side * b * 0.6,
                             max(0.2, p[2] + (q[2] - p[2]) * t - sag * b))))
-        out.append({"k": "tube", "pts": line, "r": round(rg.uniform(0.16, 0.3), 2), "tool": tool})
+        out.append({"k": "tube", "pts": line, "r": round(rg.uniform(0.25, 0.42), 2), "tool": tool, "pale": 0.4})
     if pr > 0.12:                                                    # the hair the nozzle is pulling right now
-        out.append({"k": "tube", "pts": [_r(a["part"])], "r": 0.18, "tool": tool, "to_nozzle": True, "max": 90.0})
+        out.append({"k": "tube", "pts": [_r(a["part"])], "r": 0.28, "tool": tool, "pale": 0.4, "to_nozzle": True, "max": 90.0})
     return out
 
 
@@ -99,16 +99,16 @@ def spaghetti(inst: dict, pr: float) -> list[dict]:
     base, tool = a["part"], a["tool"]
     drops = inst.get("drops") or [base]
     out, last = [], None
-    n = int(2 + 46 * pr)
+    n = int(3 + 62 * pr)
     for j in range(n):
         rg = _rg(inst, j)
-        d = rg.choice(drops[: max(1, int(len(drops) * (j + 1) / 48) + 1)])
-        high = max(g["top"], 2.0) + 2.0 + 30.0 * j / 48
+        d = rg.choice(drops[: max(1, int(len(drops) * (j + 1) / 65) + 1)])
+        high = max(g["top"], 2.0) + 3.0 + 34.0 * j / 65
         start = (d[0] + rg.uniform(-12, 12), d[1] + rg.uniform(-12, 12), rg.uniform(0.4, high))
-        last = _curl(inst, j, start, 16 + 22 * rg.random(), high)
-        out.append({"k": "tube", "pts": last, "r": 0.55, "tool": tool})
+        last = _curl(inst, j, start, 14 + 20 * rg.random(), high, 32)
+        out.append({"k": "tube", "pts": last, "r": 0.7, "tool": tool})
     if last and not inst.get("frozen_end"):
-        out.append({"k": "tube", "pts": [last[-1]], "r": 0.55, "tool": tool, "to_nozzle": True, "max": 250.0})
+        out.append({"k": "tube", "pts": [last[-1]], "r": 0.7, "tool": tool, "to_nozzle": True, "max": 250.0})
     if a.get("seg") is not None:
         out.append({"k": "cut", "seg": a["seg"]})
     return out
@@ -130,7 +130,7 @@ def first_layer(inst: dict, pr: float) -> list[dict]:
 
 def warp(inst: dict, pr: float) -> list[dict]:
     g = footprint(inst["anchor"])
-    return [{"k": "warp", "corner": _r(g["corner"]), "radius": round(max(14.0, 0.9 * g["radius"]), 1),
+    return [{"k": "warp", "corner": _r(g["corner"]), "radius": round(min(40.0, max(14.0, 0.9 * g["radius"])), 1),
              "lift": round(9.0 * pr ** 1.3, 2), "top": round(max(g["top"], 1.0), 2)}]
 
 
@@ -151,7 +151,7 @@ def detach(inst: dict, pr: float) -> list[dict]:
     dist = slide * min(55.0, max(15.0, BED_R - g["radius"]))
     out = [{"k": "loose", "seg": a["seg"], "pivot": _r((g["corner"][0], g["corner"][1], 0.0)), "axis": _r((-uy / n, ux / n, 0.0)),
             "tilt": round(0.17 * tip * (1 - 0.7 * slide) + rock, 4), "yaw": round(rg.choice((-1, 1)) * 0.85 * slide, 4),
-            "center": _r((cx, cy)), "d": _r((math.cos(way) * dist, math.sin(way) * dist))}, {"k": "cut", "seg": a["seg"]}]
+            "center": _r((cx, cy)), "radius": round(g["radius"] + 1.5, 1), "d": _r((math.cos(way) * dist, math.sin(way) * dist))}]
     for j in range(int(14 * _clamp((pr - 0.55) / 0.45))):            # printed on into the empty spot
         p = _rg(inst, j + 1).choice(g["pts"])
         out.append({"k": "tube", "pts": _curl(inst, j, (p[0], p[1], 0.5), 12, 6.0, 18), "r": 0.45, "tool": a["tool"]})

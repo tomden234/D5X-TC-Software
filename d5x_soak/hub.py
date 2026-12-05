@@ -192,11 +192,28 @@ class Hub:
         if not len(rows):
             return None
         xyz = np.asarray(rows[:, 3:6], float)
-        centre = (xyz[:, :2].min(0) + xyz[:, :2].max(0)) / 2
-        far = np.linalg.norm(xyz[:, :2] - centre, axis=1)
+        own = Hub._object_of(rows[:: max(1, len(rows) // 20000)], xyz[-1, :2])      # the one object that is being printed
+        centre = (own.min(0) + own.max(0)) / 2
+        far = np.linalg.norm(own - centre, axis=1)
         pts = xyz[:: max(1, len(xyz) // 300)]
-        return {"center": centre.tolist(), "radius": float(far.max()), "corner": xyz[int(far.argmax()), :2].tolist(),
+        return {"center": centre.tolist(), "radius": float(far.max()), "corner": own[int(far.argmax())].tolist(),
                 "top": float(xyz[:, 2].max()), "pts": pts.tolist()}
+
+    @staticmethod
+    def _object_of(rows, at) -> np.ndarray:
+        """Points (xy) of the lines that hang together with the point `at`, on a grid of 5 mm."""
+        a, b = np.asarray(rows[:, 0:2], float), np.asarray(rows[:, 3:5], float)
+        xy = np.vstack([a + (b - a) * f for f in np.linspace(0.0, 1.0, 13)] + [np.asarray(at, float)[None]])
+        cells = np.floor(xy / 5.0).astype(int)
+        free = set(map(tuple, cells.tolist()))
+        seen, todo = set(), [tuple(cells[-1].tolist())]
+        while todo:
+            c = todo.pop()
+            if c in free:
+                free.remove(c)
+                seen.add(c)
+                todo += [(c[0] + i, c[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+        return xy[[tuple(c) in seen for c in cells.tolist()]]
 
     @staticmethod
     def _travels(tl, a: int, b: int) -> list:

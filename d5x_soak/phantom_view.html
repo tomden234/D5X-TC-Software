@@ -290,7 +290,7 @@ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); vec3 c = shade(col.
 // printed lines: one instance per extruded segment, 18 vertices (top, two sides) built in the shader
 const PVS = `#version 300 es
 in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[8];
-uniform mat4 looseM; uniform float looseSeg; uniform vec4 warpA; uniform float warpTop;   // fault simulation: warpA = corner x, y, radius, lift
+uniform mat4 looseM; uniform float looseSeg; uniform vec3 looseC; uniform vec4 warpA; uniform float warpTop;   // fault simulation: warpA = corner x, y, radius, lift
 out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
 void main(){
   const vec3 V[18] = vec3[18](vec3(0,1,1),vec3(1,1,1),vec3(1,-1,1), vec3(0,1,1),vec3(1,-1,1),vec3(0,-1,1),
@@ -302,8 +302,8 @@ void main(){
   vec3 p = mix(a0, b, k.x); p.xy += s*k.y*0.23 + u*(k.x*2.0-1.0)*0.12; p.z -= (1.0-k.z)*0.22;
   nn = face == 0 ? vec3(s*k.y*0.55, 0.83) : vec3(s*k.y, k.z > 0.5 ? 0.45 : -0.15);
   if (warpA.w > 0.0) { float f = clamp(1.0 - length(p.xy - warpA.xy)/warpA.z, 0.0, 1.0); p.z += warpA.w*f*f*(1.0 - 0.55*clamp(p.z/warpTop, 0.0, 1.0)); }
-  if (meta.x <= looseSeg) { p = (looseM*vec4(p,1.0)).xyz; nn = mat3(looseM)*nn; }
-  w = p; cc = TC[int(meta.y)]; kk = vec2(k.y, k.z); gl_Position = VP*vec4(p,1.0); }`;
+  bool gone = false; if (distance(0.5*(a0.xy + a1.xy), looseC.xy) < looseC.z) { if (meta.x <= looseSeg) { p = (looseM*vec4(p,1.0)).xyz; nn = mat3(looseM)*nn; } else gone = true; }   // nothing grows on the empty spot
+  w = p; cc = TC[int(meta.y)]; kk = vec2(k.y, k.z); gl_Position = gone ? vec4(0.0, 0.0, 2.0, 1.0) : VP*vec4(p,1.0); }`;
 const PFS = `#version 300 es
 precision highp float; in vec3 w; in vec3 nn; in vec3 cc; in vec2 kk; uniform vec3 eye; out vec4 o;
 ${LIGHT}
@@ -615,7 +615,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     // fault simulation: threads, loose filament, clots, hot spots (positions in world mm, "follow" = relative to the nozzle)
     {
       const now = performance.now() / 1000, plain = {spec: [0.25, 24]};
-      const tint = v => v.c || hex(colors[Math.max(0, v.tool || 0) % colors.length]);
+      const tint = v => v.c || hex(colors[Math.max(0, v.tool || 0) % colors.length]).map(c => c + (1 - c) * (v.pale || 0));
       const rel = p => [tcp[0] + p[0], tcp[1] + p[1], tcp[2] + p[2]];
       for (const v of FV) {
         if (v.k === 'tube' && v.to_nozzle) {                       // sagging from a fixed point to the moving nozzle
@@ -643,7 +643,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       let lo = 0, hi = part.n; while (lo < hi) { const mid = (lo + hi) >> 1; if (part.seg[mid] <= cut) lo = mid + 1; else hi = mid; }
       if (lo) { gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.VP, false, VP); gl.uniform3fv(PP.u.eye, e); gl.uniform1f(PP.u.curSeg, s.seg); gl.uniform1f(PP.u.curFrac, s.frac);
         gl.uniform4f(PP.u.warpA, ...(bend ? [bend.corner[0], bend.corner[1], bend.radius, bend.lift] : [0, 0, 1, 0])); gl.uniform1f(PP.u.warpTop, bend ? bend.top : 1);
-        gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
+        gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
         gl.uniform3fv(PP.u.TC, colors.flatMap(hex)); gl.bindVertexArray(part.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, lo); }
     }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
