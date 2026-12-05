@@ -28,6 +28,8 @@ GRADES = {
 }
 PERIOD = 1.0                                                       # sensor check period, simulated seconds
 DEFAULT_SPEED = 5.0
+DEFAULT_DELAY = 15.0                                               # real seconds before an injected fault starts
+MAX_DELAY = 60.0
 
 
 class FaultError(Exception):
@@ -75,31 +77,63 @@ class FaultEngine:
 
     # ------------------------------------------------------------------ inject / clear
     def inject(self, fid: str, ctx: dict, trigger: str | None = None, params: dict | None = None, force: bool = False,
-               seed: int | None = None) -> dict:
+               seed: int | None = None, delay: float | None = None) -> dict:
+        """delay: real seconds (0..60, default 15) the case stays "pending", so there is time to open the cameras."""
+        try:
+            wait = DEFAULT_DELAY if delay is None else float(delay)
+        except (TypeError, ValueError):
+            raise FaultError(f"Verzögerung ist keine Zahl: {delay}")
+        wait = max(0.0, min(wait, MAX_DELAY)) if math.isfinite(wait) else DEFAULT_DELAY
         spec = CATALOG.get(fid)
         if spec is None:
             raise FaultError(f"unbekannter Fehler: {fid}")
         with self.lock:
             if spec["req"] == "printing" and not ctx.get("printing") and not force:
                 raise FaultError(f"„{spec['name']}“ braucht einen laufenden Druck (oder „trotzdem einspielen“)")
-            if any(i["id"] == fid and i["state"] in ("armed", "developing", "detected", "retrying") for i in self.items):
+            if any(i["id"] == fid and i["state"] in ("pending", "armed", "developing", "detected", "retrying") for i in self.items):
                 raise FaultError(f"„{spec['name']}“ läuft schon")
             self.n += 1
             tool = ctx.get("tool", -1)
             p = {k: (v if v is not None else max(int(tool), 0)) for k, v in spec["params"].items()}
             p.update(params or {})
+            auto = [k for k, v in spec["params"].items() if v is None and k not in (params or {})]
             if spec["cam"] and "cam" not in p:
                 p["cam"] = "K2"
             trig = trigger or spec["trig"]
             inst = {"iid": self.n, "id": fid, "name": spec["name"], "cat": spec["cat"], "sev": spec["sev"], "params": p, "state": "armed",
                     "trigger": trig, "t_inject": self.t, "t_onset": None, "progress": 0.0, "events": [], "detected_by": None, "t_detect": None,
                     "reaction": None, "grade": "pending", "grade_text": GRADES["pending"], "anchor": None, "rng": random.Random(seed if seed is not None else self.rng.random()),
-                    "next_check": 0.0, "act_at": None, "retry_at": None, "retries": 0}
+                    "next_check": 0.0, "act_at": None, "retry_at": None, "retries": 0, "countdown": wait, "force": force, "auto": auto}
             self.items.append(inst)
             self._event(inst, "inject", f"Fehler eingespielt: {spec['name']}" + (" (wartet auf den nächsten Werkzeugwechsel)" if trig == "toolchange" else ""))
-            if trig != "toolchange" or ctx.get("phase") == "change" or ctx.get("toolchange"):
-                self._begin(inst, ctx)
+            if wait > 0:
+                inst["state"] = "pending"
+                self._event(inst, "pending", f"Fehler kommt in {wait:.0f} s")
+            else:
+                self._due(inst, ctx)
             return self._view(inst)
+
+    def _due(self, inst, ctx):
+        """The delay is over: begin, or wait for the next toolchange."""
+        inst["countdown"] = 0.0
+        if inst["trigger"] != "toolchange" or ctx.get("phase") == "change" or ctx.get("toolchange"):
+            self._begin(inst, ctx)
+        else:
+            inst["state"] = "armed"
+
+    def _countdown(self, inst, dt_wall, ctx):
+        inst["countdown"] -= dt_wall
+        if inst["countdown"] > 1e-9:
+            return
+        if CATALOG[inst["id"]]["req"] == "printing" and not inst["force"] and not ctx.get("printing"):
+            inst["state"], inst["countdown"] = "finished", 0.0
+            self._grade(inst, "unnoticed")
+            self._event(inst, "end", "Kein Druck mehr: Fehler nicht gestartet")
+            self._archive(inst)
+            return
+        if int(ctx.get("tool", -1)) >= 0:                          # "current tool" means the one at the start of the fault
+            inst["params"].update(dict.fromkeys(inst["auto"], int(ctx["tool"])))
+        self._due(inst, ctx)
 
     def clear(self, iid: int | None = None) -> int:
         """Remove one case (or all): the cause is gone, visuals and overlays vanish. Returns how many were removed."""
@@ -108,9 +142,10 @@ class FaultEngine:
             for i in self.items:
                 if iid is None or i["iid"] == iid:
                     gone += 1
-                    if i["state"] not in ("armed",) and i["grade"] == "pending":
+                    if i["state"] not in ("armed", "pending") and i["grade"] == "pending":
                         i["grade"], i["grade_text"] = "unnoticed", "von Hand zurückgesetzt"
-                    self._archive(i, "zurückgesetzt")
+                    if i["state"] != "pending":                    # never started: nothing to report
+                        self._archive(i, "zurückgesetzt")
                 else:
                     keep.append(i)
             self.items = keep
@@ -129,7 +164,10 @@ class FaultEngine:
             self.t += dt
             for inst in list(self.items):
                 try:
-                    self._step(inst, ctx)
+                    if inst["state"] == "pending":                 # counts real time, not the fault clock
+                        self._countdown(inst, max(0.0, dt_wall), ctx)
+                    else:
+                        self._step(inst, ctx)
                 except Exception as e:                             # one broken case must not stop the others
                     self._event(inst, "error", f"Fehler im Fehlermodell: {type(e).__name__}: {e}")
                     inst["state"] = "stuck"
@@ -141,7 +179,9 @@ class FaultEngine:
         spec = CATALOG[inst["id"]]
         inst["state"], inst["t_onset"] = "developing", self.t
         tcp = list(ctx.get("tcp") or (0.0, 0.0, 250.0))
-        inst["anchor"] = {"tcp": tcp, "top": float(ctx.get("part_top", 0.0)), "tool": int(ctx.get("tool", -1))}
+        part = ctx.get("part_pos")                                 # last printed point: the part, wherever the head is now
+        inst["anchor"] = {"tcp": tcp, "part": list(part or tcp), "top": float(part[2] if part else ctx.get("part_top", 0.0)),
+                          "tool": int(ctx.get("tool", -1))}
         self._event(inst, "onset", f"Fehler beginnt: {spec['desc']}")
 
     def _healthy_cams(self, spec, inst) -> list[str]:
@@ -349,7 +389,7 @@ class FaultEngine:
                 mark = {"detected": [1.0, 0.8, 0.1], "retrying": [1.0, 0.8, 0.1], "reacted": [1.0, 0.8, 0.1], "damage": [1.0, 0.1, 0.05],
                         "stuck": [1.0, 0.4, 0.05]}.get(i["state"])
                 if mark:
-                    out.append({"p": [0, 0, 28], "follow": True, "r": 4.0, "c": mark, "pulse": 1.4})
+                    out.append({"p": [34, -40, 45], "follow": True, "r": 5.0, "c": mark, "pulse": 1.4})
             return out
 
     # ------------------------------------------------------------------ state for the page
@@ -357,6 +397,7 @@ class FaultEngine:
         spec = CATALOG[inst["id"]]
         age = None if inst["t_onset"] is None else round(self.t - inst["t_onset"], 1)
         return {"iid": inst["iid"], "id": inst["id"], "name": inst["name"], "cat": inst["cat"], "sev": inst["sev"], "state": inst["state"],
+                "countdown": round(max(inst["countdown"], 0.0), 1),
                 "progress": round(inst["progress"], 3), "age": age, "develop": spec["develop"], "esc": spec["esc"], "params": inst["params"],
                 "trigger": inst["trigger"], "detected_by": inst["detected_by"],
                 "detect_s": None if inst["t_detect"] is None or inst["t_onset"] is None else round(inst["t_detect"] - inst["t_onset"], 1),
@@ -373,40 +414,40 @@ class FaultEngine:
 def _visual(kind: str, inst: dict, spec: dict) -> list[dict]:
     """Blobs in world mm; "follow" adds the nozzle position. Fixed seeds: the picture of one case does not flicker."""
     pr, a = inst["progress"], inst["anchor"]
-    ax, ay = a["tcp"][0], a["tcp"][1]
+    ax, ay = a["part"][0], a["part"][1]
     top = max(a["top"], 1.0)
     rg = random.Random(inst["iid"] * 7919)
     out: list[dict] = []
-    beige, orange, grey = [0.92, 0.82, 0.55], [1.0, 0.45, 0.1], [0.5, 0.5, 0.52]
+    debris, orange, grey = [0.93, 0.16, 0.38], [1.0, 0.45, 0.1], [0.5, 0.5, 0.52]
     if kind == "detach":
         k = min(1.0, pr * 1.3)
         for j in range(10):
             ang = rg.uniform(0, 6.283)
             rad = rg.uniform(0, 14)
-            out.append({"p": [ax + math.cos(ang) * rad + k * 26, ay + math.sin(ang) * rad + k * 10, max(top * (1 - 0.7 * k) * rg.uniform(0.3, 1), 0.6) + k * rg.uniform(0, 5)],
-                        "r": 4.0 + rg.uniform(0, 2.5), "c": beige})
+            out.append({"p": [ax + math.cos(ang) * rad + k * 55, ay + math.sin(ang) * rad - k * 25, max(top * (1 - 0.7 * k) * rg.uniform(0.3, 1), 0.6) + k * rg.uniform(0, 5)],
+                        "r": 4.0 + rg.uniform(0, 2.5), "c": debris})
     elif kind == "warp":
         for ang in (0.4, 2.0, 3.6, 5.2):
-            out.append({"p": [ax + math.cos(ang) * 38, ay + math.sin(ang) * 38, 1 + pr * 9], "r": 3.5 + 2 * pr, "c": beige})
+            out.append({"p": [ax + math.cos(ang) * 38, ay + math.sin(ang) * 38, 1 + pr * 9], "r": 3.5 + 2 * pr, "c": debris})
     elif kind == "spaghetti":
         for j in range(int(6 + 38 * pr)):
             out.append({"p": [ax + rg.uniform(-30, 30), ay + rg.uniform(-30, 30), 1 + rg.uniform(0, 1) * (6 + 28 * pr)], "r": 1.6 + rg.uniform(0, 1.6), "c": orange})
     elif kind == "lump":
-        out.append({"p": [0, 0, -2.5], "follow": True, "r": 1.5 + 4.5 * pr, "c": orange})
+        out.append({"p": [0, -9, -1], "follow": True, "r": 2.5 + 5.5 * pr, "c": orange})
     elif kind == "strings":
         for j in range(int(4 + 22 * pr)):
             out.append({"p": [ax + rg.uniform(-35, 35), ay + rg.uniform(-35, 35), top * rg.uniform(0.2, 1.1)], "r": 0.7, "c": [0.9, 0.9, 0.85]})
     elif kind == "strand":
         for j in range(6):
-            out.append({"p": [rg.uniform(-1, 1), rg.uniform(-1, 1), -3 - j * 6 * (0.3 + pr)], "follow": True, "r": 1.4, "c": orange})
+            out.append({"p": [rg.uniform(-1, 1), rg.uniform(-9, -7), -3 - j * 6 * (0.3 + pr)], "follow": True, "r": 1.4, "c": orange})
     elif kind == "tool_drop":
         k = min(1.0, max(0.0, pr * 2 - 0.4))
         out.append({"p": [ax, ay, max(6.0, a["tcp"][2] * (1 - k))], "r": 10.0, "c": grey})
     elif kind == "hot":
-        out.append({"p": [0, 0, 4], "follow": True, "r": 3.0 + 4.0 * pr, "c": [1.0, 0.25, 0.05], "pulse": 0.8})
+        out.append({"p": [0, -10, 4], "follow": True, "r": 5.0 + 6.0 * pr, "c": [1.0, 0.25, 0.05], "pulse": 0.8})
     elif kind == "impact":
         if pr > 0.15:
-            out.append({"p": [0, 0, 0], "follow": True, "r": 7.0 + 4.0 * pr, "c": [1.0, 0.1, 0.1], "pulse": 2.2})
+            out.append({"p": [0, -9, 0], "follow": True, "r": 7.0 + 4.0 * pr, "c": [1.0, 0.1, 0.1], "pulse": 2.2})
     elif kind == "drip":
         for j in range(int(2 + 8 * pr)):
             out.append({"p": [a["tcp"][0] + rg.uniform(-4, 4), a["tcp"][1] + rg.uniform(-4, 4), rg.uniform(0.5, 3)], "r": 1.4, "c": orange})

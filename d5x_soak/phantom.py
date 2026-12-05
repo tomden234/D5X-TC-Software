@@ -548,8 +548,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
 
     @app.post("/phantom/faults/inject")
     def fault_inject(body: dict = Body(...)):
-        r = hub.fault_inject(str(body.get("id", "")), body.get("trigger") or None, body.get("params") or None, bool(body.get("force")))
-        hub.info(f"Fehlersimulation: {r['name']} eingespielt (Zustand {r['state']})")
+        r = hub.fault_inject(str(body.get("id", "")), body.get("trigger") or None, body.get("params") or None, bool(body.get("force")), body.get("delay"))
+        hub.fault_info(r)
         return r
 
     @app.post("/phantom/faults/clear")

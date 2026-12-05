@@ -15,6 +15,8 @@ IDLE = {"printing": False, "tcp": [0.0, 0.0, 250.0], "part_top": 0.0, "tool": -1
 def engine(seed=3, speed=1.0):
     log = []
     e = FaultEngine(lambda kind, inst, text: log.append((kind, inst["id"], text)), seed=seed)
+    now = e.inject
+    e.inject = lambda *a, **k: now(*a, **{"delay": 0, **k})          # these tests start the fault at once
     e.configure(speed=speed)
     return e, log
 
@@ -149,6 +151,49 @@ def test_time_factor():
     assert e.time_factor() == 1.0
 
 
+def test_pending_counts_real_time_then_begins():
+    e, log = engine(speed=100.0)                                   # the fault clock does not shorten the delay
+    r = e.inject("part_detach", PRINT, delay=15)
+    assert r["state"] == "pending" and r["countdown"] == 15.0 and r["events"][-1]["text"] == "Fehler kommt in 15 s"
+    run(e, PRINT, 14)
+    assert e.items[0]["state"] == "pending" and e.state()["active"][0]["countdown"] == 1.0
+    assert not log and not e.visuals() and e.items[0]["t_onset"] is None
+    with pytest.raises(FaultError):
+        e.inject("part_detach", PRINT, delay=0)                    # a pending case counts as running
+    e.advance(1.0, PRINT)
+    assert e.items[0]["state"] == "developing" and e.items[0]["t_onset"] is not None
+
+
+def test_delay_default_limits_and_toolchange():
+    e = FaultEngine(lambda *a: None, seed=1)
+    assert e.inject("part_detach", PRINT)["countdown"] == faults.DEFAULT_DELAY == 15.0
+    assert e.inject("spaghetti", PRINT, delay=500)["countdown"] == 60.0
+    assert e.inject("warp_corner", PRINT, delay=0)["state"] == "developing"
+    assert e.inject("tc_dock_miss", dict(IDLE, phase="change"), delay=2)["state"] == "pending"
+    for _ in range(3):
+        e.advance(1.0, IDLE)
+    assert [i["state"] for i in e.items if i["id"] == "tc_dock_miss"] == ["armed"]
+    with pytest.raises(FaultError):
+        e.inject("first_layer", PRINT, delay="bald")
+
+
+def test_pending_is_dropped_when_the_print_ended_and_clear_leaves_no_grade():
+    e, log = engine()
+    e.inject("part_detach", PRINT, delay=2)
+    run(e, IDLE, 3)
+    assert e.items[0]["state"] == "finished" and e.items[0]["t_onset"] is None and not log
+    e.clear()
+    e.inject("spaghetti", PRINT, delay=30)
+    assert e.clear() == 1 and not any(h["id"] == "spaghetti" for h in e.history)
+
+
+def test_debris_lies_at_the_part_not_at_the_head():
+    e, _ = engine()
+    e.inject("spaghetti", dict(PRINT, tcp=[-175.0, -250.0, 520.0], part_pos=[10.0, 20.0, 3.0]))
+    run(e, PRINT, 5)
+    assert all(abs(b["p"][0] - 10) <= 30 and abs(b["p"][1] - 20) <= 30 for b in e.visuals() if not b.get("follow"))
+
+
 # ---------------------------------------------------------------------- im Phantom-Drucker
 try:
     from fastapi.testclient import TestClient
@@ -183,7 +228,7 @@ def test_api_inject_detect_and_console(client):
     assert len(cat["catalog"]) >= 40 and cat["state"]["monitors"]["cam_ai"] is True
     assert c.post("/phantom/faults/inject", json={"id": "part_detach"}).status_code == 400          # no print running
     c.post("/phantom/faults/config", json={"speed": 200})
-    r = c.post("/phantom/faults/inject", json={"id": "cam_blocked", "params": {"cam": "K1"}})
+    r = c.post("/phantom/faults/inject", json={"id": "cam_blocked", "params": {"cam": "K1"}, "delay": 0})
     assert r.status_code == 200
     live = c.get("/phantom/live").json()
     assert live["faults"]["n"] == 1
@@ -196,7 +241,7 @@ def test_api_inject_detect_and_console(client):
 def test_gcode_command_and_estop(client):
     c, app = client
     c.post("/phantom/faults/config", json={"speed": 200})
-    c.post("/printer/gcode/script", json={"script": "D5X_FAULT ID=thermal_runaway"})
+    c.post("/printer/gcode/script", json={"script": "D5X_FAULT ID=thermal_runaway DELAY=0"})
     until(lambda: c.get("/server/info").json()["result"]["klippy_state"] == "shutdown")
     msg = c.get("/printer/info").json()["result"]["state_message"]
     assert "runaway" in msg

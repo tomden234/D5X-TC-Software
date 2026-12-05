@@ -53,7 +53,7 @@ HELP = {
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
-    "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
+    "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
 
 
@@ -179,8 +179,17 @@ class Hub:
         step = sample["step"] if sample else None
         tcp = [float(v) for v in (sample["p"] if sample else pos)]
         return {"printing": state == "printing" or self.ph.current is not None, "paused": self.paused(), "phase": step["phase"] if step else None,
-                "tool": carried if sample is None else sample["tool"], "tcp": tcp, "part_top": self.part_top, "time_scale": pr.time_scale,
+                "tool": carried if sample is None else sample["tool"], "tcp": tcp, "part_top": self.part_top, "part_pos": self._part_pos(pl, sample), "time_scale": pr.time_scale,
                 "toolchange": self._tc_flag}
+
+    @staticmethod
+    def _part_pos(pl, sample) -> list | None:
+        """End of the last printed move up to now: where the part is, also while the head is at the docks."""
+        path = pl.tl.path if pl and sample else None
+        if path is None or not len(path):
+            return None
+        i = int(path[:, 6].searchsorted(sample["seg"], "right")) - 1
+        return [float(v) for v in path[i, 3:6]] if i >= 0 else None
 
     def fault_tick(self):
         now = time.time()
@@ -217,9 +226,10 @@ class Hub:
             self.fault_msg = text
             self.emergency_stop()
 
-    def fault_inject(self, fid: str, trigger: str | None = None, params: dict | None = None, force: bool = False) -> dict:
+    def fault_inject(self, fid: str, trigger: str | None = None, params: dict | None = None, force: bool = False,
+                     delay: float | None = None) -> dict:
         try:
-            return self.faults.inject(fid, self.fault_ctx(), trigger, params, force)
+            return self.faults.inject(fid, self.fault_ctx(), trigger, params, force, delay=delay)
         except FaultError as e:
             raise GcodeError(str(e))
 
@@ -475,13 +485,17 @@ class Hub:
             raise GcodeError("VALUE must be between 0.0 and 1.0")
         self.lights[pin] = v
 
+    def fault_info(self, r: dict):
+        wait = f", kommt in {r['countdown']:.0f} s" if r["state"] == "pending" else f" (Zustand {r['state']})"
+        self.info(f"Fehlersimulation: {r['name']} eingespielt{wait}")
+
     def c_dx_fault(self, par):
-        """D5X_FAULT ID=<fall> [TRIGGER=now|toolchange] [FORCE=1]: spielt einen Fehler der Fehlersimulation ein (Simulation)."""
+        """D5X_FAULT ID=<fall> [TRIGGER=now|toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15]: spielt einen Fehler der Fehlersimulation ein (Simulation)."""
         fid = par.get("ID", "").lower()
         if not fid:
             return self.info("D5X_FAULT ID=<fall>: Fälle siehe Seite /fehler oder GET /phantom/faults")
-        r = self.fault_inject(fid, par.get("TRIGGER", "").lower() or None, None, bool(int(_num(par, "FORCE", 0))))
-        self.info(f"Fehlersimulation: {r['name']} eingespielt (Zustand {r['state']})")
+        r = self.fault_inject(fid, par.get("TRIGGER", "").lower() or None, None, bool(int(_num(par, "FORCE", 0))), _num(par, "DELAY"))
+        self.fault_info(r)
 
     def c_dx_fault_clear(self, par):
         n = self.faults.clear(int(_num(par, "ID", 0)) or None)
