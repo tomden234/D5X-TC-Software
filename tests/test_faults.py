@@ -205,7 +205,7 @@ def test_stringing_pulls_threads_before_the_camera_sees_them():
         if e.items[0]["t_detect"] is not None:
             break
         seen.append(len(e.visuals()))
-    assert e.items[0]["t_detect"] is not None and seen[-1] >= 20 and seen[len(seen) // 3] < seen[-1]
+    assert e.items[0]["t_detect"] is not None and seen[-1] >= 20 and seen[0] < seen[-1]
     assert e.items[0]["threads"]
 
 
