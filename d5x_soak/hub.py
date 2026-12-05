@@ -978,9 +978,12 @@ class Hub:
                 m = re.search(r"Schicht (\d+)(?:/(\d+))?", step["label"]) if step else None
                 if m:
                     layer, layers = int(m.group(1)), int(m.group(2)) if m.group(2) else None
+                    job["layer"], job["layers"] = layer, layers
             else:
                 progress = 1.0 if state == "complete" else job.get("progress", 0.0)
                 total, dur = job.get("sim_s", 0.0), job.get("print_s", 0.0)
+            if layer is None:                            # parked, cancelled or done: the layer it was in stays
+                layer, layers = job.get("layer"), job.get("layers")
             filament = round(job.get("filament_mm", 0.0) * min(max(progress, 0.0), 1.0), 1)
         size = 0
         if job:

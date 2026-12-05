@@ -130,7 +130,7 @@ class Parked:
         park = (0.0, PARK_Y, max(z, b.pos[2]))
         b.step("Pause: zur Parkposition", "wipe")
         b.move(park, 150.0)
-        b.step("Pause: geparkt. „Weiter“ wischt zuerst die Düse", "wipe")
+        b.step("Pause: geparkt. Beim Fortsetzen wird zuerst die Düse gewischt", "wipe")
         b.dwell(0.2)
         self.park = park
         self.tl = _join(head + [_slice(b.finish(), 0, len(b.P))], tl)
