@@ -316,7 +316,7 @@ td:first-child{overflow-wrap:anywhere}
       card.appendChild(el("div", { class: "small", text: "Diese Platte: " + fmt(t.plannedG, 1) + " g" +
         (known ? " · danach etwa " + fmt(Math.max(0, t.remainingG - planned), 0) + " g" : "") }));
       if (known && planned > t.remainingG) card.appendChild(note("Spule reicht nicht: es fehlen etwa " + fmt(planned - t.remainingG, 0) + " g.", "danger"));
-      else if (known && t.remainingG - planned < 30) card.appendChild(note("Es wird knapp.", "warn"));
+      else if (known && planned > 0 && t.remainingG - planned < 30) card.appendChild(note("Es wird knapp.", "warn"));
     }
     return card;
   }
