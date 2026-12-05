@@ -124,12 +124,20 @@ GLGizmosManager::EType GLGizmosManager::get_gizmo_from_mouse(const Vec2d &mouse_
 
         top_x = 0.5f * cnv_w + 0.5f * (m_parent.get_assembly_paint_toolbar_width());
     } else {
+#ifdef D5X_ENABLE
+        top_x = m_parent.get_gizmo_toolbar_left() + border; // D5X: the bar may be in a second row
+#else
         const float separator_width = m_parent.get_separator_toolbar_width();
 
         top_x = m_parent.get_main_toolbar_offset();
         top_x += m_parent.get_main_toolbar_width() + separator_width / 2 + border;
+#endif
     }
+#ifdef D5X_ENABLE
+    float top_y = m_parent.get_canvas_type() == GLCanvas3D::CanvasAssembleView ? 0.0f : m_parent.get_gizmo_toolbar_top();
+#else
     float top_y = 0;
+#endif
     float stride_x = m_layout.scaled_stride_x();
 
     // is mouse vertically in the area?
@@ -1292,6 +1300,9 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         top_x = m_parent.get_assembly_paint_toolbar_width() * inv_cnv_w;
     }
     else {
+#ifdef D5X_ENABLE
+        top_x = (2.0f * m_parent.get_gizmo_toolbar_left() - cnv_w) * inv_cnv_w; // D5X: same place as the hit test
+#else
         //BBS: GUI refactor: GLToolbar&&Gizmo adjust
         float main_toolbar_width = (float)m_parent.get_main_toolbar_width();
         float separator_width = (float)m_parent.get_separator_toolbar_width();
@@ -1302,8 +1313,16 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
         //float zoomed_top_x = 0.5f *(main_toolbar_width + collapse_width - width - assemble_view_width) * inv_zoom;
         top_x = main_toolbar_left + main_toolbar_width * 2 + separator_width;
         top_x = top_x * inv_cnv_w;
+#endif
     }
+#ifdef D5X_ENABLE
+    // D5X: below the first toolbar row; input windows open below the bar
+    const float bar_top = m_parent.get_canvas_type() == GLCanvas3D::CanvasAssembleView ? 0.0f : m_parent.get_gizmo_toolbar_top();
+    float       top_y   = 1.0f - 2.0f * bar_top * inv_cnv_h;
+    const float window_y = bar_top + get_scaled_total_height();
+#else
     float top_y = 1.0f;
+#endif
 
     if (draw_icons)
         render_background(top_x, top_y, top_x + width, top_y - height, border_w, border_h);
@@ -1353,7 +1372,11 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
             //1. no need to scale by camera zoom, set {0,0} at left-up corner for imgui
             //gizmo->render_input_window(width, 0.5f * cnv_h - zoomed_top_y * zoom, toolbar_top);
             if (!draw_icons)
+#ifdef D5X_ENABLE
+                m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, window_y, cnv_h);
+#else
                 m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
+#endif
 
             is_render_current = true;
         }
@@ -1362,7 +1385,11 @@ void GLGizmosManager::do_render_overlay(bool draw_icons) const
 
     // BBS simplify gizmo is not a selected gizmo and need to render input window
     if (!draw_icons && !is_render_current && m_current != Undefined) {
+#ifdef D5X_ENABLE
+        m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, window_y, cnv_h);
+#else
         m_gizmos[m_current]->render_input_window(0.5 * cnv_w + 0.5f * top_x * cnv_w, get_scaled_total_height(), cnv_h);
+#endif
     }
 }
 

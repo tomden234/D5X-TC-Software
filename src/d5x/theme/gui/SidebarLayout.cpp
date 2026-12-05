@@ -15,6 +15,8 @@
 
 #include "d5x/MachineFeatures.hpp"
 #include "d5x/theme/UiScale.hpp"
+#include "d5x/theme/gui/ColorMode.hpp"
+#include "d5x/theme/gui/SegmentedControl.hpp"
 
 #include <wx/dcclient.h>
 #include <wx/menu.h>
@@ -52,14 +54,6 @@ void clear(wxDC &dc)
 {
     dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour(APP_BACKGROUND))));
     dc.Clear();
-}
-
-// A click on a title bar folds its section; the rail and the chevrons send the same click.
-void click_title(wxWindow *title)
-{
-    wxMouseEvent e(wxEVT_LEFT_DOWN);
-    e.SetEventObject(title);
-    title->GetEventHandler()->ProcessEvent(e);
 }
 
 void make_cards(wxPanel *scrolled, wxSizer *sizer, const std::vector<wxWindow *> &titles)
@@ -159,7 +153,7 @@ void bind_scale_keys(wxWindow *frame)
     });
 }
 
-wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
+wxPanel *make_rail(wxWindow *sidebar)
 {
     auto *rail = new wxPanel(sidebar, wxID_ANY);
     rail->SetMinSize(wxSize(rail->FromDIP(RAIL_WIDTH), -1));
@@ -180,11 +174,8 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
         sizer->Add(btn, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, rail->FromDIP(10));
         return btn;
     };
-    auto fold = [](wxWindow *title) { return [title] { click_title(title); }; };
-    if (titles.size() > 1) {
-        add("printer", _L("Printer"), fold(titles[0]));
-        add("filament", _L("Filament"), fold(titles[1]));
-    }
+    add("printer", _L("Printer"), [] { show_sidebar_tab(PRINTER_TAB); });
+    add("filament", _L("Filament"), [] { show_sidebar_tab(FILAMENT_TAB); });
     add("d5x_rail_objects", _L("Objects"), [] {
         if (GUI::ParamsPanel *params = GUI::wxGetApp().mainframe->m_param_panel)
             params->switch_to_object();
@@ -192,6 +183,7 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
     add("process", _L("Process"), [] {
         if (GUI::ParamsPanel *params = GUI::wxGetApp().mainframe->m_param_panel)
             params->switch_to_global();
+        show_sidebar_tab(PROCESS_TAB);
     });
     if (MachineFeatures::current().tilting())
     add("d5x_rail_tilt", _L("5 Axes"), [] {
@@ -202,6 +194,7 @@ wxPanel *make_rail(wxWindow *sidebar, const std::vector<wxWindow *> &titles)
     });
     add("search", _L("Search"), [] { GUI::wxGetApp().sidebar().search(); });
     sizer->AddStretchSpacer(1);
+    add("d5x_rail_theme", _L("Light or dark"), [rail] { popup_color_menu(rail); });
     add("d5x_rail_zoom", _L("Interface size"), [rail] { popup_scale_menu(rail); });
     add("settings", _L("Preferences"), [] { GUI::wxGetApp().open_preferences(); });
     sizer->AddSpacer(rail->FromDIP(EDGE));
@@ -343,10 +336,14 @@ struct Fit
     wxPanel        *scrolled = nullptr;
     wxSizer        *sizer    = nullptr;
     Grip           *filament_grip = nullptr, *mixed_grip = nullptr;
-    Chevron        *printer_chevron = nullptr, *filament_chevron = nullptr, *mixed_chevron = nullptr;
+    Chevron        *mixed_chevron = nullptr;
+    SegmentedControl *tabs = nullptr;
+    // empty space at the end of the printer and of the filament page, so that a page fills the view
+    wxSizerItem    *pad[2]      = {nullptr, nullptr};
+    int             tab         = PRINTER_TAB;
     wxSize          last_client;
     int             last_height = -1;
-    bool            restored    = false;
+    int             last_page   = -1;
     bool            running     = false;
 
     // height of one row of a filament list
@@ -363,44 +360,67 @@ struct Fit
         return true;
     }
 
-    // Height the sidebar needs when the process settings keep their minimum.
-    int needed_height(int min_params) const
+    wxWindow *title_of(int page) const
     {
-        int needed = 0;
-        for (wxSizerItem *item : sizer->GetChildren()) {
-            if (!item->IsShown())
-                continue;
-            if (item->GetWindow() != nullptr && item->GetWindow() == s.params_panel)
-                needed += min_params;
-            else if (item->GetSizer() != nullptr && item->GetSizer() == s.object_sizer)
-                needed += 24 * em();
-            else
-                needed += item->CalcMin().y;
-        }
-        return needed;
+        return page == PRINTER_TAB ? s.printer_title : page == FILAMENT_TAB ? s.filament_title : s.process_title;
     }
 
-    // Folded sections are remembered across restarts.
-    void remember_sections()
+    // Heights of the three pages without their padding, when the process settings keep their minimum.
+    void page_heights(int min_params, int (&h)[3]) const
     {
-        const bool has_printer  = s.printer_title && s.printer_content;
-        const bool has_filament = s.filament_title && s.filament_area;
-        if (!restored) {
-            restored = true;
-            if (has_printer && stored_flag("d5x_printer_folded") && s.printer_content->IsShown())
-                click_title(s.printer_title);
-            if (has_filament && stored_flag("d5x_filament_folded") && s.filament_area->IsShown())
-                click_title(s.filament_title);
-        } else {
-            if (has_printer)
-                store_flag("d5x_printer_folded", !s.printer_content->IsShown());
-            if (has_filament)
-                store_flag("d5x_filament_folded", !s.filament_area->IsShown());
+        h[0] = h[1] = h[2] = 0;
+        int page = 0, gap = 0; // gap: spacer in front of a title, it belongs to the next page
+        for (wxSizerItem *item : sizer->GetChildren()) {
+            if (item == pad[0] || item == pad[1] || !item->IsShown())
+                continue;
+            if (item->IsSpacer()) {
+                h[page] += gap;
+                gap = item->CalcMin().y;
+                continue;
+            }
+            for (int next = page + 1; next < 3; ++next)
+                if (item->GetWindow() != nullptr && item->GetWindow() == title_of(next))
+                    page = next;
+            h[page] += gap;
+            gap = 0;
+            if (item->GetWindow() != nullptr && item->GetWindow() == s.params_panel)
+                h[page] += min_params;
+            else if (item->GetSizer() != nullptr && item->GetSizer() == s.object_sizer)
+                h[page] += 24 * em();
+            else
+                h[page] += item->CalcMin().y;
         }
-        if (printer_chevron && has_printer)
-            printer_chevron->set_folded(!s.printer_content->IsShown());
-        if (filament_chevron && has_filament)
-            filament_chevron->set_folded(!s.filament_area->IsShown());
+        h[page] += gap;
+    }
+
+    // Position of a page inside the scrolled panel.
+    int page_top(int page) const
+    {
+        const wxWindow *title = title_of(page);
+        return page == 0 || !title ? 0 : std::max(0, title->GetPosition().y - view->FromDIP(EDGE));
+    }
+
+    void place()
+    {
+        const wxPoint origin = view->CalcScrolledPosition(wxPoint(0, 0));
+        const int     y      = origin.y - page_top(tab);
+        if (scrolled->GetPosition() != wxPoint(0, y))
+            scrolled->Move(0, y, wxSIZE_ALLOW_MINUS_ONE);
+    }
+
+    void select(int page)
+    {
+        if (page < 0 || page > PROCESS_TAB || !title_of(page))
+            return;
+        if (tabs)
+            tabs->set_selection(page);
+        if (page == tab)
+            return;
+        tab = page;
+        GUI::wxGetApp().app_config->set("d5x_sidebar_tab", std::to_string(page));
+        view->Scroll(0, 0);
+        last_height = -1;
+        run();
     }
 
     void run()
@@ -408,7 +428,6 @@ struct Fit
         if (running || !view->IsShownOnScreen() || view->GetClientSize().x <= 0 || view->GetClientSize().y <= 0)
             return;
         running = true;
-        remember_sections();
 
         const int height     = view->GetClientSize().y;
         const int min_params = std::clamp(height * 2 / 5, 24 * em(), 32 * em());
@@ -420,7 +439,7 @@ struct Fit
 
         // mixed filaments: folded state
         if (s.mixed_title && s.mixed_list && s.mixed_title->IsShown()) {
-            const bool folded = stored_flag("d5x_mixed_folded");
+            const bool folded = !stored_flag("d5x_mixed_open"); // folded unless the user opened it
             if (s.mixed_list->IsShown() == folded) {
                 s.mixed_list->Show(!folded);
                 changed = true;
@@ -440,8 +459,8 @@ struct Fit
             int               target;
             bool              automatic;
         };
-        List lists[] = {{s.mixed_list, mixed_grip, "d5x_mixed_height", 0.22, 0, 0, true},
-                        {s.filament_list, filament_grip, "d5x_filament_height", 0.28, 0, 0, true}};
+        List lists[] = {{s.mixed_list, mixed_grip, "d5x_mixed_height", 0.3, 0, 0, true},
+                        {s.filament_list, filament_grip, "d5x_filament_height", 0.45, 0, 0, true}};
         for (List &l : lists) {
             if (!l.window)
                 continue;
@@ -452,10 +471,12 @@ struct Fit
                                            std::clamp(user, row(), std::max(row(), height * 3 / 5));
             l.target       = std::min(l.content, cap);
         }
-        // too tall: lists with automatic height give way (down to two rows) before the sidebar scrolls
+        // too tall: lists with automatic height give way (down to two rows) before the filament page scrolls
         const bool area_shown = !s.filament_area || s.filament_area->IsShown();
         if (area_shown) {
-            int needed = needed_height(min_params);
+            int pages[3];
+            page_heights(min_params, pages);
+            int needed = pages[FILAMENT_TAB];
             // what the lists will add or remove compared with their present height
             for (const List &l : lists)
                 if (l.window && l.window->IsShown())
@@ -486,14 +507,23 @@ struct Fit
                 }
             }
         }
-        const int total  = std::max(height, needed_height(min_params));
+        int pages[3];
+        page_heights(min_params, pages);
+        for (int i = 0; i < 2; ++i) {
+            const int h = std::max(0, height - pages[i]);
+            if (pad[i] && pad[i]->GetSpacer().y != h) {
+                pad[i]->AssignSpacer(0, h);
+                changed = true;
+            }
+        }
+        const int total  = std::max(height, pages[0]) + std::max(height, pages[1]) + std::max(height, pages[2]);
+        const int page   = std::max(height, pages[tab]); // the part that can be scrolled
         wxSize    client = view->GetClientSize();
-        if (changed || total != last_height || client != last_client) {
-            view->SetVirtualSize(client.x, total);
+        if (changed || total != last_height || page != last_page || client != last_client) {
+            view->SetVirtualSize(client.x, page);
             client = view->GetClientSize(); // the scroll bar may have come or gone
-            view->SetVirtualSize(client.x, total);
-            const wxPoint origin = view->CalcScrolledPosition(wxPoint(0, 0));
-            scrolled->SetSize(0, origin.y, client.x, total, wxSIZE_ALLOW_MINUS_ONE);
+            view->SetVirtualSize(client.x, page);
+            scrolled->SetSize(0, scrolled->GetPosition().y, client.x, total, wxSIZE_ALLOW_MINUS_ONE);
             sizer->Layout();
             if (s.filament_area && s.filament_area->IsShown())
                 s.filament_area->Layout();
@@ -503,7 +533,9 @@ struct Fit
             scrolled->Refresh();
             last_client = client;
             last_height = total;
+            last_page   = page;
         }
+        place();
         running = false;
     }
 };
@@ -567,11 +599,8 @@ Viewport *make_fit(wxWindow *sidebar, wxPanel *scrolled, wxSizer *scrolled_sizer
     fit->filament_grip = add_grip(s.filament_list, "d5x_filament_height", refit);
     fit->mixed_grip    = add_grip(s.mixed_list, "d5x_mixed_height", refit);
 
-    wxWindow *printer_title = s.printer_title, *filament_title = s.filament_title;
-    fit->printer_chevron  = add_chevron(printer_title, [printer_title] { click_title(printer_title); });
-    fit->filament_chevron = add_chevron(filament_title, [filament_title] { click_title(filament_title); });
     auto fold_mixed       = [refit] {
-        store_flag("d5x_mixed_folded", !stored_flag("d5x_mixed_folded"));
+        store_flag("d5x_mixed_open", !stored_flag("d5x_mixed_open"));
         refit();
     };
     fit->mixed_chevron = add_chevron(s.mixed_title, fold_mixed);
@@ -600,7 +629,64 @@ Viewport *make_fit(wxWindow *sidebar, wxPanel *scrolled, wxSizer *scrolled_sizer
     return view;
 }
 
+// The tab bar above the pages, on a card of its own.
+wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
+{
+    auto *holder = new wxPanel(sidebar, wxID_ANY);
+    holder->SetBackgroundColour(wxColour(APP_BACKGROUND));
+    GUI::wxGetApp().UpdateDarkUI(holder);
+    std::weak_ptr<Fit> weak = fit;
+    auto *tabs = new SegmentedControl(holder, {_L("Printer"), _L("Filament"), _L("Process")}, [weak](int i) {
+        if (auto f = weak.lock())
+            f->select(i);
+    });
+    tabs->SetMinSize(wxSize(tabs->FromDIP(60), std::max(tabs->FromDIP(32), segments_height(tabs) + tabs->FromDIP(4))));
+    auto *sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(tabs, 0, wxEXPAND | wxALL, holder->FromDIP(EDGE + INSET));
+    holder->SetSizer(sizer);
+    holder->Bind(wxEVT_PAINT, [holder](wxPaintEvent &) {
+        wxPaintDC dc(holder);
+        clear(dc);
+        const int    edge = holder->FromDIP(EDGE);
+        const wxSize size = holder->GetClientSize();
+        draw_card(holder, dc, wxRect(edge, edge, size.x - 2 * edge, size.y - edge));
+    });
+    holder->Bind(wxEVT_SIZE, [holder](wxSizeEvent &e) { holder->Refresh(); e.Skip(); });
+    fit->tabs = tabs;
+    return holder;
+}
+
+// Inserts the padding spacers in front of the filament and of the process page.
+void add_page_pads(Fit &fit)
+{
+    for (int i = 0; i < 2; ++i) {
+        const wxWindow *title = fit.title_of(i + 1);
+        size_t          pos   = 0;
+        for (wxSizerItem *item : fit.sizer->GetChildren()) {
+            if (title && item->GetWindow() == title)
+                break;
+            ++pos;
+        }
+        // in front of the spacer that make_cards() put before the title
+        if (pos > 0 && pos < fit.sizer->GetItemCount())
+            fit.pad[i] = fit.sizer->InsertSpacer(pos - 1, 0);
+    }
+}
+
 } // namespace
+
+void show_sidebar_tab(SidebarTab tab)
+{
+    for (const auto &entry : fits())
+        if (auto fit = entry.second.lock())
+            fit->select(tab);
+}
+
+void unfold_mixed(wxWindow *sidebar)
+{
+    store_flag("d5x_mixed_open", true);
+    refit_sidebar(sidebar);
+}
 
 void refit_sidebar(wxWindow *sidebar)
 {
@@ -622,11 +708,22 @@ void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled,
     make_cards(scrolled, scrolled_sizer, cards);
 
     sidebar_sizer->Detach(scrolled);
+    Viewport *view = make_fit(sidebar, scrolled, scrolled_sizer, sections);
+    auto      fit  = fits()[sidebar].lock();
+    add_page_pads(*fit);
+    auto *column = new wxBoxSizer(wxVERTICAL);
+    column->Add(make_tabs(sidebar, fit), 0, wxEXPAND);
+    column->Add(view, 1, wxEXPAND);
     auto *row = new wxBoxSizer(wxHORIZONTAL);
-    row->Add(make_rail(sidebar, cards), 0, wxEXPAND);
-    row->Add(make_fit(sidebar, scrolled, scrolled_sizer, sections), 1, wxEXPAND);
+    row->Add(make_rail(sidebar), 0, wxEXPAND);
+    row->Add(column, 1, wxEXPAND);
     sidebar_sizer->Add(row, 1, wxEXPAND);
 
+    const int stored = std::atoi(GUI::wxGetApp().app_config->get("d5x_sidebar_tab").c_str());
+    fit->tab = std::clamp(stored, int(PRINTER_TAB), int(PROCESS_TAB));
+    fit->tabs->set_selection(fit->tab);
+
+    watch_system_color_mode(wxGetTopLevelParent(sidebar));
     bind_scale_keys(wxGetTopLevelParent(sidebar));
 }
 

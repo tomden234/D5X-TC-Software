@@ -389,7 +389,11 @@ void GLCanvas3D::LayersEditing::render_variable_layer_height_dialog(GLCanvas3D& 
     }
     x = std::max(x, 0.0f);
 
+#ifdef D5X_ENABLE // D5X: below both toolbar rows
+    imgui.set_next_window_pos(x, canvas.get_main_toolbar_height(), ImGuiCond_Always, 0.0f, 0.0f);
+#else
     imgui.set_next_window_pos(x, canvas.m_main_toolbar.get_height(), ImGuiCond_Always, 0.0f, 0.0f);
+#endif
 
     imgui.push_toolbar_style(canvas.get_scale());
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f * canvas.get_scale(), 4.0f * canvas.get_scale()));
@@ -475,7 +479,11 @@ void GLCanvas3D::LayersEditing::render_variable_layer_height_dialog(GLCanvas3D& 
         {_L("Mouse wheel"),                _L("Increase/decrease edit area")}
     };
 
+#ifdef D5X_ENABLE // D5X: below both toolbar rows
+    float y = canvas.get_main_toolbar_height();
+#else
     float y = canvas.m_main_toolbar.get_height();
+#endif
     GLGizmoUtils::render_tooltip_button(&imgui, canvas, shortcuts, x, y);
 
     ImGui::SameLine();
@@ -6719,7 +6727,11 @@ bool GLCanvas3D::_render_orient_menu(float left, float right, float bottom, floa
 #if BBS_TOOLBAR_ON_TOP
     const float x = (1 + left) * canvas_w / 2;
     ImGuiWrapper::push_toolbar_style(get_scale());
+#ifdef D5X_ENABLE // D5X: below both toolbar rows
+    imgui->set_next_window_pos(x, get_main_toolbar_height(), ImGuiCond_Always, 0.5f, 0.0f);
+#else
     imgui->set_next_window_pos(x, m_main_toolbar.get_height(), ImGuiCond_Always, 0.5f, 0.0f);
+#endif
 #else
     const float x = canvas_w - m_main_toolbar.get_width();
     const float y = 0.5f * canvas_h - top * float(wxGetApp().plater()->get_camera().get_zoom());
@@ -6804,7 +6816,11 @@ void GLCanvas3D::_render_arrange_menu(float left, float right, float bottom, flo
 #if BBS_TOOLBAR_ON_TOP
     float left_pos = m_main_toolbar.get_item("arrange")->render_left_pos;
     const float x = (1 + left_pos) * canvas_w / 2;
+#ifdef D5X_ENABLE // D5X: below both toolbar rows
+    imgui->set_next_window_pos(x, get_main_toolbar_height(), ImGuiCond_Always, 0.0f, 0.0f);
+#else
     imgui->set_next_window_pos(x, m_main_toolbar.get_height(), ImGuiCond_Always, 0.0f, 0.0f);
+#endif
 
 #else
     const float x = canvas_w - m_main_toolbar.get_width();
@@ -10232,6 +10248,32 @@ void GLCanvas3D::_check_and_update_toolbar_icon_scale()
 
     //use the same value as horizon
     float new_v_scale = new_h_scale;
+#ifdef D5X_ENABLE
+    // D5X: rather than shrinking the icons much, put the gizmos into a second row
+    {
+        const float full_size = wxGetApp().em_unit() * 0.1f; // largest value of toolbar_icon_scale()
+        const bool  rows      = m_canvas_type != CanvasAssembleView && m_main_toolbar.is_enabled() && m_gizmos.is_enabled() &&
+                          m_gizmos.get_selectable_icons_cnt() > 0 && new_h_scale / get_scale() < 0.9f * full_size;
+        if (rows) {
+            // the wider row decides; the separators disappear
+            auto fit = [&](float width, int count) {
+                const float other = width - size * count;
+                return count > 0 ? (cnv_size.get_width() - other) / (count * GLToolbar::Default_Icons_Size) : new_h_scale;
+            };
+            const int   c       = collapse_toolbar.get_visible_items_cnt() * 2;
+            const float first   = fit(m_main_toolbar.get_width() + m_assemble_view_toolbar.get_width() + collapse_toolbar_width * 2,
+                                      m_main_toolbar.get_visible_items_cnt() + m_assemble_view_toolbar.get_visible_items_cnt() + c);
+            const float second  = fit(m_gizmos.get_scaled_total_width() + collapse_toolbar_width * 2, m_gizmos.get_selectable_icons_cnt() + c);
+            new_h_scale         = std::max(0.1f, std::min(first, second));
+            new_v_scale         = new_h_scale;
+        }
+        if (rows != m_d5x_toolbar_rows) {
+            m_d5x_toolbar_rows = rows;
+            set_as_dirty();
+            request_extra_frame();
+        }
+    }
+#endif
 #else
     float top_tb_width = = collapse_toolbar.get_width();
     int   items_cnt = collapse_toolbar.get_visible_items_cnt();
@@ -10334,6 +10376,9 @@ size_t GLCanvas3D::_overlay_signature(const ImDrawData* draw_data) const
     // The recorded ImGui geometry plus the state of the toolbars and the gizmo bar, which draw
     // outside ImGui.
     size_t hash = ImGuiWrapper::draw_data_signature(draw_data);
+#ifdef D5X_ENABLE
+    boost::hash_combine(hash, m_d5x_toolbar_rows); // D5X
+#endif
     for (size_t state_hash : { m_main_toolbar.get_state_hash(), m_separator_toolbar.get_state_hash(),
                                m_assemble_view_toolbar.get_state_hash(),
                                collapse_toolbar().get_state_hash(),
@@ -10503,14 +10548,39 @@ void GLCanvas3D::_render_gizmos_overlay()
 
 float GLCanvas3D::get_top_toolbar_width() const
 {
+#ifdef D5X_ENABLE
+    if (m_d5x_toolbar_rows) // D5X: width of the first row
+        return m_main_toolbar.get_width() + m_assemble_view_toolbar.get_width();
+#endif
     return m_main_toolbar.get_width() + m_separator_toolbar.get_width() + m_gizmos.get_scaled_total_width() + m_assemble_view_toolbar.get_width();
 }
 
 float GLCanvas3D::get_top_toolbar_height() const
 {
+#ifdef D5X_ENABLE
+    if (m_d5x_toolbar_rows) // D5X: both rows
+        return get_gizmo_toolbar_top() + m_gizmos.get_scaled_total_height();
+#endif
     return std::max({ m_main_toolbar.get_height(), m_gizmos.get_scaled_total_height(), m_assemble_view_toolbar.get_height() });
 }
 
+#ifdef D5X_ENABLE
+float GLCanvas3D::get_gizmo_toolbar_top() const
+{
+    return m_d5x_toolbar_rows ? std::max(m_main_toolbar.get_height(), m_assemble_view_toolbar.get_height()) : 0.0f;
+}
+
+float GLCanvas3D::get_gizmo_toolbar_left() const
+{
+    if (!m_d5x_toolbar_rows)
+        return get_main_toolbar_offset() + int(m_main_toolbar.get_width()) + m_separator_toolbar.get_width() / 2;
+    // the second row is centred on its own
+    const float collapse = get_collapse_toolbar_width() * 2;
+    const float offset   = std::max(0.0f, (get_canvas_size().get_width() - m_gizmos.get_scaled_total_width() - collapse) / 2);
+    return is_collapse_toolbar_on_left() ? offset + collapse : offset;
+}
+
+#endif
 int GLCanvas3D::get_main_toolbar_offset() const
 {
     const float cnv_width              = get_canvas_size().get_width();
@@ -11029,7 +11099,11 @@ void GLCanvas3D::_render_plate_switcher()
     const float   spacing   = 8.f * sc;
     const float   rounding  = 4.f * sc;
     const float   scrollbar = PLATE_TOOLBAR_SCROLLBAR * sc;
+#ifdef D5X_ENABLE
+    const float   top       = get_top_toolbar_height() + CANVAS_TOOLBAR_MARGIN * sc; // D5X: both toolbar rows
+#else
     const float   top       = std::max(m_main_toolbar.get_height(), m_gizmos.get_scaled_total_height()) + CANVAS_TOOLBAR_MARGIN * sc;
+#endif
     const float   content_h = plate_count * (btn_size.y + spacing) - spacing + 2.f * padding.y;
     const float   max_h     = std::max(btn_size.y + 2.f * padding.y, float(get_canvas_size().get_height()) - top - (canvas_corner_height() + CANVAS_TOOLBAR_MARGIN) * sc);
     // As in the Preview plate toolbar, the scrollbar shows only while the mouse is over the column.
@@ -11106,7 +11180,11 @@ void GLCanvas3D::_render_assemble_view_toolbar() const
     const float separator_width = m_separator_toolbar.get_width();
     const float top = 0.5f * (float)cnv_size.get_height();
     const float main_toolbar_left = -0.5f * cnv_size.get_width() + get_main_toolbar_offset();
+#ifdef D5X_ENABLE
+    const float left = main_toolbar_left + (m_d5x_toolbar_rows ? m_main_toolbar.get_width() : m_main_toolbar.get_width() + gizmo_width + separator_width); // D5X: two rows
+#else
     const float left = main_toolbar_left + (m_main_toolbar.get_width() + gizmo_width + separator_width);
+#endif
 
     m_assemble_view_toolbar.set_position(top, left);
     m_assemble_view_toolbar.render(*this);
@@ -11526,6 +11604,10 @@ void GLCanvas3D::_render_section_view_panel(const ImVec2& bottom_left)
 
 void GLCanvas3D::_render_separator_toolbar_right() const
 {
+#ifdef D5X_ENABLE
+    if (m_d5x_toolbar_rows) // D5X: nothing to separate, the gizmos have their own row
+        return;
+#endif
     if (!m_separator_toolbar.is_enabled())
         return;
 
@@ -11542,6 +11624,10 @@ void GLCanvas3D::_render_separator_toolbar_right() const
 
 void GLCanvas3D::_render_separator_toolbar_left() const
 {
+#ifdef D5X_ENABLE
+    if (m_d5x_toolbar_rows) // D5X: nothing to separate, the gizmos have their own row
+        return;
+#endif
     if (!m_separator_toolbar.is_enabled())
         return;
 
@@ -11573,6 +11659,16 @@ bool GLCanvas3D::_is_mouse_over_top_toolbar(const Vec2d& mouse_pos) const
         height = get_top_toolbar_height();
     }
 
+#ifdef D5X_ENABLE
+    if (m_d5x_toolbar_rows && m_canvas_type != ECanvasType::CanvasAssembleView) {
+        // D5X: two rows of different width
+        const float x = (float) mouse_pos.x(), y = (float) mouse_pos.y(), top = get_gizmo_toolbar_top();
+        if (0.f <= y && y <= top)
+            return left <= x && x <= left + width;
+        const float gizmo_left = get_gizmo_toolbar_left();
+        return top < y && y <= height && gizmo_left <= x && x <= gizmo_left + m_gizmos.get_scaled_total_width();
+    }
+#endif
     return left <= (float)mouse_pos.x() && (float)mouse_pos.x() <= left + width &&
            0.f  <= (float)mouse_pos.y() && (float)mouse_pos.y() <= height;
 }

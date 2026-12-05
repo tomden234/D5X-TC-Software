@@ -1,4 +1,7 @@
 #include "Preferences.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/ColorMode.hpp" // D5X: light / dark like Windows
+#endif
 #include "CloudProvider.hpp"
 #include "OptionsGroup.hpp"
 #include "GUI_App.hpp"
@@ -1006,6 +1009,19 @@ wxBoxSizer* PreferencesDialog::create_item_darkmode(wxString title,wxString tool
 {
     auto tip = tooltip.IsEmpty() ? title : tooltip; // auto fill tooltips with title if its empty
 
+#ifdef D5X_ENABLE
+    { // D5X: three choices instead of the check box
+        const int  current        = int(D5X::Theme::color_choice(*app_config));
+        auto       [sizer, combo] = create_item_combobox_base(_L("Light or dark"), _L("Light or dark"), "d5x_color_mode",
+                                                              {_L("Like Windows"), _L("Always light"), _L("Always dark")}, current);
+        combo->GetDropDown().Bind(wxEVT_COMBOBOX, [this](wxCommandEvent &e) {
+            D5X::Theme::set_color_choice(D5X::Theme::ColorChoice(e.GetSelection()));
+            set_dark_mode();
+            e.Skip();
+        });
+        return sizer;
+    }
+#endif
     wxBoxSizer *m_sizer = create_item_label(title, tip);
 
     auto checkbox = new ::CheckBox(m_parent);

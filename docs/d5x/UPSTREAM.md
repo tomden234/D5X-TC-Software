@@ -187,6 +187,12 @@ Hinweise zu AP4 (Farbwerkzeuge, `src/d5x/color`):
 | `tests/d5x/speed/**` | UI: Catch2-Tests der Tempo-Stufen (`d5x_speed_tests`, CTest `d5x_speed`), nur mit `D5X_ENABLE=ON` gebaut | UI |
 | `tests/d5x/multinozzle/**` | AP11: Catch2-Tests (`d5x_multinozzle_tests`, CTest `d5x_multinozzle`), nur mit `D5X_ENABLE=ON` gebaut; nutzt `tests/fff_print/test_helpers.cpp` | AP11 |
 | `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`D5X-TC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
+| `src/slic3r/GUI/Plater.cpp` | `Sidebar::Sidebar()` (Klapp-Funktionen der Titel Drucker und Filament), `add_mixed_filament()`, `jump_to_option()`, `jump_to_object()`, `can_search()` | kein Einklappen mehr; passende Seite der Seitenleiste zeigen; Mischfilamente nach dem Anlegen aufklappen | Seitenleiste mit Reitern Drucker / Filament / Prozess, Mischfilamente sonst eingeklappt | UI |
+| `src/slic3r/GUI/ParamsPanel.cpp` | Include-Block, `switch_to_object()` | `D5X::Theme::show_sidebar_tab(PROCESS_TAB)` | Objekteinstellungen liegen auf der Seite Prozess | UI |
+| `src/slic3r/GUI/GLCanvas3D.cpp/.hpp` | `get_top_toolbar_width/height()`, `get_main_toolbar_height()`, neu `get_gizmo_toolbar_left/top()`, `_check_and_update_toolbar_icon_scale()`, Trennlinien, Montage-Leiste, `_is_mouse_over_top_toolbar()`, Fenster unter der Leiste, `_overlay_signature()` | zwei Zeilen (oben Hauptleiste, darunter Gizmos), wenn die Symbole sonst unter 90 % ihrer Größe schrumpfen würden | keine winzigen Symbole in schmalen Fenstern | UI |
+| `src/slic3r/GUI/Gizmos/GLGizmosManager.cpp` | `get_gizmo_from_mouse()`, `do_render_overlay()` | Lage der Gizmo-Leiste aus `GLCanvas3D`; Eingabefenster unter beiden Zeilen | zweizeilige Werkzeugleiste | UI |
+| `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `on_init_inner()` (vor `init_label_colours()` und vor der zweiten Prüfung des Dunkelmodus) | `D5X::Theme::apply_color_mode_at_start()` | Vorgabe „wie Windows“, wählbar immer hell / immer dunkel (`d5x_color_mode`; `dark_color_mode` bleibt der wirksame Wert) | UI |
+| `src/slic3r/GUI/Preferences.cpp` | Include-Block, `create_item_darkmode()` | Auswahlliste mit drei Einträgen statt Häkchen „Dunkelmodus“ | wie oben; auch über die Symbolleiste links erreichbar, Wechsel von Windows wird im Betrieb übernommen | UI |
 
 Hinweise zu den Profildateien bei Orca-Updates:
 - Orca prüft Profile mit `scripts/orca_profile_tool.py check` (und in der Orca-CI zusätzlich mit

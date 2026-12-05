@@ -34,8 +34,17 @@ struct SidebarSections
     wxSizer          *object_sizer    = nullptr; // object list (view "Objects")
 };
 
+// The sidebar shows one of three pages, chosen with the tabs above it.
+enum SidebarTab { PRINTER_TAB = 0, FILAMENT_TAB = 1, PROCESS_TAB = 2 };
+
+// Shows a page of the sidebar and remembers it. Does nothing before setup_sidebar().
+void show_sidebar_tab(SidebarTab tab);
+
+// Opens the (by default folded) list of the mixed filaments, e.g. after the user added one.
+void unfold_mixed(wxWindow *sidebar);
+
 // Called once at the end of the Sidebar constructor. The title bars of the sections (printer,
-// filament, process) each start a new card. `scrolled` moves into a scrolling view inside
+// filament, process) each start a new card and a tab page. `scrolled` moves into a scrolling view inside
 // `sidebar`; its children and Orca's own show/hide and layout code stay as they are.
 void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled, wxSizer *scrolled_sizer,
                    const SidebarSections &sections);
