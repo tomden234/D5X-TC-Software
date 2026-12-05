@@ -481,7 +481,8 @@ void Tab::create_preset_tab()
     m_top_sizer->Add(m_search_item      , 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::ContentMargin()));
 
     if (dynamic_cast<TabPrint*>(this) == nullptr) {
-#ifndef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
+#ifdef D5X_ENABLE // D5X: the segmented control replaces the button that cycles the views
+#else
         m_mode_icon = new ScalableButton(m_top_panel, wxID_ANY, "advanced"); // ORCA
         m_mode_icon->SetToolTip(_L("Cycle settings visibility"));
         m_mode_icon->Bind(wxEVT_BUTTON, [this](wxCommandEvent e) {

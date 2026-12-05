@@ -58,9 +58,11 @@ button.second:hover:not(:disabled){background:var(--orange);filter:brightness(1.
 button:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .row.end{margin-top:12px}
-.bar{height:8px;border-radius:999px;background:var(--alt);overflow:hidden;margin:10px 0 4px;display:flex}
-.bar i{display:block;height:100%;background:var(--petrol)}
-.bar i.plan{background:var(--orange)}
+.spool{display:flex;gap:14px;align-items:center;margin:12px 0 4px}
+.spool svg{flex:0 0 auto;width:92px;height:92px}
+.spool .amount{font-size:20px;font-weight:700;line-height:1.2}
+.spool .amount.unknown{color:var(--muted)}
+.spool .info{min-width:0}
 .small{font-size:13px;color:var(--muted)}
 .note{border-radius:10px;padding:8px 12px;margin-top:8px;background:var(--alt);font-size:14px}
 .note.warn{background:var(--warn-soft);color:var(--warn)}
@@ -216,6 +218,61 @@ td:first-child{overflow-wrap:anywhere}
     if (state.process.dirty) box.appendChild(button("Prozessprofil speichern …", "", function () { send("save_process"); }));
   }
 
+  // ---- spool graphic ----
+  function svg(tag, props) {
+    var e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in props || {}) e.setAttribute(k, props[k]);
+    for (var i = 2; i < arguments.length; i++) if (arguments[i]) e.appendChild(arguments[i]);
+    return e;
+  }
+  // Seen from the side: the wound filament is a ring between the core and the flange. Its area, not
+  // its width, goes with the weight. The outer part this plate needs is drawn in orange.
+  var CORE = 19, FULL = 43;
+  function radius(fraction) { return Math.sqrt(CORE * CORE + Math.max(0, Math.min(1, fraction)) * (FULL * FULL - CORE * CORE)); }
+  function ring(from, to, props) { // ring between two radii, drawn as a thick circle
+    if (to - from < 0.05) return null;
+    var p = { cx: 46, cy: 46, r: (from + to) / 2, fill: "none", "stroke-width": to - from };
+    for (var k in props) p[k] = props[k];
+    return svg("circle", p);
+  }
+  function circle(r, style) { return svg("circle", { cx: 46, cy: 46, r: r, style: style }); }
+  function spoolGraphic(t) {
+    var known = t.remainingG !== null;
+    var colour = /^#[0-9a-f]{6}/i.test(t.colour) ? t.colour.slice(0, 7) : "#808080";
+    var full = Math.max(t.capacityG, known ? t.remainingG : 0, 1);
+    var share = known ? t.remainingG / full : 0;
+    var need = known ? Math.min(t.plannedG || 0, t.remainingG) : 0;
+    var label = known ? "Spule T" + t.index + ": " + pct(share) + " voll" : "Spule T" + t.index + ": Füllstand unbekannt";
+    var s = svg("svg", { viewBox: "0 0 92 92", role: "img", "aria-label": label, "class": known ? "known" : "unknown" });
+    var title = svg("title");
+    title.textContent = label + (need > 0 ? " (orange: braucht diese Platte)" : "");
+    s.appendChild(title);
+    s.appendChild(circle(45, "fill:var(--border);stroke:var(--strong);stroke-width:1.5"));
+    if (known) {
+      var outer = radius(share), left = radius((t.remainingG - need) / full);
+      [ring(CORE, left, { stroke: colour, "class": "wound" }), ring(left, outer, { style: "stroke:var(--orange)", "class": "need" })]
+        .forEach(function (c) { if (c) s.appendChild(c); });
+      if (share > 0) {
+        s.appendChild(circle(outer, "fill:none;stroke:var(--strong);stroke-width:1"));
+        for (var r = CORE + 5; r < left - 2; r += 5) s.appendChild(circle(r, "fill:none;stroke:rgba(128,128,128,.35);stroke-width:.8"));
+      }
+    } else {
+      s.appendChild(circle((CORE + FULL) / 2, "fill:none;stroke:var(--strong);stroke-width:" + (FULL - CORE - 6) + ";stroke-dasharray:3 6;opacity:.45"));
+    }
+    s.appendChild(circle(CORE, "fill:var(--panel);stroke:var(--strong);stroke-width:1.5"));
+    var text = svg("text", { x: 46, y: 46, "text-anchor": "middle", "dominant-baseline": "central",
+                             style: "fill:var(--text);font-weight:700;font-size:" + (known ? 13 : 20) + "px" });
+    text.textContent = known ? Math.round(share * 100) + " %" : "?";
+    s.appendChild(text);
+    return s;
+  }
+  function spoolBlock(t) {
+    var known = t.remainingG !== null;
+    return el("div", { class: "spool" }, spoolGraphic(t), el("div", { class: "info" },
+      el("div", { class: "amount" + (known ? "" : " unknown"), text: known ? fmt(t.remainingG, 0) + " g" : "unbekannt" }),
+      el("div", { class: "small", text: known ? "von " + fmt(Math.max(t.capacityG, t.remainingG), 0) + " g auf der Spule" : "Rest unten eintragen" })));
+  }
+
   // ---- tools ----
   function toolCard(t) {
     var card = el("div", { class: "card" + (t.used ? " used" : "") });
@@ -249,13 +306,7 @@ td:first-child{overflow-wrap:anywhere}
 
     // spool
     var known = t.remainingG !== null, planned = t.plannedG || 0;
-    if (known) {
-      var cap = Math.max(t.capacityG, t.remainingG, 1);
-      var plan = Math.min(planned, t.remainingG);
-      card.appendChild(el("div", { class: "bar", title: "grün: bleibt, orange: braucht diese Platte" },
-        el("i", { style: "width:" + (100 * (t.remainingG - plan) / cap) + "%" }),
-        el("i", { class: "plan", style: "width:" + (100 * plan / cap) + "%" })));
-    }
+    card.appendChild(spoolBlock(t));
     card.appendChild(el("div", { class: "pair" },
       field("Rest auf Spule (g)", numberInput(known ? Math.round(t.remainingG * 10) / 10 : null, { min: "0", step: "10", placeholder: "unbekannt", disabled: !t.editable },
         function (v) { send("set_spool", { tool: t.index, remaining: v, capacity: t.capacityG }); })),
@@ -448,7 +499,8 @@ td:first-child{overflow-wrap:anywhere}
   function renderSpools() {
     var pl = state.plate;
     var book = el("div", { class: "card" }, el("h3", { text: "Verbrauch abbuchen" }),
-      el("div", { class: "small", text: pl.sliced ? "Platte " + pl.number + " ist gesliced. Abgebucht wird nur bei Spulen mit eingetragenem Rest." :
+      el("div", { text: "Beim Senden an den Drucker (Hochladen oder Senden und Drucken) wird die Platte automatisch abgebucht, sobald das Hochladen geklappt hat. Zurücknehmen geht unten." }),
+      el("div", { class: "small", text: pl.sliced ? "Platte " + pl.number + " ist gesliced. " + (pl.booked ? "Sie ist schon abgebucht." : "Von Hand abbuchen brauchst du nur, wenn du ohne Senden druckst (z. B. SD-Karte).") + " Abgebucht wird nur bei Spulen mit eingetragenem Rest." :
         "Platte " + pl.number + " zuerst slicen, dann steht hier der Verbrauch." }),
       el("div", { class: "small", text: "Nicht enthalten: Spülmenge an der Prime-Station und Fehldrucke. Ab und zu wiegen und den Rest korrigieren." }),
       el("div", { class: "row end" },
@@ -477,7 +529,7 @@ td:first-child{overflow-wrap:anywhere}
     if (e) feas.appendChild(e.valid ? note("Wickelradius " + fmt(e.radius, 1) + " mm, Rest etwa " + fmt(e.remaining, 0) + " g (± " + fmt(e.uncertainty, 0) + " g durch den Winkelfehler).", "ok")
                                     : note("Bitte alle Werte größer als 0 eingeben; außen größer als der Kern.", "warn"));
     fill("spools", el("h2", { text: "Spulen" }),
-      el("p", { class: "lead", text: "Rest je Spule oben an der Werkzeugkarte eintragen. D5XSlicer zieht den vom Slicer berechneten Verbrauch ab." }),
+      el("p", { class: "lead", text: "Rest je Spule oben an der Werkzeugkarte eintragen. D5XSlicer zieht den vom Slicer berechneten Verbrauch ab. Später kann eine Wägezelle oder ein Drehgeber an der Spule den Rest messen; beides ist noch nicht gebaut." }),
       el("div", { class: "two" }, book, feas));
   }
 

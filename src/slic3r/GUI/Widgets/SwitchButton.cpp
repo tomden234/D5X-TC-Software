@@ -457,7 +457,8 @@ void ModeSwitchButton::doRender(wxDC& dc)
 
 void ModeSwitchButton::mouseDown(wxMouseEvent& event)
 {
-#ifndef D5X_ENABLE
+#ifdef D5X_ENABLE
+#else
     if (m_dev_mode){
         Slic3r::GUI::wxGetApp().troubleshoot();
         return;

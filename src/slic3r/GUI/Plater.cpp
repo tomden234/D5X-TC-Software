@@ -3,6 +3,7 @@
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
 #include "d5x/printer_hub/gui/PrinterHubPanel.hpp" // D5X: AP13
+#include "d5x/toolheads/gui/SpoolBooking.hpp" // D5X: booking on send
 #endif
 #include "../Utils/NetworkAgent.hpp"
 #include "IPrinterAgent.hpp"
@@ -21297,6 +21298,11 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
 
         upload_job.upload_data.source_path = p->m_print_job_data._3mf_path;
     }
+
+#ifdef D5X_ENABLE // D5X: book the plate that is printed off the spools once the upload has succeeded
+    upload_job.d5x_on_success = Slic3r::D5X::Toolheads::booking_for_send(
+        use_3mf && plate_idx != PLATE_ALL_IDX ? resolved_plate_idx : get_partplate_list().get_curr_plate_index());
+#endif
 
     p->export_gcode(fs::path(), false, std::move(upload_job));
 }
