@@ -90,7 +90,7 @@
         "y": 80.0
       }
     ],
-    "effector_cone_limit": 55.0,
+    "effector_cone_limit": 57.0,
     "carriage_cone_limit": 40.0,
     "cross_joint_stops": {
       "axis1": 74.0,
@@ -121,7 +121,8 @@
     "source": "CAD v15 (04.12.2026), delta15 kin: L 540, carriage z 460.2 ... 1248.4 needed, rail RAIL_Z0 409 length 910 with HGH20HA (92) gives 455 ... 1273; head joints r 50, centre 30 behind the nozzle, joint plane 191",
     "head_tilt_enabled": false,
     "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
-    "carriages": 3
+    "carriages": 3,
+    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints"
   },
   "bed": {
     "kinematics": "fixed",
