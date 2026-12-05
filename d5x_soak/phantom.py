@@ -278,7 +278,7 @@ class Phantom:
         begin, carried = None, -1
         if pr.hub:                                   # the file starts where manual motions have left the head
             moved = pr.hub.session is not None
-            pr.hub.abort_motion("Druckstart")
+            pr.hub.finish_motion()
             pr.hub.take_head()
             if moved:
                 begin, carried = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"]), pr.carried

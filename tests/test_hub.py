@@ -146,6 +146,25 @@ def test_print_history_metadata_pause_cancel(client):
     assert c.get("/server/files/list?root=gcodes").json()["result"][0]["path"] == "teil.gcode"
 
 
+def test_print_after_manual_motion_and_emergency_stop_while_printing(client):
+    c, app = client
+    ph = app.state.phantom
+    gcode(c, "G28")
+    gcode(c, "T5")
+    c.post("/server/files/upload", data={"root": "gcodes", "print": "false"}, files={"file": ("teil.gcode", FILE.encode(), "application/octet-stream")})
+    ph.pr.set_time_scale(0.5)
+    assert c.post("/printer/print/start", json={"filename": "teil.gcode"}).status_code == 200
+    until(lambda: objects(c, "print_stats")["print_stats"]["state"] == "printing")
+    assert objects(c, "d5x_kinematics")["d5x_kinematics"]["tool"] == 5          # the print begins with the tool left on the head
+    c.post("/printer/emergency_stop")
+    until(lambda: ph.current is None)
+    assert c.get("/server/history/list").json()["result"]["jobs"][0]["status"] == "klippy_shutdown"
+    c.post("/printer/firmware_restart")
+    assert objects(c, "print_stats", "webhooks")["print_stats"]["state"] == "standby"
+    assert c.post("/printer/print/start", json={"filename": "teil.gcode"}).status_code == 200
+    c.post("/printer/print/cancel")
+
+
 def test_tool_offset_calibration(client):
     c, app = client
     assert gcode(c, "DX_CAL_TOOLS TOOLS=2,0").status_code == 200

@@ -716,6 +716,8 @@ function ui(s, tcp, carried) {
     if (s.t >= tl.duration) { ph = ['Fertig', '--p-print']; text = 'Ablauf beendet'; next = 'Klick in die Zeitleiste spielt ab dort erneut'; }
     else if (last.state === 'cancelled') { ph = ['Abgebrochen', '--p-end']; next = ''; }
   }
+  const manual = !checking && last && last.manual && s;         // motions sent by the Druckerzentrale
+  if (manual) { const done = s.t >= tl.duration; ph = done ? ['Bereit', '--p-end'] : ['Handbetrieb', '--p-change']; if (done) { text = 'Handbetrieb beendet'; next = ''; } }
   setText('calleg', 'Start und Kalibrierung' + (tl && tl.cal_tools && tl.cal_tools.length ? ' (Versatz ' + toolNames(tl.cal_tools) + ')' : ''));
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')'; setText('steptext', text); setText('stepnext', next);
   const p = s ? s.t / tl.duration : (last ? last.progress : 0) || 0;

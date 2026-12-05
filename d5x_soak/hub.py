@@ -265,6 +265,17 @@ class Hub:
         s = self.session
         return s is not None and s.alive(self.pr)
 
+    def finish_motion(self):
+        """Jump to the end of the manual motion and let go of it: Klipper would complete it before a print."""
+        with self.lock:
+            s = self.session
+            if s is not None and s.player is not None and self.pr.player is s.player:
+                s.player.seek(s.tl.duration)
+                while s.events:
+                    s.events.pop(0)[1]()
+                self.take_head()
+            self.session = None
+
     def abort_motion(self, why: str):
         """Stop the manual motion where it is (print start, emergency stop, restart)."""
         with self.lock:
