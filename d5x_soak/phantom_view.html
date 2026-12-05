@@ -528,7 +528,7 @@ if (navigator.hid) navigator.hid.getDevices().then(ds => { const d = ds.find(x =
 window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.dev = {host: true}; $('sm').textContent = 'SpaceMouse aktiv (Slicer)'; } };
 function smStep(dt) { if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz); if (!(tx || ty || tz || rx || ry || rz)) return;
-  hands(); pan(tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
+  hands(); pan(-tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
 // ------------------------------------------------------------------ dock labels
 function buildLabels() { if (!model) return; $('labels').innerHTML = model.kin.docks.map((d, i) => `<span style="border-bottom-color:${colors[i]}">T${i}</span>`).join(''); }
 function placeLabels(VP, carried) {
