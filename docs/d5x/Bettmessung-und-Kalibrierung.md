@@ -44,3 +44,18 @@ Einzelner Turm: Klipper kennt keine Referenzfahrt für einen einzelnen Wagen. Da
 
 * `PRINT_START` wartet auf `M190` (Bett innen), auf `TEMPERATURE_WAIT` für die äußere Bettzone (falls vorhanden) und optional `BED_SOAK=<min>`, bevor Netz, Düsenheizen und Druck beginnen. Der Twin hält die Wiedergabe jetzt an, bis Bett und Düse wirklich warm sind (vorher lief nur eine feste Pause von 20 s).
 * `CANCEL_PRINT` ist wie `PAUSE`: erst hoch, dann nach hinten (Parkposition Y 150, Z mindestens 150), dann Heizungen aus. Ein Werkzeugwechsel ist eine Zeile der Datei und wird nie in der Mitte abgebrochen. `PAUSE` senkt die Düse auf Standby (150 °C), `RESUME` heizt wieder, reinigt an der Station und fährt zurück.
+
+## 5. Neue Startfolge (Tom, 06.12.2026, später am Tag)
+
+`PRINT_START` macht jetzt in dieser Reihenfolge:
+
+1. Bettheizung starten (ohne zu warten, das Bett ist langsam).
+2. **Oben:** `DX_CAL_TOP` fährt erst alle drei Türme zusammen nach oben (G28), dann jeden Turm einzeln an seinen Endschalter.
+3. **Kreis:** `DX_CAL_RIM` fährt einmal rund um die Platte am äußeren Durchmesser (Radius = `print_radius`, Höhe 10 mm, 48 Segmente). So fällt auf, wenn etwas im Weg ist oder Schritte fehlen.
+4. Werkzeug holen (`T<n>`, sonst T0).
+5. Warten, bis Bett (innen und außen) und Platte warm sind.
+6. Erst dann das Werkzeug aufheizen (`M109`).
+7. Werkzeug säubern: `_PRIME_STATION` (ausdrücken, über den Abstreifer fahren).
+8. Bed Leveling: einmal in der Mitte aufsetzen, dann das Netz.
+
+Geändert gegenüber vorher: Die Düse wird beim Aufsetzen nicht mehr kalt gemacht (`_DX_CAL.cold_probe: 0`), weil das Werkzeug vorher aufgeheizt und gesäubert wird. Das INDX-Wiki rät zum Messen mit kalter Düse, weil die Induktionsheizung die Wägezelle stört. Wenn die Messung am Aufbau streut, `cold_probe: 1` setzen; dann kühlt die Düse vor dem Aufsetzen ab. Nicht am echten Drucker getestet, der Twin spielt die Folge nach.
