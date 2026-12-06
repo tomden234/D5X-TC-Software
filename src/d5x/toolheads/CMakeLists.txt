@@ -25,6 +25,8 @@ if (TARGET libslic3r_gui)
     target_sources(libslic3r_gui PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailOverlay.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailOverlay.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SpoolBooking.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SpoolBooking.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ToolheadsBridge.hpp

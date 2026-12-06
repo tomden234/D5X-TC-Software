@@ -99,7 +99,25 @@ std::string choice_key(const std::string &obj, const ReliefFeature &f)
     return b;
 }
 
+std::vector<DetailInfo> g_info;
+std::vector<DetailTool>   g_tools;
+int                     g_rev = 0;
+
 } // namespace
+
+const std::vector<DetailInfo> &detail_infos() { return g_info; }
+const std::vector<DetailTool> &  detail_tools() { return g_tools; }
+int                            detail_revision() { return g_rev; }
+void                           detail_select(int row) { if (row != g_selected) { g_selected = row; ++g_rev; } }
+int                            detail_selected() { return g_selected; }
+void                           detail_set_choice(int row, int tool)
+{
+    if (row < 0 || row >= int(g_info.size()))
+        return;
+    if (tool < 0) g_choice.erase(g_info[size_t(row)].key); else g_choice[g_info[size_t(row)].key] = tool;
+    g_info[size_t(row)].chosen = tool;
+    ++g_rev;
+}
 
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
@@ -135,6 +153,34 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             for (const ReliefFeature &f : c.features)
                 rows.push_back({f, o.name});
         }
+    }
+    {
+        std::vector<DetailInfo> info;
+        int                     nn = 0;
+        for (const Row &r : rows) {
+            ++nn;
+            DetailInfo d;
+            const char *kind = r.f.kind == ReliefKind::Text ? "Schrift" : "Logo";
+            char        b[200];
+            std::snprintf(b, sizeof b, "%d  %s%s, %.1f mm", nn, kind, r.f.engraved ? " (graviert)" : "", r.f.detail_mm);
+            d.label     = b;
+            d.detail_mm = r.f.detail_mm;
+            d.sure      = r.f.sure;
+            bool fits   = false;
+            d.suggested = propose(tools, r.f.detail_mm, fits);
+            d.key       = choice_key(r.object, r.f);
+            const auto it = g_choice.find(d.key);
+            d.chosen    = it != g_choice.end() && it->second < int(tools.size()) ? it->second : -1;
+            info.push_back(d);
+        }
+        std::vector<DetailTool> ti;
+        for (const Tool &t : tools)
+            ti.push_back({t.index, t.nozzle, t.colour});
+        bool same = info.size() == g_info.size() && ti.size() == g_tools.size();
+        for (size_t i = 0; same && i < info.size(); ++i)
+            same = info[i].key == g_info[i].key && info[i].chosen == g_info[i].chosen && info[i].suggested == g_info[i].suggested;
+        if (!same) { g_info.swap(info); g_tools.swap(ti); ++g_rev; }
+        if (g_selected >= int(g_info.size())) g_selected = -1;
     }
     if (rows.empty())
         return;
@@ -229,39 +275,6 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
 
-    // tool picker, bottom left: all tools for the selected detail
-    if (g_selected >= 0 && g_selected < int(rows.size())) {
-        const Row &r = rows[size_t(g_selected)];
-        imgui.set_next_window_pos(150.f * sc, float(vp[3]) - 12.f * sc, ImGuiCond_Always, 0.f, 1.f);
-        imgui.set_next_window_size(0.f, 0.f, ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.f * sc);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.12f, .15f, .16f, .93f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.93f, .95f, .95f, 1.f));
-        imgui.begin(std::string("##D5XToolPick"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::TextColored(ImVec4(.3f, .8f, 1.f, 1.f), "Detail %d: Werkzeug wählen (Strichbreite %.1f mm)", g_selected + 1, r.f.detail_mm);
-        const std::string key = choice_key(r.object, r.f);
-        const auto        it  = g_choice.find(key);
-        for (const Tool &t : tools) {
-            const bool ok  = t.nozzle <= r.f.detail_mm * 0.5 + 1e-6;
-            const bool cur = it != g_choice.end() && it->second == t.index;
-            char       b[64];
-            std::snprintf(b, sizeof b, "T%d\n%.1f mm##tp%d", t.index, t.nozzle, t.index);
-            ImGui::PushStyleColor(ImGuiCol_Button, cur ? ImVec4(.2f, .5f, .7f, 1.f) : ImVec4(.2f, .24f, .25f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_Text, ok ? ImVec4(.93f, .95f, .95f, 1.f) : ImVec4(1.f, .65f, .4f, 1.f));
-            if (ImGui::Button(b, ImVec2(56.f * sc, 44.f * sc)))
-                g_choice[key] = t.index;
-            const ImVec2 mn = ImGui::GetItemRectMin();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mn.x + 9.f * sc, mn.y + 9.f * sc), 5.f * sc, colour_of(t.colour));
-            ImGui::PopStyleColor(2);
-            ImGui::SameLine();
-        }
-        ImGui::NewLine();
-        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "orange = Düse zu grob für das Detail");
-        if (ImGui::SmallButton("Auswahl aufheben")) { g_choice.erase(key); g_selected = -1; }
-        imgui.end();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-    }
 }
 
 }}} // namespace Slic3r::D5X::Toolheads

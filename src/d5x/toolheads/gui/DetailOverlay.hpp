@@ -1,10 +1,22 @@
 // D5XSlicer (D5X-TC) - "Details erkannt": list of embossed logos and text in the Prepare view, with marks on the plate.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
+#include <string>
+#include <vector>
 
 namespace Slic3r { namespace GUI { class GLCanvas3D; struct Camera; } }
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
+
+struct DetailInfo { std::string label, key; double detail_mm = 0.; bool sure = true; int suggested = -1, chosen = -1; };
+struct DetailTool   { int index; double nozzle; std::string colour; };
+// shared with the sidebar panel (Filament tab)
+const std::vector<DetailInfo> &detail_infos();
+const std::vector<DetailTool> &  detail_tools();
+int                            detail_revision();
+int                            detail_selected();
+void                           detail_select(int row);
+void                           detail_set_choice(int row, int tool); // tool < 0: back to the suggestion
 
 // Called from GLCanvas3D::_render_overlays (3D view only). Draws into the current ImGui frame.
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float scale, float top_margin, float bottom_margin);
