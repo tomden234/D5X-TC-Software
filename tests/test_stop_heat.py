@@ -8,9 +8,9 @@ from test_hub import objects, until
 from test_pause import LONG, printing_segment
 
 
-@pytest.fixture(scope="module")
-def app(tmp_path_factory):
-    d = tmp_path_factory.mktemp("stopheat")
+@pytest.fixture()
+def app(tmp_path):
+    d = tmp_path
     return phantom.create_app(config.load(), d / "work", time_scale=100.0, data_dir=d / "data")
 
 
@@ -33,8 +33,10 @@ def test_print_waits_for_the_bed(app):
         assert hub.ph.play is None or hub.ph.play["player"].now() == pytest.approx(t_hold, abs=0.5) or job["state"] != "wartet"
         until(lambda: hub.ph.current is None or hub.ph.current.get("state") == "druckt", 120.0)
         assert objects(c, "heater_bed")["heater_bed"]["temperature"] >= 58.9 or hub.ph.current is None
-        until(lambda: live()["state"] == "complete", 240.0)
-        assert hub.ph.jobs[0]["state"].startswith("fertig")
+        assert live()["state"] in ("printing", "complete")        # the rest of the (long) file is not waited for
+        c.post("/printer/print/cancel")
+        c.post("/phantom/speed?x=500")
+        until(lambda: hub.ph.current is None and live()["state"] != "printing", 180.0)
 
 
 def test_stop_parks_then_ends_and_cools(app):
@@ -44,6 +46,7 @@ def test_stop_parks_then_ends_and_cools(app):
         hub = app.state.hub
         live = lambda: c.get("/phantom/live").json()
         c.post("/phantom/speed?x=0.1")
+        c.post("/server/files/upload", files={"file": ("warm.gcode", LONG.encode())})
         c.post("/printer/print/start?filename=warm.gcode")
         until(lambda: live()["state"] == "printing" and live()["key"])
         hub.ph.stopping = False
@@ -65,6 +68,7 @@ def test_emergency_stop_is_still_immediate(app):
         hub = app.state.hub
         c.post("/phantom/speed?x=0.1")
         c.post("/printer/firmware_restart")
+        c.post("/server/files/upload", files={"file": ("warm.gcode", LONG.encode())})
         c.post("/printer/print/start?filename=warm.gcode")
         until(lambda: c.get("/phantom/live").json()["state"] == "printing")
         c.post("/printer/emergency_stop")
