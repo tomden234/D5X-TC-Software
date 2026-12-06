@@ -524,7 +524,6 @@ td:first-child{overflow-wrap:anywhere}
   }
   function renderParts() {
     var card = el("div", { class: "card" });
-    if (!state.objects.length) card.appendChild(el("div", { class: "small", text: "Noch kein Modell geladen." }));
     state.objects.forEach(function (o) {
       card.appendChild(objectRow(o));
       o.parts.forEach(function (p) { card.appendChild(objectRow(o, p)); });
