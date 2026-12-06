@@ -1,0 +1,208 @@
+// D5XSlicer (D5X-TC) - see DetailOverlay.hpp.
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "DetailOverlay.hpp"
+
+#include "d5x/toolheads/Relief.hpp"
+
+#include "libslic3r/Model.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "slic3r/GUI/Camera.hpp"
+#include "slic3r/GUI/GLCanvas3D.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/ImGuiWrapper.hpp"
+#include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/Plater.hpp"
+
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace Slic3r { namespace D5X { namespace Toolheads {
+
+namespace {
+
+struct Cached
+{
+    size_t                     key = 0;
+    std::vector<ReliefFeature> features; // world coordinates
+};
+
+size_t key_of(const ModelObject &o, size_t instance)
+{
+    size_t k = o.volumes.size() * 1000003u + instance;
+    const auto mix = [&k](double v) { k = k * 1099511628211ull ^ size_t(std::llround(v * 100.)); };
+    const Transform3d m = o.instances[instance]->get_matrix();
+    for (int i = 0; i < 16; ++i)
+        mix(m.data()[i]);
+    for (const ModelVolume *v : o.volumes) {
+        if (!v->is_model_part())
+            continue;
+        k = k * 31 + v->mesh().its.indices.size();
+        const Transform3d vm = v->get_matrix();
+        for (int i = 0; i < 16; ++i)
+            mix(vm.data()[i]);
+    }
+    return k;
+}
+
+std::vector<ReliefFeature> detect(const ModelObject &o, size_t instance)
+{
+    std::vector<ReliefFeature> all;
+    const Transform3d          im = o.instances[instance]->get_matrix();
+    for (const ModelVolume *v : o.volumes) {
+        if (!v->is_model_part())
+            continue;
+        indexed_triangle_set its = v->mesh().its;
+        const Transform3f    m   = (im * v->get_matrix()).cast<float>();
+        for (auto &p : its.vertices)
+            p = m * p;
+        auto f = find_reliefs(its);
+        all.insert(all.end(), f.begin(), f.end());
+    }
+    return all;
+}
+
+struct Tool { int index; double nozzle; std::string colour; };
+
+// the nozzle has to be at most half the narrowest stroke (two lines fit into it); of those the coarsest
+int propose(const std::vector<Tool> &tools, double detail, bool &fits)
+{
+    int best = -1;
+    for (const Tool &t : tools)
+        if (t.nozzle <= detail * 0.5 + 1e-6 && (best < 0 || t.nozzle > tools[size_t(best)].nozzle))
+            best = int(&t - tools.data());
+    fits = best >= 0;
+    if (best < 0)
+        for (const Tool &t : tools)
+            if (best < 0 || t.nozzle < tools[size_t(best)].nozzle)
+                best = int(&t - tools.data());
+    return best;
+}
+
+ImU32 colour_of(const std::string &hex)
+{
+    unsigned r = 128, g = 128, b = 128;
+    if (hex.size() >= 7 && hex[0] == '#')
+        std::sscanf(hex.c_str() + 1, "%2x%2x%2x", &r, &g, &b);
+    return IM_COL32(r, g, b, 255);
+}
+
+} // namespace
+
+void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
+{
+    using namespace GUI;
+    const Model *model = canvas.get_model();
+    auto *       bundle = wxGetApp().preset_bundle;
+    if (!model || !bundle || model->objects.empty())
+        return;
+    const auto *nozzles = bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
+    const auto *colours = bundle->project_config.option<ConfigOptionStrings>("filament_colour");
+    if (!nozzles || nozzles->values.size() < 2) // not a multi tool printer
+        return;
+    std::vector<Tool> tools;
+    for (size_t i = 0; i < nozzles->values.size(); ++i)
+        tools.push_back({int(i), nozzles->values[i], colours && i < colours->values.size() ? colours->values[i] : "#808080"});
+
+    static std::map<std::pair<ObjectID, size_t>, Cached> cache;
+    PartPlate *plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+
+    struct Row { ReliefFeature f; std::string object; };
+    std::vector<Row> rows;
+    for (size_t oi = 0; oi < model->objects.size(); ++oi) {
+        const ModelObject &o = *model->objects[oi];
+        for (size_t ii = 0; ii < o.instances.size(); ++ii) {
+            if (!plate->contain_instance(int(oi), int(ii)))
+                continue;
+            Cached &c = cache[{o.id(), ii}];
+            const size_t k = key_of(o, ii);
+            if (c.key != k) {
+                c.features = detect(o, ii);
+                c.key      = k;
+            }
+            for (const ReliefFeature &f : c.features)
+                rows.push_back({f, o.name});
+        }
+    }
+    if (rows.empty())
+        return;
+
+    ImGuiWrapper &imgui = *wxGetApp().imgui();
+    const Transform3d world_to_screen = camera.get_projection_matrix() * camera.get_view_matrix();
+    const auto        &vp             = camera.get_viewport();
+    auto to_screen = [&](const Vec3d &p) {
+        const Vec3d s = world_to_screen * p;
+        const double k = camera.get_type() == Camera::EType::Perspective ? 0.001 : 1.0;
+        return ImVec2(float((0.5 + k * 0.5 * s.x()) * vp[2]), float((0.5 - k * 0.5 * s.y()) * vp[3]));
+    };
+
+    // marks on the plate
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    int         n  = 0;
+    for (const Row &r : rows) {
+        ++n;
+        ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
+        for (int c = 0; c < 4; ++c) {
+            const ImVec2 s = to_screen(Vec3d((c & 1) ? r.f.max_x : r.f.min_x, (c & 2) ? r.f.max_y : r.f.min_y, r.f.z));
+            lo = ImVec2(std::min(lo.x, s.x), std::min(lo.y, s.y));
+            hi = ImVec2(std::max(hi.x, s.x), std::max(hi.y, s.y));
+        }
+        const float pad = 4.f * sc;
+        lo = ImVec2(lo.x - pad, lo.y - pad);
+        hi = ImVec2(hi.x + pad, hi.y + pad);
+        const ImU32 gold = IM_COL32(224, 176, 32, 255);
+        const float dash = 7.f * sc;
+        for (float x = lo.x; x < hi.x; x += 2 * dash) { // dashed frame
+            dl->AddLine(ImVec2(x, lo.y), ImVec2(std::min(x + dash, hi.x), lo.y), gold, 2.f * sc);
+            dl->AddLine(ImVec2(x, hi.y), ImVec2(std::min(x + dash, hi.x), hi.y), gold, 2.f * sc);
+        }
+        for (float y = lo.y; y < hi.y; y += 2 * dash) {
+            dl->AddLine(ImVec2(lo.x, y), ImVec2(lo.x, std::min(y + dash, hi.y)), gold, 2.f * sc);
+            dl->AddLine(ImVec2(hi.x, y), ImVec2(hi.x, std::min(y + dash, hi.y)), gold, 2.f * sc);
+        }
+        const ImVec2 c(lo.x, lo.y - 10.f * sc);
+        dl->AddCircleFilled(c, 10.f * sc, gold);
+        const std::string num = std::to_string(n);
+        dl->AddText(ImVec2(c.x - 3.5f * sc * float(num.size()), c.y - 7.f * sc), IM_COL32(17, 17, 17, 255), num.c_str());
+    }
+
+    // list, bottom right
+    const float width = 330.f * sc;
+    imgui.set_next_window_pos(float(vp[2]) - 12.f * sc, float(vp[3]) - bottom_margin, ImGuiCond_Always, 1.f, 1.f);
+    imgui.set_next_window_size(width, 0.f, ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.f * sc);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.12f, .15f, .16f, .93f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.93f, .95f, .95f, 1.f));
+    imgui.begin(std::string("##D5XDetails"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Details erkannt (%d)", int(rows.size()));
+    ImGui::Separator();
+    n = 0;
+    for (const Row &r : rows) {
+        ++n;
+        bool       fits = false;
+        const int  t    = propose(tools, r.f.detail_mm, fits);
+        const char *kind = r.f.kind == ReliefKind::Text ? "Schrift" : "Logo";
+        ImGui::Text("%d  %s%s auf %s", n, kind, r.f.engraved ? " (graviert)" : "", r.object.c_str());
+        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Strichbreite %.1f mm, Höhe %.1f mm", r.f.detail_mm, r.f.height);
+        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Vorschlag:");
+        ImGui::SameLine();
+        if (t >= 0) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 8.f * sc, p.y + 9.f * sc), 7.f * sc, colour_of(tools[size_t(t)].colour));
+            ImGui::Dummy(ImVec2(18.f * sc, 0.f));
+            ImGui::SameLine();
+            if (fits)
+                ImGui::Text("T%d, Düse %.1f mm", t, tools[size_t(t)].nozzle);
+            else
+                ImGui::TextColored(ImVec4(1.f, .75f, .45f, 1.f), "feinste Düse T%d (%.1f mm) ist zu grob", t, tools[size_t(t)].nozzle);
+        }
+        ImGui::Separator();
+    }
+    imgui.end();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
+}
+
+}}} // namespace Slic3r::D5X::Toolheads

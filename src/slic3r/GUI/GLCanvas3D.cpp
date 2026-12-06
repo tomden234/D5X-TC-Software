@@ -66,6 +66,9 @@
 #include <string_view>
 #include "slic3r/GUI/Selection.hpp"
 #include "GLCanvas3D.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/toolheads/gui/DetailOverlay.hpp"
+#endif
 #include "SequentialPrintClearance.hpp"
 #ifdef SLIC3R_CAD
 #include "slic3r/GUI/CAD/DesignSketchTool.hpp"   // Design tab: interactive 2D sketch tool
@@ -10309,6 +10312,11 @@ void GLCanvas3D::_render_overlays()
     //BBS: GUI refactor: GLToolbar
     _render_imgui_select_plate_toolbar();
     _render_plate_switcher();
+#ifdef D5X_ENABLE // D5X: "Details erkannt" list and marks (Prepare view only)
+    if (m_canvas_type == CanvasView3D && m_gizmos.get_current_type() == GLGizmosManager::Undefined)
+        D5X::Toolheads::render_detail_overlay(*this, wxGetApp().plater()->get_camera(), get_scale(),
+                                              get_top_toolbar_height() + CANVAS_TOOLBAR_MARGIN, (canvas_corner_height() + CANVAS_TOOLBAR_MARGIN));
+#endif
     _render_return_toolbar();
     // BBS
     //_render_view_toolbar();
