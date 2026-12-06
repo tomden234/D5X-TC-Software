@@ -109,7 +109,7 @@ def problem(r: dict) -> str:
 
 
 # ---------------------------------------------------------------------- time lapse
-def simulate(minutes=60, interval=180, overlap=True, cats=None, monitors=None, sensitivity=1.0, seed=None) -> dict:
+def simulate(minutes=60, interval=180, overlap=True, cats=None, monitors=None, sensitivity=1.0, seed=None, realism="realistic") -> dict:
     """``minutes`` of printing as a model: prints of 10 to 40 minutes, faults at random times (mean ``interval`` s)."""
     minutes = _clamp(minutes, 1, 24 * 60, 60)
     interval = _clamp(interval, 10, 3600, 180)
@@ -137,7 +137,7 @@ def simulate(minutes=60, interval=180, overlap=True, cats=None, monitors=None, s
             prints["estops"] += kind == "estop"
             w.update(state="down", until=t + (AFTER_ESTOP if kind == "estop" else AFTER_CANCEL))
 
-    engine = FaultEngine(act, seed=seed)
+    engine = FaultEngine(act, seed=seed, realism=realism)
     engine.configure(speed=1.0, monitors=monitors, sensitivity=sensitivity)
     engine.speed = 1.0
     records, meta, done = [], {}, set()
@@ -182,7 +182,8 @@ def simulate(minutes=60, interval=180, overlap=True, cats=None, monitors=None, s
                 records.append(record(inst, *meta[inst["iid"]]))
                 engine.items.remove(inst)
     records.sort(key=lambda r: r["t"])
-    return {"mode": "zeitraffer", "minutes": minutes, "interval": interval, "overlap": bool(overlap), "seed": seed,
+    fa = {"n": engine.false_n, "down_s": round(engine.false_down), "per_h": round(engine.false_n / max(minutes / 60.0, 1e-9), 2)}
+    return {"mode": "zeitraffer", "realism": realism, "false_alarms": fa, "minutes": minutes, "interval": interval, "overlap": bool(overlap), "seed": seed,
             "sensitivity": engine.sensitivity, "sensors_off": [k for k, v in engine.monitors.items() if not v],
             "cats": list(cats or []), "prints": prints, "records": records, "summary": summarize(records)}
 
@@ -191,11 +192,16 @@ def simulate(minutes=60, interval=180, overlap=True, cats=None, monitors=None, s
 class LiveRun:
     """Driven by the hub's clock. ``hub`` gives faults, fault_ctx(), paused(), resume(), run(); ``ph`` the print jobs."""
 
-    def __init__(self, hub, minutes=15, interval=30, delay=5, overlap=True, cats=None, filename=None, seed=None, now=time.time):
-        self.hub, self.ph, self.now = hub, hub.ph, now
+    def __init__(self, hub, minutes=15, interval=30, delay=5, overlap=True, cats=None, filename=None, seed=None, now=time.time, rate=1.0):
+        self.rate = _clamp(rate, 1, 200, 1)
+        self.hub, self.ph = hub, hub.ph
+        real = self._real = now
+        self.now = (lambda: real() * self.rate)           # everything below runs in printer seconds (minutes, interval, holds)
+        now = self.now
+        self.hold, self.armed_max, self.drain = LIVE_HOLD * self.rate, LIVE_ARMED * self.rate, LIVE_DRAIN * self.rate
         self.minutes = _clamp(minutes, 1, 12 * 60, 15)
         self.interval = _clamp(interval, 5, 600, 30)
-        self.delay = _clamp(delay, 0, 60, 5)
+        self.delay = _clamp(delay, 0, 60, 5)                  # real seconds (the page shows the cameras meanwhile)
         self.overlap, self.cats = bool(overlap), list(cats or [])
         self.pool = pool_of(self.cats)
         self.seed = int(seed) if seed not in (None, "") else random.randrange(1, 10 ** 6)
@@ -205,13 +211,14 @@ class LiveRun:
         if not self.filename or not (self.ph.gdir / Path(self.filename).name).is_file():
             raise TrainingError("Keine Druckdatei: erst im Slicer eine Datei an den Phantom-Drucker senden")
         self.t0 = now()
-        self.next_fault = self.t0 + 5.0
+        self.next_fault = self.t0 + 5.0 * self.rate
         self.next_start = self.t0
         self.mine: dict[int, dict] = {}           # iid -> what is known about the injected case
         self.records: list[dict] = []
         self.prints = {"started": int(self.ph.current is not None), "done": 0, "cancelled": 0, "estops": 0, "pauses": 0, "interrupted": 0}
         self.status = "Testlauf startet"
         self.active = True
+        hub.training_rate(self.rate)
         self._job = self.ph.current
         self._was_paused = self._was_down = False
         self.no_changes = False
@@ -233,7 +240,7 @@ class LiveRun:
                 continue
             if inst["state"] == "armed":
                 m.setdefault("armed", now)
-                if now - m["armed"] > LIVE_ARMED:
+                if now - m["armed"] > self.armed_max:
                     engine.clear(iid)
                     del self.mine[iid]
                     hub.info(f"Testlauf: {inst['name']} verworfen (kein Werkzeugwechsel)")
@@ -254,20 +261,20 @@ class LiveRun:
             self._job = None
         if job is not None:
             self._job = job
-        held = [i for i, m in self.mine.items() if m["done"] and now - m["done"] >= LIVE_HOLD]
+        held = [i for i, m in self.mine.items() if m["done"] and now - m["done"] >= self.hold]
         if over:
             open_ = [m for m in self.mine.values() if not m["done"]]
-            if not open_ or elapsed >= self.minutes * 60 + LIVE_DRAIN:
+            if not open_ or elapsed >= self.minutes * 60 + self.drain:
                 return self.finish("Testlauf beendet")
         if down:
             self.status = "Not-Halt: Drucker wird gleich neu gestartet"
-            if all(m["done"] and now - m["done"] >= LIVE_HOLD for m in self.mine.values()) and not over:
+            if all(m["done"] and now - m["done"] >= self.hold for m in self.mine.values()) and not over:
                 for iid in list(self.mine):
                     engine.clear(iid)
                     del self.mine[iid]
                 hub.run("FIRMWARE_RESTART")
                 self._resume_due = False
-                self.next_start = now + 2.0
+                self.next_start = now + 2.0 * self.rate
             return
         if job is None:
             self.status = "Nächster Druck wird gestartet"
@@ -275,11 +282,11 @@ class LiveRun:
                 for iid in list(self.mine):
                     engine.clear(iid)
                     del self.mine[iid]
-                self.next_start = now + 5.0
+                self.next_start = now + 5.0 * self.rate
                 try:
                     if self.ph.start(self.filename):
                         self.prints["started"] += 1
-                        self.next_fault = now + 8.0
+                        self.next_fault = now + 8.0 * self.rate
                 except OSError as e:
                     self.finish(f"Druckdatei nicht lesbar: {e}")
             return
@@ -292,7 +299,7 @@ class LiveRun:
                 self._resume_due = False
                 hub.message = hub.fault_msg = None
                 hub.resume()
-                self.next_fault = max(self.next_fault, now + 6.0)
+                self.next_fault = max(self.next_fault, now + 6.0 * self.rate)
             return
         self.status = "Letzte Fälle laufen aus" if over else "Druck läuft"
         open_ = sum(not m["done"] for m in self.mine.values())
@@ -308,17 +315,18 @@ class LiveRun:
         try:
             view = engine.inject(self.rng.choice(choice), hub.fault_ctx(), delay=self.delay, seed=self.rng.randrange(10 ** 9))
         except FaultError:                                    # e.g. the print is not really running yet
-            self.next_fault = now + 3.0
+            self.next_fault = now + 3.0 * self.rate
             return
         self.mine[view["iid"]] = {"at": None, "done": 0, "overlap": open_, "print": self.prints["started"]}
         hub.info(f"Testlauf: Fehler {len(self.records) + len(self.mine)} kommt")
         soon = self.overlap and self.rng.random() < 0.2
-        self.next_fault = now + (self.delay + self.rng.uniform(1, 5) if soon else self.interval * self.rng.uniform(0.6, 1.4))
+        self.next_fault = now + ((self.delay + self.rng.uniform(1, 5)) * self.rate if soon else self.interval * self.rng.uniform(0.6, 1.4))
 
     def finish(self, why: str = "abgebrochen"):
         if not self.active:
             return
         self.active, self.status = False, why
+        self.hub.training_rate(None)
         for iid, m in list(self.mine.items()):
             if not m["done"]:
                 self.prints["interrupted"] += 1
@@ -328,14 +336,15 @@ class LiveRun:
 
     def report(self) -> dict:
         e = self.hub.faults
-        return {"mode": "live", "minutes": self.minutes, "interval": self.interval, "delay": self.delay, "overlap": self.overlap,
+        fa = {"n": e.false_n, "down_s": round(e.false_down), "per_h": round(e.false_n / max(self.minutes / 60.0, 1e-9), 2)}
+        return {"mode": "live", "realism": e.realism, "false_alarms": fa, "rate": self.rate, "minutes": self.minutes, "interval": self.interval, "delay": self.delay, "overlap": self.overlap,
                 "seed": self.seed, "file": self.filename, "no_changes": self.no_changes, "sensitivity": e.sensitivity,
                 "sensors_off": [k for k, v in e.monitors.items() if not v], "cats": self.cats, "prints": dict(self.prints),
                 "records": list(self.records), "summary": summarize(self.records)}
 
     def progress(self) -> dict:
         return {"active": self.active, "status": self.status, "elapsed_s": round(min(self.now() - self.t0, self.minutes * 60), 1),
-                "total_s": self.minutes * 60, "open": len([m for m in self.mine.values() if not m["done"]])}
+                "total_s": self.minutes * 60, "rate": self.rate, "false_alarms": self.hub.faults.false_n, "open": len([m for m in self.mine.values() if not m["done"]])}
 
 
 # ---------------------------------------------------------------------- results on disk
@@ -434,7 +443,7 @@ class Training:
         with self.lock:
             if mode == "zeitraffer":                          # the settings of the single faults stay as they are
                 rep = simulate(body.get("minutes"), body.get("interval"), body.get("overlap", True), cats, monitors, sens,
-                               body.get("seed"))
+                               body.get("seed"), "ideal" if body.get("realism") == "ideal" else "realistic")
                 self.last = self.store.save(rep)
                 return {"report": self.last}
             if mode != "live":
@@ -444,9 +453,9 @@ class Training:
             if self.hub.cal_running:
                 raise TrainingError("Der Drucker kalibriert gerade")
             run = LiveRun(self.hub, body.get("minutes"), body.get("interval"), body.get("delay"), body.get("overlap", True), cats,
-                          body.get("file") or None, body.get("seed"))
+                          body.get("file") or None, body.get("seed"), rate=body.get("rate") or 1)
             e.clear()
-            e.configure(monitors=monitors, sensitivity=sens)
+            e.configure(monitors=monitors, sensitivity=sens, realism="ideal" if body.get("realism") == "ideal" else "realistic")
             self.live, self.last = run, None
             return self.state()
 

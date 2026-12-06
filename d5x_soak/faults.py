@@ -13,7 +13,7 @@ import math
 import random
 import threading
 
-from . import faultfx
+from . import faultfx, realism as RL
 from .fault_catalog import CATALOG, CATEGORIES, SENSORS
 
 LEVEL = {"warn": 1, "pause": 2, "pause_retry": 2, "cancel": 3, "estop": 4}
@@ -26,6 +26,7 @@ GRADES = {
     "missed": "Übersehen: Schaden eingetreten",
     "unnoticed": "Unbemerkt abgeklungen (kein Schaden)",
     "pending": "läuft",
+    "false_alarm": "Fehlalarm (kein Fehler da)",
 }
 PERIOD = 1.0                                                       # sensor check period, simulated seconds
 DEFAULT_SPEED = 5.0
@@ -47,8 +48,11 @@ def _fmt(text: str, inst: dict) -> str:
 class FaultEngine:
     """act(kind, inst, text): kind is log | pause | cancel | estop | resume | message; the hub carries them out."""
 
-    def __init__(self, act, seed: int | None = None):
+    def __init__(self, act, seed: int | None = None, realism: str = "ideal"):
         self.act = act
+        self.realism = realism                                     # ideal: old model | realistic: blind spots, latency, false alarms, lost reactions (realism.py)
+        self.false_n, self.false_down, self._fa_resume = 0, 0.0, []
+        self.false_log: list[dict] = []
         self.lock = threading.RLock()
         self.rng = random.Random(seed)
         self.t = 0.0
@@ -67,8 +71,10 @@ class FaultEngine:
     def catalog() -> list[dict]:
         return [{k: v for k, v in f.items() if k != "react"} | {"react": f["react"]["action"], "react_msg": f["react"]["msg"]} for f in CATALOG.values()]
 
-    def configure(self, speed=None, monitors=None, sensitivity=None):
+    def configure(self, speed=None, monitors=None, sensitivity=None, realism=None):
         with self.lock:
+            if realism in ("ideal", "realistic"):
+                self.realism = realism
             if speed is not None:
                 self.speed = max(0.0, min(float(speed), 200.0))
             if sensitivity is not None:
@@ -95,6 +101,9 @@ class FaultEngine:
             if any(i["id"] == fid and i["state"] in ("pending", "armed", "developing", "detected", "retrying") for i in self.items):
                 raise FaultError(f"„{spec['name']}“ läuft schon")
             self.n += 1
+            sd = seed if seed is not None else self.rng.random()
+            brng = random.Random(f"blind-{sd}")                    # own stream: the old sequence stays untouched
+            blind = sorted(d for d in {d["sensor"] for d in spec["det"]} if brng.random() > RL.coverage(d))
             tool = ctx.get("tool", -1)
             p = {k: (v if v is not None else max(int(tool), 0)) for k, v in spec["params"].items()}
             p.update(params or {})
@@ -104,7 +113,7 @@ class FaultEngine:
             trig = trigger or spec["trig"]
             inst = {"iid": self.n, "id": fid, "name": spec["name"], "cat": spec["cat"], "sev": spec["sev"], "params": p, "state": "armed",
                     "trigger": trig, "t_inject": self.t, "t_onset": None, "progress": 0.0, "events": [], "detected_by": None, "t_detect": None,
-                    "reaction": None, "grade": "pending", "grade_text": GRADES["pending"], "anchor": None, "rng": random.Random(seed if seed is not None else self.rng.random()),
+                    "reaction": None, "grade": "pending", "grade_text": GRADES["pending"], "anchor": None, "rng": random.Random(sd), "blind": blind,
                     "next_check": 0.0, "act_at": None, "retry_at": None, "retries": 0, "countdown": wait, "force": force, "auto": auto}
             self.items.append(inst)
             self._event(inst, "inject", f"Fehler eingespielt: {spec['name']}" + (" (wartet auf den nächsten Werkzeugwechsel)" if trig == "toolchange" else ""))
@@ -164,6 +173,8 @@ class FaultEngine:
             sp = self.speed or float(ctx.get("time_scale", 1.0))
             dt = max(0.0, dt_wall) * sp
             self.t += dt
+            if self.realism == "realistic":
+                self._false_alarms(dt, ctx)
             for inst in list(self.items):
                 try:
                     if inst["state"] == "pending":                 # counts real time, not the fault clock
@@ -176,6 +187,29 @@ class FaultEngine:
             out, self._out = self._out, []
         for kind, iid, fid, text in out:
             self.act(kind, {"iid": iid, "id": fid}, text)
+
+    def _false_alarms(self, dt: float, ctx: dict):
+        """Sensors that report a fault although there is none: the printer stops (half of them) and somebody has to resume."""
+        for at in [a for a in self._fa_resume if self.t >= a]:
+            self._fa_resume.remove(at)
+            self._out.append(("resume", 0, "false_alarm", "Fehlalarm quittiert, weiter"))
+        if not ctx.get("printing") or ctx.get("paused") or self._fa_resume or dt <= 0:
+            return
+        for sensor, on in self.monitors.items():
+            if not on or self.rng.random() >= 1.0 - math.exp(-RL.false_rate(sensor) * dt / 3600.0):
+                continue
+            stop = self.rng.random() < 0.5
+            text = f"Fehlalarm: {SENSORS[sensor].split(' (')[0]} meldet einen Fehler, der nicht da ist" + (" (Druck pausiert)" if stop else " (nur Warnung)")
+            self.false_n += 1
+            self.false_log.insert(0, {"t": round(self.t, 1), "sensor": sensor, "stop": stop})
+            del self.false_log[200:]
+            self._out.append(("log", 0, "false_alarm", "!! " + text))
+            if stop:
+                self.false_down += RL.OPERATOR_S
+                self._fa_resume.append(self.t + RL.OPERATOR_S)
+                self._out.append(("pause", 0, "false_alarm", text))
+                return
+            self._out.append(("message", 0, "false_alarm", text))
 
     def _begin(self, inst, ctx):
         spec = CATALOG[inst["id"]]
@@ -251,11 +285,14 @@ class FaultEngine:
                 continue
             if not self.monitors.get(d["sensor"], True):
                 continue
+            if self.realism == "realistic" and d["sensor"] in inst["blind"]:
+                continue
             if d["sensor"] == "cam_ai" and not self._healthy_cams(spec, inst):
                 continue
             if inst["rng"].random() < min(1.0, d["p"] * self.sensitivity):
-                inst["state"], inst["detected_by"], inst["t_detect"] = "detected", d["sensor"], self.t
-                inst["act_at"] = self.t + CATALOG[inst["id"]]["react"]["delay"]
+                lag = RL.latency(d["sensor"]) * inst["rng"].uniform(0.5, 1.8) if self.realism == "realistic" else 0.0
+                inst["state"], inst["detected_by"], inst["t_detect"] = "detected", d["sensor"], self.t + lag
+                inst["act_at"] = self.t + lag + CATALOG[inst["id"]]["react"]["delay"]
                 where = ""
                 if d["sensor"] == "cam_ai":
                     where = " (" + "/".join(self._healthy_cams(spec, inst)[:3]) + ")"
@@ -265,6 +302,9 @@ class FaultEngine:
 
     def _react(self, inst, spec):
         r = spec["react"]
+        if self.realism == "realistic" and r["action"] != "warn" and inst["rng"].random() < RL.REACT_FAIL:
+            self._event(inst, "lost", "Reaktion ging verloren (Annahme: Bus oder Host fällt kurz aus), nur Warnung")
+            r = dict(r, action="warn", msg="Meldung ohne Reaktion: " + r["msg"])
         if self.camera_warns_only and inst["detected_by"] == "cam_ai" and r["action"].startswith("pause"):
             r = dict(r, action="warn")
         inst["reaction"] = r["action"]
@@ -428,4 +468,5 @@ class FaultEngine:
         with self.lock:
             return {"t": round(self.t, 1), "speed": self.speed, "sensitivity": self.sensitivity, "monitors": dict(self.monitors),
                     "active": [self._view(i) for i in self.items], "history": list(self.history), "cam_modes": self.cam_modes(),
-                    "time_factor": round(self.time_factor(), 2), "grades": GRADES, "sensors": SENSORS, "categories": CATEGORIES}
+                    "time_factor": round(self.time_factor(), 2), "grades": GRADES, "realism": self.realism,
+                    "false_alarms": {"n": self.false_n, "down_s": round(self.false_down), "log": self.false_log[:20]}, "sensors": SENSORS, "categories": CATEGORIES}

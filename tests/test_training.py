@@ -89,3 +89,27 @@ def test_api_time_lapse_and_live_run(tmp_path, monkeypatch):
         assert not end["live"]["active"] and end["report"]["id"] and end["report"]["summary"]["n"] >= 3
         assert end["report"]["prints"]["started"] >= 1
         assert "Testlauf" in c.get("/fehler").text
+
+
+def test_realistic_detection_is_worse_than_ideal_and_has_false_alarms():
+    ideal = training.simulate(1440, 180, seed=3, realism="ideal")
+    real = training.simulate(1440, 180, seed=3)                     # realistic is the default
+    assert real["realism"] == "realistic" and ideal["false_alarms"]["n"] == 0
+    assert real["false_alarms"]["n"] > 0 and real["false_alarms"]["down_s"] > 0
+    assert real["summary"]["detected_pct"] < ideal["summary"]["detected_pct"] - 3
+    assert real["summary"]["hit_pct"] < ideal["summary"]["hit_pct"] - 15
+    assert real["summary"]["median_s"] > ideal["summary"]["median_s"]
+
+
+def test_live_run_at_50x_restores_speed(tmp_path, monkeypatch):
+    monkeypatch.setattr(training, "LIVE_HOLD", 0.2)
+    app = phantom.create_app(config.load(), tmp_path / "work", time_scale=20.0, data_dir=tmp_path / "data")
+    with TestClient(app) as c:
+        c.post("/server/files/upload", data={"root": "gcodes", "print": "false"},
+               files={"file": ("lauf.gcode", GOOD.encode(), "application/octet-stream")})
+        r = c.post("/phantom/training/start", json={"mode": "live", "minutes": 240, "rate": 50, "interval": 120, "delay": 0,
+                                                     "cats": ["thermik", "kamera"], "seed": 4})
+        assert r.status_code == 200 and r.json()["live"]["rate"] == 50
+        until(lambda: len(c.get("/phantom/training").json()["report"]["records"]) >= 2, 120)
+        end = c.post("/phantom/training/stop").json()
+        assert end["report"]["rate"] == 50 and end["report"]["realism"] == "realistic"

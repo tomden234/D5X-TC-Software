@@ -53,6 +53,8 @@ a{color:var(--pet)}
     <div class="f lv"><span>Vorlauf vor jedem Fehler in Sekunden (0 bis 60)</span><input type="number" id="tDelay" min="0" max="60" value="5"></div>
     <div class="f lv"><span>Datei, die immer wieder gedruckt wird</span><select id="tFile"></select></div>
     <div class="f"><label class="c"><input type="checkbox" id="tOver" checked> auch mehrere Fehler gleichzeitig</label></div>
+    <div class="f lv"><span>Tempo im Zwilling (Drucker und Fehler laufen so viel schneller)</span><select id="tRate"><option value="1">1× (Echtzeit)</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select> <small id="tReal" style="color:var(--mut)"></small></div>
+    <div class="f"><span>Erkennung</span><select id="tReal2"><option value="realistic">realistisch (Blindstellen, Verzögerung, Fehlalarme, ausfallende Reaktion: Annahmen)</option><option value="ideal">ideal (altes Modell, zum Vergleich)</option></select></div>
     <div class="f"><span>Bedingungen für die Erkennung</span><select id="tSens"><option value="1">gut (alles sauber eingestellt)</option><option value="0.4">mittel</option><option value="0.15">schlecht (schlechtes Licht, ungenaue Sensoren)</option></select></div>
     <div class="f"><span>Fehlergruppen</span><div id="tCats"></div></div>
     <details class="f"><summary>Sensoren (abschalten, um Ausfälle zu testen)</summary><div id="tMon"></div></details>
@@ -148,14 +150,15 @@ function tab(t){document.body.classList.toggle('tab-test',t==='test');document.q
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)};
 {let t=new URLSearchParams(location.search).get('tab');try{t=t||localStorage.getItem('d5x.faultTab')}catch(x){}tab(t==='single'?'single':'test')}
 const mode=()=>document.querySelector('input[name=mode]:checked').value;
-const QUICK={zeitraffer:[[60,'1 h'],[240,'4 h'],[480,'8 h'],[1440,'24 h']],live:[[5,'5 min'],[15,'15 min'],[60,'1 h']]};
+const QUICK={zeitraffer:[[60,'1 h'],[240,'4 h'],[480,'8 h'],[1440,'24 h']],live:[[5,'5 min'],[15,'15 min'],[60,'1 h'],[480,'8 h'],[1440,'24 h']]};
 const MINS={zeitraffer:60,live:15};let lastMode='zeitraffer';
 function setMode(){const m=mode();MINS[lastMode]=+$('tMin').value;lastMode=m;$('tMin').value=MINS[m];
   document.querySelectorAll('.zr').forEach(e=>e.hidden=m!=='zeitraffer');document.querySelectorAll('.lv').forEach(e=>e.hidden=m!=='live');
-  $('lMin').textContent=m==='live'?'Dauer in echten Minuten':'Simulierte Druckzeit in Minuten';
+  $('lMin').textContent='Simulierte Druckzeit in Minuten';realInfo();
   $('quick').innerHTML=QUICK[m].map(([v,t])=>`<button class="ghost" data-min="${v}">${t}</button>`).join(' ')}
-document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=setMode);setMode();
-$('quick').onclick=e=>{if(e.target.dataset.min)$('tMin').value=e.target.dataset.min};
+function realInfo(){const r=+$('tRate').value,m=+$('tMin').value;$('tReal').textContent=mode()==='live'?`≈ ${Math.floor(m/r/60)} h ${Math.round(m/r%60)} min echte Zeit`:''}
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=setMode);$('tRate').onchange=$('tMin').oninput=realInfo;setMode();
+$('quick').onclick=e=>{if(e.target.dataset.min){$('tMin').value=e.target.dataset.min;realInfo()}};
 let T=null,tBuilt=false,shown=null,drawn='';
 const sec=v=>v==null?'–':String(v).replace('.',',')+' s';
 const clock=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
@@ -163,9 +166,10 @@ function why(p){return Object.entries(p.problems).map(([k,v])=>`${v}× ${k}`).jo
 function repHtml(r){
   if(!r)return'<div class="empty">Noch kein Testlauf. Links einstellen und starten.</div>';
   const s=r.summary,p=r.prints,off=r.sensors_off.map(k=>(T.sensors[k]||k).split(' (')[0]);
-  const tile=(v,l,c='')=>`<div class="tile ${c}"><b>${v}</b><small>${l}</small></div>`;
-  let h=`<p style="margin:8px 0 0;color:var(--mut)">${r.mode==='live'?'Live im Zwilling':'Zeitraffer'}, ${r.minutes} min · ${p.started} Drucke (${p.done} fertig, ${p.cancelled} abgebrochen, davon ${p.estops} Not-Halt) · Empfindlichkeit ${String(r.sensitivity).replace('.',',')}${off.length?' · aus: '+esc(off.join(', ')):''}${r.no_changes?' · Datei ohne Werkzeugwechsel: Wechselfehler ausgelassen (dafür eine Mehrfarbdatei wählen)':''}</p>
+  const tile=(v,l,c='')=>`<div class="tile ${c}"><b>${v}</b><small>${l}</small></div>`,fa=r.false_alarms||{n:0,down_s:0};
+  let h=`<p style="margin:8px 0 0;color:var(--mut)">${r.realism==='ideal'?'IDEAL (altes Modell, zu optimistisch)':'realistisch (Annahmen)'} · ${r.mode==='live'?'Live im Zwilling'+(r.rate>1?' '+r.rate+'×':''):'Zeitraffer'}, ${r.minutes} min · ${p.started} Drucke (${p.done} fertig, ${p.cancelled} abgebrochen, davon ${p.estops} Not-Halt) · Empfindlichkeit ${String(r.sensitivity).replace('.',',')}${off.length?' · aus: '+esc(off.join(', ')):''}${r.no_changes?' · Datei ohne Werkzeugwechsel: Wechselfehler ausgelassen (dafür eine Mehrfarbdatei wählen)':''}</p>
   <div class="tiles">${tile(s.n,'Fehler ausgewertet')}${tile(s.n?String(s.detected_pct).replace('.',',')+' %':'–',`erkannt (${s.detected} von ${s.n})`,s.undetected?'':'ok')}${tile(s.n?String(s.hit_pct).replace('.',',')+' %':'–',`richtig und rechtzeitig (${s.hits})`,s.hits<s.n?'':'ok')}${tile(sec(s.avg_s),'Ø bis zur Erkennung')}${tile(sec(s.max_s),'langsamste Erkennung')}${tile(s.damage,'Schäden',s.damage?'bad':'ok')}</div>`;
+  h+=`<div class="tiles">${tile(fa.n,'Fehlalarme (kein Fehler da), '+Math.round(fa.down_s/60)+' min Stillstand',fa.n?'bad':'ok')}</div>`;
   if(!s.n)return h;
   h+=`<h2 style="margin-top:12px">Verpasst oder nicht richtig (${s.missed.length} Fälle)</h2>`+(s.missed.length?`<div class="scroll"><table><tr><th>Fehler</th><th>richtig</th><th>erkannt</th><th>Ø Zeit / Soll</th><th>Was war</th></tr>${s.missed.map(c=>`<tr><td>${esc(c.name)}</td><td class="no">${c.hits}/${c.n}</td><td>${c.detected}/${c.n}</td><td>${sec(c.avg_s)} / ${c.ok_s} s</td><td>${esc(why(c))}</td></tr>`).join('')}</table></div>`:'<div class="empty yes">Alle Fehler richtig und rechtzeitig behandelt.</div>');
   h+=`<details data-d="cases"><summary>Alle Fehlerarten (${s.cases.length})</summary><div class="scroll"><table><tr><th>Fehler</th><th>richtig</th><th>erkannt</th><th>Ø Zeit / Soll</th><th>Schäden</th></tr>${s.cases.map(c=>`<tr><td>${esc(c.name)}</td><td class="${c.hits===c.n?'yes':'no'}">${c.hits}/${c.n}</td><td>${c.detected}/${c.n}</td><td>${sec(c.avg_s)} / ${c.ok_s} s</td><td>${c.damage}</td></tr>`).join('')}</table></div></details>`;
@@ -198,7 +202,7 @@ $('tGo').onclick=async()=>{const m=mode(),monitors={},cats=[];
   if(!cats.length)return alert('Mindestens eine Fehlergruppe wählen');
   $('tGo').disabled=true;shown=null;$('tRuns').value='';
   await post('/phantom/training/start',{mode:m,minutes:+$('tMin').value,interval:m==='live'?+$('tIvL').value:+$('tIv').value*60,delay:+$('tDelay').value,
-    file:$('tFile').value||null,overlap:$('tOver').checked,sensitivity:+$('tSens').value,monitors,cats});
+    file:$('tFile').value||null,overlap:$('tOver').checked,sensitivity:+$('tSens').value,realism:$('tReal2').value,rate:+$('tRate').value,monitors,cats});
   $('tGo').disabled=false;drawn='';refreshTest()};
 $('tStop').onclick=()=>post('/phantom/training/stop').then(refreshTest);
 refreshTest();setInterval(refreshTest,1000);

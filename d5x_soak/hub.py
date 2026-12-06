@@ -143,7 +143,7 @@ class Hub:
         self.rng = np.random.default_rng()
         self.closed = threading.Event()
         self._temp_t = 0.0
-        self.faults = FaultEngine(self._fault_act)       # Fehlersimulation (Training der Fehlerbehandlung), see faults.py
+        self.faults = FaultEngine(self._fault_act, realism="realistic")       # Fehlersimulation (Training der Fehlerbehandlung), see faults.py
         self.fault_msg: str | None = None
         self._fault_t = time.time()
         self._tc_flag = False
@@ -256,7 +256,7 @@ class Hub:
     def fault_tick(self):
         now = time.time()
         dt, self._fault_t = now - self._fault_t, now
-        if not self.faults.items:
+        if not self.faults.items and self.faults.realism != "realistic":
             self._tc_flag = False
             return
         self.faults.advance(min(dt, 1.0), self.fault_ctx())
@@ -287,6 +287,20 @@ class Hub:
         elif kind == "estop":
             self.fault_msg = text
             self.emergency_stop()
+
+    def training_rate(self, rate):
+        """A fast live test run (e.g. 50x, 24 h in half an hour): printer and fault clock follow; None restores the old speed."""
+        if rate and rate > 1:
+            self._rate_saved = (self.pr.time_scale, self.faults.speed)
+            self.pr.set_time_scale(rate)
+            self.ph.scale = self.pr.time_scale
+            self.faults.configure(speed=0.0)               # fault clock = printer clock
+        elif getattr(self, "_rate_saved", None):
+            ts, fs = self._rate_saved
+            self._rate_saved = None
+            self.pr.set_time_scale(ts)
+            self.ph.scale = self.pr.time_scale
+            self.faults.configure(speed=fs)
 
     def fault_inject(self, fid: str, trigger: str | None = None, params: dict | None = None, force: bool = False,
                      delay: float | None = None) -> dict:
