@@ -58,7 +58,7 @@ std::vector<ReliefFeature> detect(const ModelObject &o, size_t instance)
         const Transform3f    m   = (im * v->get_matrix()).cast<float>();
         for (auto &p : its.vertices)
             p = m * p;
-        auto f = find_reliefs(its);
+        auto f = find_reliefs_all(its);
         all.insert(all.end(), f.begin(), f.end());
     }
     return all;
@@ -95,7 +95,7 @@ std::map<std::string, int>  g_choice;
 std::string choice_key(const std::string &obj, const ReliefFeature &f)
 {
     char b[160];
-    std::snprintf(b, sizeof b, "%s|%.0f|%.0f|%.0f|%.0f", obj.c_str(), f.min_x, f.min_y, f.max_x, f.max_y);
+    std::snprintf(b, sizeof b, "%s|%d|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f", obj.c_str(), f.face, f.corner[0][0], f.corner[0][1], f.corner[0][2], f.corner[3][0], f.corner[3][1], f.corner[3][2]);
     return b;
 }
 
@@ -165,6 +165,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             std::snprintf(b, sizeof b, "%d  %s%s, %.1f mm", nn, kind, r.f.engraved ? " (graviert)" : "", r.f.detail_mm);
             d.label     = b;
             d.kind      = r.f.kind == ReliefKind::Text ? 0 : 1;
+            d.pw = r.f.pw; d.ph = r.f.ph; d.preview = r.f.preview;
             std::snprintf(b, sizeof b, "%s%s %.1f mm", kind, r.f.engraved ? " graviert" : "", r.f.detail_mm);
             d.title     = b;
             d.detail_mm = r.f.detail_mm;
@@ -204,17 +205,26 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     // marks on the plate
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     int         n  = 0;
+    const Vec3d fwd = camera.get_dir_forward();
     for (const Row &r : rows) {
         ++n;
-        ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
-        for (int c = 0; c < 4; ++c) {
-            const ImVec2 s = to_screen(Vec3d((c & 1) ? r.f.max_x : r.f.min_x, (c & 2) ? r.f.max_y : r.f.min_y, r.f.z));
-            lo = ImVec2(std::min(lo.x, s.x), std::min(lo.y, s.y));
-            hi = ImVec2(std::max(hi.x, s.x), std::max(hi.y, s.y));
+        // the detail's rectangle in the model (it turns with the model), a little bigger than the detail
+        Vec3d wc[4];
+        for (int c = 0; c < 4; ++c)
+            wc[c] = Vec3d(r.f.corner[c][0], r.f.corner[c][1], r.f.corner[c][2]);
+        {
+            const Vec3d e1 = (wc[1] - wc[0]).normalized(), e2 = (wc[2] - wc[0]).normalized();
+            const double pm = 0.8;
+            wc[0] += -e1 * pm - e2 * pm; wc[1] += e1 * pm - e2 * pm; wc[2] += -e1 * pm + e2 * pm; wc[3] += e1 * pm + e2 * pm;
         }
-        const float pad = 4.f * sc;
-        lo = ImVec2(lo.x - pad, lo.y - pad);
-        hi = ImVec2(hi.x + pad, hi.y + pad);
+        const Vec3d normal = (wc[1] - wc[0]).cross(wc[2] - wc[0]);
+        const bool  facing = normal.dot(fwd) < 0.; // else it is on the far side of the part
+        ImVec2 q[4];
+        for (int c = 0; c < 4; ++c)
+            q[c] = to_screen(wc[c]);
+        const ImVec2 quad[4] = {q[0], q[1], q[3], q[2]}; // in drawing order
+        if (!facing)
+            continue;
         { // preview: tint the detail with the colour of its tool (the chosen one, else the suggestion of a sure finding)
             int cur = -1;
             const auto cit = g_choice.find(choice_key(r.object, r.f));
@@ -225,28 +235,36 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                 cur        = propose(tools, r.f.detail_mm, fits_);
             }
             if (cur >= 0) {
-                ImVec2 q[4];
-                for (int c = 0; c < 4; ++c)
-                    q[c] = to_screen(Vec3d((c & 1) ? r.f.max_x : r.f.min_x, (c & 2) ? r.f.max_y : r.f.min_y, r.f.z));
                 const ImU32 col = colour_of(tools[size_t(cur)].colour);
-                dl->AddQuadFilled(q[0], q[1], q[3], q[2], (col & 0x00FFFFFF) | (150u << 24));
+                dl->AddConvexPolyFilled(quad, 4, (col & 0x00FFFFFF) | (150u << 24));
             }
         }
         const ImVec2 mp = ImGui::GetIO().MousePos;
-        if (!ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(0) && mp.x >= lo.x && mp.x <= hi.x && mp.y >= lo.y && mp.y <= hi.y)
-            g_selected = n - 1;
+        if (!ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(0)) { // inside the (convex) quad?
+            bool pos = false, neg = false;
+            for (int i = 0; i < 4; ++i) {
+                const ImVec2 &a_ = quad[i], &b_ = quad[(i + 1) % 4];
+                const float   cr = (b_.x - a_.x) * (mp.y - a_.y) - (b_.y - a_.y) * (mp.x - a_.x);
+                (cr >= 0 ? pos : neg) = true;
+            }
+            if (!(pos && neg))
+                g_selected = n - 1;
+        }
         const bool  sel  = g_selected == n - 1;
         const ImU32 gold = sel ? IM_COL32(80, 200, 255, 255) : r.f.sure ? IM_COL32(224, 176, 32, 255) : IM_COL32(150, 150, 150, 255); // not sure: grey
         const float dash = 7.f * sc;
-        for (float x = lo.x; x < hi.x; x += 2 * dash) { // dashed frame
-            dl->AddLine(ImVec2(x, lo.y), ImVec2(std::min(x + dash, hi.x), lo.y), gold, (sel ? 3.f : 2.f) * sc);
-            dl->AddLine(ImVec2(x, hi.y), ImVec2(std::min(x + dash, hi.x), hi.y), gold, 2.f * sc);
+        for (int i = 0; i < 4; ++i) { // dashed frame along the four edges
+            const ImVec2 a_ = quad[i], b_ = quad[(i + 1) % 4];
+            const float  len = std::hypot(b_.x - a_.x, b_.y - a_.y);
+            if (len < 1.f)
+                continue;
+            const ImVec2 dir((b_.x - a_.x) / len, (b_.y - a_.y) / len);
+            for (float t = 0.f; t < len; t += 2 * dash) {
+                const float t2 = std::min(t + dash, len);
+                dl->AddLine(ImVec2(a_.x + dir.x * t, a_.y + dir.y * t), ImVec2(a_.x + dir.x * t2, a_.y + dir.y * t2), gold, (sel ? 3.f : 2.f) * sc);
+            }
         }
-        for (float y = lo.y; y < hi.y; y += 2 * dash) {
-            dl->AddLine(ImVec2(lo.x, y), ImVec2(lo.x, std::min(y + dash, hi.y)), gold, 2.f * sc);
-            dl->AddLine(ImVec2(hi.x, y), ImVec2(hi.x, std::min(y + dash, hi.y)), gold, 2.f * sc);
-        }
-        const ImVec2 c(lo.x, lo.y - 10.f * sc);
+        const ImVec2 c(q[0].x, q[0].y - 10.f * sc);
         dl->AddCircleFilled(c, 10.f * sc, gold);
         const std::string num = std::to_string(n);
         dl->AddText(ImVec2(c.x - 3.5f * sc * float(num.size()), c.y - 7.f * sc), IM_COL32(17, 17, 17, 255), num.c_str());

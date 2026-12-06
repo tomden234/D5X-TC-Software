@@ -226,7 +226,79 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
     }
     if (out.size() > size_t(opt.max_features)) // a lithophane or a texture: a pattern over the whole surface, not logos
         out.clear();
+    for (ReliefFeature &f : out) {
+        for (int c = 0; c < 4; ++c) {
+            f.corner[c][0] = (c & 1) ? f.max_x : f.min_x;
+            f.corner[c][1] = (c & 2) ? f.max_y : f.min_y;
+            f.corner[c][2] = f.z;
+        }
+        // preview: top-down height map of the feature's box (z buffer over all triangles)
+        const double w = f.max_x - f.min_x, d = f.max_y - f.min_y, pad = 0.08 * std::max(w, d);
+        const double x0 = f.min_x - pad, y0 = f.min_y - pad, W = w + 2 * pad, D = d + 2 * pad;
+        const int    N  = 72;
+        f.pw = std::max(8, int(std::lround(W >= D ? N : N * W / D)));
+        f.ph = std::max(8, int(std::lround(D >= W ? N : N * D / W)));
+        std::vector<double> zb(size_t(f.pw) * size_t(f.ph), -1e30);
+        for (size_t i = 0; i < nf; ++i) {
+            const auto &t = mesh.indices[i];
+            const Vec3d p[3] = {mesh.vertices[t[0]].cast<double>(), mesh.vertices[t[1]].cast<double>(), mesh.vertices[t[2]].cast<double>()};
+            const double tx0 = std::min({p[0].x(), p[1].x(), p[2].x()}), tx1 = std::max({p[0].x(), p[1].x(), p[2].x()});
+            const double ty0 = std::min({p[0].y(), p[1].y(), p[2].y()}), ty1 = std::max({p[0].y(), p[1].y(), p[2].y()});
+            if (tx1 < x0 || tx0 > x0 + W || ty1 < y0 || ty0 > y0 + D)
+                continue;
+            const double den = (p[1].y() - p[2].y()) * (p[0].x() - p[2].x()) + (p[2].x() - p[1].x()) * (p[0].y() - p[2].y());
+            if (std::abs(den) < 1e-12)
+                continue;
+            const int ix0 = std::max(0, int(std::floor((tx0 - x0) / W * f.pw))), ix1 = std::min(f.pw - 1, int(std::ceil((tx1 - x0) / W * f.pw)));
+            const int iy0 = std::max(0, int(std::floor((ty0 - y0) / D * f.ph))), iy1 = std::min(f.ph - 1, int(std::ceil((ty1 - y0) / D * f.ph)));
+            for (int iy = iy0; iy <= iy1; ++iy)
+                for (int ix = ix0; ix <= ix1; ++ix) {
+                    const double px = x0 + (ix + 0.5) / f.pw * W, py = y0 + (iy + 0.5) / f.ph * D;
+                    const double a = ((p[1].y() - p[2].y()) * (px - p[2].x()) + (p[2].x() - p[1].x()) * (py - p[2].y())) / den;
+                    const double b = ((p[2].y() - p[0].y()) * (px - p[2].x()) + (p[0].x() - p[2].x()) * (py - p[2].y())) / den;
+                    const double g = 1. - a - b;
+                    if (a < -1e-9 || b < -1e-9 || g < -1e-9)
+                        continue;
+                    double &z = zb[size_t(iy) * size_t(f.pw) + size_t(ix)];
+                    z = std::max(z, a * p[0].z() + b * p[1].z() + g * p[2].z());
+                }
+        }
+        double zlo = 1e30, zhi = -1e30;
+        for (double z : zb)
+            if (z > -1e29) { zlo = std::min(zlo, z); zhi = std::max(zhi, z); }
+        f.preview.assign(zb.size(), 0);
+        for (size_t i = 0; i < zb.size(); ++i)
+            if (zb[i] > -1e29)
+                f.preview[i] = (unsigned char) (zhi - zlo < 1e-6 ? 140 : 50 + 205. * (zb[i] - zlo) / (zhi - zlo));
+    }
     return out;
+}
+
+std::vector<ReliefFeature> find_reliefs_all(const indexed_triangle_set &mesh, const ReliefOptions &opt)
+{
+    std::vector<ReliefFeature> all = find_reliefs(mesh, opt);
+    const Vec3d                normals[4] = {Vec3d(1, 0, 0), Vec3d(-1, 0, 0), Vec3d(0, 1, 0), Vec3d(0, -1, 0)};
+    for (int s = 0; s < 4; ++s) {
+        const Matrix3d R = Eigen::Quaterniond::FromTwoVectors(normals[s], Vec3d::UnitZ()).toRotationMatrix();
+        indexed_triangle_set rot = mesh;
+        for (auto &v : rot.vertices)
+            v = (R * v.cast<double>()).cast<float>();
+        double lx = 1e30, ly = 1e30, hx = -1e30, hy = -1e30;
+        for (const auto &v : rot.vertices) { lx = std::min(lx, double(v.x())); hx = std::max(hx, double(v.x())); ly = std::min(ly, double(v.y())); hy = std::max(hy, double(v.y())); }
+        if (std::min(hx - lx, hy - ly) < 8.) // a side that is only a few mm high or wide (the edge of a plate, a rounded end) carries no lettering
+            continue;
+        for (ReliefFeature f : find_reliefs(rot, opt)) {
+            if (!f.sure) // on the sides only sure findings (a row of lettering); single patches there are mostly curved or faceted walls
+                continue;
+            f.face = s + 1;
+            for (int c = 0; c < 4; ++c) {
+                const Vec3d w = R.transpose() * Vec3d(f.corner[c][0], f.corner[c][1], f.corner[c][2]);
+                f.corner[c][0] = w.x(); f.corner[c][1] = w.y(); f.corner[c][2] = w.z();
+            }
+            all.push_back(std::move(f));
+        }
+    }
+    return all;
 }
 
 }}} // namespace Slic3r::D5X::Toolheads

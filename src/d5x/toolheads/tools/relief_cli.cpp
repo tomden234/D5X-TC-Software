@@ -24,12 +24,12 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "%s: %zu faces, %zu up, %zu vertices\n", argv[i], mesh.its.indices.size(), up, mesh.its.vertices.size());
         }
         if (ok) {
-            const auto found = D5X::Toolheads::find_reliefs(mesh.its);
+            const auto found = (std::getenv("D5X_ALL") ? D5X::Toolheads::find_reliefs_all(mesh.its) : D5X::Toolheads::find_reliefs(mesh.its));
             bool       first = true;
             for (const auto &f : found) {
-                std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d,\"sure\":%s}", first ? "" : ",",
+                std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d,\"sure\":%s,\"face\":%d}", first ? "" : ",",
                             f.kind == D5X::Toolheads::ReliefKind::Text ? "Text" : "Logo", f.engraved ? "true" : "false", f.min_x, f.min_y, f.max_x, f.max_y,
-                            f.z, f.height, f.detail_mm, f.patches, f.sure ? "true" : "false");
+                            f.z, f.height, f.detail_mm, f.patches, f.sure ? "true" : "false", f.face);
                 first = false;
             }
         }

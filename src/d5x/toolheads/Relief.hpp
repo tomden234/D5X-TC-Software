@@ -24,6 +24,10 @@ struct ReliefFeature
     double     height = 0.; // mm above (or below) the surface around it
     double     detail_mm = 0.; // smallest width of a patch: the nozzle has to be finer than this
     int        patches = 0;
+    int        face = 0; // 0: top, 1: +X side, 2: -X side, 3: +Y side, 4: -Y side
+    double     corner[4][3] = {}; // the feature's rectangle in print coordinates: (min,min), (max,min), (min,max), (max,max) of its own frame
+    int        pw = 0, ph = 0;     // preview: height map of the feature seen from outside, 0 = nothing
+    std::vector<unsigned char> preview;
     bool       sure = false; // several small patches in a row (stroke width of letters): sure; single, large or edge findings: not sure
 };
 
@@ -41,5 +45,8 @@ struct ReliefOptions
 };
 
 std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const ReliefOptions &options = {});
+
+// the same on the top and on the four vertical sides; corners are in the mesh's coordinates
+std::vector<ReliefFeature> find_reliefs_all(const indexed_triangle_set &mesh, const ReliefOptions &options = {});
 
 }}} // namespace Slic3r::D5X::Toolheads

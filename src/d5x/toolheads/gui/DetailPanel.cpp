@@ -113,15 +113,21 @@ private:
             dc.SetBrush(wxBrush(rowc(sel)));
             dc.DrawRoundedRectangle(c, FromDIP(8));
             // preview box with a symbol
-            const wxRect pv(c.x + FromDIP(8), c.y + FromDIP(8), c.height - FromDIP(16), c.height - FromDIP(16));
+            const wxRect pv(c.x + FromDIP(8), c.y + FromDIP(8), FromDIP(84), c.height - FromDIP(16));
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(dark() ? wxColour(0x3a, 0x45, 0x49) : wxColour(220, 226, 226)));
             dc.DrawRoundedRectangle(pv, FromDIP(6));
-            dc.SetFont(f.Bold().Larger().Larger());
-            dc.SetTextForeground(d.sure ? wxColour(224, 176, 32) : wxColour(150, 150, 150));
-            const wxString sym = d.kind == 0 ? wxString("Aa") : wxString::FromUTF8("\xE2\x97\x86");
-            const wxSize   ss  = dc.GetTextExtent(sym);
-            dc.DrawText(sym, pv.x + (pv.width - ss.x) / 2, pv.y + (pv.height - ss.y) / 2);
+            if (d.pw > 0 && d.ph > 0 && d.preview.size() == size_t(d.pw) * size_t(d.ph)) {
+                wxImage img(d.pw, d.ph);
+                unsigned char *rgb = img.GetData();
+                for (size_t i = 0; i < d.preview.size(); ++i) {
+                    const unsigned char v = d.preview[i];
+                    rgb[3 * i] = v ? v : 58; rgb[3 * i + 1] = v ? v : 69; rgb[3 * i + 2] = v ? v : 73;
+                }
+                const double sc_ = std::min(double(pv.width) / d.pw, double(pv.height) / d.ph);
+                const int    w_ = std::max(1, int(d.pw * sc_)), h_ = std::max(1, int(d.ph * sc_));
+                dc.DrawBitmap(wxBitmap(img.Scale(w_, h_, wxIMAGE_QUALITY_BILINEAR)), pv.x + (pv.width - w_) / 2, pv.y + (pv.height - h_) / 2);
+            }
             dc.SetFont(f.Bold());
             dc.SetTextForeground(textc(d.sure));
             dc.DrawText(wxString::FromUTF8(d.title.c_str()), pv.GetRight() + FromDIP(10), c.y + FromDIP(12));
