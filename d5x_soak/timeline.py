@@ -133,6 +133,8 @@ def mesh_points(area: tuple | None = None) -> tuple[list[tuple[float, float]], b
     return pts, adapted
 
 
+TC_HOOK = None          # f(tool) -> {'extra_s': ..} set by the hub (realism); None = ideal tool change
+
 class Builder:
     """Collects segments; knows the head position, the carried tool and the height of the printed part."""
 
@@ -290,6 +292,10 @@ class Builder:
         prefix = f"Werkzeugwechsel T{self.tool} → T{t}: " if self.tool >= 0 else f"Werkzeug T{t}: "
         self.dock_tool(phase, prefix)
         self.pick_tool(t, phase, prefix)
+        if TC_HOOK is not None:                       # tolerances (realism.py): re-clamp, settling; AFTER the change, never in the middle
+            r = TC_HOOK(t)
+            if r and r.get("extra_s", 0.0) > 0.0:
+                self.dwell(r["extra_s"])
         return True
 
     def enter_station(self):

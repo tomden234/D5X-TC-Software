@@ -70,6 +70,8 @@ class MockPrinter:
         self.heat_tau = {"heater_bed": 90.0, "heater_generic bed_outer": 120.0, "heater_generic chamber": 400.0}   # s, nozzles 25 s
         self.heat_max = {"heater_bed": 120.0, "heater_generic bed_outer": 120.0, "heater_generic chamber": 55.0}   # others 300
         self._heat_t = time.time()
+        self.heat_model = None       # optional: f(name, true_t, target, amb, tau, dt) -> (true, shown); None = first order, exact
+        self._true_t: dict = {}
         self.print_state = "standby"
         self.filename = ""
         self.klippy_state = "ready"
@@ -274,8 +276,14 @@ class MockPrinter:
         self._heat_t = now
         for name, h in self.heaters.items():
             amb = 24.0 if name != "extruder" and not name.startswith("extruder") else 25.0
+            tau = self.heat_tau.get(name, 25.0)
+            if self.heat_model is not None:
+                tr, shown = self.heat_model(name, self._true_t.get(name, h["temperature"]), h["target"], amb, tau, dt)
+                self._true_t[name] = tr
+                h["temperature"] = round(shown, 2)
+                continue
             goal = max(h["target"], amb)
-            k = 1.0 - math.exp(-dt / self.heat_tau.get(name, 25.0))
+            k = 1.0 - math.exp(-dt / tau)
             h["temperature"] = round(h["temperature"] + (goal - h["temperature"]) * k, 2)
 
     # ------------------------------------------------------------------ status

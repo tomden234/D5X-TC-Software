@@ -26,7 +26,7 @@ import numpy as np
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 from d5x_twin.reach import Reachability
 
-from . import timeline
+from . import realism as RL, timeline
 from .faults import FaultEngine, FaultError
 from .training import Training
 
@@ -57,6 +57,7 @@ HELP = {
     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
     "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
     "DX_CAL_MESH": "Bettnetz messen (erst einmal in der Mitte aufsetzen)", "DX_CAL_STATUS": "Stand der Maschinenkalibrierung",
+    "DX_REALISM": "Toleranzen/Störungen (Annahmen) anzeigen oder MODE=ideal|realistic",
     "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
 
@@ -141,6 +142,10 @@ class Hub:
             except (ValueError, OSError):
                 pass
         self.rng = np.random.default_rng()
+        self.real = RL.Machine()                         # tolerances and disturbances, all ASSUMED (realism.py); D5X_REALISM=ideal switches them off
+        self.real.heater_off("extruder")
+        pr.heat_model = self._heat_model
+        timeline.TC_HOOK = self._tc_hook
         self.closed = threading.Event()
         self._temp_t = 0.0
         self.faults = FaultEngine(self._fault_act, realism="realistic")       # Fehlersimulation (Training der Fehlerbehandlung), see faults.py
@@ -746,6 +751,22 @@ class Hub:
         self.motion(lambda b, s: b.homing("start"))
         self.pr.homed_axes = "xyz"
 
+    def _heat_model(self, name, true_t, target, amb, tau, dt):
+        return self.real.heat_step(name, true_t, target, amb, tau, dt, fan=self.fan)
+
+    def _tc_hook(self, t: int):
+        r = self.real.toolchange(t)
+        self._tc_last = r
+        return r
+
+    def c_dx_realism(self, par):
+        """DX_REALISM [MODE=ideal|realistic]: Toleranzen und Störungen (Annahmen) an/aus oder anzeigen."""
+        m = par.get("MODE", "").lower()
+        if m in ("ideal", "realistic"):
+            self.real.set_mode(m)
+        r = self.real
+        self.info(f"D5X Toleranzen (Annahmen, nicht gemessen): {r.mode}, Werkzeugwechsel {r.tc_count}, davon Klemmfehler {r.tc_fail}")
+
     def tool_change(self, t: int):
         pr = self.pr
         if not 0 <= t <= 7:
@@ -886,9 +907,10 @@ class Hub:
     def _cal_result(self, t: int):
         """Invented offsets: a fixed 'true' offset per tool slot plus some measuring noise. Nothing is measured."""
         true = np.random.default_rng(7000 + t).uniform((-0.18, -0.18, -0.10), (0.18, 0.18, 0.10))
-        v = true + self.rng.normal(0.0, 0.004, 3)
+        v, bad = self.real.tool_offset(true)
         self.offsets[str(t)] = {"x": round(float(v[0]), 3), "y": round(float(v[1]), 3), "z": round(float(v[2]), 3),
-                                "time": round(time.time(), 1), "simulated": True}
+                                "time": round(time.time(), 1), "simulated": True,
+                                "sim_error_mm": round(float(np.linalg.norm(v - true)), 3), "outlier": bad}      # the twin knows the truth; the real printer does not
         self.offsets_file.write_text(json.dumps({"simulated": True, "note": "erfundene Werte des Phantom-Druckers", "tools": self.offsets},
                                                 indent=1, ensure_ascii=False), encoding="utf-8")
         self.info(f"action:d5x_tool_offset T={t}")
@@ -975,17 +997,21 @@ class Hub:
         r, now = self.rng, round(time.time(), 1)
         m = self.mcal
         if st in ("t1", "t2", "t3"):
-            m["towers"][st[1]] = {"offset_mm": round(float(r.normal(0.0, 0.03)), 3), "time": now}
+            m["towers"][st[1]] = {"offset_mm": round(self.real.tower_touch(), 3), "time": now}
             m["top"] = None                      # a new single touch makes the common reference old
             if st == "t3" and len(m["towers"]) == 3 and self.mcal.get("via_top"):
                 offs = [v["offset_mm"] for v in m["towers"].values()]
-                m["top"] = {"spread_mm": round(max(offs) - min(offs), 3), "ok": True, "time": now}
+                spread = round(max(offs) - min(offs), 3)
+                m["top"] = {"spread_mm": spread, "ok": spread <= RL.TOL["tower_spread_ok_mm"] or not self.real.on, "time": now}
+                if not m["top"]["ok"]:
+                    self.info(f"D5X Kalibrierung (Simulation): WARNUNG Türme {spread} mm auseinander (Grenze {RL.TOL['tower_spread_ok_mm']} mm, Annahme), bitte wiederholen")
         elif st == "top":
             m["top"] = None                      # judged after the three single touches
         elif st == "bed":
-            m["bed"] = {"z0_mm": round(float(0.20 + r.normal(0.0, 0.01)), 3), "spread_mm": round(float(abs(r.normal(0.004, 0.002))), 3), "time": now}
+            touches = [self.real.probe() for _ in range(3)]
+            m["bed"] = {"z0_mm": round(float(0.20 + np.mean(touches)), 3), "spread_mm": round(float(max(touches) - min(touches)), 3), "time": now}
         elif st == "mesh":
-            m["mesh"] = {"points": 37, "min_mm": round(float(-0.12 + r.normal(0, 0.01)), 3), "max_mm": round(float(0.14 + r.normal(0, 0.01)), 3), "time": now}
+            m["mesh"] = {**self.real.bed_mesh(37, self.pr.heaters["heater_bed"]["temperature"] - 24.0), "time": now}
         self._mcal_save()
         self.info(f"D5X Kalibrierung (Simulation): {self.MCAL_TEXT[st]} fertig, simulierter Wert, nicht gemessen")
 
@@ -1156,6 +1182,8 @@ class Hub:
         out["save_variables"] = {"variables": {}}          # no taught values in the simulation: docks are CAD v15
         out["d5x_kinematics"] = {**st["d5x_kinematics"], "tool": carried, "dry_run": True, "chamber_temp_max": pr.heat_max["heater_generic chamber"]}
         out["d5x_tool_offsets"] = self.tool_offsets()
+        out["d5x_realism"] = {"mode": self.real.mode, "assumed": True, "toolchanges": self.real.tc_count, "toolchange_failures": self.real.tc_fail,
+                              "last_toolchange": getattr(self, "_tc_last", None)}
         out["d5x_calibration"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.mcal.items()}
         out["d5x_phantom"] = {"simulated": True, "step": step["label"] if step and (printing or moving) else None,
                               "phase": step["phase"] if step and (printing or moving) else None,
