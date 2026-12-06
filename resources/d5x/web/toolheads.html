@@ -18,6 +18,19 @@ html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A
   --text:#E2E7E6;--muted:#9DA8A6;--petrol:#3BB2B0;--petrol-hover:#52C2BF;--petrol-soft:#193536;--petrol-text:#5CC6C3;--on-petrol:#0E1415;
   --orange:#F08C3A;--orange-soft:#3A2817;--orange-text:#F5A262;--on-orange:#1A1410;--warn:#E5B04F;--warn-soft:#352B16;
   --danger:#F07A6E;--danger-soft:#3B1F1C;--ok:#66C28C;--ok-soft:#173025;color-scheme:dark}
+
+.dock{border-radius:20px;padding:22px 14px 14px;background:radial-gradient(ellipse at 50% 100%,#3a4244 0,#1e2325 60%,#171b1c 100%);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.dock .slot{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 2px 10px;border-radius:14px;cursor:pointer;border:2px solid transparent;min-width:0;color:#f2f5f5}
+.dock .slot.sel{background:rgba(255,255,255,.08);border-color:var(--petrol)}
+.dock .slot.over{background:rgba(255,160,60,.18);border-color:var(--orange)}
+.dock .slot:focus-visible{outline:2px solid #fff}
+.dock .plate{font-size:11px;letter-spacing:.08em;color:#8d9a9a}
+.dock svg{width:100%;height:clamp(150px,26vw,300px)}
+.dock .lab{font-weight:700;font-size:15px}
+.dock .fil{font-size:12.5px;color:#b9c4c4;text-align:center;min-height:32px;overflow-wrap:anywhere}
+.dock .dbadge{font-size:12px;padding:2px 10px;border-radius:99px;font-weight:600;background:#2c3335;color:#93a0a0}
+.dock .dbadge.used{background:#15494b;color:#8fe3e3}
+.dock .hint{grid-column:1/-1;text-align:center;color:#8d9a9a;font-size:12.5px;margin-top:4px}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--bg);color:var(--text);font:15px/1.4 'D5X Page','Segoe UI',sans-serif}
 body{overflow-x:hidden}
@@ -346,13 +359,67 @@ td:first-child{overflow-wrap:anywhere}
       el("div", { class: "row end" }, go));
   }
 
+
+  // ---- dock: the heads as they look, side by side ----
+  function headSvg(t) {
+    var c = /^#[0-9a-f]{6}/i.test(t.colour) ? t.colour.slice(0, 7) : "#808080";
+    var tip = 6 + Math.max(0.1, Math.min(1.2, t.nozzle)) * 7;
+    var id = "hg" + t.index;
+    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "Kopf T" + t.index + ", Düse " + fmt(t.nozzle) + " mm" });
+    var defs = svg("defs", {}, svg("linearGradient", { id: id, x1: 0, x2: 1 },
+      svg("stop", { offset: 0, "stop-color": "#23282a" }), svg("stop", { offset: .55, "stop-color": "#3b4245" }), svg("stop", { offset: 1, "stop-color": "#1b1f21" })));
+    s.appendChild(defs);
+    s.appendChild(svg("circle", { cx: 50, cy: 16, r: 8, fill: "#c5ccce" }));
+    s.appendChild(svg("rect", { x: 46, y: 20, width: 8, height: 14, fill: "#8a9396" }));
+    s.appendChild(svg("path", { d: "M30 34 h40 a8 8 0 0 1 8 8 v200 a14 14 0 0 1 -14 14 h-28 a14 14 0 0 1 -14 -14 v-200 a8 8 0 0 1 8 -8z", fill: "url(#" + id + ")" }));
+    s.appendChild(svg("rect", { x: 34, y: 52, width: 32, height: 6, rx: 3, fill: "#0e1112" }));
+    s.appendChild(svg("circle", { cx: 50, cy: 108, r: 12, fill: "none", stroke: "#6b7477", "stroke-width": 2.5 }));
+    s.appendChild(svg("rect", { x: 38, y: 150, width: 6, height: 40, rx: 3, fill: "#0e1112" }));
+    s.appendChild(svg("rect", { x: 56, y: 150, width: 6, height: 40, rx: 3, fill: "#0e1112" }));
+    s.appendChild(svg("rect", { x: 30, y: 206, width: 40, height: 10, rx: 3, fill: c, stroke: "#ffffff33" }));
+    s.appendChild(svg("circle", { cx: 50, cy: 230, r: 4, fill: "#c5ccce" }));
+    s.appendChild(svg("polygon", { points: "38,262 62,262 " + (50 + tip / 2) + ",296 " + (50 - tip / 2) + ",296", fill: c, stroke: "#ffffff55" }));
+    s.appendChild(svg("rect", { x: 50 - tip / 2, y: 296, width: tip, height: 9, rx: 2, fill: "#b89c46" }));
+    return s;
+  }
+  function dock() {
+    if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
+    var box = el("div", { class: "dock" });
+    state.tools.forEach(function (t) {
+      var f = state.filaments.filter(function (x) { return x.name === t.preset; })[0];
+      var slot = el("div", { class: "slot" + (ui.sel === t.index ? " sel" : ""), tabindex: 0, draggable: t.editable ? "true" : "false", role: "button",
+                             "aria-label": "Werkzeug T" + t.index + " wählen" },
+        el("div", { class: "plate", text: "PLATZ " + (t.index + 1) }), headSvg(t),
+        el("div", { class: "lab", text: "T" + t.index + " · " + fmt(t.nozzle) + " mm" }),
+        el("div", { class: "fil", text: f ? f.label : t.preset }),
+        el("span", { class: "dbadge" + (t.used ? " used" : ""), text: t.used ? "in Benutzung" : "nicht benutzt" }));
+      function pick() { ui.sel = t.index; ui.swapA = t.index; render(); }
+      slot.addEventListener("click", pick);
+      slot.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+      slot.addEventListener("dragstart", function (e) { ui.drag = t.index; try { e.dataTransfer.setData("text/plain", String(t.index)); } catch (x) {} });
+      slot.addEventListener("dragover", function (e) { if (ui.drag !== undefined && ui.drag !== t.index && t.editable) { e.preventDefault(); slot.classList.add("over"); } });
+      slot.addEventListener("dragleave", function () { slot.classList.remove("over"); });
+      slot.addEventListener("drop", function (e) {
+        e.preventDefault(); slot.classList.remove("over");
+        var a = ui.drag; ui.drag = undefined;
+        if (a === undefined || a === t.index) return;
+        ask("T" + a + " und T" + t.index + " tauschen?", "Die beiden Köpfe tauschen Filament, Spule und Düse. Objekte, Teile und Bemalung werden mit umnummeriert, der Druck sieht danach gleich aus. Rückgängig: noch einmal tauschen.",
+          function () { send("swap", { a: a, b: t.index, filament: true, nozzle: true, keep: true }); });
+      });
+      slot.addEventListener("dragend", function () { ui.drag = undefined; });
+      box.appendChild(slot);
+    });
+    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen." }));
+    return box;
+  }
+
   function renderTools() {
     var p = state.printer;
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
       p.d5x ? null : note("Gewählt ist nicht der D5X-TC. Wähle in „Vorbereiten“ den Drucker D5X-TC, um alle 8 Werkzeuge zu sehen.", "warn"),
-      el("div", { class: "grid" }, state.tools.map(toolCard)),
-      p.toolCount > 1 ? swapCard() : null);
+      dock(),
+      el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
   }
 
   // ---- purposes ----
