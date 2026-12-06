@@ -2,6 +2,7 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/Holes.hpp"
+#include "d5x/toolheads/Curves.hpp"
 
 #include "libslic3r/TriangleMesh.hpp"
 
@@ -37,6 +38,14 @@ int main(int argc, char **argv)
             bool first = true;
             for (const auto &h : D5X::Toolheads::find_holes(mesh.its)) {
                 std::printf("%s{\"pin\":%s,\"through\":%s,\"cx\":%.2f,\"cy\":%.2f,\"zmin\":%.2f,\"zmax\":%.2f,\"d\":%.2f,\"depth\":%.2f,\"thread\":%s,\"minor\":%.2f}", first ? "" : ",", h.pin ? "true" : "false", h.through ? "true" : "false", h.cx, h.cy, h.z_min, h.z_max, h.diameter, h.depth, h.thread ? "true" : "false", h.minor_diameter);
+                first = false;
+            }
+        }
+        std::printf("],\"curves\":[");
+        if (ok) {
+            bool first = true;
+            for (const auto &c : D5X::Toolheads::find_curves(mesh.its)) {
+                std::printf("%s{\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"zmin\":%.2f,\"zmax\":%.2f,\"area\":%.1f,\"flat\":%.1f}", first ? "" : ",", c.min_x, c.min_y, c.max_x, c.max_y, c.z_min, c.z_max, c.area, c.flattest_deg);
                 first = false;
             }
         }
