@@ -10,6 +10,21 @@
     { id: "K3", role: "Erste Schicht" }
   ];
   var TOOLS = [0, 1, 2, 3, 4, 5, 6, 7];
+  // machine calibration (06.12.2026): towers on top, nozzle on the bed, mesh. script = Klipper macro (d5x_calibrate.cfg)
+  var MACH = [
+    { id: "t1", title: "Turm 1 oben", help: "Wagen 1 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=1", button: "Antasten",
+      ask: "Turm 1 fährt allein zu seinem Endschalter oben. Bauraum frei?" },
+    { id: "t2", title: "Turm 2 oben", help: "Wagen 2 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=2", button: "Antasten",
+      ask: "Turm 2 fährt allein zu seinem Endschalter oben. Bauraum frei?" },
+    { id: "t3", title: "Turm 3 oben", help: "Wagen 3 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=3", button: "Antasten",
+      ask: "Turm 3 fährt allein zu seinem Endschalter oben. Bauraum frei?" },
+    { id: "top", title: "Alle drei Türme oben", help: "Türme 1, 2, 3 einzeln, dann alle zusammen. Danach ist oben kalibriert.", script: "DX_CAL_TOP", button: "Oben kalibrieren",
+      ask: "Die Türme 1, 2 und 3 fahren nacheinander einzeln zum Endschalter oben, danach alle drei zusammen. Bauraum frei?" },
+    { id: "bed", title: "Düse auf dem Bett", help: "T0, Düse kalt: fünfmal in der Mitte aufsetzen. Das ist Z 0.", script: "DX_CAL_BED", button: "Aufsetzen",
+      ask: "Der Kopf holt T0 (kalt) und setzt die Düse fünfmal in der Bettmitte auf. Bett frei und leer?" },
+    { id: "mesh", title: "Bettnetz", help: "Einmal in der Mitte aufsetzen, dann das Netz messen.", script: "DX_CAL_MESH", button: "Netz messen",
+      ask: "Der Kopf setzt einmal in der Mitte auf und misst dann das Bettnetz. Bett frei und leer?" }
+  ];
 
   var api = null, root = null, ui = {}, state = null, isVisible = false, timer = 0, gen = 0;
   var S;
@@ -23,6 +38,7 @@
       camError: "",
       flowId: null, flow: null, flowBusy: false,
       selected: {},
+      mach: null,             // machine calibration started here: { id, error }
       run: null,              // measurement started here
       lines: [], remoteLines: false,
       last: {}                // time of the last poll per kind
@@ -98,6 +114,7 @@
     if (p === "printing") return "Während eines Drucks gesperrt.";
     if (p === "paused") return "Während eines pausierten Drucks gesperrt.";
     if (measuring()) return "Eine Werkzeugmessung läuft.";
+    if (machBusy()) return "Eine Maschinenkalibrierung läuft.";
     if (S.flow && S.flow.state === "running") return "Eine Kamerakalibrierung läuft.";
     return "";
   }
@@ -144,6 +161,30 @@
       el("div", { class: "dxc-title" }, el("h2", { text: "Alles kalibrieren" }), ui.sim),
       el("p", { class: "dxc-lead", text: "In dieser Reihenfolge vorgehen. Vor jeder Bewegung fragt die Seite nach." }),
       ui.block, steps));
+
+    // machine: towers on top, nozzle on the bed, mesh
+    ui.mach = {};
+    ui.machNote = el("div", { class: "dxc-note warn", role: "status" });
+    var machList = el("ol", { class: "dxc-order" });
+    MACH.forEach(function (m, i) {
+      var badge = el("span", { class: "dxc-badge", text: "–" });
+      var val = el("div", { class: "dxc-small", text: "" });
+      var go = button(m.button, "sm", function () { machRun(m); });
+      ui.mach[m.id] = { badge: badge, val: val, go: go };
+      machList.appendChild(el("li", { class: "dxc-card dxc-step" },
+        el("span", { class: "dxc-no", text: String(i + 1) }),
+        el("div", { class: "dxc-grow" }, el("strong", { text: m.title }), el("div", { class: "dxc-small", text: m.help }), val,
+          el("div", { class: "dxc-row" }, badge, go))));
+    });
+    ui.machAll = button("Alles nacheinander", "primary", function () {
+      machRun({ id: "all", title: "Maschine kalibrieren", script: "DX_CALIBRATE",
+                ask: "Erst die Türme oben (einzeln, dann zusammen), dann die Düse auf dem Bett, dann das Bettnetz. Das dauert einige Minuten. Bauraum und Bett frei?" });
+    });
+    ui.machHome = button("Referenzieren (G28)", "", home);
+    ui.machSection = el("section", null, el("h2", { text: "Maschine: oben, Düse, Bett" }),
+      el("p", { class: "dxc-lead", text: "Erst die drei Türme oben antasten, dann unten die Düse auf das Bett setzen und das Netz messen. Die Düse ist die Sonde (Wägezelle im INDX-Kopf), es ist keine zusätzliche Sonde nötig." }),
+      ui.machNote, el("div", { class: "dxc-row dxc-bar" }, ui.machHome, ui.machAll), machList);
+    root.appendChild(ui.machSection);
 
     // cameras
     ui.camNote = el("div", { class: "dxc-note warn" });
@@ -463,6 +504,78 @@
     });
   }
 
+  // ---- machine calibration ----
+  // what is known: the twin shows the object d5x_calibration, the real printer keeps the numbers in save_variables
+  function machState() {
+    var c = obj("d5x_calibration"), sv = obj("save_variables"), v = sv && sv.variables || {}, r = { towers: {}, running: false };
+    if (c) {
+      r.running = !!c.running; r.step = c.step || null; r.simulated = !!c.simulated;
+      ["1", "2", "3"].forEach(function (k) { if (c.towers && c.towers[k]) r.towers[k] = c.towers[k].offset_mm; });
+      r.top = c.top ? { ok: c.top.ok !== false, spread: c.top.spread_mm } : null;
+      r.bed = c.bed ? c.bed.z0_mm : null;
+      r.mesh = c.mesh ? c.mesh : null;
+      return r;
+    }
+    ["1", "2", "3"].forEach(function (k) { var x = v["d5x_tower_" + k + "_offset"]; if (x !== undefined) r.towers[k] = Number(x); });
+    r.top = Number(v.d5x_top_ok) === 1 ? { ok: true, spread: Number(v.d5x_top_spread) } : null;
+    r.bed = v.d5x_bed_z0 !== undefined ? Number(v.d5x_bed_z0) : null;
+    r.mesh = Number(v.d5x_mesh_ok) === 1 ? { points: null } : null;
+    return r;
+  }
+  function machBusy() { var m = machState(); return !!(S.mach && !S.mach.done) || m.running; }
+
+  function machRun(m) {
+    var why = measureBlocked();
+    if (!why && machBusy()) why = "Eine Kalibrierung läuft.";
+    if (why) { api.toast("error", why); return; }
+    var g = gen;
+    Promise.resolve(api.confirm(m.title, m.ask, "Starten")).then(function (yes) {
+      if (!yes || g !== gen) return;
+      var again = measureBlocked();
+      if (again) { api.toast("error", again); return; }
+      var run = S.mach = { id: m.id, title: m.title, done: false, error: "" };
+      render();
+      request("POST", "/printer/gcode/script", { script: m.script }, 900000).then(function (a) {
+        if (S.mach !== run) return;
+        run.done = true;
+        if (!a.ok) { run.error = failure(a); api.toast("error", m.title + ": " + run.error); }
+        loadObjects(); render();
+      });
+    });
+  }
+
+  function renderMachine(why) {
+    var m = machState(), busy = machBusy(), run = S.mach;
+    var blockedWhy = why || (notHomed() ? "Erst referenzieren (G28)." : "");
+    var note = "";
+    if (busy) note = "Läuft: " + (run && !run.done ? run.title : stepName(m.step)) + ".";
+    else if (run && run.error) note = run.title + " fehlgeschlagen: " + run.error;
+    else if (!why && notHomed()) note = "Erst referenzieren (G28), dann kalibrieren.";
+    show(ui.machNote, !!note); text(ui.machNote, note);
+    function set(id, done, label, value) {
+      var u = ui.mach[id];
+      text(u.badge, label); cls(u.badge, "dxc-badge" + (done === true ? " ok" : done === false ? " err" : ""));
+      text(u.val, value || "");
+      off(u.go, !!blockedWhy || busy, blockedWhy || (busy ? "Eine Kalibrierung läuft." : ""));
+    }
+    ["1", "2", "3"].forEach(function (k) {
+      var x = m.towers[k];
+      set("t" + k, x === undefined ? null : true, x === undefined ? "offen" : "angetastet", x === undefined ? "" : "Abstand zur Referenz " + num(x, 3) + " mm");
+    });
+    set("top", m.top ? m.top.ok : null, m.top ? (m.top.ok ? "oben kalibriert" : "Türme weichen ab") : "offen",
+      m.top && typeof m.top.spread === "number" && isFinite(m.top.spread) ? "Unterschied der Türme " + num(m.top.spread, 3) + " mm" : "");
+    set("bed", m.bed === null || m.bed === undefined ? null : true, m.bed === null || m.bed === undefined ? "offen" : "Z 0 gesetzt",
+      m.bed === null || m.bed === undefined ? "" : "Betthöhe " + num(m.bed, 3) + " mm");
+    set("mesh", m.mesh ? true : null, m.mesh ? "gemessen" : "offen",
+      m.mesh && m.mesh.points ? m.mesh.points + " Punkte, " + num(m.mesh.min_mm, 2) + " bis " + num(m.mesh.max_mm, 2) + " mm" : "");
+    off(ui.machAll, !!blockedWhy || busy, blockedWhy || (busy ? "Eine Kalibrierung läuft." : ""));
+    off(ui.machHome, !!why || busy, why || "");
+  }
+  function stepName(id) {
+    var f = MACH.filter(function (x) { return x.id === id; })[0];
+    return f ? f.title : "Kalibrierung";
+  }
+
   function loadLog(last) {
     S.last.log = Date.now();
     var run = S.run;
@@ -499,7 +612,7 @@
   function loadObjects() {
     S.last.obj = Date.now();
     var want = {}, st = state && state.status || {}, n = 0;
-    ["save_variables", "d5x_tool_offsets", "print_stats", "d5x_kinematics", "toolhead"].forEach(function (k) { if (!st[k]) { want[k] = null; n++; } });
+    ["save_variables", "d5x_tool_offsets", "d5x_calibration", "print_stats", "d5x_kinematics", "toolhead"].forEach(function (k) { if (!st[k]) { want[k] = null; n++; } });
     if (!n) return;
     request("POST", "/printer/objects/query", { objects: want }).then(function (r) {
       var res = result(r), s = res && res.status;
@@ -524,6 +637,7 @@
     if (!api || !state) return;
     var running = S.run && !S.run.done;
     if (!connected()) return;
+    if (S.mach && !S.mach.done && due("obj", 1500)) loadObjects();
     // a measurement started here is followed even while another section is open
     if (!isVisible && !running) return;
     if (running && due("log", 1400)) loadLog();
@@ -543,6 +657,7 @@
     show(ui.sim, simulated());
     show(ui.block, !!why);
     text(ui.block, why ? why + " Aktionen, die den Drucker bewegen, sind gesperrt." : "");
+    renderMachine(why);
     renderCameras();
     renderFlow();
     renderTools(why);
