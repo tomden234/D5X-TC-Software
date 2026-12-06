@@ -5,6 +5,7 @@
 add_library(d5x_toolheads STATIC
     DetailAnalysis.hpp  DetailAnalysis.cpp
     Proposals.hpp       Proposals.cpp
+    Relief.hpp          Relief.cpp
     SpoolCheck.hpp      SpoolCheck.cpp
     SpoolStore.hpp      SpoolStore.cpp
     ToolSwap.hpp        ToolSwap.cpp

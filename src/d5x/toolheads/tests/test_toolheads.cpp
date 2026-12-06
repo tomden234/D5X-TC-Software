@@ -4,6 +4,7 @@
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
 #include "d5x/toolheads/Proposals.hpp"
+#include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/SpoolCheck.hpp"
 #include "d5x/toolheads/SpoolStore.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
@@ -256,4 +257,29 @@ TEST_CASE("swapping project filament data", "[toolheads]")
           std::vector<double>{0, 32, 31, 23, 0, 21, 13, 12, 0});
     CHECK(swapped(1, 1, 3) == 3);
     CHECK(swapped(2, 1, 3) == 2);
+}
+
+TEST_CASE("relief detection finds embossed text and a logo on a plinth", "[d5x][toolheads][relief]")
+{
+    indexed_triangle_set plate = box(60., 40., 5.);
+    auto add = [&](double x, double y, double w, double d, double h) {
+        indexed_triangle_set b = box(w, d, h, 5.);
+        for (auto &v : b.vertices) { v.x() += float(x); v.y() += float(y); }
+        its_merge(plate, b);
+    };
+    for (int i = 0; i < 4; ++i)   // four letters, 2 mm strokes
+        add(5. + 5. * i, 8., 2., 6., 1.);
+    add(36., 12., 15., 15., 1.);   // a logo
+    const auto found = find_reliefs(plate);
+    REQUIRE(found.size() == 2);
+    int text = 0, logo = 0;
+    for (const auto &f : found) {
+        CHECK(!f.engraved);
+        CHECK(f.height == Approx(1.).margin(0.05));
+        (f.kind == ReliefKind::Text ? text : logo)++;
+        if (f.kind == ReliefKind::Text) { CHECK(f.patches == 4); CHECK(f.detail_mm == Approx(2.).margin(0.05)); }
+    }
+    CHECK(text == 1);
+    CHECK(logo == 1);
+    CHECK(find_reliefs(box(30., 30., 5.)).empty());
 }

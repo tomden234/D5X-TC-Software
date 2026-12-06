@@ -1,0 +1,157 @@
+// D5XSlicer (D5X-TC) - toolheads: relief detection, see Relief.hpp.
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "Relief.hpp"
+
+#include "libslic3r/Point.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numeric>
+
+namespace Slic3r { namespace D5X { namespace Toolheads {
+
+namespace {
+
+struct Patch
+{
+    double min_x = 1e30, min_y = 1e30, max_x = -1e30, max_y = -1e30, z = 0., area = 0.;
+    bool   used = false;
+    double width() const { return std::min(max_x - min_x, max_y - min_y); }
+    double box_area() const { return (max_x - min_x) * (max_y - min_y); }
+    bool   inside(const Patch &o, double m = 1e-3) const
+    {
+        return min_x >= o.min_x - m && max_x <= o.max_x + m && min_y >= o.min_y - m && max_y <= o.max_y + m;
+    }
+};
+
+struct Dsu
+{
+    std::vector<int> p;
+    explicit Dsu(size_t n) : p(n) { std::iota(p.begin(), p.end(), 0); }
+    int  find(int a) { while (p[a] != a) a = p[a] = p[p[a]]; return a; }
+    void join(int a, int b) { p[find(a)] = find(b); }
+};
+
+} // namespace
+
+std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const ReliefOptions &opt)
+{
+    std::vector<ReliefFeature> out;
+    const size_t               nf = mesh.indices.size();
+    if (nf == 0)
+        return out;
+
+    // upward facing faces, joined where they share an edge and have the same height
+    std::vector<char>   up(nf, 0);
+    std::vector<double> area(nf, 0.), zf(nf, 0.);
+    for (size_t i = 0; i < nf; ++i) {
+        const auto &t = mesh.indices[i];
+        const Vec3d a = mesh.vertices[t[0]].cast<double>(), b = mesh.vertices[t[1]].cast<double>(), c = mesh.vertices[t[2]].cast<double>();
+        const Vec3d cr = (b - a).cross(c - a);
+        const double len = cr.norm();
+        if (!(len > 1e-12))
+            continue;
+        if (cr.z() / len > 0.98) {
+            up[i]   = 1;
+            area[i] = 0.5 * len;
+            zf[i]   = (a.z() + b.z() + c.z()) / 3.;
+        }
+    }
+    Dsu                                   dsu(nf);
+    std::map<std::pair<int, int>, int>    edge_owner;
+    for (size_t i = 0; i < nf; ++i) {
+        if (!up[i])
+            continue;
+        const auto &t = mesh.indices[i];
+        for (int e = 0; e < 3; ++e) {
+            int u = t[e], v = t[(e + 1) % 3];
+            if (u > v)
+                std::swap(u, v);
+            auto it = edge_owner.find({u, v});
+            if (it == edge_owner.end())
+                edge_owner[{u, v}] = int(i);
+            else if (std::abs(zf[i] - zf[size_t(it->second)]) < 0.02)
+                dsu.join(int(i), it->second);
+        }
+    }
+    std::map<int, Patch> by_root;
+    for (size_t i = 0; i < nf; ++i) {
+        if (!up[i])
+            continue;
+        Patch &p = by_root[dsu.find(int(i))];
+        for (int k = 0; k < 3; ++k) {
+            const Vec3f &v = mesh.vertices[mesh.indices[i][k]];
+            p.min_x = std::min(p.min_x, double(v.x())); p.max_x = std::max(p.max_x, double(v.x()));
+            p.min_y = std::min(p.min_y, double(v.y())); p.max_y = std::max(p.max_y, double(v.y()));
+        }
+        p.z = zf[i];
+        p.area += area[i];
+    }
+    std::vector<Patch> patches;
+    for (auto &kv : by_root)
+        patches.push_back(kv.second);
+
+    // each small patch whose box lies inside a bigger one at another height is a relief patch
+    struct Hit { Patch p; double h; bool engraved; };
+    std::vector<Hit> hits;
+    for (const Patch &c : patches) {
+        if (c.area < opt.min_patch_mm2)
+            continue;
+        const Patch *base = nullptr;
+        for (const Patch &b : patches) {
+            if (&b == &c || b.area < c.area * 1.0 / opt.max_area_share || !c.inside(b))
+                continue;
+            const double h = std::abs(c.z - b.z);
+            if (h < opt.min_height_mm || h > opt.max_height_mm)
+                continue;
+            if (!base || h < std::abs(c.z - base->z)) // the nearest surface around it
+                base = &b;
+        }
+        if (base)
+            hits.push_back({c, std::abs(c.z - base->z), c.z < base->z});
+    }
+
+    // group neighbouring patches of the same kind and height
+    std::vector<char> done(hits.size(), 0);
+    for (size_t i = 0; i < hits.size(); ++i) {
+        if (done[i])
+            continue;
+        std::vector<size_t> group{i};
+        done[i] = 1;
+        for (size_t g = 0; g < group.size(); ++g)
+            for (size_t j = 0; j < hits.size(); ++j) {
+                if (done[j] || hits[j].engraved != hits[i].engraved || std::abs(hits[j].h - hits[i].h) > 0.3)
+                    continue;
+                const Patch &a = hits[group[g]].p, &b = hits[j].p;
+                const double reach = 1.5 * std::min(std::max(a.max_x - a.min_x, a.max_y - a.min_y), std::max(b.max_x - b.min_x, b.max_y - b.min_y)); // by the smaller one: a big logo does not swallow a letter
+                const double dx = std::max({0., a.min_x - b.max_x, b.min_x - a.max_x});
+                const double dy = std::max({0., a.min_y - b.max_y, b.min_y - a.max_y});
+                if (std::hypot(dx, dy) <= reach) {
+                    done[j] = 1;
+                    group.push_back(j);
+                }
+            }
+        ReliefFeature f;
+        f.engraved = hits[i].engraved;
+        f.min_x = f.min_y = 1e30;
+        f.max_x = f.max_y = -1e30;
+        f.detail_mm = 1e30;
+        double h = 0.;
+        for (size_t k : group) {
+            const Patch &p = hits[k].p;
+            f.min_x = std::min(f.min_x, p.min_x); f.max_x = std::max(f.max_x, p.max_x);
+            f.min_y = std::min(f.min_y, p.min_y); f.max_y = std::max(f.max_y, p.max_y);
+            f.detail_mm = std::min(f.detail_mm, p.width());
+            f.z = std::max(f.z, p.z);
+            h += hits[k].h;
+        }
+        f.height  = h / double(group.size());
+        f.patches = int(group.size());
+        f.kind    = group.size() >= 3 ? ReliefKind::Text : ReliefKind::Logo;
+        out.push_back(f);
+    }
+    return out;
+}
+
+}}} // namespace Slic3r::D5X::Toolheads
