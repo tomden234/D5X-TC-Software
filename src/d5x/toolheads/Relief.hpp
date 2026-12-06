@@ -32,6 +32,10 @@ struct ReliefOptions
     double max_height_mm = 4.;
     double max_area_share = 0.5; // a patch bigger than this share of the surface around it is no relief
     double min_patch_mm2 = 0.5;  // smaller patches are noise
+    double max_box_share = 0.3;  // a feature as big as this share of the part's footprint is a step or rim
+    double min_detail_mm = 0.35; // thinner strokes are mesh noise
+    int    max_features  = 40;   // more findings on one part are a pattern (lithophane, texture)
+    int    max_patches   = 120;  // more patches in one group are a pattern or noise
 };
 
 std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const ReliefOptions &options = {});

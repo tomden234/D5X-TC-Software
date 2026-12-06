@@ -44,6 +44,13 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
     if (nf == 0)
         return out;
 
+    double mlo_x = 1e30, mlo_y = 1e30, mhi_x = -1e30, mhi_y = -1e30;
+    for (const auto &v : mesh.vertices) {
+        mlo_x = std::min(mlo_x, double(v.x())); mhi_x = std::max(mhi_x, double(v.x()));
+        mlo_y = std::min(mlo_y, double(v.y())); mhi_y = std::max(mhi_y, double(v.y()));
+    }
+    const double mesh_box = std::max(1e-6, (mhi_x - mlo_x) * (mhi_y - mlo_y));
+
     // upward facing faces, joined where they share an edge and have the same height
     std::vector<char>   up(nf, 0);
     std::vector<double> area(nf, 0.), zf(nf, 0.);
@@ -175,10 +182,16 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         const double w = f.max_x - f.min_x, d = f.max_y - f.min_y, aspect = std::max(w, d) / std::max(1e-6, std::min(w, d));
         if (f.kind == ReliefKind::Logo && aspect >= 2. && aspect <= 8.) // letters that grew together form one patch
             f.kind = ReliefKind::Text;
+        if ((f.max_x - f.min_x) * (f.max_y - f.min_y) > opt.max_box_share * mesh_box) // as big as the part: a step or a rim, not a detail
+            continue;
+        if (f.detail_mm < opt.min_detail_mm || group.size() > size_t(opt.max_patches)) // noise of the mesh / a grid, not letters
+            continue;
         if (group.size() < 3 && aspect > 8.) // a long thin rib is geometry, not a logo or text
             continue;
         out.push_back(f);
     }
+    if (out.size() > size_t(opt.max_features)) // a lithophane or a texture: a pattern over the whole surface, not logos
+        out.clear();
     return out;
 }
 
