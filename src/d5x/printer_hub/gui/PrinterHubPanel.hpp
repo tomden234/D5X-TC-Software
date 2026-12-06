@@ -8,6 +8,7 @@
 // file and the connection settings stay native windows, opened by the page.
 #pragma once
 
+#include <map>
 #include "HubConnection.hpp"
 #include "d5x/printer_hub/HubBridge.hpp"
 
@@ -106,6 +107,11 @@ void add_printer_hub_tab(::Notebook *book);
 
 // D5X hook (Plater::send_gcode_legacy, AP13): false = the user stops because the waste bin is too full.
 bool confirm_station_bin(const std::string &gcode_path);
+
+// D5X hook (Plater::send_gcode_legacy and "Print file"): false = the user stops because a spool is too small.
+// used_g: filament of the print per tool, host: print_host of the printer preset (may be empty).
+bool confirm_spools(const std::map<int, double> &used_g, const std::string &host, const std::string &api_key);
+bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::string &api_key);
 
 } // namespace gui
 } // namespace hub

@@ -4,6 +4,7 @@
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
 #include "d5x/toolheads/Proposals.hpp"
+#include "d5x/toolheads/SpoolCheck.hpp"
 #include "d5x/toolheads/SpoolStore.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
 
@@ -163,6 +164,49 @@ TEST_CASE("spool bookkeeping", "[toolheads]")
     CHECK_FALSE(copy.from_json("not json"));
     CHECK_FALSE(copy.from_json("{\"version\":2}"));
     CHECK(copy.spool(4).remaining_g == Approx(500.));
+}
+
+TEST_CASE("is there enough on every spool", "[toolheads]")
+{
+    SpoolStore store;
+    store.set(0, 500., 1000.);
+    store.set(1, 52., 1000.);
+    store.set(2, 10., 1000.);
+    const std::map<int, double> need{{0, 120.}, {1, 50.}, {2, 30.}, {3, 4.}, {4, 0.}};
+
+    SpoolMap spools = spools_from_store(store, need);
+    auto     v      = check_spools(need, spools);
+    REQUIRE(v.size() == 4); // T4 is not used
+    CHECK(v[0].state == SpoolVerdict::State::enough);
+    CHECK(v[1].state == SpoolVerdict::State::tight);
+    CHECK(v[2].state == SpoolVerdict::State::too_little);
+    CHECK(v[3].state == SpoolVerdict::State::unknown);
+    CHECK(spools_need_warning(v));
+    CHECK_FALSE(spools_need_warning(check_spools({{3, 4.}}, spools)));
+
+    // another filament management writes a file, Spoolman has the last word
+    merge_spool_file(spools, R"({"tools": {"2": {"remaining_g": 800}, "3": {"remaining_g": -1}, "x": {"remaining_g": 5}}})");
+    merge_spool_file(spools, "not json");
+    v = check_spools(need, spools);
+    CHECK(v[2].state == SpoolVerdict::State::enough);
+    CHECK(v[2].source == "file");
+    CHECK(v[3].state == SpoolVerdict::State::unknown);
+
+    const auto ids = parse_tool_spool_ids(
+        R"({"result": {"status": {"gcode_macro T0": {"spool_id": 7}, "gcode_macro T1": {"spool_id": null}, "gcode_macro T2": {}, "toolhead": {}}}})");
+    REQUIRE(ids.size() == 1);
+    CHECK(ids.at(0) == 7);
+    CHECK(parse_tool_spool_ids("[]").empty());
+    CHECK(parse_spoolman_remaining(R"({"result": {"id": 7, "remaining_weight": 311.5}})") == Approx(311.5));
+    CHECK(parse_spoolman_remaining(R"({"result": {"response": {"remaining_weight": 12}, "error": null}})") == Approx(12.));
+    CHECK(parse_spoolman_remaining(R"({"result": {"response": null, "error": {"status_code": 404}}})") < 0.);
+    CHECK(parse_spoolman_remaining("") < 0.);
+
+    const auto used = parse_used_grams("G1 X0\n; filament used [g] = 12.50, 0.00, 3.25\n; total filament used [g] = 15.75\n");
+    REQUIRE(used.size() == 2);
+    CHECK(used.at(0) == Approx(12.5));
+    CHECK(used.at(2) == Approx(3.25));
+    CHECK(parse_used_grams("G1 X0\n").empty());
 }
 
 TEST_CASE("remaining filament from the spool rotation", "[toolheads]")

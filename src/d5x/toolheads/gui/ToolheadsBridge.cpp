@@ -3,6 +3,7 @@
 #include "ToolheadsBridge.hpp"
 #include "SpoolBooking.hpp"
 
+#include "d5x/color/PaintingBridge.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
 
 #include "libslic3r/AppConfig.hpp"
@@ -174,6 +175,13 @@ int instance_on_plate(PartPlate *plate, size_t object_idx)
     return -1;
 }
 
+// A single number of the printer settings, null when the printer has none.
+const double *full_float(const char *key)
+{
+    const auto *o = bundle().printers.get_edited_preset().config.option<ConfigOptionFloat>(key);
+    return o == nullptr ? nullptr : &o->value;
+}
+
 // Filament use of the sliced current plate in grams, per filament index. Empty when not sliced.
 std::map<int, double> planned_grams() { return plate_grams(plater().get_partplate_list().get_curr_plate_index()); }
 
@@ -302,6 +310,53 @@ std::string ToolheadsBridge::model_signature() const
     for (int t = 0; t < tool_count(); ++t)
         s << '/' << number(nozzle_of(t));
     return s.str();
+}
+
+std::string ToolheadsBridge::auto_key() const
+{
+    constexpr size_t MAX_TRIANGLES = 2000000; // the analysis runs in the UI thread
+    if (!ready() || wxGetApp().app_config->get("d5x_auto_detail") == "0")
+        return {};
+    const auto *model_name = bundle().printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
+    if (model_name == nullptr || model_name->value.rfind("D5X", 0) != 0)
+        return {};
+    PartPlate         *plate = current_plate();
+    const Model       &model = wxGetApp().model();
+    std::ostringstream s;
+    size_t             triangles = 0;
+    for (size_t i = 0; i < model.objects.size(); ++i) {
+        const ModelObject *o    = model.objects[i];
+        const int          inst = instance_on_plate(plate, i);
+        if (inst < 0)
+            continue;
+        const auto &m = o->instances[size_t(inst)]->get_matrix().matrix();
+        for (const ModelVolume *v : o->volumes) {
+            if (!v->is_model_part())
+                continue;
+            triangles += v->mesh().its.indices.size();
+            s << '|' << v->id().id << ':' << v->mesh().its.indices.size();
+        }
+        // size only: turning or moving a model does not ask again
+        for (int c = 0; c < 3; ++c)
+            s << ',' << std::lround(m.template block<3, 1>(0, c).norm() * 1000.);
+    }
+    return triangles > MAX_TRIANGLES ? std::string() : s.str();
+}
+
+ToolheadsBridge::AutoResult ToolheadsBridge::auto_analyse()
+{
+    AutoResult out;
+    analyse(1);
+    if (!m_analysed)
+        return out;
+    for (const Proposal &p : m_proposals) {
+        const bool fine = p.kind == ProposalKind::FinePart || p.kind == ProposalKind::FineWalls || p.kind == ProposalKind::NoFineNozzle;
+        if (!p.applicable() && !fine)
+            continue;
+        ++out.proposals;
+        out.fine_details = out.fine_details || fine;
+    }
+    return out;
 }
 
 std::string ToolheadsBridge::current_booking() const
@@ -456,6 +511,8 @@ json ToolheadsBridge::state()
             total += g;
         s["history"].push_back({{"label", b.label}, {"grams", total}});
     }
+    s["autoDetail"] = wxGetApp().app_config->get("d5x_auto_detail") != "0";
+    s["colour"]   = colour_state();
     s["estimate"] = m_estimate;
     s["message"]  = m_message;
     return s;
@@ -500,7 +557,9 @@ void ToolheadsBridge::handle(const json &m)
                 save_spools();
                 notify("booking_undone");
             }
-        } else if (cmd == "spool_estimate")
+        } else if (cmd == "colour_estimate")
+            colour_estimate();
+        else if (cmd == "spool_estimate")
             spool_estimate(m);
         else if (cmd == "analyse")
             analyse(m.value("sensitivity", 1));
@@ -671,6 +730,11 @@ void ToolheadsBridge::set_role(const std::string &key, int tool)
 
 void ToolheadsBridge::set_option(const std::string &key, const std::string &value)
 {
+    if (key == "auto_detail") { // an option of the program, not of the print
+        wxGetApp().app_config->set("d5x_auto_detail", value == "0" ? "0" : "1");
+        wxGetApp().app_config->save();
+        return;
+    }
     static const std::set<std::string> allowed = {"enable_support",            "infill_combination",
                                                   "support_top_z_distance",    "support_bottom_z_distance",
                                                   "support_interface_spacing", "layer_height"};
@@ -866,6 +930,80 @@ void ToolheadsBridge::book_plate(bool again)
     m_booked.insert(signature);
     save_spools();
     notify("booked");
+}
+
+// What the plate is made of: exact figures once it is sliced, else the estimate asked for with colour_estimate().
+json ToolheadsBridge::colour_state() const
+{
+    json out = {{"sliced", nullptr}, {"estimate", nullptr}};
+    PartPlate *plate = current_plate();
+    if (plate != nullptr && plate->is_slice_result_valid() && plate->get_slice_result() != nullptr) {
+        const GCodeProcessorResult &result = *plate->get_slice_result();
+        const auto                 &stat   = result.print_statistics;
+        auto grams = [&result](const std::map<size_t, double> &volumes, size_t id) {
+            const auto it = volumes.find(id);
+            return it == volumes.end() || id >= result.filament_densities.size() ? 0. : it->second * 0.001 * double(result.filament_densities[id]);
+        };
+        json tools = json::array();
+        for (const auto &[id, volume] : stat.total_volumes_per_extruder)
+            tools.push_back({{"tool", int(id)},
+                             {"grams", grams(stat.total_volumes_per_extruder, id)},
+                             {"tower", grams(stat.wipe_tower_volumes_per_extruder, id)}});
+        const auto  *change_time = full_float("machine_tool_change_time");
+        const int    changes     = int(stat.total_filament_changes);
+        out["sliced"] = {{"tools", tools}, {"changes", changes}, {"seconds", changes * (change_time != nullptr ? *change_time : 0.)}};
+    }
+    if (!m_colour.is_null()) {
+        out["estimate"]          = m_colour;
+        out["estimate"]["stale"] = model_signature() != m_colour_signature;
+    }
+    return out;
+}
+
+void ToolheadsBridge::colour_estimate()
+{
+    m_colour = nullptr;
+    const Model &model = wxGetApp().model();
+    PartPlate   *plate = current_plate();
+    std::vector<const ModelObject *> objects;
+    for (size_t i = 0; i < model.objects.size(); ++i)
+        if (instance_on_plate(plate, i) >= 0)
+            objects.push_back(model.objects[i]);
+    if (objects.empty())
+        return notify("nothing_to_analyse", "error");
+
+    wxBusyCursor busy;
+    const Color::PaintedScene scene = Color::extract_painting(objects);
+    if (scene.mesh.face_count() == 0)
+        return notify("nothing_to_analyse", "error");
+    const Color::MeshTopology topo = Color::build_topology(scene.mesh);
+
+    Color::LayerSpec layers;
+    layers.layer_height       = float_of(print_config(), "layer_height");
+    layers.first_layer_height = float_of(print_config(), "initial_layer_print_height");
+    Color::PresenceOptions presence;
+    presence.base_label = scene.base_labels.empty() ? -1 : scene.base_labels.front();
+    Color::CostModel cost;
+    if (const double *t = full_float("machine_tool_change_time"); t != nullptr && *t > 0.)
+        cost.change_time_s = *t;
+    const Color::ChangeStats stats = Color::estimate_changes(scene.mesh, topo, scene.mesh.labels, layers, presence, cost);
+
+    std::map<int, double> area;
+    double                total = 0.;
+    for (size_t f = 0; f < scene.mesh.face_count(); ++f)
+        if (scene.mesh.labels[f] > 0) {
+            area[scene.mesh.labels[f]] += topo.area[f];
+            total += topo.area[f];
+        }
+    json tools = json::array();
+    for (const auto &[label, a] : area)
+        tools.push_back({{"tool", label - 1}, {"share", total > 0. ? a / total : 0.}});
+    m_colour = {{"tools", tools},
+                {"changes", stats.total_changes},
+                {"seconds", stats.time_s},
+                {"primeG", stats.prime_g},
+                {"maxPerLayer", stats.max_tools_in_layer}};
+    m_colour_signature = model_signature();
 }
 
 void ToolheadsBridge::spool_estimate(const json &m)

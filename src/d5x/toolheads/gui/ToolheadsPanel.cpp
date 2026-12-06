@@ -6,7 +6,10 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Notebook.hpp"
+#include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/WebView.hpp"
 
 #include <boost/filesystem/path.hpp>
@@ -29,9 +32,50 @@ ToolheadsPanel::ToolheadsPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_
 
 ToolheadsPanel::~ToolheadsPanel() { m_timer.Stop(); }
 
+void ToolheadsPanel::auto_detect()
+{
+    if (!m_bridge)
+        m_bridge = std::make_unique<ToolheadsBridge>();
+    const std::string key = m_bridge->auto_key();
+    if (key.empty())
+        return;
+    if (key != m_auto_seen) { // wait until the plate stays like this for a moment
+        m_auto_seen = key;
+        return;
+    }
+    if (key == m_auto_done)
+        return;
+    m_auto_done = key;
+    const ToolheadsBridge::AutoResult found = m_bridge->auto_analyse();
+    GUI::Plater *plater = GUI::wxGetApp().plater();
+    if (found.proposals == 0 || plater == nullptr || plater->get_notification_manager() == nullptr)
+        return;
+    const wxString text = wxString::Format(found.fine_details ? _L("Detail detection: fine details found. Suggestions for nozzles and supports: %d.") :
+                                                                _L("Detail detection: suggestions for nozzles and supports: %d."),
+                                           found.proposals);
+    plater->get_notification_manager()->push_notification(GUI::NotificationType::CustomNotification,
+                                                          GUI::NotificationManager::NotificationLevel::HintNotificationLevel,
+                                                          text.utf8_string(), _u8L("Show suggestions"), [](wxEvtHandler *) {
+                                                              GUI::wxGetApp().CallAfter([] {
+                                                                  if (GUI::wxGetApp().mainframe != nullptr)
+                                                                      GUI::wxGetApp().mainframe->select_tab(wxString(ToolheadsPanel::TAB_ID));
+                                                              });
+                                                              return true;
+                                                          });
+}
+
 void ToolheadsPanel::on_tick()
 {
-    if (!IsShownOnScreen() || GUI::wxGetApp().is_recreating_gui())
+    if (GUI::wxGetApp().is_recreating_gui())
+        return;
+    if (++m_ticks % 4 == 0) { // every two seconds
+        try {
+            auto_detect();
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(error) << "D5X detail detection: " << e.what();
+        }
+    }
+    if (!IsShownOnScreen())
         return;
     if (m_view == nullptr)
         create_view(); // built on the first visit, not at start-up
@@ -45,7 +89,8 @@ void ToolheadsPanel::create_view()
     m_view             = WebView::CreateWebView(this, url);
     if (m_view == nullptr)
         return;
-    m_bridge = std::make_unique<ToolheadsBridge>();
+    if (!m_bridge)
+        m_bridge = std::make_unique<ToolheadsBridge>();
     m_view->Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &ToolheadsPanel::on_script_message, this);
     GetSizer()->Add(m_view, 1, wxEXPAND);
     Layout();

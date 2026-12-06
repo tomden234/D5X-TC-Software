@@ -21125,6 +21125,11 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         if (d5x_plate != nullptr && d5x_plate->get_slice_result() != nullptr &&
             !Slic3r::D5X::hub::gui::confirm_station_bin(d5x_plate->get_slice_result()->filename))
             return;
+        // D5X: warn when a spool does not have enough filament for this plate
+        if (!Slic3r::D5X::hub::gui::confirm_spools_of_plate(plate_idx == PLATE_CURRENT_IDX ? get_partplate_list().get_curr_plate_index() : plate_idx,
+                                                            physical_printer_config->opt_string("print_host"),
+                                                            physical_printer_config->opt_string("printhost_apikey")))
+            return;
     }
 #endif
 

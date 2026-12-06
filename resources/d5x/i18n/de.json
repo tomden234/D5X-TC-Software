@@ -1,4 +1,7 @@
 {
+  "Detail detection: fine details found. Suggestions for nozzles and supports: %d.": "Detailerkennung: feine Details gefunden. Vorschläge für Düsen und Stützen: %d.",
+  "Detail detection: suggestions for nozzles and supports: %d.": "Detailerkennung: Vorschläge für Düsen und Stützen: %d.",
+  "Show suggestions": "Vorschläge ansehen",
   "Tool changes per layer (max %d)": "Werkzeugwechsel je Schicht (höchstens %d)",
   "D5X colour tools": "D5X-Farbwerkzeuge",
   "Reduce model colours to the tools, merge colour islands, mixed colours": "Modellfarben auf die Werkzeuge reduzieren, Farbinseln zusammenfassen, Mischfarben",

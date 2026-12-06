@@ -36,12 +36,15 @@ private:
     void on_script_message(wxWebViewEvent &event);
     void handle(const std::string &text);
     void push_state();
+    void auto_detect(); // new or resized models on the plate: look for fine details and say so
 
     wxTimer                          m_timer;
     wxWebView                       *m_view = nullptr;
     std::unique_ptr<ToolheadsBridge> m_bridge;
     std::string                      m_last_state;
     bool                             m_page_ready = false;
+    unsigned                         m_ticks      = 0;
+    std::string                      m_auto_seen, m_auto_done;
 };
 
 // Inserts the tab at `position` (right after "Prepare"). Does nothing when it exists already.

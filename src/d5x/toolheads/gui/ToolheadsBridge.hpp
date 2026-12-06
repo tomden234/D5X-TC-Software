@@ -26,6 +26,16 @@ public:
     // One message of the page: {"cmd": "...", ...}. Problems are reported in the next state.
     void handle(const nlohmann::json &message);
 
+    // Automatic detail detection: what lies on the current plate ("" = nothing to look at, or the tab is
+    // switched off for this printer or in the options), and the analysis of it.
+    std::string auto_key() const;
+    struct AutoResult
+    {
+        int  proposals    = 0;
+        bool fine_details = false;
+    };
+    AutoResult auto_analyse();
+
 private:
     struct AnalysedPart
     {
@@ -46,6 +56,8 @@ private:
     void analyse(int sensitivity);
     void apply_proposals(int index); // -1: all that are still open
     void book_plate(bool again);
+    void colour_estimate(); // colour distribution and tool changes of the plate before slicing
+    nlohmann::json colour_state() const;
     void spool_estimate(const nlohmann::json &message);
 
     std::string model_signature() const;
@@ -60,6 +72,8 @@ private:
     std::string               m_analysis_signature;
     std::set<std::string>    &m_booked; // slice results already taken off the spools
     nlohmann::json            m_estimate;
+    nlohmann::json            m_colour; // result of colour_estimate()
+    std::string               m_colour_signature;
     nlohmann::json            m_message;
     int                       m_message_id = 0;
 };

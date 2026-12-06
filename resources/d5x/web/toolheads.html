@@ -94,7 +94,7 @@ td:first-child{overflow-wrap:anywhere}
 </head>
 <body>
 <nav>
-  <a data-go="tools">Werkzeuge</a><a data-go="purpose">Zwecke</a><a data-go="parts">Teile</a><a data-go="detail">Detailerkennung</a><a data-go="spools">Spulen</a>
+  <a data-go="tools">Werkzeuge</a><a data-go="purpose">Zwecke</a><a data-go="parts">Teile</a><a data-go="detail">Detailerkennung</a><a data-go="colour">Farbverteilung</a><a data-go="spools">Spulen</a>
   <div class="printer" id="printer"></div>
 </nav>
 <main>
@@ -103,6 +103,7 @@ td:first-child{overflow-wrap:anywhere}
   <section id="purpose"></section>
   <section id="parts"></section>
   <section id="detail"></section>
+  <section id="colour"></section>
   <section id="spools"></section>
 </main>
 <div id="toast" role="status"></div>
@@ -462,7 +463,10 @@ td:first-child{overflow-wrap:anywhere}
     var bar = el("div", { class: "row" },
       el("div", { style: "flex:0 1 260px;min-width:180px" },
         select([[0, "Nur deutliche Fälle"], [1, "Normal"], [2, "Auch kleine Details"]], ui.sensitivity, function (v) { ui.sensitivity = Number(v); })),
-      button("Aktuelle Platte analysieren", "primary", function () { send("analyse", { sensitivity: ui.sensitivity }); }, !state.objects.length));
+      button("Aktuelle Platte analysieren", "primary", function () { send("analyse", { sensitivity: ui.sensitivity }); }, !state.objects.length),
+      el("label", { class: "row", style: "gap:6px;margin:0" },
+        el("input", { type: "checkbox", style: "width:auto", checked: !!state.autoDetail, onchange: function (e) { send("set_option", { key: "auto_detail", value: e.target.checked ? "1" : "0" }); } }),
+        el("span", { text: "bei neuen Modellen automatisch" })));
     var box = el("div", {}, bar);
     if (a) {
       if (a.stale) box.appendChild(note("Modell, Platte oder Düsen haben sich geändert. Bitte neu analysieren.", "warn"));
@@ -493,6 +497,47 @@ td:first-child{overflow-wrap:anywhere}
     fill("detail", el("h2", { text: "Detailerkennung" }),
       el("p", { class: "lead", text: "Misst die waagrechten Wandbreiten der Modelle auf der aktuellen Platte und schlägt vor, welche Düse was drucken soll. Nichts wird ohne „Übernehmen“ geändert; Zuordnungen am Modell lassen sich mit Strg+Z zurücknehmen." }),
       box);
+  }
+
+  // ---- colour distribution and tool changes ----
+  function duration(s) {
+    var m = Math.round(s / 60);
+    return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  }
+  function shareRows(list, text) {
+    return list.map(function (x) {
+      var t = state.tools[x.tool] || {};
+      return el("div", { style: "display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0" },
+        el("b", { text: "T" + x.tool }),
+        el("div", { style: "height:14px;border-radius:7px;border:1px solid var(--border);overflow:hidden", title: (t.type || "") },
+          el("div", { style: "height:100%;width:" + Math.max(1, Math.round(x.share * 100)) + "%;background:" + (/^#[0-9a-f]{6}$/i.test(t.colour || "") ? t.colour : "#888888") })),
+        el("span", { class: "small", text: text(x) }));
+    });
+  }
+  function renderColour() {
+    var c = state.colour || {}, cards = el("div", { class: "two" });
+    var before = el("div", { class: "card" }, el("h3", { text: "Vor dem Slicen (Schätzung)" }));
+    var e = c.estimate;
+    if (e) {
+      if (e.stale) before.appendChild(note("Modell, Platte oder Düsen haben sich geändert. Bitte neu berechnen.", "warn"));
+      shareRows(e.tools, function (x) { return pct(x.share) + " der Fläche"; }).forEach(function (r) { before.appendChild(r); });
+      before.appendChild(el("div", { style: "margin-top:8px", text: "Etwa " + e.changes + " Werkzeugwechsel, rund " + duration(e.seconds) + " zusätzlich und " + fmt(e.primeG, 1) + " g an der Prime-Station. Höchstens " + e.maxPerLayer + " Werkzeuge in einer Schicht." }));
+    } else before.appendChild(el("div", { class: "small", text: "Rechnet aus Bemalung und Teilezuordnung, wie viel Fläche jede Farbe hat und wie oft gewechselt wird." }));
+    before.appendChild(el("div", { class: "row end" }, button("Berechnen", "primary", function () { send("colour_estimate"); }, !state.objects.length)));
+    var after = el("div", { class: "card" }, el("h3", { text: "Nach dem Slicen (genau)" }));
+    var s = c.sliced;
+    if (s) {
+      var sum = s.tools.reduce(function (a, x) { return a + x.grams; }, 0), tower = s.tools.reduce(function (a, x) { return a + x.tower; }, 0);
+      s.tools.forEach(function (x) { x.share = sum > 0 ? x.grams / sum : 0; });
+      shareRows(s.tools, function (x) { return fmt(x.grams, 1) + " g" + (x.tower > 0.05 ? " (Turm " + fmt(x.tower, 1) + " g)" : ""); }).forEach(function (r) { after.appendChild(r); });
+      after.appendChild(el("div", { style: "margin-top:8px", text: "Zusammen " + fmt(sum, 1) + " g, davon " + fmt(tower, 1) + " g Reinigungsturm. " + s.changes + " Werkzeugwechsel, davon " + duration(s.seconds) + " reine Wechselzeit." }));
+      after.appendChild(el("div", { class: "small", text: "Nicht enthalten: Spülmenge an der Prime-Station." }));
+    } else after.appendChild(el("div", { class: "small", text: "Platte slicen, dann stehen hier Gramm je Werkzeug und die genaue Zahl der Wechsel." }));
+    cards.appendChild(before);
+    cards.appendChild(after);
+    fill("colour", el("h2", { text: "Farbverteilung und Werkzeugwechsel" }),
+      el("p", { class: "lead", text: "Wie sich die Farben auf die acht Werkzeuge verteilen. Farben zusammenlegen, um Wechsel zu sparen: Menü Bearbeiten, „D5X-Farbwerkzeuge“." }),
+      cards);
   }
 
   // ---- spools ----
@@ -571,7 +616,7 @@ td:first-child{overflow-wrap:anywhere}
     pending = false;
     var y = window.scrollY;
     document.getElementById("waiting").style.display = "none";
-    renderHeader(); renderTools(); renderPurpose(); renderParts(); renderDetail(); renderSpools();
+    renderHeader(); renderTools(); renderPurpose(); renderParts(); renderDetail(); renderColour(); renderSpools();
     window.scrollTo(0, y);
   }
   document.addEventListener("focusout", function () { setTimeout(function () { if (pending) render(); }, 0); });

@@ -6,6 +6,7 @@
 #include "ServiceDialog.hpp"
 
 #include "d5x/printer_hub/Station.hpp"
+#include "d5x/toolheads/SpoolCheck.hpp"
 #include "d5x/toolheads/gui/SpoolBooking.hpp"
 
 #include "libslic3r/AppConfig.hpp"
@@ -20,9 +21,11 @@
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Tab.hpp"
 #include "slic3r/GUI/Widgets/WebView.hpp"
+#include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/PrintHost.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/log/trivial.hpp>
 
 #include <wx/filedlg.h>
@@ -572,6 +575,10 @@ void PrinterHubPanel::on_print_plate()
         GUI::wxGetApp().plater()->send_gcode_legacy();
 }
 
+namespace {
+std::map<int, double> used_grams_of_file(const std::string &path);
+}
+
 void PrinterHubPanel::on_print_file()
 {
     const HubSnapshot snap = m_conn->snapshot();
@@ -589,6 +596,11 @@ void PrinterHubPanel::on_print_file()
     const std::string path = dlg.GetPath().ToUTF8().data();
     if (!confirm_station_bin(path))
         return;
+    {
+        const Endpoint ep = m_conn->endpoint();
+        if (!confirm_spools(used_grams_of_file(path), snap.address, ep.api_key))
+            return;
+    }
     // Orca's Moonraker PrintHost class does the upload with "print=true" and the start (reused, unchanged).
     DynamicPrintConfig cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
     cfg.option<ConfigOptionEnum<PrintHostType>>("host_type", true)->value = htMoonraker;
@@ -640,6 +652,111 @@ bool confirm_station_bin(const std::string &gcode_path)
                             wxString::Format("\n\n%ld ", e.visits) + tr("needed") +
                             wxString::Format(", %ld ", std::max(0L, st.station_limit - st.station_count)) + tr("free"),
                         tr("Prime station"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, g_panel) == wxYES;
+}
+
+namespace {
+
+std::string http_text(Http &&http, const std::string &api_key)
+{
+    std::string out;
+    if (!api_key.empty())
+        http.header("X-Api-Key", api_key);
+    http.timeout_connect(2)
+        .timeout_max(4)
+        .on_complete([&out](std::string body, unsigned) { out = std::move(body); })
+        .on_error([](std::string, std::string, unsigned) {})
+        .perform_sync();
+    return out;
+}
+
+// Spoolman through Moonraker: the macros T0..T7 carry the id of their spool (variable spool_id, as Mainsail sets it).
+void merge_spoolman(Toolheads::SpoolMap &spools, const std::map<int, double> &used_g, std::string host, const std::string &api_key)
+{
+    if (host.empty())
+        return;
+    if (host.find("://") == std::string::npos)
+        host = "http://" + host;
+    while (!host.empty() && host.back() == '/')
+        host.pop_back();
+    std::string query;
+    for (const auto &[tool, g] : used_g)
+        query += (query.empty() ? "?" : "&") + std::string("gcode_macro%20T") + std::to_string(tool);
+    if (query.empty())
+        return;
+    const auto ids = Toolheads::parse_tool_spool_ids(http_text(Http::get(host + "/printer/objects/query" + query), api_key));
+    for (const auto &[tool, id] : ids) {
+        Http http = Http::post(host + "/server/spoolman/proxy");
+        http.header("Content-Type", "application/json");
+        http.set_post_body(std::string("{\"request_method\": \"GET\", \"path\": \"/v1/spool/") + std::to_string(id) + "\"}");
+        const double g = Toolheads::parse_spoolman_remaining(http_text(std::move(http), api_key));
+        if (g >= 0.)
+            spools[tool] = {g, "spoolman"};
+    }
+}
+
+std::map<int, double> used_grams_of_file(const std::string &path)
+{
+    // the summary stands near the end of the G-code, before the configuration block
+    boost::nowide::ifstream f(path, std::ios::binary);
+    if (!f)
+        return {};
+    f.seekg(0, std::ios::end);
+    const std::streamoff size = f.tellg(), part = std::min<std::streamoff>(size, 400000);
+    f.seekg(size - part);
+    std::string tail(size_t(part), '\0');
+    f.read(tail.data(), part);
+    return Toolheads::parse_used_grams(tail);
+}
+
+} // namespace
+
+bool confirm_spools(const std::map<int, double> &used_g, const std::string &host, const std::string &api_key)
+{
+    if (used_g.empty())
+        return true;
+    Toolheads::SpoolMap spools = Toolheads::spools_from_store(Toolheads::shared_spools(), used_g);
+    {
+        boost::nowide::ifstream f(data_dir() + "/d5x_spool_source.json", std::ios::binary);
+        if (f)
+            Toolheads::merge_spool_file(spools, std::string{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()});
+    }
+    {
+        wxBusyCursor busy;
+        merge_spoolman(spools, used_g, host, api_key);
+    }
+    const auto verdicts = Toolheads::check_spools(used_g, spools);
+    wxString   lines;
+    for (const Toolheads::SpoolVerdict &v : verdicts) {
+        using State = Toolheads::SpoolVerdict::State;
+        wxString line = wxString::Format("T%d: ", v.tool) + tr("needs") + wxString::Format(" %.0f g, ", v.need_g);
+        if (v.state == State::unknown)
+            line += tr("remaining weight unknown");
+        else {
+            line += tr("on the spool") + wxString::Format(" %.0f g", v.remaining_g);
+            if (v.source == "spoolman")
+                line += " (Spoolman)";
+            if (v.state == State::too_little)
+                line += "  -  " + tr("NOT ENOUGH");
+            else if (v.state == State::tight)
+                line += "  -  " + tr("very tight");
+        }
+        if (g_panel != nullptr)
+            g_panel->connection()->add_log("spool check " + std::string(line.ToUTF8().data()));
+        lines += "\n" + line;
+    }
+    if (!Toolheads::spools_need_warning(verdicts))
+        return true;
+    return wxMessageBox(tr("Not every spool is sufficient for this print. Print anyway?") + "\n" + lines, tr("Spools"),
+                        wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, g_panel) == wxYES;
+}
+
+bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::string &api_key)
+{
+    // the spools belong to the tools of the D5X-TC
+    const auto *model = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
+    if (model == nullptr || model->value.rfind("D5X", 0) != 0)
+        return true;
+    return confirm_spools(Toolheads::plate_grams(plate_idx), host, api_key);
 }
 
 void add_printer_hub_tab(::Notebook *book)
