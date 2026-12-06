@@ -153,6 +153,7 @@ class PhantomPrinter(MockPrinter):
         with self.lock:
             for h in self.heaters.values():
                 h["temperature"] = max(h["target"], 25.0)
+            self._true_t.clear()                       # the realistic heater model restarts from the settled value
 
 
 class Phantom:
