@@ -77,3 +77,10 @@ def test_area_from_extruding_moves_only():
     assert timeline.print_area(lines[:-1]) == (10, 10, 20, 30)        # travel and retract do not count
     assert timeline.print_area(["PRINT_START", "G1 X5 Y5"]) is None
     assert len(timeline.mesh_points(None)[0]) == 29
+
+
+def test_brim_supports_and_prime_tower_are_probed_too():
+    """The slicer gives the first layer as PRINT_MIN/PRINT_MAX; the object polygons alone would miss the tower."""
+    lines = ["EXCLUDE_OBJECT_DEFINE NAME=A POLYGON=[[-10,-10],[10,-10],[10,10],[-10,-10]]",
+             "PRINT_START TOOL=0 PRINT_MIN=-18.5,-18 PRINT_MAX=75,22.25", "G1 X0 Y0", "G1 X5 Y0 E1"]
+    assert timeline.print_area(lines) == (-18.5, -18, 75, 22.25)

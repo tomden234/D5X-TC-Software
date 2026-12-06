@@ -29,7 +29,7 @@ HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERA
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
-    "Bettmessung: Düsentaster, nur im Druckbereich (5 mm Rand) wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
+    "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
     "Dock: gerade in y von der Anfahrlinie zum Dockplatz und zurück, 20 mm/s (Makro _TOOLCHANGE, dock_f 1200).",
     "Reinigung: Bahn der Teiledatei (cleaning_station.path), Spülmenge aus D5X_PRIME_STATION MM3.",
 )
@@ -40,6 +40,9 @@ PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
 # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
 MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
 POLYGON = re.compile(r"\bPOLYGON=(\[\s*\[.*?\]\s*\])")
+
+
+FIRST_LAYER = re.compile(r"\bPRINT_(?:MIN|MAX)=\s*([-+]?[0-9.]+),([-+]?[0-9.]+)")
 
 
 def filament_info(text: str) -> tuple[list[str], list[str]]:
@@ -60,9 +63,16 @@ def filament_info(text: str) -> tuple[list[str], list[str]]:
 
 
 def print_area(lines: list[str]) -> tuple[float, float, float, float] | None:
-    """Bounding box (xmin, ymin, xmax, ymax) of what the file prints (lines: upper case, no comments): the
-    EXCLUDE_OBJECT_DEFINE polygons as Klipper uses them, else the extruding moves after PRINT_START."""
+    """Bounding box (xmin, ymin, xmax, ymax) of what the file prints (lines: upper case, no comments).
+    PRINT_MIN/PRINT_MAX of PRINT_START is the first layer as the slicer sees it, with brim, skirt, supports and
+    prime tower; the EXCLUDE_OBJECT_DEFINE polygons (objects only) are added to it. Without either: the
+    extruding moves after PRINT_START."""
     pts = []
+    for s in lines:
+        if s.startswith(("PRINT_START", "START_PRINT")):
+            found = FIRST_LAYER.findall(s)
+            if len(found) == 2:
+                pts += [(float(x), float(y)) for x, y in found]
     for s in lines:
         if s.startswith("EXCLUDE_OBJECT_DEFINE") and (m := POLYGON.search(s)):
             pts += [(float(p[0]), float(p[1])) for p in json.loads(m.group(1))]
