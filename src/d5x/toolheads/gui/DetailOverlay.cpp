@@ -152,7 +152,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         const float pad = 4.f * sc;
         lo = ImVec2(lo.x - pad, lo.y - pad);
         hi = ImVec2(hi.x + pad, hi.y + pad);
-        const ImU32 gold = IM_COL32(224, 176, 32, 255);
+        const ImU32 gold = r.f.sure ? IM_COL32(224, 176, 32, 255) : IM_COL32(150, 150, 150, 255); // not sure: grey
         const float dash = 7.f * sc;
         for (float x = lo.x; x < hi.x; x += 2 * dash) { // dashed frame
             dl->AddLine(ImVec2(x, lo.y), ImVec2(std::min(x + dash, hi.x), lo.y), gold, 2.f * sc);
@@ -186,6 +186,11 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         const char *kind = r.f.kind == ReliefKind::Text ? "Schrift" : "Logo";
         ImGui::Text("%d  %s%s auf %s", n, kind, r.f.engraved ? " (graviert)" : "", r.object.c_str());
         ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Strichbreite %.1f mm, Höhe %.1f mm", r.f.detail_mm, r.f.height);
+        if (!r.f.sure) {
+            ImGui::TextColored(ImVec4(.62f, .62f, .62f, 1.f), "unsicher, wird keinem Kopf zugewiesen");
+            ImGui::Separator();
+            continue;
+        }
         ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Vorschlag:");
         ImGui::SameLine();
         if (t >= 0) {

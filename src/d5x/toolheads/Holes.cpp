@@ -19,8 +19,13 @@ std::vector<HoleFeature> find_holes(const indexed_triangle_set &mesh, const Hole
     if (nf == 0)
         return out;
 
-    double zlo = 1e30, zhi = -1e30;
-    for (const auto &v : mesh.vertices) { zlo = std::min(zlo, double(v.z())); zhi = std::max(zhi, double(v.z())); }
+    double zlo = 1e30, zhi = -1e30, xlo = 1e30, xhi = -1e30, ylo = 1e30, yhi = -1e30;
+    for (const auto &v : mesh.vertices) {
+        zlo = std::min(zlo, double(v.z())); zhi = std::max(zhi, double(v.z()));
+        xlo = std::min(xlo, double(v.x())); xhi = std::max(xhi, double(v.x()));
+        ylo = std::min(ylo, double(v.y())); yhi = std::max(yhi, double(v.y()));
+    }
+    const double part_min_extent = std::min(xhi - xlo, yhi - ylo);
 
     // vertical faces, joined where they share an edge
     std::vector<int> parent(nf);
@@ -98,6 +103,10 @@ std::vector<HoleFeature> find_holes(const indexed_triangle_set &mesh, const Hole
         h.depth = zmax - zmin;
         h.through = !h.pin && zmin <= zlo + 0.05 && zmax >= zhi - 0.05;
         if (h.depth < 0.3)
+            continue;
+        if (h.diameter >= 0.8 * part_min_extent) // as wide as the part: its wall, not a hole
+            continue;
+        if (h.pin && h.diameter >= 0.7 * part_min_extent) // a ring as wide as the part is its outer wall (rim of a bowl)
             continue;
         if (h.pin && zmin <= zlo + 0.3) // a wall that stands on the bed is the outside of the part, not a pin on it
             continue;

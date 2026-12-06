@@ -24,6 +24,7 @@ struct ReliefFeature
     double     height = 0.; // mm above (or below) the surface around it
     double     detail_mm = 0.; // smallest width of a patch: the nozzle has to be finer than this
     int        patches = 0;
+    bool       sure = false; // several small patches in a row (stroke width of letters): sure; single, large or edge findings: not sure
 };
 
 struct ReliefOptions
@@ -32,7 +33,8 @@ struct ReliefOptions
     double max_height_mm = 4.;
     double max_area_share = 0.5; // a patch bigger than this share of the surface around it is no relief
     double min_patch_mm2 = 0.5;  // smaller patches are noise
-    double max_box_share = 0.3;  // a feature as big as this share of the part's footprint is a step or rim
+    double max_box_share = 0.15; // a feature as big as this share of the part's footprint is a step or rim
+    double max_detail_mm = 40.;  // a 'logo' whose thinnest part is wider than this is a pocket or a plateau
     double min_detail_mm = 0.35; // thinner strokes are mesh noise
     int    max_features  = 40;   // more findings on one part are a pattern (lithophane, texture)
     int    max_patches   = 120;  // more patches in one group are a pattern or noise

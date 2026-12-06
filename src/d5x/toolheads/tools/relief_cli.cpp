@@ -26,9 +26,9 @@ int main(int argc, char **argv)
             const auto found = D5X::Toolheads::find_reliefs(mesh.its);
             bool       first = true;
             for (const auto &f : found) {
-                std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d}", first ? "" : ",",
+                std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d,\"sure\":%s}", first ? "" : ",",
                             f.kind == D5X::Toolheads::ReliefKind::Text ? "Text" : "Logo", f.engraved ? "true" : "false", f.min_x, f.min_y, f.max_x, f.max_y,
-                            f.z, f.height, f.detail_mm, f.patches);
+                            f.z, f.height, f.detail_mm, f.patches, f.sure ? "true" : "false");
                 first = false;
             }
         }

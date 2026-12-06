@@ -182,12 +182,26 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         const double w = f.max_x - f.min_x, d = f.max_y - f.min_y, aspect = std::max(w, d) / std::max(1e-6, std::min(w, d));
         if (f.kind == ReliefKind::Logo && aspect >= 2. && aspect <= 8.) // letters that grew together form one patch
             f.kind = ReliefKind::Text;
-        if ((f.max_x - f.min_x) * (f.max_y - f.min_y) > (group.size() < 3 ? opt.max_box_share : 0.75) * mesh_box) // as big as the part: a step or a rim, not a detail (a row of letters may span a name tag)
+        double biggest = 0.;
+        for (size_t k : group) biggest = std::max(biggest, hits[k].p.area);
+        const double fbox = (f.max_x - f.min_x) * (f.max_y - f.min_y);
+        if (fbox > (group.size() < 3 ? opt.max_box_share : 0.75) * mesh_box)
+            continue;
+        if (group.size() >= 3 && fbox > opt.max_box_share * mesh_box && biggest > 0.15 * fbox) // a wide row is made of small letters, not of big pockets // as big as the part: a step or a rim, not a detail (a row of letters may span a name tag)
+            continue;
+        if (f.detail_mm > opt.max_detail_mm || (group.size() < 3 && f.height >= 1.9 && f.detail_mm > 8.)) // wide and deep: a pocket, not a logo
             continue;
         if (f.detail_mm < opt.min_detail_mm || group.size() > size_t(opt.max_patches)) // noise of the mesh / a grid, not letters
             continue;
         if (group.size() < 3 && aspect > 8.) // a long thin rib is geometry, not a logo or text
             continue;
+        // sure: a row of small patches with the stroke width of lettering; everything else is a guess
+        {
+            const double cx = 0.5 * (f.min_x + f.max_x), cy = 0.5 * (f.min_y + f.max_y), mx = 0.5 * (mlo_x + mhi_x), my = 0.5 * (mlo_y + mhi_y);
+            const double nx = std::abs(cx - mx) / std::max(1e-6, 0.5 * (mhi_x - mlo_x)), ny = std::abs(cy - my) / std::max(1e-6, 0.5 * (mhi_y - mlo_y));
+            const bool   near_edge = std::hypot(nx, ny) > 0.85, big = fbox > 0.1 * mesh_box;
+            f.sure = (group.size() >= 3 || (f.kind == ReliefKind::Text && aspect >= 2.)) && f.detail_mm <= 8. && !near_edge && !big;
+        }
         out.push_back(f);
     }
     // the same detail seen twice (a two-sided stamp: engraved on one half, raised on the other; or a letter and its counter): one finding
