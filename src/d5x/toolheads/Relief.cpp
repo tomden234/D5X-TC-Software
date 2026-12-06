@@ -110,7 +110,7 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         const Patch *base = nullptr;
         bool         island = false; // an island of the surrounding level (the counter of an engraved 'O') is no relief
         for (const Patch &b : patches)
-            if (&b != &c && std::abs(b.z - c.z) < 0.02 && b.area > c.area && c.inside(b))
+            if (&b != &c && std::abs(b.z - c.z) < 0.02 && b.area > c.area && c.inside(b) && b.area > 0.3 * b.box_area()) // a thin frame is no container
                 island = true;
         if (island)
             continue;
@@ -182,7 +182,7 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         const double w = f.max_x - f.min_x, d = f.max_y - f.min_y, aspect = std::max(w, d) / std::max(1e-6, std::min(w, d));
         if (f.kind == ReliefKind::Logo && aspect >= 2. && aspect <= 8.) // letters that grew together form one patch
             f.kind = ReliefKind::Text;
-        if ((f.max_x - f.min_x) * (f.max_y - f.min_y) > opt.max_box_share * mesh_box) // as big as the part: a step or a rim, not a detail
+        if ((f.max_x - f.min_x) * (f.max_y - f.min_y) > (group.size() < 3 ? opt.max_box_share : 0.75) * mesh_box) // as big as the part: a step or a rim, not a detail (a row of letters may span a name tag)
             continue;
         if (f.detail_mm < opt.min_detail_mm || group.size() > size_t(opt.max_patches)) // noise of the mesh / a grid, not letters
             continue;

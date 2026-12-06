@@ -99,6 +99,8 @@ std::vector<HoleFeature> find_holes(const indexed_triangle_set &mesh, const Hole
         h.through = !h.pin && zmin <= zlo + 0.05 && zmax >= zhi - 0.05;
         if (h.depth < 0.3)
             continue;
+        if (h.pin && zmin <= zlo + 0.3) // a wall that stands on the bed is the outside of the part, not a pin on it
+            continue;
         out.push_back(h);
     }
     // concentric holes of the same depth, diameters 5..30 % apart: a thread (crest and root) - one finding
