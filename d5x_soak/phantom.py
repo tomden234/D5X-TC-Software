@@ -616,6 +616,7 @@ class CameraFeeds:
     def __init__(self):
         self.frames: dict[str, tuple[bytes, float, int]] = {}
         self.asked = 0.0
+        self.full_until = 0.0                        # a snapshot was asked for (calibration, Obico): full size for a while
         self.cond = threading.Condition()
 
     def put(self, cid: str, data: bytes):
@@ -628,6 +629,12 @@ class CameraFeeds:
 
     def want(self):
         self.asked = time.time()
+
+    def want_full(self):
+        self.full_until = time.time() + 20.0
+
+    def full(self) -> bool:
+        return time.time() < self.full_until
 
     def fresh(self, cid: str):
         f = self.frames.get(cid)
@@ -815,6 +822,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         if cid not in ids:
             raise HTTPException(404, "unbekannte Kamera")
         feeds.want()
+        feeds.want_full()
         end = time.time() + min(max(wait, 0.0), 20.0)
         while not feeds.fresh(cid) and time.time() < end:
             await asyncio.sleep(0.05)
@@ -968,7 +976,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
-                "cams_wanted": feeds.wanted(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "start_end_s", "colors", "filament_types", "checked")},

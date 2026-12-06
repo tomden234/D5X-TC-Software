@@ -430,7 +430,7 @@ async function poll() {
   try {
     const t0 = performance.now();
     const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
-    last = s; camsWanted = !!s.cams_wanted; pruneTubes(faultList());
+    last = s; camsWanted = !!s.cams_wanted; camSetFull(!!s.cams_full); pruneTubes(faultList());
     const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await loadJob(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
@@ -655,10 +655,10 @@ function scene(VP, e, tcp, carried, s, shell) {
 // Each camera renders the whole machine from its CAD pose into a small target, then a lens/sensor pass (barrel
 // distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. The pictures are not shown on
 // this page: they only feed the camera URLs (print centre), and are only rendered while somebody asks for them.
-const CW = 1920, CH = 1080, CSS = 1.5;              // picture size; the scene is rendered larger and scaled down (smooth edges)
-let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 34, upBusy = false;
+let CW = 1280, CH = 720, camFull = false; const CSS = 1.5;              // picture size; the scene is rendered larger and scaled down (smooth edges)
+let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 8;
 const PCVS = `#version 300 es
-in vec2 q; out vec2 uv; void main(){ uv = q*0.5+0.5; gl_Position = vec4(q,0.0,1.0); }`;
+in vec2 q; out vec2 uv; void main(){ uv = q*0.5+0.5; gl_Position = vec4(q.x,-q.y,0.0,1.0); }`;
 const PCFS = `#version 300 es
 precision highp float; in vec2 uv; uniform sampler2D src; uniform float k, s, t, ev, grain; uniform vec3 tint; out vec4 o;
 float hash(vec2 p){ p = fract(p*vec2(443.897,441.423)); p += dot(p, p.yx+19.19); return fract((p.x+p.y)*p.x); }
@@ -696,9 +696,20 @@ function mkTarget(depth, f = 1) {
 }
 function camInit(list) {
   cams = list; PC = prog(PCVS, PCFS, ['q']);
-  camTargets = {scene: mkTarget(true, CSS)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.fr = 0; });
-  camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH;
+  camBuild();
 }
+function camBuild() {      // targets in the size asked for: 1280x720 for the live view, 1920x1080 while a snapshot is asked for (calibration)
+  if (camTargets) { gl.deleteTexture(camTargets.scene.tex); gl.deleteFramebuffer(camTargets.scene.fb); }
+  cams.forEach(c => { if (c.out) { gl.deleteTexture(c.out.tex); gl.deleteFramebuffer(c.out.fb); } });
+  camTargets = {scene: mkTarget(true, CSS)}; cams.forEach(c => { c.out = mkTarget(false); c.up = 0; c.busy = false; });
+  camCanvas = document.createElement('canvas'); camCanvas.width = CW; camCanvas.height = CH; camCtx = camCanvas.getContext('2d');
+  camPx = new Uint8ClampedArray(CW * CH * 4);
+}
+function camSetFull(f) {
+  if (f === camFull || !cams.length || !camTargets) return;
+  camFull = f; CW = f ? 1920 : 1280; CH = f ? 1080 : 720; camBuild();
+}
+let camCtx = null, camPx = null;
 async function camLoad() { try { const r = await fetch('/phantom/cameras'); if (r.ok) camInit(await r.json()); else setTimeout(camLoad, 3000); } catch (x) { setTimeout(camLoad, 3000); } }
 camLoad();
 function camRender(c, tcp, carried, s, tn, fm) {
@@ -716,21 +727,19 @@ function camRender(c, tcp, carried, s, tn, fm) {
   gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   c.fr++;
 }
-function camUpload(c) {       // read the picture back and hand it to the service
-  if (upBusy || performance.now() - c.up < 220) return;
-  const px = new Uint8Array(CW * CH * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const g = camCanvas.getContext('2d'), im = g.createImageData(CW, CH);
-  for (let y = 0; y < CH; y++) im.data.set(px.subarray((CH - 1 - y) * CW * 4, (CH - y) * CW * 4), y * CW * 4);
-  g.putImageData(im, 0, 0); c.up = performance.now(); upBusy = true;
-  camCanvas.toBlob(b => { if (!b) { upBusy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { upBusy = false; }); }, 'image/jpeg', 0.93);
+function camUpload(c) {       // read the picture back and hand it to the service (one upload per camera at a time)
+  if (c.busy || performance.now() - c.up < 60) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPx);   // already top-down: the pass draws flipped
+  camCtx.putImageData(new ImageData(camPx, CW, CH), 0, 0); c.up = performance.now(); c.busy = true;
+  camCanvas.toBlob(b => { if (!b) { c.busy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { c.busy = false; }); }, 'image/jpeg', 0.85);
 }
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
   // budget: one camera picture per slot; fewer slots when the page is slow or the playback fast
   const f = parseFloat($('fps').dataset.f || '60');
   const rate = clock.rate >= 50 ? 2 : 1, slow = f < 25 ? 4 : f < 40 ? 2 : 1;
-  if (tn < camNext || upBusy) return;
-  const c = cams[camSlot % cams.length]; if (tn - c.up < 220) return;     // render only what can be uploaded now
+  if (tn < camNext) return;
+  const c = cams[camSlot % cams.length]; if (c.busy || tn - c.up < 60) { camSlot++; return; }     // render only what can be uploaded now
   camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
   const fm = last && last.faults && last.faults.cam && last.faults.cam[c.id];     // fault simulation: a frozen camera sends its old picture again
   if (fm !== 'freeze' || !c.fr) camRender(c, tcp, carried, s, tn, fm);
@@ -803,7 +812,7 @@ function renderOnly() {
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
   if (last) cameraStep(tn, tcp, carried, s, 1, 1);
-  setTimeout(renderOnly, 40);
+  setTimeout(renderOnly, 8);
 }
 const RENDER_ONLY = Q.get('renderer') === 'kameras';
 if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
