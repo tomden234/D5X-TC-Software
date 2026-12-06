@@ -38,8 +38,8 @@ private:
     wxColour textc(bool sure) const { return dark() ? (sure ? wxColour(235, 240, 240) : wxColour(140, 150, 150)) : (sure ? wxColour(30, 40, 40) : wxColour(130, 130, 130)); }
     wxColour subc() const { return dark() ? wxColour(160, 175, 175) : wxColour(110, 125, 125); }
 
-    int row_h() const { return FromDIP(74); }
-    int head_h() const { return FromDIP(26); }
+    int row_h() const { return FromDIP(76); }
+    int head_h() const { return FromDIP(28); }
 
     void poll()
     {
@@ -68,12 +68,28 @@ private:
         return wxColour(r, g, b);
     }
 
-    wxPoint chip_pos(size_t row, size_t i) const
+    wxRect card(size_t k) const { return wxRect(FromDIP(6), head_h() + int(k) * row_h(), GetClientSize().x - FromDIP(12), row_h() - FromDIP(8)); }
+    wxRect button(size_t k) const
     {
-        const int w = GetClientSize().x - FromDIP(16);
-        const int n = int(std::max<size_t>(1, detail_tools().size()));
-        const int step = w / n;
-        return wxPoint(FromDIP(8) + int(i) * step + step / 2, head_h() + int(row) * row_h() + FromDIP(50));
+        const wxRect c = card(k);
+        const int    w = FromDIP(118), h = FromDIP(32);
+        return wxRect(c.GetRight() - w - FromDIP(8), c.y + (c.height - h) / 2, w, h);
+    }
+
+    void swatch(wxDC &dc, const wxRect &r, int idx, const wxColour &col, bool dim) const
+    {
+        wxColour c = col;
+        if (dim) {
+            const wxColour m = rowc(false);
+            c = wxColour((c.Red() + m.Red() * 3) / 4, (c.Green() + m.Green() * 3) / 4, (c.Blue() + m.Blue() * 3) / 4);
+        }
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(c));
+        dc.DrawRoundedRectangle(r, FromDIP(3));
+        dc.SetTextForeground(dim ? wxColour(200, 205, 205) : *wxWHITE);
+        const wxString n = wxString::Format("%d", idx + 1);
+        const wxSize   ts = dc.GetTextExtent(n);
+        dc.DrawText(n, r.x + (r.width - ts.x) / 2, r.y + (r.height - ts.y) / 2);
     }
 
     void paint(wxPaintEvent &)
@@ -85,63 +101,89 @@ private:
         const auto &tools = detail_tools();
         if (info.empty())
             return;
-        wxFont f = GetFont();
+        const wxFont f = GetFont();
         dc.SetFont(f.Bold());
-        dc.SetTextForeground(wxColour(196, 140, 0));
-        dc.DrawText(wxString::Format("Details (%d)", int(info.size())), FromDIP(8), FromDIP(4));
-        const int R = FromDIP(11);
+        dc.SetTextForeground(wxColour(224, 176, 32));
+        dc.DrawText(wxString::Format("Details (%d)", int(info.size())), FromDIP(8), FromDIP(5));
         for (size_t k = 0; k < info.size(); ++k) {
-            const auto &d  = info[k];
-            const int   y  = head_h() + int(k) * row_h();
-            const bool  sel = int(k) == detail_selected();
+            const auto &d   = info[k];
+            const wxRect c  = card(k);
+            const bool   sel = int(k) == detail_selected();
             dc.SetPen(sel ? wxPen(wxColour(40, 150, 210), 2) : *wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(rowc(sel)));
-            dc.DrawRoundedRectangle(FromDIP(6), y, GetClientSize().x - FromDIP(12), row_h() - FromDIP(6), FromDIP(8));
-            dc.SetFont(f);
+            dc.DrawRoundedRectangle(c, FromDIP(8));
+            // preview box with a symbol
+            const wxRect pv(c.x + FromDIP(8), c.y + FromDIP(8), c.height - FromDIP(16), c.height - FromDIP(16));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(dark() ? wxColour(0x3a, 0x45, 0x49) : wxColour(220, 226, 226)));
+            dc.DrawRoundedRectangle(pv, FromDIP(6));
+            dc.SetFont(f.Bold().Larger().Larger());
+            dc.SetTextForeground(d.sure ? wxColour(224, 176, 32) : wxColour(150, 150, 150));
+            const wxString sym = d.kind == 0 ? wxString("Aa") : wxString("◆");
+            const wxSize   ss  = dc.GetTextExtent(sym);
+            dc.DrawText(sym, pv.x + (pv.width - ss.x) / 2, pv.y + (pv.height - ss.y) / 2);
+            dc.SetFont(f.Bold());
             dc.SetTextForeground(textc(d.sure));
-            dc.DrawText(wxString::FromUTF8(d.label.c_str()), FromDIP(14), y + FromDIP(5));
-            wxString right;
-            if (d.suggested >= 0)
-                right = d.sure ? wxString::Format("Vorschlag T%d", d.suggested) : wxString("unsicher");
+            dc.DrawText(wxString::FromUTF8(d.title.c_str()), pv.GetRight() + FromDIP(10), c.y + FromDIP(12));
+            dc.SetFont(f.Smaller());
             dc.SetTextForeground(subc());
-            const wxSize ts = dc.GetTextExtent(right);
-            dc.DrawText(right, GetClientSize().x - ts.x - FromDIP(14), y + FromDIP(5));
-            for (size_t i = 0; i < tools.size(); ++i) {
-                const bool ok  = tools[i].nozzle <= d.detail_mm * 0.5 + 1e-6;
-                const int  cur = d.chosen >= 0 ? d.chosen : d.suggested;
-                const wxPoint c = chip_pos(k, i);
-                wxColour col = colour_of(tools[i].colour);
-                if (!ok) { // too coarse: pale
-                    const wxColour m = dark() ? wxColour(0x2d, 0x36, 0x39) : *wxWHITE;
-                    col = wxColour((col.Red() + m.Red() * 3) / 4, (col.Green() + m.Green() * 3) / 4, (col.Blue() + m.Blue() * 3) / 4);
-                }
-                dc.SetBrush(wxBrush(col));
-                dc.SetPen(int(i) == cur ? wxPen(wxColour(40, 150, 210), 3) : wxPen(wxColour(170, 175, 175), 1));
-                dc.DrawCircle(c, R);
-                const wxString nz = wxString::Format("%.2g", tools[i].nozzle);
-                dc.SetTextForeground(subc());
-                const wxSize nsz = dc.GetTextExtent(nz);
-                dc.DrawText(nz, c.x - nsz.x / 2, c.y + R + FromDIP(1));
+            dc.DrawText(wxString::FromUTF8(d.sub.c_str()), pv.GetRight() + FromDIP(10), c.y + FromDIP(34));
+            // drop-down button
+            const int cur = d.chosen >= 0 ? d.chosen : d.suggested;
+            const wxRect bt = button(k);
+            dc.SetPen(wxPen(wxColour(40, 150, 210), 1));
+            dc.SetBrush(wxBrush(dark() ? wxColour(0x16, 0x1c, 0x1e) : wxColour(250, 252, 252)));
+            dc.DrawRoundedRectangle(bt, FromDIP(6));
+            if (cur >= 0 && cur < int(tools.size())) {
+                swatch(dc, wxRect(bt.x + FromDIP(8), bt.y + FromDIP(7), FromDIP(18), FromDIP(18)), cur, colour_of(tools[size_t(cur)].colour), false);
+                dc.SetFont(f);
+                dc.SetTextForeground(textc(true));
+                dc.DrawText(wxString::Format("%.2g mm  ▾", tools[size_t(cur)].nozzle), bt.x + FromDIP(32), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
             }
         }
     }
 
-    void click(wxMouseEvent &e)
+    void open_menu(size_t k)
     {
         const auto &info  = detail_infos();
         const auto &tools = detail_tools();
-        const int   R     = FromDIP(11);
-        for (size_t k = 0; k < info.size(); ++k) {
-            for (size_t i = 0; i < tools.size(); ++i) {
-                const wxPoint c = chip_pos(k, i);
-                if (std::abs(e.GetX() - c.x) <= R + 2 && std::abs(e.GetY() - c.y) <= R + 2) {
-                    detail_select(int(k));
-                    detail_set_choice(int(k), info[k].chosen == int(i) ? -1 : int(i)); // second click: back to the suggestion
-                    return;
-                }
+        wxMenu       menu;
+        for (size_t i = 0; i < tools.size(); ++i) {
+            const bool ok = tools[i].nozzle <= info[k].detail_mm * 0.5 + 1e-6;
+            wxString   t  = wxString::Format("%d   %.2g mm%s%s", int(i) + 1, tools[i].nozzle, int(i) == info[k].suggested ? "   (Vorschlag)" : "", ok ? "" : "   (zu grob)");
+            wxMenuItem *mi = new wxMenuItem(&menu, 1000 + int(i), t);
+            wxBitmap    bm(FromDIP(16), FromDIP(16));
+            {
+                wxMemoryDC mdc(bm);
+                mdc.SetBackground(wxBrush(colour_of(tools[i].colour)));
+                mdc.Clear();
+                mdc.SetPen(*wxTRANSPARENT_PEN);
             }
-            const int y = head_h() + int(k) * row_h();
-            if (e.GetY() >= y && e.GetY() < y + row_h()) { detail_select(int(k)); return; }
+            mi->SetBitmap(bm);
+            menu.Append(mi);
+            if (!ok)
+                mi->SetItemLabel(t); // still selectable, the label says it
+        }
+        menu.AppendSeparator();
+        menu.Append(1100, "Zurück auf Vorschlag");
+        const wxRect bt  = button(k);
+        const int    sel = GetPopupMenuSelectionFromUser(menu, wxPoint(bt.x, bt.GetBottom()));
+        if (sel >= 1000 && sel < 1000 + int(tools.size()))
+            detail_set_choice(int(k), sel - 1000);
+        else if (sel == 1100)
+            detail_set_choice(int(k), -1);
+    }
+
+    void click(wxMouseEvent &e)
+    {
+        const auto &info = detail_infos();
+        for (size_t k = 0; k < info.size(); ++k) {
+            if (button(k).Contains(e.GetPosition())) {
+                detail_select(int(k));
+                open_menu(k);
+                return;
+            }
+            if (card(k).Contains(e.GetPosition())) { detail_select(int(k)); return; }
         }
     }
 };

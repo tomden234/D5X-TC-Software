@@ -8,7 +8,7 @@ namespace Slic3r { namespace GUI { class GLCanvas3D; struct Camera; } }
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
 
-struct DetailInfo { std::string label, key; double detail_mm = 0.; bool sure = true; int suggested = -1, chosen = -1; };
+struct DetailInfo { std::string label, key, title, sub; int kind = 0; /*0 text, 1 logo*/ double detail_mm = 0.; bool sure = true; int suggested = -1, chosen = -1; };
 struct DetailTool   { int index; double nozzle; std::string colour; };
 // shared with the sidebar panel (Filament tab)
 const std::vector<DetailInfo> &detail_infos();

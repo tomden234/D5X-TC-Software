@@ -164,12 +164,19 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             char        b[200];
             std::snprintf(b, sizeof b, "%d  %s%s, %.1f mm", nn, kind, r.f.engraved ? " (graviert)" : "", r.f.detail_mm);
             d.label     = b;
+            d.kind      = r.f.kind == ReliefKind::Text ? 0 : 1;
+            std::snprintf(b, sizeof b, "%s%s %.1f mm", kind, r.f.engraved ? " graviert" : "", r.f.detail_mm);
+            d.title     = b;
             d.detail_mm = r.f.detail_mm;
             d.sure      = r.f.sure;
             bool fits   = false;
             d.suggested = propose(tools, r.f.detail_mm, fits);
             d.key       = choice_key(r.object, r.f);
             const auto it = g_choice.find(d.key);
+            if (d.suggested >= 0) {
+                std::snprintf(b, sizeof b, d.sure ? "Vorschlag: T%d, Düse %.1f mm" : "unsicher, Vorschlag T%d", d.suggested + 1, tools[size_t(d.suggested)].nozzle);
+                d.sub = b;
+            }
             d.chosen    = it != g_choice.end() && it->second < int(tools.size()) ? it->second : -1;
             info.push_back(d);
         }
