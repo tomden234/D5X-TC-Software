@@ -55,7 +55,7 @@ HELP = {
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
-    "DX_CAL_TOP": "Türme 1, 2, 3 einzeln, dann alle zusammen oben antasten", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
+    "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
     "DX_CAL_MESH": "Bettnetz messen (erst einmal in der Mitte aufsetzen)", "DX_CAL_STATUS": "Stand der Maschinenkalibrierung",
     "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
@@ -888,7 +888,7 @@ class Hub:
             self.info("D5X Kalibrierung Werkzeugversatz (Simulation) fertig")
 
     # ------------------------------------------------------------------ machine calibration: towers on top, nozzle on the bed, mesh
-    MCAL_STEPS = ("t1", "t2", "t3", "top", "bed", "mesh")
+    MCAL_STEPS = ("top", "t1", "t2", "t3", "rim", "bed", "mesh")
 
     def c_dx_cal_tower(self, par):
         k = int(_num(par, "TOWER", 0))
@@ -897,8 +897,11 @@ class Hub:
         self.machine_calibration([f"t{k}"])
 
     def c_dx_cal_top(self, par):
-        """Towers 1, 2, 3 one by one, then all three together."""
-        self.machine_calibration(["t1", "t2", "t3", "top"])
+        """All three towers together, then towers 1, 2, 3 one by one."""
+        self.machine_calibration(["top", "t1", "t2", "t3"])
+
+    def c_dx_cal_rim(self, par):
+        self.machine_calibration(["rim"])
 
     def c_dx_cal_bed(self, par):
         self.machine_calibration(["bed"])
@@ -927,6 +930,8 @@ class Hub:
                         b.cal_tower(int(st[1]))
                     elif st == "top":
                         b.cal_top_all()
+                    elif st == "rim":
+                        b.rim()
                     elif st == "bed":
                         if b.tool < 0:
                             b.pick_tool(0, "start", "Kalibrierung: ")
@@ -940,12 +945,12 @@ class Hub:
                     s.events.append((len(b.P), lambda st=st: self._mcal_result(st)))
                 s.events.append((len(b.P), self._mcal_done))
 
-            self.mcal.update(running=True)
+            self.mcal.update(running=True, via_top="top" in steps)
             self.info("D5X Maschinenkalibrierung (Simulation): " + ", ".join(steps))
             self.motion(build)
 
     MCAL_TEXT = {"t1": "Turm 1 allein oben antasten", "t2": "Turm 2 allein oben antasten", "t3": "Turm 3 allein oben antasten",
-                 "top": "alle drei Türme zusammen oben antasten", "bed": "Düse auf dem Bett kalibrieren", "mesh": "Bettnetz messen"}
+                 "top": "alle drei Türme zusammen oben antasten", "rim": "einmal rund um die Platte fahren", "bed": "Düse auf dem Bett kalibrieren", "mesh": "Bettnetz messen"}
 
     def _mcal_begin(self, st: str):
         self.mcal["step"] = st
@@ -958,9 +963,11 @@ class Hub:
         if st in ("t1", "t2", "t3"):
             m["towers"][st[1]] = {"offset_mm": round(float(r.normal(0.0, 0.03)), 3), "time": now}
             m["top"] = None                      # a new single touch makes the common reference old
+            if st == "t3" and len(m["towers"]) == 3 and self.mcal.get("via_top"):
+                offs = [v["offset_mm"] for v in m["towers"].values()]
+                m["top"] = {"spread_mm": round(max(offs) - min(offs), 3), "ok": True, "time": now}
         elif st == "top":
-            offs = [v["offset_mm"] for v in m["towers"].values()] or [0.0]
-            m["top"] = {"spread_mm": round(max(offs) - min(offs), 3), "ok": True, "time": now}
+            m["top"] = None                      # judged after the three single touches
         elif st == "bed":
             m["bed"] = {"z0_mm": round(float(0.20 + r.normal(0.0, 0.01)), 3), "spread_mm": round(float(abs(r.normal(0.004, 0.002))), 3), "time": now}
         elif st == "mesh":
@@ -975,7 +982,7 @@ class Hub:
 
     def _mcal_save(self):
         try:
-            self.cal_file.write_text(json.dumps({k: v for k, v in self.mcal.items() if k not in ("running", "step")}, indent=1, ensure_ascii=False),
+            self.cal_file.write_text(json.dumps({k: v for k, v in self.mcal.items() if k not in ("running", "step", "via_top")}, indent=1, ensure_ascii=False),
                                      encoding="utf-8")
         except OSError:
             pass

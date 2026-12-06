@@ -357,16 +357,17 @@ class Builder:
         """Top: one carriage alone to its end stop (k = 1, 2, 3 = tower A, B, C)."""
         name = "ABC"[k - 1]
         a = math.radians(self.kin.m.tower_angle[name])
-        x, y = 60.0 * math.cos(a), 60.0 * math.sin(a)
+        x, y = 40.0 * math.cos(a), 40.0 * math.sin(a)
         self.step(f"Kalibrierung oben: Turm {k} allein zum Endschalter", "start")
         px, py, pz = self.pos
         self.move((px, py, max(pz, self.z_safe)), V_HOME)
         self.move((x, y, self.z_home - 30.0), V_HOME)
-        self.move((x, y, self.z_home - 6.0), 30.0)
-        self.move((x, y, self.z_home), V_HOME_SLOW)
+        top = self.z_home - 8.0          # simulated touch height: off the middle the carriage limit is reached earlier
+        self.move((x, y, top - 6.0), 30.0)
+        self.move((x, y, top), V_HOME_SLOW)
         self.dwell(0.5)
-        self.move((x, y, self.z_home - 4.0), 20.0)
-        self.move((x, y, self.z_home), V_HOME_SLOW)
+        self.move((x, y, top - 4.0), 20.0)
+        self.move((x, y, top), V_HOME_SLOW)
         self.dwell(0.4)
 
     def cal_top_all(self):
@@ -377,6 +378,20 @@ class Builder:
         self.move((0.0, 0.0, self.z_home - 8.0), V_HOME)
         self.move((0.0, 0.0, self.z_home), V_HOME_SLOW)
         self.dwell(0.5)
+
+    RIM_RADIUS = 190.0
+
+    def rim(self):
+        """One circle round the plate at its outer diameter (travel check before the print)."""
+        self.step("Kalibrierung: einmal rund um die Platte", "start")
+        px, py, pz = self.pos
+        self.move((px, py, max(pz, self.z_safe)), V_HOME)
+        R, z, n = self.RIM_RADIUS, 40.0, 36
+        self.move((R, 0.0, z), V_HOME)
+        for i in range(1, n + 1):
+            a = 2.0 * math.pi * i / n
+            self.move((R * math.cos(a), R * math.sin(a), z), 200.0)
+        self.move((0.0, 0.0, z), V_HOME)
 
     def center_touch(self, label: str = "Düse in der Bettmitte aufsetzen", times: int = 1):
         """Nozzle set down once in the middle of the bed (load cell of the INDX head): height of the bed."""
@@ -405,28 +420,33 @@ class Builder:
     def start_sequence(self, tool: int, wipe_mm3: float | None, used=(), area: tuple | None = None):
         """PRINT_START: wipe_mm3 = None when the file itself calls D5X_PRIME_STATION next; used = the further
         tools of the file (the start tool is always calibrated); area = print_area of the file."""
+        # Tom's order (2026-12-06): top (all three, then each tower), circle round the plate, pick the tool, wait for the bed,
+        # heat the tool, clean it, then level the bed.
         self.dock_tool("start")
         self.homing("start")
         self.self_test()
-        self.step("Aufheizen: Bett und Kammer", "start")
-        self.move((0.0, 0.0, 200.0))
-        self.dwell(20.0)
-        self.waits.append((len(self.P), "bed"))            # PRINT_START: M190 - nothing goes on before the bed is warm
+        self.step("Aufheizen: Bett und Kammer starten", "start")
+        self.dwell(0.5)
+        self.cal_top_all()
+        for k in (1, 2, 3):
+            self.cal_tower(k)
+        self.rim()
         self.offsets({tool, *used})
         if self.tool != tool:                          # else the start tool was calibrated last and stays on the head
             self.dock_tool("start", "Kalibrierung abgeschlossen: ")
             self.pick_tool(tool, "start", "Druckwerkzeug: ")
-        self.wipe(0.0, "start", "Vor der Bettmessung ")
+        self.step("Warten auf Bett und Platte", "start")
+        self.move((0.0, 0.0, 200.0))
+        self.dwell(20.0)
+        self.waits.append((len(self.P), "bed"))            # PRINT_START: M190 - nothing goes on before the bed is warm
+        self.step("Düse aufheizen", "start")
+        self.dwell(8.0)
+        self.waits.append((len(self.P), "tool"))           # PRINT_START: M109 - the tool heats only now
+        self.wipe(0.0 if wipe_mm3 is None else wipe_mm3, "start", "Werkzeug säubern: ")
         self.step("Bettmessung: Anfahrt", "start")
         self.leave_station((0.0, -120.0, 20.0))
         self.center_touch()                                # once in the middle first: the mesh is zeroed there
         self.bed_probe(area)
-        self.step("Düse aufheizen", "start")
-        self.move((0.0, 0.0, 60.0))
-        self.dwell(8.0)
-        self.waits.append((len(self.P), "tool"))           # PRINT_START: M109
-        if wipe_mm3 is not None:
-            self.wipe(wipe_mm3, "start")
 
     def end_sequence(self):
         self.step("Druckende: abheben", "end")

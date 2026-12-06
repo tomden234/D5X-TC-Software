@@ -27,9 +27,9 @@ def square(cx, cy, size, define=True):
 
 
 def mesh_of(t):
-    """The probe points of the bed mesh (the offset calibration touches the bed centre before)."""
+    """The probe points of the bed mesh (the offset calibration and the first touch in the bed centre come before)."""
     labels = [s["label"] for s in t.steps if s["label"].startswith("Bettmessung") and ": Punkt " in s["label"]]
-    return [(p[1], p[2]) for p in t.probes[len(t.cal_tools):]], labels
+    return [(p[1], p[2]) for p in t.probes[len(t.cal_tools) + 1:]], labels
 
 
 @pytest.mark.parametrize("define", [True, False])

@@ -40,7 +40,7 @@ def test_all_phases_and_steps(tl):
     cal = {x.split(":")[0] for x in labels if x.startswith("Kalibrierung Werkzeugversatz")}      # only the file's tools
     assert cal == {f"Kalibrierung Werkzeugversatz {k}/4 (T0, T1, T2, T3)" for k in range(1, 5)}
     assert tl.cal_tools == [0, 1, 2, 3]
-    assert len(tl.probes) == 4 + 5
+    assert len(tl.probes) == 4 + 6
     assert labels.index(next(x for x in labels if "Referenzfahrt" in x)) == 0
     assert 0 < tl.start_end < tl.duration
     assert np.all(np.diff(tl.t1) >= -1e-9)
@@ -67,7 +67,7 @@ def test_offset_calibration_only_for_used_tools(kin, body, start, tools):
     which = ", ".join(f"T{i}" for i in tools)
     assert {x.split(":")[0] for x in labels if x.startswith("Kalibrierung Werkzeugversatz")} == \
         {f"Kalibrierung Werkzeugversatz {k}/{len(tools)} ({which})" for k in range(1, len(tools) + 1)}
-    assert len(t.probes) == len(tools) + 5
+    assert len(t.probes) == len(tools) + 6
     assert any(x.startswith("Druckwerkzeug:") for x in labels) == (tools[-1] != start)
 
 
