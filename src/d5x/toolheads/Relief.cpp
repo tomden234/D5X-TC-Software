@@ -190,6 +190,26 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
             continue;
         out.push_back(f);
     }
+    // the same detail seen twice (a two-sided stamp: engraved on one half, raised on the other; or a letter and its counter): one finding
+    {
+        std::vector<ReliefFeature> uniq;
+        for (const ReliefFeature &f : out) {
+            bool dup = false;
+            for (const ReliefFeature &u : uniq) {
+                const double tol = 0.15 * std::max({f.max_x - f.min_x, f.max_y - f.min_y, 2.});
+                if (std::abs(u.min_x - f.min_x) <= tol && std::abs(u.max_x - f.max_x) <= tol && std::abs(u.min_y - f.min_y) <= tol && std::abs(u.max_y - f.max_y) <= tol && u.kind == f.kind)
+                    dup = true;
+                else if (u.engraved != f.engraved && u.kind == f.kind) { // mirrored half: same size, opposite sense
+                    const double uw = u.max_x - u.min_x, ud = u.max_y - u.min_y, fw = f.max_x - f.min_x, fd = f.max_y - f.min_y;
+                    if (std::abs(uw - fw) <= 0.06 * std::max(uw, fw) + 0.1 && std::abs(ud - fd) <= 0.06 * std::max(ud, fd) + 0.1 && std::abs(u.detail_mm - f.detail_mm) <= 0.1 * std::max(u.detail_mm, f.detail_mm) + 0.05)
+                        dup = true;
+                }
+            }
+            if (!dup)
+                uniq.push_back(f);
+        }
+        out.swap(uniq);
+    }
     if (out.size() > size_t(opt.max_features)) // a lithophane or a texture: a pattern over the whole surface, not logos
         out.clear();
     return out;

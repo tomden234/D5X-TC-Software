@@ -363,6 +363,8 @@ public:
 	void device_ejected();
 	// renders notifications in queue and deletes expired ones
     void render_notifications(GLCanvas3D &canvas, float overlay_width, float bottom_margin, float right_margin);
+	// D5X: distance from the canvas bottom to the top of the notification stack (as of the last render)
+	float get_stack_top() const { return m_stack_top; }
 	// finds and closes all notifications of given type
 	void close_notification_of_type(const NotificationType type);
 	// True while a notification of this type is on screen (not closed or finished).
@@ -1064,6 +1066,7 @@ private:
 	bool m_is_dark = false;
 	// set by init(), until false notifications are only added not updated and frame is not requested after push
 	bool m_initialized{ false };
+	float m_stack_top{ 0.f };
 	// set by render_notifications() on the first rendered frame. m_initialized only proves the
 	// manager exists, not that the ImGui context can measure text: the font atlas is built lazily
 	// in ImGuiWrapper::new_frame() on the first GL render, so updating a notification before that

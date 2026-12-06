@@ -10315,7 +10315,7 @@ void GLCanvas3D::_render_overlays()
 #ifdef D5X_ENABLE // D5X: "Details erkannt" list and marks (Prepare view only)
     if (m_canvas_type == CanvasView3D && m_gizmos.get_current_type() == GLGizmosManager::Undefined)
         D5X::Toolheads::render_detail_overlay(*this, wxGetApp().plater()->get_camera(), get_scale(),
-                                              get_top_toolbar_height() + CANVAS_TOOLBAR_MARGIN, (canvas_corner_height() + CANVAS_TOOLBAR_MARGIN));
+                                              get_top_toolbar_height() + CANVAS_TOOLBAR_MARGIN, std::max(12.f * get_scale(), wxGetApp().plater()->get_notification_manager()->get_stack_top() + 8.f * get_scale()));
 #endif
     _render_return_toolbar();
     // BBS

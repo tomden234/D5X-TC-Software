@@ -3212,6 +3212,7 @@ void NotificationManager::render_notifications(GLCanvas3D &canvas, float overlay
         close_and_delete_self(m_to_delete_after_finish_render);
         m_to_delete_after_finish_render = nullptr;
     }
+	m_stack_top = bottom_up_last_y; // D5X: where the stack ends, so overlays can sit above it
 	m_last_render = GLCanvas3D::timestamp_now();
 }
 

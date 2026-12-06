@@ -1,6 +1,7 @@
 // D5XSlicer (D5X-TC) - relief_cli: runs the relief detection over STL files and prints JSON (for the test models).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/toolheads/Relief.hpp"
+#include "d5x/toolheads/Holes.hpp"
 
 #include "libslic3r/TriangleMesh.hpp"
 
@@ -28,6 +29,14 @@ int main(int argc, char **argv)
                 std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d}", first ? "" : ",",
                             f.kind == D5X::Toolheads::ReliefKind::Text ? "Text" : "Logo", f.engraved ? "true" : "false", f.min_x, f.min_y, f.max_x, f.max_y,
                             f.z, f.height, f.detail_mm, f.patches);
+                first = false;
+            }
+        }
+        std::printf("],\"holes\":[");
+        if (ok) {
+            bool first = true;
+            for (const auto &h : D5X::Toolheads::find_holes(mesh.its)) {
+                std::printf("%s{\"pin\":%s,\"through\":%s,\"cx\":%.2f,\"cy\":%.2f,\"zmin\":%.2f,\"zmax\":%.2f,\"d\":%.2f,\"depth\":%.2f,\"thread\":%s,\"minor\":%.2f}", first ? "" : ",", h.pin ? "true" : "false", h.through ? "true" : "false", h.cx, h.cy, h.z_min, h.z_max, h.diameter, h.depth, h.thread ? "true" : "false", h.minor_diameter);
                 first = false;
             }
         }
