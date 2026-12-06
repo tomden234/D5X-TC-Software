@@ -54,6 +54,9 @@ HELP = {
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
+    "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
+    "DX_CAL_TOP": "Türme 1, 2, 3 einzeln, dann alle zusammen oben antasten", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
+    "DX_CAL_MESH": "Bettnetz messen (erst einmal in der Mitte aufsetzen)", "DX_CAL_STATUS": "Stand der Maschinenkalibrierung",
     "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
 
@@ -130,6 +133,13 @@ class Hub:
                 self.offsets = json.loads(self.offsets_file.read_text(encoding="utf-8"))["tools"]
             except (ValueError, KeyError, OSError):
                 self.offsets = {}
+        self.cal_file = self.data / "d5x_calibration.json"
+        self.mcal: dict = {"simulated": True, "running": False, "step": None, "towers": {}, "top": None, "bed": None, "mesh": None}
+        if self.cal_file.is_file():
+            try:
+                self.mcal.update(json.loads(self.cal_file.read_text(encoding="utf-8")), running=False, step=None)
+            except (ValueError, OSError):
+                pass
         self.rng = np.random.default_rng()
         self.closed = threading.Event()
         self._temp_t = 0.0
@@ -410,6 +420,7 @@ class Hub:
             if self.cal_running:
                 self.info(f"D5X Kalibrierung (Simulation) abgebrochen: {why}")
             self.cal_running, self.cal_current, self.cal_pending = False, -1, 0
+            self.mcal.update(running=False, step=None)
 
     # ------------------------------------------------------------------ G-code
     def run(self, script: str) -> str:
@@ -876,6 +887,99 @@ class Hub:
             self.cal_running, self.cal_current = False, -1
             self.info("D5X Kalibrierung Werkzeugversatz (Simulation) fertig")
 
+    # ------------------------------------------------------------------ machine calibration: towers on top, nozzle on the bed, mesh
+    MCAL_STEPS = ("t1", "t2", "t3", "top", "bed", "mesh")
+
+    def c_dx_cal_tower(self, par):
+        k = int(_num(par, "TOWER", 0))
+        if k not in (1, 2, 3):
+            raise GcodeError("DX_CAL_TOWER: TOWER=1, 2 oder 3 angeben")
+        self.machine_calibration([f"t{k}"])
+
+    def c_dx_cal_top(self, par):
+        """Towers 1, 2, 3 one by one, then all three together."""
+        self.machine_calibration(["t1", "t2", "t3", "top"])
+
+    def c_dx_cal_bed(self, par):
+        self.machine_calibration(["bed"])
+
+    def c_dx_cal_mesh(self, par):
+        self.machine_calibration(["bed", "mesh"] if not self.mcal.get("bed") else ["mesh"])
+
+    def c_dx_calibrate(self, par):
+        self.machine_calibration(list(self.MCAL_STEPS))
+
+    def c_dx_cal_status(self, par):
+        m = self.mcal
+        self.info("D5X Maschinenkalibrierung (Simulation): oben " + ("ok" if m.get("top") else "offen") + ", Düse/Bett " +
+                  ("ok" if m.get("bed") else "offen") + ", Netz " + ("ok" if m.get("mesh") else "offen"))
+
+    def machine_calibration(self, steps: list[str]):
+        self._need_idle("DX_CALIBRATE")
+        self._need_homed()
+        if self.mcal["running"]:
+            raise GcodeError("DX_CALIBRATE: es läuft schon eine Kalibrierung")
+        with self.lock:
+            def build(b, s):
+                for st in steps:
+                    start = len(b.P)
+                    if st in ("t1", "t2", "t3"):
+                        b.cal_tower(int(st[1]))
+                    elif st == "top":
+                        b.cal_top_all()
+                    elif st == "bed":
+                        if b.tool < 0:
+                            b.pick_tool(0, "start", "Kalibrierung: ")
+                        b.leave_station((0.0, -120.0, 20.0))
+                        b.center_touch("Düse auf dem Bett kalibrieren: aufsetzen", 3)
+                    elif st == "mesh":
+                        b.leave_station((0.0, -120.0, 20.0))
+                        b.center_touch("Netz: einmal in der Mitte aufsetzen")
+                        b.bed_probe(None)
+                    s.events.append((start, lambda st=st: self._mcal_begin(st)))
+                    s.events.append((len(b.P), lambda st=st: self._mcal_result(st)))
+                s.events.append((len(b.P), self._mcal_done))
+
+            self.mcal.update(running=True)
+            self.info("D5X Maschinenkalibrierung (Simulation): " + ", ".join(steps))
+            self.motion(build)
+
+    MCAL_TEXT = {"t1": "Turm 1 allein oben antasten", "t2": "Turm 2 allein oben antasten", "t3": "Turm 3 allein oben antasten",
+                 "top": "alle drei Türme zusammen oben antasten", "bed": "Düse auf dem Bett kalibrieren", "mesh": "Bettnetz messen"}
+
+    def _mcal_begin(self, st: str):
+        self.mcal["step"] = st
+        self.info(f"D5X Kalibrierung (Simulation): {self.MCAL_TEXT[st]}")
+
+    def _mcal_result(self, st: str):
+        """Invented numbers: nothing is measured. Real values come from the Klipper macros of the real printer."""
+        r, now = self.rng, round(time.time(), 1)
+        m = self.mcal
+        if st in ("t1", "t2", "t3"):
+            m["towers"][st[1]] = {"offset_mm": round(float(r.normal(0.0, 0.03)), 3), "time": now}
+            m["top"] = None                      # a new single touch makes the common reference old
+        elif st == "top":
+            offs = [v["offset_mm"] for v in m["towers"].values()] or [0.0]
+            m["top"] = {"spread_mm": round(max(offs) - min(offs), 3), "ok": True, "time": now}
+        elif st == "bed":
+            m["bed"] = {"z0_mm": round(float(0.20 + r.normal(0.0, 0.01)), 3), "spread_mm": round(float(abs(r.normal(0.004, 0.002))), 3), "time": now}
+        elif st == "mesh":
+            m["mesh"] = {"points": 37, "min_mm": round(float(-0.12 + r.normal(0, 0.01)), 3), "max_mm": round(float(0.14 + r.normal(0, 0.01)), 3), "time": now}
+        self._mcal_save()
+        self.info(f"D5X Kalibrierung (Simulation): {self.MCAL_TEXT[st]} fertig, simulierter Wert, nicht gemessen")
+
+    def _mcal_done(self):
+        self.mcal.update(running=False, step=None)
+        self._mcal_save()
+        self.info("D5X Maschinenkalibrierung (Simulation) fertig")
+
+    def _mcal_save(self):
+        try:
+            self.cal_file.write_text(json.dumps({k: v for k, v in self.mcal.items() if k not in ("running", "step")}, indent=1, ensure_ascii=False),
+                                     encoding="utf-8")
+        except OSError:
+            pass
+
     def tool_offsets(self) -> dict:
         return {"tools": {k: dict(v) for k, v in list(self.offsets.items())}, "running": self.cal_running, "current": self.cal_current,
                 "simulated": True}
@@ -910,7 +1014,7 @@ class Hub:
         pr.klippy_state = "shutdown"
         if self.ph.current is not None:
             self.ph.current["estop"] = True
-            self.ph.stop()
+            self.ph.stop(hard=True)
             if pr.player:
                 pr.player.pause()
         self.abort_motion("Not-Halt")
@@ -927,7 +1031,7 @@ class Hub:
         self.lights["light_chamber"] = 1.0
         pr = self.pr
         if self.ph.current is not None:
-            self.ph.stop()
+            self.ph.stop(hard=True)
         t0 = time.time()
         while self.ph.current is not None and time.time() - t0 < 10.0:
             time.sleep(0.02)
@@ -1031,6 +1135,7 @@ class Hub:
         out["save_variables"] = {"variables": {}}          # no taught values in the simulation: docks are CAD v15
         out["d5x_kinematics"] = {**st["d5x_kinematics"], "tool": carried, "dry_run": True, "chamber_temp_max": pr.heat_max["heater_generic chamber"]}
         out["d5x_tool_offsets"] = self.tool_offsets()
+        out["d5x_calibration"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.mcal.items()}
         out["d5x_phantom"] = {"simulated": True, "step": step["label"] if step and (printing or moving) else None,
                               "phase": step["phase"] if step and (printing or moving) else None,
                               "time_scale": pr.time_scale, "manual_motion": moving}

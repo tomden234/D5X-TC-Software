@@ -169,6 +169,7 @@ class Phantom:
         self.jobs: list[dict] = []
         self.current: dict | None = None
         self.cancel = threading.Event()
+        self.stopping = False                         # Stop asked: the print parks first, then it ends
         self.timelines: dict = {}                     # job key -> (Timeline, packed bytes), the last three
         self.skip_start = False                       # jump over homing, self test and calibration
         self.play: dict | None = None                 # timeline and clock of the running job (swapped by a pause)
@@ -209,14 +210,33 @@ class Phantom:
             self.jobs.insert(0, job)
             self.current = job
             self.cancel.clear()
+            self.stopping = False
             if self.pr.hub:
                 self.pr.hub.clear_faults()                # a new print starts without old faults
             self._save()
         threading.Thread(target=self._run, args=(job, path), daemon=True).start()
         return True
 
-    def stop(self):
-        self.cancel.set()
+    def stop(self, hard: bool = False):
+        """Stop works like Pause (Tom, 06.12.2026): a running tool change is finished, the head lifts off and drives to the
+        park position, then the job ends and the heaters go off. hard=True (emergency stop, restart) ends it at once."""
+        if hard or self.stopping:
+            self.cancel.set()
+            return
+        play = self._running()
+        if play is None:                                 # still checking, or the file is at its end: nothing to park
+            self.cancel.set()
+            return
+        if play["parked"] is None:
+            self.pause_job()
+        with self.play_lock:
+            play = self._running()
+            if play is None or play["parked"] is None:   # only the end sequence was left: it runs out by itself
+                self.cancel.set()
+                return
+            self.stopping = True
+        if self.pr.hub:
+            self.pr.hub.info("Stopp: der Drucker parkt, dann endet der Druck und die Heizungen gehen aus (Simulation)")
 
     def _check(self, job: dict, text: str):
         """Reachability, collision and dynamics check of the whole file; runs beside the playback."""
@@ -320,6 +340,7 @@ class Phantom:
             pr.hub.part_top = float(tl.path[:, 5].max()) if len(tl.path) else 0.0
             pr.hub.info(f"Phantom: Druck gestartet: {job['name']} (Simulation)")
         done, epoch = 0, player.epoch
+        wait_t, waiting = -1.0, None                     # M190/M109: the clock holds until the heater has got there
         while not self.cancel.is_set():
             with self.play_lock:                       # a pause or resume swaps timeline and clock
                 tl, player, holding = self.play["tl"], self.play["player"], self.play["parked"] is not None
@@ -328,6 +349,7 @@ class Phantom:
             jumped = epoch != player.epoch             # jumped: replay the temperature commands up to there
             if jumped:
                 done, epoch = 0, player.epoch
+                wait_t, waiting = t, None
             while done < len(tl.heat) and tl.heat[done][0] <= t:
                 pr.apply(tl.heat[done][1])
                 done += 1
@@ -335,9 +357,29 @@ class Phantom:
                 pr.settle_heaters()
             with self.play_lock:
                 self._cool(self.play, self.play["player"].now())     # after the heat commands up to now
+            if waiting is not None and (self.stopping or self._heated(waiting)):
+                waiting, job["state"] = None, "druckt"
+                job.pop("wait", None)
+                player.resume()
+            elif waiting is None and not holding:
+                for wt, kind in getattr(tl, "waits", []):
+                    if wait_t < wt <= t:
+                        wait_t = wt
+                        if not self._heated(kind):
+                            player.hold(wt)
+                            waiting, job["state"] = kind, "wartet"
+                            t = wt
+                            break
+                else:
+                    wait_t = max(wait_t, t)
+            if waiting is not None:
+                job["wait"] = self._wait_text(waiting)
             jt, jd = self.job_clock(player, t)
             job["progress"] = jt / jd if jd else 1.0
             job["sim_s"], job["print_s"] = round(jt, 1), round(max(jt - tl.start_end, 0.0), 1)
+            if self.stopping and holding and t >= tl.duration - 1e-6:    # Stop: parked, now it ends
+                self.cancel.set()
+                break
             if t >= tl.duration and not holding:       # a parked print waits at the end of its parking motion
                 break
             time.sleep(0.05)
@@ -349,6 +391,25 @@ class Phantom:
         else:
             for _, line in tl.heat[done:]:
                 pr.apply(line)
+
+    # ------------------------------------------------------------------ waiting for the heaters (M190 / M109)
+    BED_TOL, TOOL_TOL = 1.0, 3.0
+
+    def _heated(self, kind: str) -> bool:
+        """True when the bed (inner and outer zone) or the tool on the head has reached its target. Target 0: nothing to wait for."""
+        st = self.pr.status()
+        if kind == "bed":
+            names, tol = ("heater_bed", "heater_generic bed_outer"), self.BED_TOL
+        else:
+            names, tol = (("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, 7)}"),), self.TOOL_TOL
+        return all(st[n]["target"] <= 0 or st[n]["temperature"] >= st[n]["target"] - tol for n in names if n in st)
+
+    def _wait_text(self, kind: str) -> str:
+        st = self.pr.status()
+        n = "heater_bed" if kind == "bed" else ("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, 7)}")
+        h = st.get(n, {})
+        what = "Bett" if kind == "bed" else "Düse"
+        return f"Wartet auf {what}: {h.get('temperature', 0):.0f} von {h.get('target', 0):.0f} °C"
 
     # ------------------------------------------------------------------ pause: park, and wipe before going on
     def _running(self) -> dict | None:

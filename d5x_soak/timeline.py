@@ -164,6 +164,7 @@ class Builder:
         self.steps: list = []
         self.probes: list = []              # (segment index, x, y)
         self.heat: list = []                # (segment index, line)
+        self.waits: list = []               # (segment index, "bed" | "tool"): the clock holds until the heater is there
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
         self.start_end = 0                  # segment index at which the start sequence ends
         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
@@ -351,6 +352,43 @@ class Builder:
         self.dock_tool("start", prefix)
         self.pick_tool(t, "start", prefix)
 
+    # ------------------------------------------------------------------ machine calibration (Tom, 06.12.2026)
+    def cal_tower(self, k: int):
+        """Top: one carriage alone to its end stop (k = 1, 2, 3 = tower A, B, C)."""
+        name = "ABC"[k - 1]
+        a = math.radians(self.kin.m.tower_angle[name])
+        x, y = 60.0 * math.cos(a), 60.0 * math.sin(a)
+        self.step(f"Kalibrierung oben: Turm {k} allein zum Endschalter", "start")
+        px, py, pz = self.pos
+        self.move((px, py, max(pz, self.z_safe)), V_HOME)
+        self.move((x, y, self.z_home - 30.0), V_HOME)
+        self.move((x, y, self.z_home - 6.0), 30.0)
+        self.move((x, y, self.z_home), V_HOME_SLOW)
+        self.dwell(0.5)
+        self.move((x, y, self.z_home - 4.0), 20.0)
+        self.move((x, y, self.z_home), V_HOME_SLOW)
+        self.dwell(0.4)
+
+    def cal_top_all(self):
+        """Top: all three carriages together (the reference of the head)."""
+        self.step("Kalibrierung oben: alle drei Türme zusammen", "start")
+        px, py, pz = self.pos
+        self.move((px, py, max(pz, self.z_safe)), V_HOME)
+        self.move((0.0, 0.0, self.z_home - 8.0), V_HOME)
+        self.move((0.0, 0.0, self.z_home), V_HOME_SLOW)
+        self.dwell(0.5)
+
+    def center_touch(self, label: str = "Düse in der Bettmitte aufsetzen", times: int = 1):
+        """Nozzle set down once in the middle of the bed (load cell of the INDX head): height of the bed."""
+        self.lift_clear()
+        for k in range(times):
+            self.step(label if times == 1 else f"{label} ({k + 1}/{times})", "start")
+            self.move((0.0, 0.0, 8.0), 250.0)
+            self.move((0.0, 0.0, 0.05), V_PROBE * 2, PROBE)
+            self.dwell(0.3, PROBE)
+            self.probes.append((len(self.P), 0.0, 0.0))
+            self.move((0.0, 0.0, 8.0), 30.0)
+
     def bed_probe(self, area: tuple | None = None):
         """Bed mesh; area = bounding box of the print (print_area), None = the whole bed."""
         pts, adapted = mesh_points(area)
@@ -373,6 +411,7 @@ class Builder:
         self.step("Aufheizen: Bett und Kammer", "start")
         self.move((0.0, 0.0, 200.0))
         self.dwell(20.0)
+        self.waits.append((len(self.P), "bed"))            # PRINT_START: M190 - nothing goes on before the bed is warm
         self.offsets({tool, *used})
         if self.tool != tool:                          # else the start tool was calibrated last and stays on the head
             self.dock_tool("start", "Kalibrierung abgeschlossen: ")
@@ -380,10 +419,12 @@ class Builder:
         self.wipe(0.0, "start", "Vor der Bettmessung ")
         self.step("Bettmessung: Anfahrt", "start")
         self.leave_station((0.0, -120.0, 20.0))
+        self.center_touch()                                # once in the middle first: the mesh is zeroed there
         self.bed_probe(area)
         self.step("Düse aufheizen", "start")
         self.move((0.0, 0.0, 60.0))
         self.dwell(8.0)
+        self.waits.append((len(self.P), "tool"))           # PRINT_START: M109
         if wipe_mm3 is not None:
             self.wipe(wipe_mm3, "start")
 
@@ -445,6 +486,7 @@ class Builder:
                         tool=np.array(self.T, np.int8), kind=np.array(self.K, np.uint8), step=np.array(self.S, np.uint16),
                         steps=steps, probes=[[round(t_of(s), 3), x, y] for s, x, y in self.probes],
                         heat=[(t_of(s), line) for s, line in self.heat],
+                        waits=[(t_of(s), kind) for s, kind in self.waits],
                         path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
                         cal_tools=list(self.cal_tools))
 
@@ -622,6 +664,8 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             continue
         if HEAT.match(s):
             b.heat.append((len(b.P), s))
+            if s.startswith(("M190", "M109")) and not s.startswith(("M190 R", "M109 R")):   # a file that heats itself waits as well
+                b.waits.append((len(b.P), "bed" if s.startswith("M190") else "tool"))
         if s.startswith(("PRINT_START", "START_PRINT")):
             m = re.search(r"\bTOOL=(\d+)", s)
             tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
@@ -694,6 +738,10 @@ class Player:
     def resume(self):
         if self.paused:
             self.wall, self.paused = time.time(), False
+
+    def hold(self, t: float):
+        """Stop the clock at t without a jump (the print waits for a heater)."""
+        self.t, self.wall, self.paused = float(t), time.time(), True
 
     def seek(self, t: float):
         self.t, self.wall = min(max(float(t), 0.0), self.tl.duration), time.time()

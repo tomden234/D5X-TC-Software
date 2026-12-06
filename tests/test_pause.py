@@ -103,8 +103,10 @@ def test_resume_before_the_head_left_forgets_the_pause_and_cancel_while_parked(a
         c.post("/phantom/resume")
         assert not live()["paused"] and live()["duration"] == pytest.approx(duration, abs=0.01)
         c.post("/printer/print/pause")
-        c.post("/printer/print/cancel")
-        until(lambda: live()["state"] == "cancelled")
+        c.post("/printer/print/cancel")                                               # Stop parks first, then it ends
+        assert hub.ph.stopping or hub.ph.play is None
+        c.post("/phantom/speed?x=500")
+        until(lambda: live()["state"] == "cancelled", 180.0)
         assert not live()["paused"] and hub.ph.play is None
 
 
