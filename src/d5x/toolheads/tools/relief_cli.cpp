@@ -1,0 +1,38 @@
+// D5XSlicer (D5X-TC) - relief_cli: runs the relief detection over STL files and prints JSON (for the test models).
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "d5x/toolheads/Relief.hpp"
+
+#include "libslic3r/TriangleMesh.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+int main(int argc, char **argv)
+{
+    using namespace Slic3r;
+    std::printf("[");
+    for (int i = 1; i < argc; ++i) {
+        TriangleMesh mesh;
+        const bool   ok = mesh.ReadSTLFile(argv[i], true);
+        std::printf("%s\n {\"file\":\"%s\",\"ok\":%s,\"features\":[", i > 1 ? "," : "", argv[i], ok ? "true" : "false");
+        if (ok && std::getenv("RELIEF_DEBUG")) {
+            size_t up = 0;
+            for (const auto &t : mesh.its.indices) { const Vec3f n = (mesh.its.vertices[t[1]] - mesh.its.vertices[t[0]]).cross(mesh.its.vertices[t[2]] - mesh.its.vertices[t[0]]); if (n.z() > 0) ++up; }
+            std::fprintf(stderr, "%s: %zu faces, %zu up, %zu vertices\n", argv[i], mesh.its.indices.size(), up, mesh.its.vertices.size());
+        }
+        if (ok) {
+            const auto found = D5X::Toolheads::find_reliefs(mesh.its);
+            bool       first = true;
+            for (const auto &f : found) {
+                std::printf("%s{\"kind\":\"%s\",\"engraved\":%s,\"bbox\":[%.2f,%.2f,%.2f,%.2f],\"z\":%.2f,\"height\":%.2f,\"detail\":%.2f,\"patches\":%d}", first ? "" : ",",
+                            f.kind == D5X::Toolheads::ReliefKind::Text ? "Text" : "Logo", f.engraved ? "true" : "false", f.min_x, f.min_y, f.max_x, f.max_y,
+                            f.z, f.height, f.detail_mm, f.patches);
+                first = false;
+            }
+        }
+        std::printf("]}");
+    }
+    std::printf("\n]\n");
+    return 0;
+}

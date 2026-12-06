@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <numeric>
 
@@ -93,12 +95,18 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         patches.push_back(kv.second);
 
     // each small patch whose box lies inside a bigger one at another height is a relief patch
-    struct Hit { Patch p; double h; bool engraved; };
+    struct Hit { Patch p; double h; bool engraved; const Patch *base; };
     std::vector<Hit> hits;
     for (const Patch &c : patches) {
         if (c.area < opt.min_patch_mm2)
             continue;
         const Patch *base = nullptr;
+        bool         island = false; // an island of the surrounding level (the counter of an engraved 'O') is no relief
+        for (const Patch &b : patches)
+            if (&b != &c && std::abs(b.z - c.z) < 0.02 && b.area > c.area && c.inside(b))
+                island = true;
+        if (island)
+            continue;
         for (const Patch &b : patches) {
             if (&b == &c || b.area < c.area * 1.0 / opt.max_area_share || !c.inside(b))
                 continue;
@@ -109,7 +117,22 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
                 base = &b;
         }
         if (base)
-            hits.push_back({c, std::abs(c.z - base->z), c.z < base->z});
+            hits.push_back({c, std::abs(c.z - base->z), c.z < base->z, base});
+    }
+
+    // a low patch inside a patch that is itself a relief (the hole of a letter, 'D', 'O', 'A') is no engraving
+    {
+        std::vector<Hit> kept;
+        for (const Hit &h : hits) {
+            bool inside_relief = false;
+            if (h.engraved)
+                for (const Hit &o : hits)
+                    if (&o.p != &h.p && o.p.z == h.base->z && o.p.area == h.base->area && o.p.min_x == h.base->min_x && o.p.min_y == h.base->min_y)
+                        inside_relief = true;
+            if (!inside_relief)
+                kept.push_back(h);
+        }
+        hits.swap(kept);
     }
 
     // group neighbouring patches of the same kind and height
@@ -149,6 +172,11 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         f.height  = h / double(group.size());
         f.patches = int(group.size());
         f.kind    = group.size() >= 3 ? ReliefKind::Text : ReliefKind::Logo;
+        const double w = f.max_x - f.min_x, d = f.max_y - f.min_y, aspect = std::max(w, d) / std::max(1e-6, std::min(w, d));
+        if (f.kind == ReliefKind::Logo && aspect >= 2. && aspect <= 8.) // letters that grew together form one patch
+            f.kind = ReliefKind::Text;
+        if (group.size() < 3 && aspect > 8.) // a long thin rib is geometry, not a logo or text
+            continue;
         out.push_back(f);
     }
     return out;
