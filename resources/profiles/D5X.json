@@ -1,6 +1,6 @@
 {
 	"name": "D5X",
-	"version": "01.00.05.00",
+	"version": "01.00.06.00",
 	"force_update": "0",
 	"description": "D5X-TC delta tool changer (8 Bondtech INDX tools, Klipper, round bed 420 mm). Flat-bed profile without bed tilting. Project D5X-TC, AGPL-3.0.",
 	"machine_model_list": [
@@ -55,6 +55,38 @@
 		{
 			"name": "Generic PLA @D5X-TC",
 			"sub_path": "filament/Generic PLA @D5X-TC.json"
+		},
+		{
+			"name": "Prusament ASA @D5X-TC",
+			"sub_path": "filament/Prusament ASA @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PA11 Carbon Fiber @D5X-TC",
+			"sub_path": "filament/Prusament PA11 Carbon Fiber @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PC Blend @D5X-TC",
+			"sub_path": "filament/Prusament PC Blend @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PC Blend Carbon Fiber @D5X-TC",
+			"sub_path": "filament/Prusament PC Blend Carbon Fiber @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PETG @D5X-TC",
+			"sub_path": "filament/Prusament PETG @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PLA @D5X-TC",
+			"sub_path": "filament/Prusament PLA @D5X-TC.json"
+		},
+		{
+			"name": "Prusament PVB @D5X-TC",
+			"sub_path": "filament/Prusament PVB @D5X-TC.json"
+		},
+		{
+			"name": "Prusament rPLA @D5X-TC",
+			"sub_path": "filament/Prusament rPLA @D5X-TC.json"
 		}
 	],
 	"machine_list": [

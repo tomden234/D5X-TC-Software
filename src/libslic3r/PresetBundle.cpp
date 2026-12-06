@@ -3810,6 +3810,33 @@ void PresetBundle::load_installed_filaments(AppConfig &config)
         }
     //}
 
+    // D5X: once per profile generation, offer every filament of the D5X vendor and every Bambu Lab and Prusa filament
+    // that suits a D5X printer. Without this only the "Generic" ones stayed visible (the list of visible filaments is
+    // kept per user, and the defaults above are only used while it holds no filament for the printer). Afterwards the
+    // user's own choice (add/remove filaments) is left alone.
+    if (config.get("d5x_state", "filaments_offered") != "1") {
+        bool any_d5x = false;
+        for (const Preset &printer : printers)
+            if (printer.is_visible && printer.printer_technology() == ptFFF && printer.vendor && printer.vendor->id == "D5X") {
+                any_d5x = true;
+                const PresetWithVendorProfile printer_with_vendor(printer, printer.vendor);
+                for (const Preset &filament : filaments) {
+                    if (!filament.is_system)
+                        continue;
+                    bool wanted = filament.vendor && filament.vendor->id == "D5X";
+                    if (!wanted) {
+                        if (const auto *brand = filament.config.option<ConfigOptionStrings>("filament_vendor"); brand && !brand->values.empty())
+                            wanted = brand->values.front() == "Bambu Lab" || brand->values.front() == "Prusa" ||
+                                     brand->values.front() == "Prusa Research" || brand->values.front() == "Prusa Polymers";
+                    }
+                    if (wanted && is_compatible_with_printer(filaments.get_preset_with_vendor_profile(filament), printer_with_vendor))
+                        config.set(AppConfig::SECTION_FILAMENTS, filament.name, "true");
+                }
+            }
+        if (any_d5x)
+            config.set("d5x_state", "filaments_offered", "1");
+    }
+
     for (auto &preset : filaments)
         preset.set_visible_from_appconfig(config);
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": exit.");
