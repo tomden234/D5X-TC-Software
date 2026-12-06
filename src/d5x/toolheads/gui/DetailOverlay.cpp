@@ -215,6 +215,23 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         const float pad = 4.f * sc;
         lo = ImVec2(lo.x - pad, lo.y - pad);
         hi = ImVec2(hi.x + pad, hi.y + pad);
+        { // preview: tint the detail with the colour of its tool (the chosen one, else the suggestion of a sure finding)
+            int cur = -1;
+            const auto cit = g_choice.find(choice_key(r.object, r.f));
+            if (cit != g_choice.end() && cit->second < int(tools.size()))
+                cur = cit->second;
+            else if (r.f.sure) {
+                bool fits_ = false;
+                cur        = propose(tools, r.f.detail_mm, fits_);
+            }
+            if (cur >= 0) {
+                ImVec2 q[4];
+                for (int c = 0; c < 4; ++c)
+                    q[c] = to_screen(Vec3d((c & 1) ? r.f.max_x : r.f.min_x, (c & 2) ? r.f.max_y : r.f.min_y, r.f.z));
+                const ImU32 col = colour_of(tools[size_t(cur)].colour);
+                dl->AddQuadFilled(q[0], q[1], q[3], q[2], (col & 0x00FFFFFF) | (150u << 24));
+            }
+        }
         const ImVec2 mp = ImGui::GetIO().MousePos;
         if (!ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(0) && mp.x >= lo.x && mp.x <= hi.x && mp.y >= lo.y && mp.y <= hi.y)
             g_selected = n - 1;

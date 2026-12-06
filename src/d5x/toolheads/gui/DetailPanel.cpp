@@ -119,7 +119,7 @@ private:
             dc.DrawRoundedRectangle(pv, FromDIP(6));
             dc.SetFont(f.Bold().Larger().Larger());
             dc.SetTextForeground(d.sure ? wxColour(224, 176, 32) : wxColour(150, 150, 150));
-            const wxString sym = d.kind == 0 ? wxString("Aa") : wxString("◆");
+            const wxString sym = d.kind == 0 ? wxString("Aa") : wxString::FromUTF8("\xE2\x97\x86");
             const wxSize   ss  = dc.GetTextExtent(sym);
             dc.DrawText(sym, pv.x + (pv.width - ss.x) / 2, pv.y + (pv.height - ss.y) / 2);
             dc.SetFont(f.Bold());
@@ -138,7 +138,7 @@ private:
                 swatch(dc, wxRect(bt.x + FromDIP(8), bt.y + FromDIP(7), FromDIP(18), FromDIP(18)), cur, colour_of(tools[size_t(cur)].colour), false);
                 dc.SetFont(f);
                 dc.SetTextForeground(textc(true));
-                dc.DrawText(wxString::Format("%.2g mm  ▾", tools[size_t(cur)].nozzle), bt.x + FromDIP(32), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
+                dc.DrawText(wxString::Format("%.2g mm  ", tools[size_t(cur)].nozzle) + wxString::FromUTF8("\xE2\x96\xBE"), bt.x + FromDIP(32), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
             }
         }
     }
@@ -165,7 +165,7 @@ private:
                 mi->SetItemLabel(t); // still selectable, the label says it
         }
         menu.AppendSeparator();
-        menu.Append(1100, "Zurück auf Vorschlag");
+        menu.Append(1100, wxString::FromUTF8("Zur\xC3\xBC" "ck auf Vorschlag"));
         const wxRect bt  = button(k);
         const int    sel = GetPopupMenuSelectionFromUser(menu, wxPoint(bt.x, bt.GetBottom()));
         if (sel >= 1000 && sel < 1000 + int(tools.size()))
