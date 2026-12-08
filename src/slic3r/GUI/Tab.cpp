@@ -332,6 +332,12 @@ void Tab::create_preset_tab()
     //add_scaled_button(panel, &m_btn_compare_preset, "compare");
     add_scaled_button(m_top_panel, &m_btn_save_preset, "save");
     add_scaled_button(m_top_panel, &m_btn_delete_preset, "cross");
+    add_scaled_button(m_top_panel, &m_btn_d5x_new, "add");
+    add_scaled_button(m_top_panel, &m_btn_d5x_reset, "undo");
+    m_btn_d5x_new->SetToolTip(_L("Add new profile"));
+    m_btn_d5x_reset->SetToolTip(_L("Reset this profile to default"));
+    m_btn_d5x_new->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { d5x_new_preset(); });
+    m_btn_d5x_reset->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { d5x_reset_preset(); });
     //if (m_type == Preset::Type::TYPE_PRINTER)
     //    add_scaled_button(panel, &m_btn_edit_ph_printer, "cog");
 
@@ -404,6 +410,8 @@ void Tab::create_preset_tab()
         if (m_presets_choice) m_presets_choice->Show();
 
         m_btn_save_preset->Show();
+        m_btn_d5x_new->Show();
+        m_btn_d5x_reset->Show();
         m_btn_delete_preset->Show(); // ORCA: fixes delete preset button visible while search box focused
         m_undo_btn->Show();          // ORCA: fixes revert preset button visible while search box focused
         m_btn_search->Show();
@@ -434,6 +442,8 @@ void Tab::create_preset_tab()
              m_presets_choice->Hide();
 
          m_btn_save_preset->Hide();
+         m_btn_d5x_new->Hide();
+         m_btn_d5x_reset->Hide();
          m_btn_delete_preset->Hide(); // ORCA: fixes delete preset button visible while search box focused
          m_undo_btn->Hide();          // ORCA: fixes revert preset button visible while search box focused
          m_btn_search->Hide();
@@ -477,6 +487,8 @@ void Tab::create_preset_tab()
 #endif
     m_top_sizer->Add(m_btn_save_preset  , 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::IconSpacing()));
     m_top_sizer->Add(m_btn_delete_preset, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::IconSpacing()));
+    m_top_sizer->Add(m_btn_d5x_new,       0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::IconSpacing()));
+    m_top_sizer->Add(m_btn_d5x_reset,     0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::IconSpacing()));
     m_top_sizer->Add(m_btn_search       , 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::WideSpacing()));
     m_top_sizer->Add(m_search_item      , 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::ContentMargin()));
 
@@ -2099,6 +2111,8 @@ static void add_selected_process_columns_for_new_tools(PresetBundle &bundle)
     const DynamicPrintConfig &printer = bundle.printers.get_edited_preset().config;
     const bool                saved   = !prints.saved_is_dirty();
     add_process_columns_for_new_tools(prints.get_selected_preset().config, printer);
+    if (const auto &factory = prints.get_selected_preset().d5x_factory)
+        add_process_columns_for_new_tools(factory->config, printer);
     if (const Preset *parent = prints.get_selected_preset_parent())
         if (Preset *preset = prints.find_preset(parent->name))
             add_process_columns_for_new_tools(preset->config, printer);
@@ -7873,6 +7887,10 @@ bool Tab::may_discard_current_dirty_preset(PresetCollection *presets /*= nullptr
 {
     if (presets == nullptr) presets = m_presets;
 
+    // D5X: changes go into the preset they were made in.
+    if (Tab *tab = wxGetApp().get_tab(presets->type()); tab && tab->d5x_autosave())
+        return true;
+
     UnsavedChangesDialog dlg(m_type, presets, new_printer_name, no_transfer);
     if (dlg.ShowModal() == wxID_CANCEL)
         return false;
@@ -8293,6 +8311,15 @@ void Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
         detach = dlg.get_detach_value(m_type);
     }
 
+    // D5X: Save writes into the selected preset, a new name is only asked for through "Add new profile".
+    if (name.empty() && !detach) {
+        const Preset &current = m_presets->get_edited_preset();
+        if (!current.is_default && !current.is_from_bundle()) {
+            name            = current.name;
+            save_to_project = current.is_project_embedded;
+        }
+    }
+
     if (name.empty()) {
         SavePresetDialog dlg(m_parent, m_type, m_mode, detach ? _u8L("Detached") : "");
         if (!m_just_edit) {
@@ -8338,7 +8365,10 @@ void Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
     }
 
     // set sync_info for sync service
-    if (exist_preset) {
+    if (new_preset->is_system) {
+        // D5X: saved as an override, nothing to sync
+    }
+    else if (exist_preset) {
         new_preset->sync_info = "update";
         BOOST_LOG_TRIVIAL(info) << "sync_preset: update preset = " << new_preset->name;
     }
@@ -8348,7 +8378,8 @@ void Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
             new_preset->user_id = wxGetApp().getAgent()->get_user_id();
         BOOST_LOG_TRIVIAL(info) << "sync_preset: create preset = " << new_preset->name;
     }
-    new_preset->save_info();
+    if (!new_preset->is_system)
+        new_preset->save_info();
 
     // Mark the print & filament enabled if they are compatible with the currently selected preset.
     // If saving the preset changes compatibility with other presets, keep the now incompatible dependent presets selected, however with a "red flag" icon showing that they are no more compatible.
@@ -8365,7 +8396,7 @@ void Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
     }
 
     // If current profile is saved, "delete preset" button have to be enabled
-    m_btn_delete_preset->Show();
+    m_btn_delete_preset->Show(!new_preset->is_system);
     m_btn_delete_preset->GetParent()->Layout();
 
     if (m_type == Preset::TYPE_PRINTER)
@@ -8411,6 +8442,62 @@ void Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
     DiffPresetDialog* diff_dialog = DiffPresetDialog::if_built();
     if (diff_dialog != nullptr && diff_dialog->IsShown())
         diff_dialog->update_presets(m_type);
+}
+
+bool Tab::d5x_autosave()
+{
+    if (!m_presets->current_is_dirty())
+        return true;
+    const Preset &current = m_presets->get_edited_preset();
+    if (current.is_default || current.is_from_bundle())
+        return false;
+
+    // Values a loaded project brought along stay in the session but are not written into the preset.
+    const std::vector<std::string> project_keys = m_presets->d5x_project_keys();
+    DynamicPrintConfig             project;
+    project.apply_only(current.config, project_keys, true);
+    m_presets->get_edited_preset().config.apply_only(m_presets->get_selected_preset().config, project_keys, true);
+    if (m_presets->current_is_dirty())
+        save_preset(current.name, false, current.is_project_embedded);
+    if (!project.empty()) {
+        m_presets->get_edited_preset().config.apply(project);
+        m_presets->d5x_set_project_config(m_presets->get_edited_preset().config);
+        update_dirty();
+        reload_config();
+    }
+    return true;
+}
+
+void Tab::d5x_new_preset()
+{
+    SavePresetDialog dlg(m_parent, m_type, m_mode, _u8L("Copy"));
+    if (dlg.ShowModal() == wxID_OK)
+        save_preset(dlg.get_name(), false, dlg.get_save_to_project_selection(m_type));
+}
+
+void Tab::d5x_reset_preset()
+{
+    const Preset &current = m_presets->get_edited_preset();
+    MessageDialog dlg(m_parent, format_wxstr(_L("Reset the profile \"%1%\" to its default values?"), from_u8(current.name)),
+                      _L("Reset this profile to default"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
+    if (dlg.ShowModal() != wxID_YES)
+        return;
+
+    if (current.is_system) {
+        m_presets->discard_current_changes();
+        m_presets->d5x_reset_override();
+    } else if (const Preset *parent = m_presets->get_selected_preset_parent(); parent && parent->name != current.name) {
+        DynamicPrintConfig config = parent->config;
+        // what identifies this preset stays
+        config.apply_only(current.config, { "inherits", "compatible_printers", "compatible_prints", "print_settings_id",
+                                            "filament_settings_id", "printer_settings_id" }, true);
+        m_presets->get_edited_preset().config.apply_only(config, current.config.keys(), true);
+        save_preset(current.name, false, current.is_project_embedded);
+    } else
+        m_presets->discard_current_changes();
+
+    m_preset_bundle->update_compatible(PresetSelectCompatibleType::Never);
+    load_current_preset();
 }
 
 // Called for a currently selected preset.

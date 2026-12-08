@@ -176,6 +176,8 @@ protected:
 	ScalableButton*		m_btn_compare_preset;
 	ScalableButton*		m_btn_save_preset;
 	ScalableButton*		m_btn_delete_preset;
+	ScalableButton*				m_btn_d5x_new;
+	ScalableButton*				m_btn_d5x_reset;
 	//ScalableButton*		m_btn_edit_ph_printer {nullptr};
 	//ScalableButton*		m_btn_hide_incompatible_presets;
 	//wxBoxSizer*			m_hsizer;
@@ -380,6 +382,10 @@ public:
 	void		transfer_options(const std::string&name_from, const std::string&name_to, std::vector<std::string> options);
 	//BBS: add project embedded preset relate logic
 	void        save_preset(std::string name = std::string(), bool detach = false, bool save_to_project = false, bool from_input = false, std::string input_name = "");
+	// D5X: stores the user's changes in the selected preset without asking; false if that preset cannot take them.
+	bool        d5x_autosave();
+	void        d5x_new_preset();
+	void        d5x_reset_preset();
 	//void		save_preset(std::string name = std::string(), bool detach = false);
 
 	void		delete_preset();

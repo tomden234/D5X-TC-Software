@@ -9239,3 +9239,39 @@ TEST_CASE("The cloud diff force-emits a disabled override only where the cloud w
     // An ironing override defaults to nil: an absent key stays nil, so it is not sent.
     CHECK(key_values.count("filament_ironing_flow") == 0);
 }
+
+TEST_CASE("D5X: saving a system preset keeps its name and can be reset", "[Preset]")
+{
+    ScopedPresetDataDir data;
+    auto make_collection = [] {
+        auto coll = std::make_unique<PresetCollection>(Preset::TYPE_FILAMENT, Preset::filament_options(),
+                                                       static_cast<const PrintRegionConfig &>(FullPrintConfig::defaults()));
+        add_inmemory_preset(*coll, "Base PLA").is_system = true;
+        return coll;
+    };
+    auto temperature = [](const Preset &preset) { return preset.config.option<ConfigOptionInts>("nozzle_temperature")->values.front(); };
+
+    auto coll = make_collection();
+    coll->select_preset_by_name("Base PLA", true);
+    const int shipped = temperature(coll->get_edited_preset());
+    coll->get_edited_preset().config.option<ConfigOptionInts>("nozzle_temperature")->values = {shipped + 7};
+    coll->save_current_preset("Base PLA");
+
+    CHECK(coll->get_selected_preset().is_system);
+    CHECK_FALSE(coll->current_is_dirty());
+    CHECK(temperature(coll->get_selected_preset()) == shipped + 7);
+    CHECK(temperature(*coll->get_selected_preset_parent()) == shipped);
+
+    // the next start of the program
+    auto again = make_collection();
+    again->d5x_load_overrides();
+    again->select_preset_by_name("Base PLA", true);
+    CHECK(temperature(again->get_selected_preset()) == shipped + 7);
+
+    again->d5x_reset_override();
+    CHECK(temperature(again->get_selected_preset()) == shipped);
+    auto after_reset = make_collection();
+    after_reset->d5x_load_overrides();
+    after_reset->select_preset_by_name("Base PLA", true);
+    CHECK(temperature(after_reset->get_selected_preset()) == shipped);
+}

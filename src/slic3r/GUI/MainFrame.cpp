@@ -709,6 +709,9 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
             return;
         }
 
+        // D5X: keep the changed settings, whatever happens to the project.
+        wxGetApp().d5x_autosave_presets();
+
         //BBS:
         //if (event.CanVeto() && !wxGetApp().check_and_save_current_preset_changes(_L("Application is closing"), _L("Closing Application while some presets are modified."))) {
         //    event.Veto();

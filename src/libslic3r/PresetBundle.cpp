@@ -903,6 +903,10 @@ PresetsConfigSubstitutions PresetBundle::load_presets(AppConfig &config, Forward
     } else {
         load_user_presets(dir_user_presets, substitution_rule, read_only);
     }
+    // D5X: values the user saved into system presets; after the user presets, which build on the shipped ones.
+    prints.d5x_load_overrides();
+    filaments.d5x_load_overrides();
+    printers.d5x_load_overrides();
     if (errors != nullptr && errors->empty() && m_errors != 0)
         *errors = "Preset loading reported " + std::to_string(m_errors) + " error(s)";
 
@@ -5720,6 +5724,9 @@ DynamicPrintConfig PresetBundle::full_fff_config(bool apply_extruder, std::optio
             }
             else if (!filament_inherits.empty())
                 filament_parent_preset =  const_cast<PresetBundle*>(this)->filaments.find_preset(filament_inherits, false, true);
+
+            if (filament_parent_preset && filament_parent_preset->d5x_factory)
+                filament_parent_preset = filament_parent_preset->d5x_factory.get();
 
             if (filament_parent_preset) {
                 std::vector<std::string> dirty_options = cfg_rw.diff(filament_parent_preset->config);

@@ -15,6 +15,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <memory>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/property_tree/ptree_fwd.hpp>
@@ -298,6 +299,9 @@ public:
 
     // Configuration data, loaded from a file, or set from the defaults.
     DynamicPrintConfig  config;
+
+    // D5X: a system preset the user saved into keeps its shipped state here (null while untouched).
+    std::shared_ptr<Preset> d5x_factory;
 
     // Alias of the preset
     std::string         alias;
@@ -702,6 +706,13 @@ public:
     // All presets are marked as not modified and the new preset is activated.
     //BBS: add project embedded preset logic
     void            save_current_preset(const std::string &new_name, bool detach = false, bool save_to_project = false, Preset* _curr_preset = nullptr);
+
+    // D5X: saving a system preset stores the changed values in data_dir/d5x_overrides, under the same name.
+    void            d5x_load_overrides();
+    void            d5x_reset_override();
+    // Changed values of the edited preset that a loaded project brought in, not the user.
+    std::vector<std::string> d5x_project_keys() const;
+    void            d5x_set_project_config(const DynamicPrintConfig &config) { m_project_config = config; }
     // Insert a standalone user preset holding the full resolved config (no inheritance,
     // no vendor links): the libslic3r equivalent of "Detach from parent". Takes a
     // resolved config, clears parent/vendor/alias metadata, stamps filament_settings_id.
@@ -1100,6 +1111,7 @@ private:
     Preset                  m_edited_preset;
     // Contains a copy of the last saved selected preset.
     Preset                  m_saved_preset;
+    DynamicPrintConfig      m_project_config; // D5X: edited values as loaded from a project
 
     // Selected preset.
     size_t                  m_idx_selected;

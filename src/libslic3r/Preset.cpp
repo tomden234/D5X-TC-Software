@@ -20,6 +20,7 @@
 #include <set>
 #include <exception>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <optional>
 #include <deque>
@@ -3060,11 +3061,11 @@ std::pair<Preset*, bool> PresetCollection::load_external_preset(
                 if (iter == m_presets.end())
                     return nullptr;
                 BOOST_LOG_TRIVIAL(info) << "load_external_preset" << boost::format(": change preset %1% inherit %2% 's value to %3% 's values")%original_name %inherits %path;
-                return &iter->config;
+                return iter->d5x_factory ? &iter->d5x_factory->config : &iter->config;
             }
             if (found && it->is_system) {
                 BOOST_LOG_TRIVIAL(info) << "load_external_preset" << boost::format(": change preset %1% 's value to %2% 's values")%original_name %path;
-                return &it->config;
+                return it->d5x_factory ? &it->d5x_factory->config : &it->config;
             }
             return nullptr;
         }, &keys);
@@ -3147,6 +3148,7 @@ std::pair<Preset*, bool> PresetCollection::load_external_preset(
             this->get_edited_preset().config.apply_only(cfg, keys, true);
             this->update_dirty();
             update_saved_preset_from_current_preset();
+            m_project_config = this->get_edited_preset().config;
             assert(this->get_edited_preset().is_dirty);
             //BBS: set the preset to visible
             if ( !it->is_visible ) {
@@ -3451,6 +3453,62 @@ std::map<std::string, std::vector<Preset const *>> PresetCollection::get_filamen
     return filament_presets;
 }
 
+static fs::path d5x_override_file(Preset::Type type, std::string name)
+{
+    for (char &c : name)
+        if (std::strchr("\\/:*?\"<>|", c))
+            c = '_';
+    return fs::path(data_dir()) / "d5x_overrides" / Preset::get_type_string(type) / (name + ".json");
+}
+
+void PresetCollection::d5x_load_overrides()
+{
+    for (Preset &preset : m_presets) {
+        if (!preset.is_system || preset.is_default)
+            continue;
+        const fs::path file = d5x_override_file(m_type, preset.name);
+        if (!fs::exists(file))
+            continue;
+        DynamicPrintConfig                 changed;
+        std::map<std::string, std::string> key_values;
+        std::string                        reason;
+        try {
+            changed.load_from_json(file.string(), ForwardCompatibilitySubstitutionRule::EnableSilent, key_values, reason);
+        } catch (const std::exception &e) {
+            reason = e.what();
+        }
+        if (!reason.empty()) {
+            BOOST_LOG_TRIVIAL(error) << "D5X: cannot read " << file.string() << ": " << reason;
+            continue;
+        }
+        preset.d5x_factory = std::make_shared<Preset>(preset);
+        preset.config.apply_only(changed, preset.config.keys(), true);
+    }
+}
+
+void PresetCollection::d5x_reset_override()
+{
+    Preset &preset = m_presets[m_idx_selected];
+    if (!preset.d5x_factory)
+        return;
+    fs::remove(d5x_override_file(m_type, preset.name));
+    preset.config = preset.d5x_factory->config;
+    preset.d5x_factory.reset();
+    this->select_preset(m_idx_selected);
+}
+
+std::vector<std::string> PresetCollection::d5x_project_keys() const
+{
+    std::vector<std::string> out;
+    for (const std::string &key : this->current_dirty_options()) {
+        const ConfigOption *project = m_project_config.option(key);
+        const ConfigOption *edited  = m_edited_preset.config.option(key);
+        if (project && edited && *project == *edited)
+            out.emplace_back(key);
+    }
+    return out;
+}
+
 //BBS: add project embedded preset logic
 void PresetCollection::save_current_preset(const std::string &new_name, bool detach, bool save_to_project, Preset* _curr_preset)
 {
@@ -3462,6 +3520,26 @@ void PresetCollection::save_current_preset(const std::string &new_name, bool det
     // initialize it with the edited config.
     auto it = this->find_preset_internal(new_name);
     const bool preset_existed = (it != m_presets.end() && it->name == new_name);
+    // D5X: a system preset saved under its own name stays a system preset with the user's values.
+    if (preset_existed && it->is_system && !it->is_default && !detach && !_curr_preset && curr_preset.name == new_name) {
+        if (!it->d5x_factory)
+            it->d5x_factory = std::make_shared<Preset>(*it);
+        it->config = std::move(curr_preset.config);
+        const DynamicPrintConfig &factory = it->d5x_factory->config;
+        DynamicPrintConfig        changed;
+        changed.apply_only(it->config, factory.diff(it->config), true);
+        const fs::path file = d5x_override_file(m_type, new_name);
+        if (changed.empty()) {
+            fs::remove(file);
+            it->d5x_factory.reset();
+        } else {
+            fs::create_directories(file.parent_path());
+            changed.save_to_json(file.string(), new_name, "User", SLIC3R_VERSION);
+        }
+        unlock();
+        this->select_preset_by_name(new_name, true);
+        return;
+    }
     // Saving another preset's settings under the name of an existing user preset replaces that preset. The
     // replacement is made from those settings like a new preset, with its own parent and file, and takes over the
     // replaced preset's cloud profile, so the sync updates that profile instead of other devices losing the preset.
@@ -3540,6 +3618,7 @@ void PresetCollection::save_current_preset(const std::string &new_name, bool det
         preset.is_external = false;
 
         preset.bundle_id.clear();
+        preset.d5x_factory.reset();
 
         if (replaced) {
             preset.setting_id   = replaced->setting_id;
@@ -3590,7 +3669,7 @@ void PresetCollection::save_current_preset(const std::string &new_name, bool det
         }
     }
     if (parent_preset)
-        this->get_selected_preset().save(&(parent_preset->config));
+        this->get_selected_preset().save(&(parent_preset->d5x_factory ? parent_preset->d5x_factory->config : parent_preset->config));
     else
         this->get_selected_preset().save(nullptr);
 
@@ -3784,7 +3863,7 @@ const Preset* PresetCollection::get_selected_preset_parent() const
 
     const Preset 	  &selected_preset = this->get_selected_preset();
     if (get_preset_base(selected_preset) == &selected_preset)
-        return &selected_preset;
+        return selected_preset.d5x_factory ? selected_preset.d5x_factory.get() : &selected_preset;
 
     const Preset 	  &edited_preset   = this->get_edited_preset();
     const std::string &inherits        = edited_preset.inherits();
@@ -3796,6 +3875,8 @@ const Preset* PresetCollection::get_selected_preset_parent() const
     } else
         // find_preset() already resolves "renamed_from" internally.
         preset = this->find_preset(inherits, false);
+    if (preset && preset->d5x_factory)
+        return preset->d5x_factory.get();
     //BBS: add project embedded preset logic and refine is_external
     return (preset == nullptr/* || preset->is_default || preset->is_external*/) ? nullptr : preset;
     //return (preset == nullptr/* || preset->is_default*/ || preset->is_external) ? nullptr : preset;
@@ -4288,6 +4369,7 @@ Preset& PresetCollection::select_preset(size_t idx)
         idx = first_visible_idx();
     m_idx_selected = idx;
     m_edited_preset = m_presets[idx];
+    m_project_config.clear();
     update_saved_preset_from_current_preset();
     bool default_visible = ! m_default_suppressed || m_idx_selected < m_num_default_presets;
     for (size_t i = 0; i < m_num_default_presets; ++i)

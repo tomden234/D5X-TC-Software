@@ -70,6 +70,9 @@ ParamsDialog::ParamsDialog(wxWindow * parent)
             return;
         }
 
+        // D5X: closing the printer or filament settings stores them.
+        if (tab && (tab->type() == Preset::TYPE_PRINTER || tab->type() == Preset::TYPE_FILAMENT))
+            tab->d5x_autosave();
         Hide();
         if (tab && tab->type() == Preset::TYPE_PRINTER) {
             // Normalize only after the dialog closes, when the final capability is known.

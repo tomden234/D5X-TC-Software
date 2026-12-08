@@ -9398,9 +9398,23 @@ std::vector<std::pair<unsigned int, std::string>> GUI_App::get_selected_presets(
 // This is called when:
 // - Exporting config_bundle
 // - Taking snapshot
+bool GUI_App::d5x_autosave_presets()
+{
+    if (!preset_bundle)
+        return true;
+    bool                    all        = true;
+    const PrinterTechnology technology = preset_bundle->printers.get_edited_preset().printer_technology();
+    for (Tab *tab : tabs_list)
+        if (tab->supports_printer_technology(technology))
+            all = tab->d5x_autosave() && all;
+    preset_bundle->export_selections(*app_config);
+    return all;
+}
+
 bool GUI_App::check_and_save_current_preset_changes(const wxString& caption, const wxString& header, bool remember_choice/* = true*/, bool dont_save_insted_of_discard/* = false*/)
 {
-    if (has_current_preset_changes()) {
+    // D5X: save without asking; the dialog is left for presets that cannot be saved into.
+    if (!d5x_autosave_presets()) {
         int act_buttons = ActionButtons::SAVE;
         if (dont_save_insted_of_discard)
             act_buttons |= ActionButtons::DONT_SAVE;
@@ -9452,7 +9466,14 @@ void GUI_App::apply_keeped_preset_modifications()
 // Note: no_nullptr postponed_apply_of_keeped_changes indicates that thie function is called after ConfigWizard is closed
 bool GUI_App::check_and_keep_current_preset_changes(const wxString& caption, const wxString& header, int action_buttons, bool* postponed_apply_of_keeped_changes/* = nullptr*/)
 {
-    if (has_current_preset_changes()) {
+    // D5X: save without asking; what a project brought along is dropped with it.
+    const bool d5x_saved = d5x_autosave_presets();
+    if (d5x_saved && has_current_preset_changes()) {
+        for (Tab *tab : tabs_list)
+            tab->m_presets->discard_current_changes();
+        load_current_presets(false);
+    }
+    if (!d5x_saved) {
         bool is_called_from_configwizard = postponed_apply_of_keeped_changes != nullptr;
 
         UnsavedChangesDialog dlg(caption, header, "", action_buttons);
