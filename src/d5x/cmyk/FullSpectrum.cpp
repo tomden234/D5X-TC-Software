@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 "Full Spectrum" primary selection and palette (see FullSpectrum.hpp).
+// D5XSlicer (DTC) - AP12 "Full Spectrum" primary selection and palette (see FullSpectrum.hpp).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "FullSpectrum.hpp"
 

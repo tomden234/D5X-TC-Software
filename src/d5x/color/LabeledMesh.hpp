@@ -1,5 +1,5 @@
 // D5X: triangle mesh with one colour label per triangle, plus topology helpers (AP4).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // A label is an OrcaSlicer filament id (1-based, the state of the colour painting with the
 // volume's own filament resolved); label -1 marks "no colour" (ignored). The mesh must be

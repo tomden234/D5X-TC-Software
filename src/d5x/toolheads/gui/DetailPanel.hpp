@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - "Details" block in the Filament tab: pick a tool for each detected detail.
+// D5XSlicer (DTC) - "Details" block in the Filament tab: pick a tool for each detected detail.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 #include <wx/panel.h>

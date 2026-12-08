@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - round trip test of the I3 output of the tilt slicer against the digital twin (AP8).
+# D5XSlicer (DTC) - round trip test of the I3 output of the tilt slicer against the digital twin (AP8).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Round trip "G-code -> twin -> deviation of the nozzle tip" (AP8 prompt, requirement < 0.1 mm).

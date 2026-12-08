@@ -1,4 +1,4 @@
-/* D5XSlicer (D5X-TC) - Druckerzentrale. License: AGPL-3.0. Look of Tom's chosen mockup (Petrol/Orange). */
+/* D5XSlicer (DTC) - Druckerzentrale. License: AGPL-3.0. Look of Tom's chosen mockup (Petrol/Orange). */
 @font-face { font-family: 'D5X Page'; font-weight: 400; src: local('Source Sans Pro'), url('../fonts/SourceSansPro-Regular.ttf'); }
 @font-face { font-family: 'D5X Page'; font-weight: 600 700; src: local('Source Sans Pro Semibold'), url('../fonts/SourceSansPro-Semibold.ttf'); }
 :root {
@@ -128,7 +128,10 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--pet); marg
 
 /* calibration section: contents come from calib.js / calib.css */
 #pagehost { height: 100%; }
-#pagehost[hidden], #calib[hidden], #fault[hidden] { display: none; }
+#pagehost[hidden], #calib[hidden], #fault[hidden], #screen[hidden] { display: none; }
+/* touch screen of the printer (13 inch), page in a frame */
+#screen { height: 100%; }
+
 /* fault simulation: a page of the phantom printer in a frame */
 #fault { height: 100%; }
 #fault iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 8px; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - reference data for the C++ RTCP module (src/d5x/kinematics) from the digital twin.
+# D5XSlicer (DTC) - reference data for the C++ RTCP module (src/d5x/kinematics) from the digital twin.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Writes src/d5x/tests/data/kinematics_reference.json with poses computed by the Python digital

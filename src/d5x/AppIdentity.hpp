@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - identity of the fork as seen by the D5X hooks in OrcaSlicer code.
+// D5XSlicer (DTC) - identity of the fork as seen by the D5X hooks in OrcaSlicer code.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

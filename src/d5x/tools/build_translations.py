@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - compiles the translation catalogs without gettext and adds the German D5X texts.
+# D5XSlicer (DTC) - compiles the translation catalogs without gettext and adds the German D5X texts.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage (from the repository root):

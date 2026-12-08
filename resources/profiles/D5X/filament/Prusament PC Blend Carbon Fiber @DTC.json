@@ -1,7 +1,10 @@
 {
 	"type": "filament",
-	"name": "Prusament PC Blend @D5X-TC",
+	"name": "Prusament PC Blend Carbon Fiber @DTC",
+	"renamed_from": "Prusament PC Blend Carbon Fiber @D5X-TC",
 	"from": "system",
+	"setting_id": "Pzd4NHN6PuOEekXl",
+	"filament_id": "OFdO6vpt",
 	"instantiation": "true",
 	"cool_plate_temp": [
 		"0"
@@ -37,16 +40,16 @@
 		"; Filament-specific end gcode"
 	],
 	"filament_flow_ratio": [
-		"1"
+		"1.04"
 	],
 	"reduce_fan_stop_start_freq": [
 		"0"
 	],
 	"fan_cooling_layer_time": [
-		"35"
+		"15"
 	],
 	"filament_cost": [
-		"51.53"
+		"74.99"
 	],
 	"filament_density": [
 		"1.22"
@@ -58,7 +61,7 @@
 		"1.75"
 	],
 	"filament_max_volumetric_speed": [
-		"12"
+		"9"
 	],
 	"filament_minimal_purge_on_wipe_tower": [
 		"35"
@@ -91,7 +94,7 @@
 		"0"
 	],
 	"filament_type": [
-		"PC"
+		"PC-CF"
 	],
 	"filament_vendor": [
 		"Prusa Polymers"
@@ -106,13 +109,13 @@
 		"Cool Plate"
 	],
 	"nozzle_temperature_initial_layer": [
-		"275"
+		"285"
 	],
 	"full_fan_speed_layer": [
 		"0"
 	],
 	"fan_max_speed": [
-		"25"
+		"30"
 	],
 	"fan_min_speed": [
 		"15"
@@ -127,7 +130,7 @@
 		"M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.07{elsif nozzle_diameter[filament_extruder_id]==0.3}0.09{elsif nozzle_diameter[filament_extruder_id]==0.35}0.08{elsif nozzle_diameter[filament_extruder_id]==0.6}0.04{elsif nozzle_diameter[filament_extruder_id]==0.5}0.05{elsif nozzle_diameter[filament_extruder_id]==0.8}0.02{else}0{endif} ; Filament gcode\n\n{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}\nM572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.05{elsif nozzle_diameter[filament_extruder_id]==0.5}0.035{elsif nozzle_diameter[filament_extruder_id]==0.6}0.025{elsif nozzle_diameter[filament_extruder_id]==0.8}0.016{elsif nozzle_diameter[filament_extruder_id]==0.25}0.14{elsif nozzle_diameter[filament_extruder_id]==0.3}0.09{else}0{endif} ; Filament gcode\n{endif}\n\nM142 S45 ; set heatbreak target temp"
 	],
 	"nozzle_temperature": [
-		"275"
+		"285"
 	],
 	"temperature_vitrification": [
 		"140"
@@ -171,17 +174,15 @@
 	"filament_stamping_loading_speed": [
 		"26.5"
 	],
-	"setting_id": "x1SkWhSSkVVIPwCF",
-	"filament_id": "OFvDbkFq",
 	"chamber_temperature": [
 		"40"
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle",
-		"D5X-TC Mixed nozzles"
+		"DTC 0.4 nozzle",
+		"DTC Mixed nozzles"
 	],
 	"filament_notes": [
 		""
 	],
-	"d5x_derived_from": "Prusament PC Blend @CORE One"
+	"d5x_derived_from": "Prusament PC Blend Carbon Fiber @CORE One"
 }

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): one camera picture from Moonraker's webcam list.
+// D5XSlicer (DTC) - printer hub (AP2): one camera picture from Moonraker's webcam list.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // MJPEG streams (mjpegstreamer, ustreamer, camera-streamer MJPEG) are shown as <img> in a web view;

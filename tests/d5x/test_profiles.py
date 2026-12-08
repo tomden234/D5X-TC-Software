@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - checks of the D5X-TC printer profile (resources/profiles/D5X) without building Orca.
+# D5XSlicer (DTC) - checks of the DTC printer profile (resources/profiles/D5X) without building Orca.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Run from the repository root (Python 3.9+, pytest):
@@ -41,14 +41,14 @@ PRESET_CPP = REPO / "src" / "libslic3r" / "Preset.cpp"
 GCODE_CPP = REPO / "src" / "libslic3r" / "GCode.cpp"
 MATERIAL_CPP = REPO / "src" / "libslic3r" / "MaterialType.cpp"
 
-MACHINE = "D5X-TC 0.4 nozzle"
-MACHINE_MIXED = "D5X-TC Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
-MACHINE_MODEL = "D5X-TC"
+MACHINE = "DTC 0.4 nozzle"
+MACHINE_MIXED = "DTC Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
+MACHINE_MODEL = "DTC"
 TOOLS = 8
 BED_MAX_TEMP = 120          # KONTEXT.md / AP1 prompt: heated bed up to 120 C (not part of I1)
-PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @D5X-TC": 0.12, "0.20mm Standard @D5X-TC": 0.20,
-                         "0.28mm Extra Draft @D5X-TC": 0.28}
-PROCESS_MIXED = {"0.12mm Mixed Detail @D5X-TC": 0.12, "0.20mm Mixed Infill @D5X-TC": 0.20}   # AP11
+PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @DTC": 0.12, "0.20mm Standard @DTC": 0.20,
+                         "0.28mm Extra Draft @DTC": 0.28}
+PROCESS_MIXED = {"0.12mm Mixed Detail @DTC": 0.12, "0.20mm Mixed Infill @DTC": 0.20}   # AP11
 FILAMENT_TYPES = {"PLA", "PETG", "ABS", "ASA", "PA-CF"}
 CUSTOM_GCODE_KEYS = ("machine_start_gcode", "machine_end_gcode", "change_filament_gcode",
                      "before_layer_change_gcode", "layer_change_gcode", "machine_pause_gcode")
@@ -191,7 +191,7 @@ def test_expected_presets(bundle):
     assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE, MACHINE_MIXED}
     assert {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"} ==         set(PROCESS_LAYER_HEIGHTS) | set(PROCESS_MIXED)
     assert {n for n, d in bundle["filament"].items() if d.get("instantiation") == "true"} == {
-        f"Generic {t} @D5X-TC" for t in FILAMENT_TYPES}
+        f"Generic {t} @DTC" for t in FILAMENT_TYPES}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -744,7 +744,7 @@ def test_i1_copy_matches_source():
 
 def test_off_check_allows_profile_files():
     off = import_file("check_off_identical", REPO / "src" / "d5x" / "tests" / "check_off_identical.py")
-    for ok in ("resources/profiles/D5X.json", "resources/profiles/D5X/machine/D5X-TC.json",
+    for ok in ("resources/profiles/D5X.json", "resources/profiles/D5X/machine/DTC.json",
                "resources/profiles/D5X/d5x_tc_buildplate_model.stl", "tests/d5x/test_profiles.py",
                ".github/workflows/d5x_build_windows.yml"):
         assert off.ALLOWED_NEW.match(ok), ok

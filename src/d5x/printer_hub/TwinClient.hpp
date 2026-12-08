@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): client of the digital twin service (d5x-twin serve).
+// D5XSlicer (DTC) - printer hub (AP2): client of the digital twin service (d5x-twin serve).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Every anteach target and every motion segment is checked with POST /reachable (collision: true)

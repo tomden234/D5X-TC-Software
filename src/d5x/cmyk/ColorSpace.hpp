@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Colour spaces and colour difference: sRGB <-> linear RGB <-> CIE XYZ (D65) <-> CIELAB, CIEDE2000.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once

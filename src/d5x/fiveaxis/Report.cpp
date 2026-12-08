@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: analysis report = interface I5 (JSON, draft 0.1.0).
+// D5XSlicer (DTC) - 5-axis module: analysis report = interface I5 (JSON, draft 0.1.0).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Report.hpp"
 

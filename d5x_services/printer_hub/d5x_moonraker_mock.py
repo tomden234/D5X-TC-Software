@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5XSlicer (D5X-TC) - printer hub (AP2): Moonraker mock of the D5X-TC for tests without a printer.
+# D5XSlicer (DTC) - printer hub (AP2): Moonraker mock of the DTC for tests without a printer.
 """Moonraker/Klipper stand-in for the printer hub ("Druckerzentrale") of the D5XSlicer.
 
 Own copy for AP2 (the twin's ``d5x_twin.moonraker_mock`` is not changed). It binds to 127.0.0.1
@@ -366,7 +366,7 @@ def camera_jpeg(cam: str, width: int = 640, height: int = 360) -> bytes:
 
 # ---------------------------------------------------------------------- app
 def create_app(pr: D5XMockPrinter, interval: float = 0.25) -> FastAPI:
-    app = FastAPI(title="Moonraker mock (D5X-TC, AP2 printer hub)")
+    app = FastAPI(title="Moonraker mock (DTC, AP2 printer hub)")
     app.state.printer = pr
 
     def server_info():
@@ -696,7 +696,7 @@ class MockServer:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Moonraker mock of the D5X-TC (127.0.0.1 only)")
+    ap = argparse.ArgumentParser(description="Moonraker mock of the DTC (127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=7125)
     ap.add_argument("--time-scale", type=float, default=1.0, help="motion runs this many times faster (M400)")
     ap.add_argument("--no-dry-run", action="store_true", help="start with the dry run off (to test the refusal)")

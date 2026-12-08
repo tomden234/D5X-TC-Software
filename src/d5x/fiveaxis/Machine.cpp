@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: machine limits used by the slicer-side pre-checks.
+// D5XSlicer (DTC) - 5-axis module: machine limits used by the slicer-side pre-checks.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Machine.hpp"
 #include "Geometry.hpp"

@@ -84,7 +84,7 @@ def main(out):
     arrow(d, (275, 380), (275, 460), "Teile + Werkzeuge")
     d.text((30, 760), "Labels: eine Teil-ID je Dreieck des Orca-Volumens (Reihenfolge its.indices). "
                       "Werkzeug Tn = Orca-Malzustand Extruder(n+1).", fill=MUTED, font=font(17))
-    d.text((30, 790), "D5X-TC · AGPL-3.0 · Stand 2026-12-02", fill=MUTED, font=font(15))
+    d.text((30, 790), "DTC · AGPL-3.0 · Stand 2026-12-02", fill=MUTED, font=font(15))
     img.save(out, optimize=True)
     print(out)
 

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub: protocol between the web page and the slicer, without wxWidgets.
+// D5XSlicer (DTC) - printer hub: protocol between the web page and the slicer, without wxWidgets.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The page resources/d5x/web/hub/index.html sends {d5x: "hub", cmd, ...} and gets messages through

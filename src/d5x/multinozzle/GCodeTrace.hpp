@@ -1,7 +1,7 @@
-// D5XSlicer (D5X-TC) - AP11 G-code trace of a multi-tool print and the height rule check.
+// D5XSlicer (DTC) - AP11 G-code trace of a multi-tool print and the height rule check.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
-// A small, dependency free reader for the G-code Orca writes for the D5X-TC (Klipper flavour,
+// A small, dependency free reader for the G-code Orca writes for the DTC (Klipper flavour,
 // tool change = "T<n>" line, relative or absolute E). It is used by the unit tests, by the report
 // tool d5x_multinozzle_report and by the comparison in docs/d5x/MEHRDUESEN.md.
 #pragma once

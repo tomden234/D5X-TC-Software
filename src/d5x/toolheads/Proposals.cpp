@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: rules of the detail detection, see Proposals.hpp.
+// D5XSlicer (DTC) - toolheads tab: rules of the detail detection, see Proposals.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Proposals.hpp"
 

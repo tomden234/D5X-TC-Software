@@ -1,11 +1,11 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Layer planning of mixed slots ("Wechselschicht-Planung").
 //
 // OrcaSlicer 2.5 prints a mixed slot without sub-layers by choosing ONE component per layer with a
 // deficit round-robin (DRR): each layer every component earns ratio * layer height, the component
 // with the largest credit is printed and pays one layer height (ToolOrdering::resolve_mixed_filaments).
 // Each slot decides on its own. With several mixed regions on one layer (e.g. a colour gradient made of
-// bands) the slots often pick different tools, so the layer needs many tool changes. On the D5X-TC every
+// bands) the slots often pick different tools, so the layer needs many tool changes. On the DTC every
 // change costs ~14 s plus a prime pellet, so this matters more than the stripe pattern.
 //
 // pick_component() is the D5X selection rule. It is used by the simulation below AND by the hook in

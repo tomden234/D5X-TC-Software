@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: finds embossed or engraved logos and text on the top surfaces of a part.
+// D5XSlicer (DTC) - toolheads: finds embossed or engraved logos and text on the top surfaces of a part.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // UI independent. A "relief" is a flat, upward facing patch that lies slightly above (embossed) or below

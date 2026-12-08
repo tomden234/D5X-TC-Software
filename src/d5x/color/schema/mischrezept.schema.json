@@ -16,7 +16,7 @@
     "tool_count": {
       "type": "integer",
       "const": 8,
-      "description": "Number of physical tools of the D5X-TC (T0..T7, D1-F4)."
+      "description": "Number of physical tools of the DTC (T0..T7, D1-F4)."
     },
     "prediction": {
       "type": "object",
@@ -142,8 +142,8 @@
       "tool_count": 8,
       "prediction": { "model": "yule_nielsen", "n": 3.0, "calibrated": false },
       "tools": [
-        { "tool": 0, "color": "#FFFFFF", "filament": "Generic PLA @D5X-TC", "type": "PLA" },
-        { "tool": 3, "color": "#F2C230", "filament": "Generic PLA @D5X-TC", "type": "PLA" }
+        { "tool": 0, "color": "#FFFFFF", "filament": "Generic PLA @DTC", "type": "PLA" },
+        { "tool": 3, "color": "#F2C230", "filament": "Generic PLA @DTC", "type": "PLA" }
       ],
       "recipes": [
         {

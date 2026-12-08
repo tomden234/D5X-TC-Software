@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
+// D5XSlicer (DTC) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsBridge.hpp"
 #include "SpoolBooking.hpp"
@@ -380,7 +380,7 @@ json ToolheadsBridge::state()
     s["dark"]    = GUI::GUI_App::dark_mode();
     s["printer"] = {{"name", printer.name},
                     {"dirty", bundle().printers.current_is_dirty()},
-                    {"d5x", printer_model() == "D5X-TC"},
+                    {"d5x", printer_model() == "DTC"},
                     {"toolCount", tools}};
 
     const auto nozzle_types = vector_entries(printer_config(), "nozzle_type");

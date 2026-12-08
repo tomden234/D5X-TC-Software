@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - test of the slicer RTCP module against the digital twin (AP8).
+// D5XSlicer (DTC) - test of the slicer RTCP module against the digital twin (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Reference data: src/d5x/tests/data/kinematics_reference.json, written by

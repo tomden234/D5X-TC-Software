@@ -9,8 +9,8 @@
   "properties": {
     "format": { "const": "d5x.tool_map" },
     "version": { "type": "string", "pattern": "^0\\.[0-9]+$" },
-    "printer_model": { "type": "string", "description": "e.g. D5X-TC" },
-    "printer_preset": { "type": "string", "description": "OrcaSlicer printer preset, e.g. 'D5X-TC 0.4 nozzle'." },
+    "printer_model": { "type": "string", "description": "e.g. DTC" },
+    "printer_preset": { "type": "string", "description": "OrcaSlicer printer preset, e.g. 'DTC 0.4 nozzle'." },
     "source": { "type": "string", "description": "Writer, e.g. D5XSlicer." },
     "tools": {
       "type": "array",

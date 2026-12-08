@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 integration tests: slicing with different nozzles in one print.
+// D5XSlicer (DTC) - AP11 integration tests: slicing with different nozzles in one print.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Test models: a sign with raised lettering (lettering with the 0.2 mm tool T7) and a cube with

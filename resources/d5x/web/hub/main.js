@@ -1,9 +1,12 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: frame (left rail, banner), navigation and the messages of the slicer. License: AGPL-3.0.
+// D5XSlicer (DTC) - Druckerzentrale: frame (left rail, banner), navigation and the messages of the slicer. License: AGPL-3.0.
 (function () {
   "use strict";
   var H = window.H, D = H.D, W = H.W, el = H.el;
   var PAGES = [["uebersicht", "Übersicht", "grid"], ["kameras", "Kameras", "camera"], ["druckstatus", "Druckstatus", "printer"], ["werkzeuge", "Werkzeuge & Filament", "tool"],
     ["temperaturen", "Temperaturen", "thermo"], ["bewegung", "Bewegung", "move"], ["konsole", "Konsole", "term"], ["verlauf", "Verlauf", "hist"], ["kalibrieren", "Kalibrieren", "target"], ["fehler", "Fehler", "warn"], ["einstellungen", "Einstellungen", "gear"]];
+  // Touch screen of the printer (13 inch) as last menu item. Set to false to switch it off in the slicer (the printer has its own screen).
+  var SHOW_BILDSCHIRM = true;
+  if (SHOW_BILDSCHIRM) PAGES.push(["bildschirm", "Bildschirm", "grid"]);
   var frame = H.view(), page = H.view(), built = null, pending = 0;
 
   function render() {
@@ -83,6 +86,16 @@
     box.appendChild(el("iframe", { src: src, title: "Fehlersimulation" }));
   }
 
+  function showScreen(on) {
+    var box = document.getElementById("screen");
+    box.hidden = !on;
+    if (on) {
+      document.getElementById("pagehost").hidden = true;
+      if (window.D5X_mountScreen) window.D5X_mountScreen(box, { search: "theme=" + document.documentElement.dataset.theme });
+      else box.textContent = "Der Bildschirm konnte nicht geladen werden (bildschirm.js fehlt).";
+    }
+  }
+
   H.go = function (id, keep) {
     if (!PAGES.some(function (p) { return p[0] === id; })) id = "uebersicht";
     var main = document.getElementById("main"), host = document.getElementById("pagehost");
@@ -92,7 +105,7 @@
     D.page = id; built = D.gen;
     page = H.view();
     host.textContent = "";
-    if (id !== "kalibrieren" && id !== "fehler") {
+    if (id !== "kalibrieren" && id !== "fehler" && id !== "bildschirm") {
       var node = H.pages[id](page);
       node.classList.add("page");
       host.appendChild(node);
@@ -100,6 +113,7 @@
     showCalib(id === "kalibrieren");
     if (id === "fehler") { if (!keep) fault.asked = ""; document.getElementById("pagehost").hidden = true; }
     showFault(id === "fehler");
+    showScreen(id === "bildschirm");
     main.scrollTop = top;
     D.pageChanged();
     render();

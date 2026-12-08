@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub command line tool (AP2).
+// D5XSlicer (DTC) - printer hub command line tool (AP2).
 // Used by the integration tests (d5x_services/printer_hub/tests) against the Moonraker mock and
 // the twin service, and for first tests at the real printer. Every motion goes through
 // SafeMotion (dry run, twin check, whitelist) exactly like the anteach dialog in the GUI.

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale, section "Kalibrieren". License: AGPL-3.0.
+// D5XSlicer (DTC) - Druckerzentrale, section "Kalibrieren". License: AGPL-3.0.
 // Classic script, used by the hub page: window.D5XCalib.mount(container, api) once,
 // .update(state) for every state message, .visible(bool). All data goes in through textContent.
 (function () {

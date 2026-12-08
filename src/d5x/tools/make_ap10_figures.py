@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - figures of work package AP10 (dynamic tilting).
+# D5XSlicer (DTC) - figures of work package AP10 (dynamic tilting).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Figures for AP10 from the twin evaluation (ap10_twin_eval.py --series), the slicer reports and the
 tilt limit table of the twin.

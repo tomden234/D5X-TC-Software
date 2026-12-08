@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - images of the 5-axis analysis (AP7 report) from d5x_fiveaxis_cli + digital twin.
+# D5XSlicer (DTC) - images of the 5-axis analysis (AP7 report) from d5x_fiveaxis_cli + digital twin.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
     python make_ap7_images.py --cli <d5x_fiveaxis_cli.exe> --out <folder> [--twin http://127.0.0.1:8765]

@@ -610,8 +610,8 @@ TEST(orca_strings_and_validation)
 TEST(mix_recipes_json_roundtrip)
 {
     MixRecipeDocument doc;
-    doc.tools.push_back({ 0, hx("#F4F4F2"), "Generic PLA @D5X-TC", "PLA" });
-    doc.tools.push_back({ 3, hx("#F2C230"), "Generic PLA @D5X-TC", "PLA" });
+    doc.tools.push_back({ 0, hx("#F4F4F2"), "Generic PLA @DTC", "PLA" });
+    doc.tools.push_back({ 3, hx("#F2C230"), "Generic PLA @DTC", "PLA" });
     MixRecipe r;
     r.id = "M1";
     r.name = "Hautton \xC3\xA4"; // UTF-8 survives
@@ -671,14 +671,14 @@ TEST(mix_recipes_json_rejects_invalid)
 TEST(tool_map_json_and_gcode_comment)
 {
     ToolMap m;
-    m.printer_model  = "D5X-TC";
-    m.printer_preset = "D5X-TC 0.4 nozzle";
+    m.printer_model  = "DTC";
+    m.printer_preset = "DTC 0.4 nozzle";
     const auto pal = TestModels::default_tool_palette();
     for (int t = 0; t < 8; ++t) {
         ToolMapEntry e;
         e.tool = t;
         e.loaded = t != 6;
-        e.filament_preset = "Generic PLA @D5X-TC";
+        e.filament_preset = "Generic PLA @DTC";
         e.filament_type = "PLA";
         e.color = pal[size_t(t)];
         e.nozzle_temperature = 220;
@@ -692,7 +692,7 @@ TEST(tool_map_json_and_gcode_comment)
     CHECK(back.tools.size() == 8);
     CHECK(!back.tools[6].loaded);
     CHECK(back.tools[2].color == pal[2] && back.tools[2].used_in_job);
-    CHECK(back.printer_preset == "D5X-TC 0.4 nozzle");
+    CHECK(back.printer_preset == "DTC 0.4 nozzle");
     const std::string c = tool_map_gcode_comment(m);
     CHECK(c.rfind("; d5x_tool_map = {", 0) == 0);
     CHECK(c.find('\n') == std::string::npos);

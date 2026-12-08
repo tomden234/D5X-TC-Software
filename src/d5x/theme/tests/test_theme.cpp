@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: tests of the theme table, the token file and its contrast (WCAG AA).
+// D5XSlicer (DTC) - AP3: tests of the theme table, the token file and its contrast (WCAG AA).
 // Usage: d5x_theme_test <resources/d5x/themes/d5x_theme.json>   License: AGPL-3.0.
 #include "d5x/theme/Theme.hpp"
 

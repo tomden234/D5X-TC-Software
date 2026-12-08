@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: layout "V3 Luftig" of the left sidebar (cards and a slim icon rail) and
+// D5XSlicer (DTC) - AP3: layout "V3 Luftig" of the left sidebar (cards and a slim icon rail) and
 // its adaption to the window size: the sidebar scrolls as a whole when the window is too small, the
 // process settings keep a minimum height, the filament lists can be folded and resized by dragging.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.

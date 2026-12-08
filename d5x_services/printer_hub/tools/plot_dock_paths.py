@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5XSlicer (D5X-TC) - printer hub (AP2): picture of the twin checks along the anteach moves.
+# D5XSlicer (DTC) - printer hub (AP2): picture of the twin checks along the anteach moves.
 """python plot_dock_paths.py <d5x_hub_cli.exe> <output.png>
 
 Starts the Moonraker mock and the real twin service on 127.0.0.1, lets the C++ hub core (d5x_hub_cli) move

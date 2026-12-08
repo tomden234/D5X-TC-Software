@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5XSlicer (D5X-TC) - printer hub (AP2): pytest fixtures (Moonraker mock, twin service, C++ command line tool).
+# D5XSlicer (DTC) - printer hub (AP2): pytest fixtures (Moonraker mock, twin service, C++ command line tool).
 from __future__ import annotations
 
 import json

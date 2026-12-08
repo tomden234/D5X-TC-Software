@@ -58,8 +58,8 @@ Tests `src/d5x/tests/`. Lizenz AGPL-3.0. Nur mit `-DD5X_ENABLE=ON` gebaut; keine
 ## Kommandozeile
 ```powershell
 # Profil auflösen (einmal): Orca-CLI exportiert die vollständigen Einstellungen
-orca-slicer.exe --datadir <tmp> --load-settings "<D5X-TC 0.4 nozzle.json>;<0.20mm Standard @D5X-TC.json>" `
-  --load-filaments "<Generic PLA @D5X-TC.json>" --slice 0 --outputdir <tmp> --export-settings settings.json <beliebiges.stl>
+orca-slicer.exe --datadir <tmp> --load-settings "<DTC 0.4 nozzle.json>;<0.20mm Standard @DTC.json>" `
+  --load-filaments "<Generic PLA @DTC.json>" --slice 0 --outputdir <tmp> --export-settings settings.json <beliebiges.stl>
 # Twin-Dienst starten (eigenes Terminal)
 C:\dev\venvs\d5x\Scripts\d5x-twin.exe serve
 # Kippen

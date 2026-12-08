@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Filament set ("Filamentsatz"): the physical filaments on the tools T0..T7 together with the
 // parameters of the layer mixing model. Stored per set as JSON (see CmykJson.hpp,
 // resources/d5x/cmyk/filamentsatz.schema.json).
@@ -12,7 +12,7 @@
 
 namespace Slic3r { namespace D5X { namespace Cmyk {
 
-// Number of physical tools of the D5X-TC (T0..T7, ANTWORTEN D1-F4).
+// Number of physical tools of the DTC (T0..T7, ANTWORTEN D1-F4).
 constexpr int MAX_TOOLS = 8;
 
 struct Filament

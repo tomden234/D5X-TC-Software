@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 test fixtures: D5X-TC like multi-nozzle configs and test models.
+// D5XSlicer (DTC) - AP11 test fixtures: DTC like multi-nozzle configs and test models.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "mn_test_models.hpp"
 
@@ -23,7 +23,7 @@ std::string repeat(const std::string &value, unsigned int n, const char *sep = "
     return out;
 }
 
-// Printer and process settings shared by both configs (values as in the D5X-TC profile of AP1).
+// Printer and process settings shared by both configs (values as in the DTC profile of AP1).
 DynamicPrintConfig base_config(double layer_height, const std::string &nozzles, const std::string &min_lh,
                                const std::string &max_lh)
 {
@@ -46,7 +46,7 @@ DynamicPrintConfig base_config(double layer_height, const std::string &nozzles, 
         {"enable_prime_tower", "0"},
         {"purge_in_prime_tower", "0"},
         {"machine_tool_change_time", "14"},
-        {"change_filament_gcode", "; D5X-TC tool change T{previous_extruder} -> T{next_extruder}\nT{next_extruder}\n"},
+        {"change_filament_gcode", "; DTC tool change T{previous_extruder} -> T{next_extruder}\nT{next_extruder}\n"},
         {"machine_start_gcode", "PRINT_START TOOL={initial_tool}\n"},
         {"machine_end_gcode", "PRINT_END\n"},
         {"skirt_loops", "0"},

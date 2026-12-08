@@ -16,7 +16,7 @@ namespace Slic3r {
 class ModelVolume;
 namespace D5X {
 
-// Highest state the D5X-TC uses (8 tools T0..T7). OrcaSlicer itself allows up to 32.
+// Highest state the DTC uses (8 tools T0..T7). OrcaSlicer itself allows up to 32.
 constexpr int SEGMENT_MAX_STATE = 8;
 
 struct SegmentPaintResult

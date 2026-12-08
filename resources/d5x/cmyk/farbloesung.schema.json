@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d5x-tc.local/schemas/d5x.cmyk.farbloesung.schema.json",
-  "title": "D5X-TC Farblösung (AP12): Ergebnis des Rezeptlösers",
+  "title": "DTC Farblösung (AP12): Ergebnis des Rezeptlösers",
   "description": "Ergebnis von d5x_cmyk_cli solve: je Zielfarbe bestes Rezept, Pareto-Front (dE00 gegen Wechsel) und Oberseitenfehler. Arbeitsformat von AP12. Ausgetauscht (3MF, Farbeditor) werden Rezepte im gemeinsamen AP4-Format d5x.mix_recipes 0.1 (AP4/mischrezept.schema.json), erzeugt mit d5x_cmyk_cli export-ap4. License: AGPL-3.0.",
   "type": "object",
   "required": ["schema", "version", "set_id", "slider", "results"],

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - core library of the fork's own C++ modules.
+// D5XSlicer (DTC) - core library of the fork's own C++ modules.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x_core.hpp"
 

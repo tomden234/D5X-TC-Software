@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 filament sets.
+// D5XSlicer (DTC) - AP12 filament sets.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "FilamentSet.hpp"
 

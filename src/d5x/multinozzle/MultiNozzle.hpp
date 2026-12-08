@@ -1,11 +1,11 @@
-// D5XSlicer (D5X-TC) - AP11 multi-nozzle slicing: different nozzle sizes in one print.
+// D5XSlicer (DTC) - AP11 multi-nozzle slicing: different nozzle sizes in one print.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Pure C++17 (no libslic3r types), so it can be unit tested on its own and linked into libslic3r
 // without a dependency cycle. The Orca hooks (// D5X: in PrintObject.cpp) convert Orca's config
 // objects with OrcaAdapter.hpp and call the functions below.
 //
-// Model of a D5X-TC multi-nozzle print (see docs/d5x/MEHRDUESEN.md):
+// Model of a DTC multi-nozzle print (see docs/d5x/MEHRDUESEN.md):
 //   * every tool T0..T7 has its own nozzle (diameter, min/max layer height),
 //   * Orca already assigns a tool per feature ("filament for features") and per painted area, and
 //     derives the line width of each feature from the nozzle of its tool,
@@ -84,7 +84,7 @@ struct CombinationSetting
 Feature combined_feature(const RegionUse &region);
 
 // The combining tool is coarser than the finest tool that prints a per-layer feature of the region
-// (walls, solid infill, top, bottom) - the D5X-TC case "1.0 mm nozzle for the infill".
+// (walls, solid infill, top, bottom) - the DTC case "1.0 mm nozzle for the infill".
 bool is_coarse_combining_tool(const RegionUse &region, const std::vector<ToolNozzle> &nozzles);
 
 // Maximum height of one combined infill layer of a region (`nozzles` indexed by 0-based tool).

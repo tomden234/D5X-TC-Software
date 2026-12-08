@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): texts of the hub GUI in German and English.
+// D5XSlicer (DTC) - printer hub (AP2): texts of the hub GUI in German and English.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Interim solution until AP3 brings a D5X translation catalogue: the hub keeps its own small

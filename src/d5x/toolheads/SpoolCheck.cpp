@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - spool check before a print, see SpoolCheck.hpp.
+// D5XSlicer (DTC) - spool check before a print, see SpoolCheck.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpoolCheck.hpp"
 

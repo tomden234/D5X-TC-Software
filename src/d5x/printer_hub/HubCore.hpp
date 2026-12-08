@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): common types of the Moonraker connection.
+// D5XSlicer (DTC) - printer hub (AP2): common types of the Moonraker connection.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The printer hub core has no wxWidgets dependency, so it can be tested without the GUI

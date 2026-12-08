@@ -1,4 +1,4 @@
-# D5X: D5XSlicer (D5X-TC) extension modules.
+# D5X: D5XSlicer (DTC) extension modules.
 # Added by the top-level CMakeLists.txt only when D5X_ENABLE=ON. With D5X_ENABLE=OFF (the default)
 # nothing in this directory is configured and the build stays identical to upstream OrcaSlicer.
 # License: AGPL-3.0, same as OrcaSlicer (see LICENSE.txt).

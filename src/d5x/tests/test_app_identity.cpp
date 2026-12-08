@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - minimal self-check of the fork identity, registered with CTest as "d5x_app_identity".
+// D5XSlicer (DTC) - minimal self-check of the fork identity, registered with CTest as "d5x_app_identity".
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Deliberately without a test framework so it builds even when BUILD_TESTS (Catch2) is OFF.

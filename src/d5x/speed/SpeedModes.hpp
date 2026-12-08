@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - speed modes "silent / standard / sport / turbo": the maths, without GUI.
+// D5XSlicer (DTC) - speed modes "silent / standard / sport / turbo": the maths, without GUI.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // A mode scales the speed and acceleration settings of the process preset relative to the values of

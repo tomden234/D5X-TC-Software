@@ -1,5 +1,5 @@
 // D5X: reduction of many model colours to at most N tool colours (AP4).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // Two building blocks, both measuring colour difference with CIEDE2000:
 //  - map_to_palette(): every source colour goes to the nearest palette (tool) colour, optionally

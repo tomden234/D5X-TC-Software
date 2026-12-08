@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: geometry analysis for the detail detection.
+// D5XSlicer (DTC) - toolheads tab: geometry analysis for the detail detection.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // UI independent. The wall thickness is sampled by ray casting: from points spread evenly over the

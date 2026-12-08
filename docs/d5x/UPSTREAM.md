@@ -149,7 +149,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/SafetyOptionsDialog.cpp` | Fenstersymbol | `d5x/images/D5XSlicer.ico` statt `images/OrcaSlicerTitle.ico`, nur wenn ON | eigenes Programmsymbol | AP3 |
 | `src/slic3r/GUI/Widgets/WebView.cpp` | Include-Block, `CreateWebView()` | `add_web_theme()` | Farben und Startseite (D2-F7) | AP3 |
 | `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `handle_web_request()` | `handle_web_command()` | Karten der Startseite öffnen Reiter | AP3 |
-| `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `GUI_App::on_init_inner()` vor `preset_updater = new PresetUpdater()` | `#include "d5x/DefaultPrinter.hpp"` und `D5X::ensure_default_printer(*app_config)` nur wenn ON | D5X-TC immer installiert; fehlte er, wird er Standarddrucker (rundes Delta-Bett statt Orcas eckigem Standarddrucker), Tom 2026-12-03 | Delta-Tempo |
+| `src/slic3r/GUI/GUI_App.cpp` | Include-Block, `GUI_App::on_init_inner()` vor `preset_updater = new PresetUpdater()` | `#include "d5x/DefaultPrinter.hpp"` und `D5X::ensure_default_printer(*app_config)` nur wenn ON | DTC immer installiert; fehlte er, wird er Standarddrucker (rundes Delta-Bett statt Orcas eckigem Standarddrucker), Tom 2026-12-03 | Delta-Tempo |
 | `src/slic3r/GUI/GUI_App.cpp` (WM_INPUT), `src/slic3r/GUI/Mouse3DController.cpp` | D5X: 3D mouse raw input reads the whole block (several reports per message), redraws at once, logs detection and the first report | Tom 2026-12-03, SpaceMouse |
 | `src/slic3r/GUI/PrinterWebView.cpp/.hpp`, `MainFrame.cpp` (RegisterRawInputDevices), `GUI_App.cpp` (WM_INPUT) | D5X: SpaceMouse reaches the device page as `window.d5xSpaceMouse(t, r)` while it is shown; raw input also while the WebView2 page has the focus (RIDEV_INPUTSINK) | Tom 2026-12-03, twin 3D view |
 | `src/slic3r/GUI/PrinterWebView.cpp/.hpp` (OnError) | D5X: the printer page is reloaded every 5 s while the printer is offline, so the device tab connects by itself | Tom 2026-12-03, phantom printer always connected |
@@ -171,7 +171,7 @@ Neue Dateien in Orca-Ordnern (erzeugen beim Merge keine Konflikte, aber hier gel
 | Datei | Zweck | Seit |
 | --- | --- | --- |
 | `.github/workflows/d5x_build_windows.yml` | eigene CI: Windows-Build-Prüflauf mit Cache | AP0 |
-| `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil D5X-TC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
+| `resources/profiles/D5X.json` | Index des Hersteller-Bündels D5X (Druckerprofil DTC). Bei jeder Profiländerung `version` erhöhen (Orca-Regel, sonst übernimmt ein installiertes Programm die Änderung nicht) | AP1 |
 | `resources/profiles/D5X/**` | Drucker-, Prozess-, Filamentprofile, Bettmodell, Textur, Cover (`docs/d5x/DRUCKERPROFIL.md`). Reine Daten: auch bei `D5X_ENABLE=OFF` im Programm sichtbar | AP1 |
 | `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds; seit AP12 auch `test_cmyk_tools.py` | AP1 |
 
@@ -189,7 +189,7 @@ Hinweise zu AP4 (Farbwerkzeuge, `src/d5x/color`):
 | `tests/d5x/**` | Python-Tests der D5X-Daten (pytest), nicht Teil des CMake-Builds | AP1 |
 | `tests/d5x/speed/**` | UI: Catch2-Tests der Tempo-Stufen (`d5x_speed_tests`, CTest `d5x_speed`), nur mit `D5X_ENABLE=ON` gebaut | UI |
 | `tests/d5x/multinozzle/**` | AP11: Catch2-Tests (`d5x_multinozzle_tests`, CTest `d5x_multinozzle`), nur mit `D5X_ENABLE=ON` gebaut; nutzt `tests/fff_print/test_helpers.cpp` | AP11 |
-| `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`D5X-TC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
+| `tests/d5x/test_multinozzle_profiles.py` | AP11: pytest der Mehrdüsen-Profile (`DTC Mixed nozzles`, `0.20mm Mixed Infill`, `0.12mm Mixed Detail`) | AP11 |
 | `src/slic3r/GUI/Plater.cpp` | `Sidebar::Sidebar()` (Klapp-Funktionen der Titel Drucker und Filament), `add_mixed_filament()`, `jump_to_option()`, `jump_to_object()`, `can_search()` | kein Einklappen mehr; passende Seite der Seitenleiste zeigen; Mischfilamente nach dem Anlegen aufklappen | Seitenleiste mit Reitern Drucker / Filament / Prozess, Mischfilamente sonst eingeklappt | UI |
 | `src/slic3r/GUI/ParamsPanel.cpp` | Include-Block, `switch_to_object()` | `D5X::Theme::show_sidebar_tab(PROCESS_TAB)` | Objekteinstellungen liegen auf der Seite Prozess | UI |
 | `src/slic3r/GUI/GLCanvas3D.cpp/.hpp` | `get_top_toolbar_width/height()`, `get_main_toolbar_height()`, neu `get_gizmo_toolbar_left/top()`, `_check_and_update_toolbar_icon_scale()`, Trennlinien, Montage-Leiste, `_is_mouse_over_top_toolbar()`, Fenster unter der Leiste, `_overlay_signature()` | zwei Zeilen (oben Hauptleiste, darunter Gizmos), wenn die Symbole sonst unter 90 % ihrer Größe schrumpfen würden | keine winzigen Symbole in schmalen Fenstern | UI |
@@ -204,7 +204,7 @@ Hinweise zu den Profildateien bei Orca-Updates:
   lesen Optionsnamen, Enum-Werte und Profil-Optionslisten direkt aus `PrintConfig.cpp`/`Preset.cpp`
   und melden so umbenannte oder entfernte Orca-Optionen.
 - Die D5X-Filamente erben von `OrcaFilamentLibrary` (`Generic … @System`); ändert Orca dort
-  Temperaturen, ändern sie sich auch für den D5X-TC (gewollt: „Werte aus den Orca-Generic-Profilen“).
+  Temperaturen, ändern sie sich auch für den DTC (gewollt: „Werte aus den Orca-Generic-Profilen“).
 
 Bewusst **nicht** geändert:
 - `version.inc` (`SLIC3R_APP_KEY`, `SLIC3R_APP_NAME`): `SLIC3R_APP_KEY` benennt auch den

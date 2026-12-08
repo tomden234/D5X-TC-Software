@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: printer data (state from the slicer plus own reads of the Moonraker API),
+// D5XSlicer (DTC) - Druckerzentrale: printer data (state from the slicer plus own reads of the Moonraker API),
 // derived values and the actions. Unknown values stay null and are shown as "–". License: AGPL-3.0.
 (function () {
   "use strict";

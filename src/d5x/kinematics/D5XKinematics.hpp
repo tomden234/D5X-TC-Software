@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - machine kinematics for the slicer: 3-PRS bed, RTCP and tilt split (AP8).
+// D5XSlicer (DTC) - machine kinematics for the slicer: 3-PRS bed, RTCP and tilt split (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Interface I3 v0.1 (00_Gemeinsam/SCHNITTSTELLE_I3.md): the slicer writes machine poses.

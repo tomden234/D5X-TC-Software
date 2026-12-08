@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tests of the time estimate of the speed modes.
+// D5XSlicer (DTC) - tests of the time estimate of the speed modes.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_all.hpp>
 

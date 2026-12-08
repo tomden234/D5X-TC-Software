@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tomden234/D5XSlicer/resources/d5x/i5/analysis_report.schema.json",
-  "title": "D5X-TC analysis report (interface I5), DRAFT 0.1.0",
+  "title": "DTC analysis report (interface I5), DRAFT 0.1.0",
   "description": "Result of the 5-axis analysis of one object in the D5XSlicer (AP7): overhangs, tilt proposal per segment with nominal machine pose (I3 words A, B, P, Q), feasibility verdict from the digital twin, and keyframes for the preview. Written by src/d5x/fiveaxis (Report.cpp), read by AP8 (tilted slicing, I3 G-code), AP10 and the twin tools. Draft by AP7 (2026-12-03) - to be fixed by Tom/Claude. Units mm, deg, mm2. Bed coordinates = I1 frame (origin at the bed centre on the print surface, z normal to the bed).",
   "type": "object",
   "required": ["schema", "schema_version", "created", "generator", "machine", "conventions", "settings", "object", "overhang", "tilt_plan", "feasibility"],

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: hole and pin detection, see Holes.hpp.
+// D5XSlicer (DTC) - toolheads: hole and pin detection, see Holes.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Holes.hpp"
 

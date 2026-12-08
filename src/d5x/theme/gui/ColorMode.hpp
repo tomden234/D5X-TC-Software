@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - light or dark: "like Windows" (default), always light, always dark.
+// D5XSlicer (DTC) - light or dark: "like Windows" (default), always light, always dark.
 // The user's choice is stored in "d5x_color_mode". Orca's "dark_color_mode" ("1" / "0") stays the
 // mode in effect, because many places of Orca's code read it directly.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.

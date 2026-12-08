@@ -6,11 +6,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "d5x_segment"
 version = "0.1.0"
-description = "D5X-TC KI-Teileerkennung: local segmentation service (GeoSAM2 + CGAL-SDF fallback) for D5XSlicer"
+description = "DTC KI-Teileerkennung: local segmentation service (GeoSAM2 + CGAL-SDF fallback) for D5XSlicer"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
-authors = [{ name = "D5X-TC (Hendrik Schuster, Tom Denner)" }]
+authors = [{ name = "DTC (Hendrik Schuster, Tom Denner)" }]
 # Runtime of the CPU fallback and the service. The GeoSAM2 path additionally needs the
 # packages in requirements-ki-*.txt (installed on demand by the plugin, see setup_env.py).
 dependencies = ["numpy>=1.26", "scipy>=1.11", "trimesh>=4.0", "embreex>=2.17"]

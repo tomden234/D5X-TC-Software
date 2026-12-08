@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: hint in the tabs with native Windows controls after a theme change.
+// D5XSlicer (DTC) - AP3: hint in the tabs with native Windows controls after a theme change.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - runs the normal Orca pipeline on one region mesh and parses the result (AP8).
+// D5XSlicer (DTC) - runs the normal Orca pipeline on one region mesh and parses the result (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/tilt/OrcaRegionRunner.hpp"
 

@@ -1,4 +1,4 @@
-# Druckerprofil D5X-TC (AP1)
+# Druckerprofil DTC (AP1)
 
 Hersteller-Bündel `D5X` in Orcas Profilordner: `resources/profiles/D5X.json` (Index) und
 `resources/profiles/D5X/`. Orca lädt Hersteller nur aus `resources/profiles/` (AP0-F2, Variante A).
@@ -11,17 +11,17 @@ Stand: 3-Achs-Betrieb mit ebenem Bett. Kippen (Hexapod-Kopf, 3-PRS-Bett) kommt m
 | Datei | Inhalt |
 | --- | --- |
 | `D5X.json` | Index: Name `D5X`, Version `01.00.01.00` (AP11), Listen aller Profile (von `orca_profile_tool.py update-index` erzeugt) |
-| `D5X/machine/D5X-TC.json` | Druckermodell `D5X-TC` (Bettmodell, Textur, Standardmaterialien) |
+| `D5X/machine/DTC.json` | Druckermodell `DTC` (Bettmodell, Textur, Standardmaterialien) |
 | `D5X/machine/fdm_machine_d5x_common.json` | Basis: Klipper, Delta, Toolchanger, G-Code-Makros, Rückzug, Maschinengrenzen (je 8 Werkzeuge) |
-| `D5X/machine/D5X-TC 0.4 nozzle.json` | Drucker: 8 × 0,4-mm-Düse, Bett Ø 420 als 72-Punkte-Kreis, Höhe 500 |
-| `D5X/machine/D5X-TC Mixed nozzles.json` | AP11: derselbe Drucker mit Beispielbestückung T0–T5 0,4 mm, T6 1,0 mm (grobe Füllung), T7 0,2 mm (Schrift); Schichthöhen je Werkzeug 20 %/75 % der Düse (`docs/d5x/MEHRDUESEN.md`) |
+| `D5X/machine/DTC 0.4 nozzle.json` | Drucker: 8 × 0,4-mm-Düse, Bett Ø 420 als 72-Punkte-Kreis, Höhe 500 |
+| `D5X/machine/DTC Mixed nozzles.json` | AP11: derselbe Drucker mit Beispielbestückung T0–T5 0,4 mm, T6 1,0 mm (grobe Füllung), T7 0,2 mm (Schrift); Schichthöhen je Werkzeug 20 %/75 % der Düse (`docs/d5x/MEHRDUESEN.md`) |
 | `D5X/process/fdm_process_d5x_common.json` | Basis-Prozess (Orca-Klipper-Standardwerte, kein Prime-Tower) |
-| `D5X/process/0.12mm Fine @D5X-TC.json`, `0.20mm Standard @D5X-TC.json`, `0.28mm Extra Draft @D5X-TC.json` | Prozesse |
-| `D5X/process/0.20mm Mixed Infill @D5X-TC.json`, `0.12mm Mixed Detail @D5X-TC.json` | AP11, nur für „D5X-TC Mixed nozzles“: Füllung mit T6, über 0,6 mm kombiniert (3 × 0,20 bzw. 5 × 0,12 mm); Schrift mit T7 nur im 0,12-mm-Profil |
-| `D5X/filament/Generic {PLA,PETG,ABS,ASA,PA-CF} @D5X-TC.json` | Filamente, erben von Orcas `Generic … @System`; passen zu beiden Druckern (seit AP11) |
+| `D5X/process/0.12mm Fine @DTC.json`, `0.20mm Standard @DTC.json`, `0.28mm Extra Draft @DTC.json` | Prozesse |
+| `D5X/process/0.20mm Mixed Infill @DTC.json`, `0.12mm Mixed Detail @DTC.json` | AP11, nur für „DTC Mixed nozzles“: Füllung mit T6, über 0,6 mm kombiniert (3 × 0,20 bzw. 5 × 0,12 mm); Schrift mit T7 nur im 0,12-mm-Profil |
+| `D5X/filament/Generic {PLA,PETG,ABS,ASA,PA-CF} @DTC.json` | Filamente, erben von Orcas `Generic … @System`; passen zu beiden Druckern (seit AP11) |
 | `D5X/d5x_tc_buildplate_model.stl` | Bettplatte Ø 440 (Darstellung) |
 | `D5X/d5x_tc_buildplate_texture.svg` | Textur: Rand der Druckfläche Ø 420, Ringe 100/200/300, Mitte, Türme A/B/C, Schriftzug |
-| `D5X/D5X-TC_cover.png` | Bild in der Druckerauswahl (240 × 240, schematisch aus I1) |
+| `D5X/DTC_cover.png` | Bild in der Druckerauswahl (240 × 240, schematisch aus I1) |
 
 Erzeugt aus I1 (`resources/d5x/machine/d5x_machine.json`) von `src/d5x/tools/make_profile_assets.py`:
 `printable_area`, `printable_height`, STL, SVG, Cover. Nach einer I1-Änderung:

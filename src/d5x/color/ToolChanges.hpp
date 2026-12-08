@@ -1,5 +1,5 @@
 // D5X: tool changes per layer from a labelled mesh, with time and prime estimate (AP4, G7).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // This is a fast estimate for the live "colour fidelity <-> fewer changes" slider, before slicing.
 // Model: a label is present in a layer if one of its triangles crosses the layer's slice plane

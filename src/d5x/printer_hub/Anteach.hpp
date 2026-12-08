@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
+// D5XSlicer (DTC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Points taught with the anteach assistant: the eight INDX dock positions (T0..T7), the purge

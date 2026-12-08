@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP11 study: from which part size and tool change time do mixed nozzles save time?
+# D5XSlicer (DTC) - AP11 study: from which part size and tool change time do mixed nozzles save time?
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage (from the repository root, after building with -DD5X_ENABLE=ON):
@@ -31,9 +31,9 @@ FOOTPRINTS = [40, 80, 120, 180, 240]
 DENSITIES = [15, 40]
 HEIGHT = 40
 CHANGE_TIME = 14.0  # machine_tool_change_time of the profile
-PAIRS = [("single", "D5X-TC 0.4 nozzle", "0.20mm Standard @D5X-TC", 1),
-         ("combined", "D5X-TC 0.4 nozzle", "0.20mm Standard @D5X-TC", 1),
-         ("mixed", "D5X-TC Mixed nozzles", "0.20mm Mixed Infill @D5X-TC", TOOLS)]
+PAIRS = [("single", "DTC 0.4 nozzle", "0.20mm Standard @DTC", 1),
+         ("combined", "DTC 0.4 nozzle", "0.20mm Standard @DTC", 1),
+         ("mixed", "DTC Mixed nozzles", "0.20mm Mixed Infill @DTC", TOOLS)]
 
 
 def write_box_stl(path: Path, x: float, y: float, z: float):
@@ -66,13 +66,13 @@ def slice_case(exe, report, out, stl, name, machine, process, filaments, density
             if name.startswith("combined"):
                 data.update(infill_combination="1", infill_combination_max_layer_height="100%")
             file.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    pla = vendor / "filament" / "Generic PLA @D5X-TC.json"
+    pla = vendor / "filament" / "Generic PLA @DTC.json"
     tools = [str(pla)] * filaments
     if coarse_flow and filaments == TOOLS:
         data = json.loads(pla.read_text(encoding="utf-8"))
-        data.update(name="Coarse PLA @D5X-TC", filament_max_volumetric_speed=[str(coarse_flow)])
+        data.update(name="Coarse PLA @DTC", filament_max_volumetric_speed=[str(coarse_flow)])
         data.pop("setting_id", None)
-        coarse = vendor / "filament" / "Coarse PLA @D5X-TC.json"
+        coarse = vendor / "filament" / "Coarse PLA @DTC.json"
         coarse.write_text(json.dumps(data, indent=1), encoding="utf-8")
         manifest = vendor.with_suffix(".json")  # OrcaSlicer only accepts presets listed there
         data = json.loads(manifest.read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: finds round holes and round pins (vertical cylinders) with their measure.
+// D5XSlicer (DTC) - toolheads: finds round holes and round pins (vertical cylinders) with their measure.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

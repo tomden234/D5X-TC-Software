@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Target colour -> mixing recipe. All recipes up to max_components tools and max_cycle layers per
 // cycle are enumerated once per filament set (a few thousand), predicted with MixModel, and searched
 // with the cost

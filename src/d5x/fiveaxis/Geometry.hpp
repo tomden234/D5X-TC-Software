@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: small mesh and rotation helpers.
+// D5XSlicer (DTC) - 5-axis module: small mesh and rotation helpers.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The 5-axis algorithms are kept independent of libslic3r so that they can be unit tested in a

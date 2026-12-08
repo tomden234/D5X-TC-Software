@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - stand-in for Moonraker to look at resources/d5x/touch_hub without a printer.
+# D5XSlicer (DTC) - stand-in for Moonraker to look at resources/d5x/touch_hub without a printer.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Usage: python tests/d5x/touch_hub_mock.py [port]   then open http://127.0.0.1:<port>/touch_hub/index.html
 Needs fastapi, uvicorn and websockets. Listens on 127.0.0.1 only. GET /log lists the received commands."""

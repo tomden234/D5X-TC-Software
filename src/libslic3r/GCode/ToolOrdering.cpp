@@ -2558,7 +2558,7 @@ void ToolOrdering::resolve_mixed_filaments(const PrintConfig &config)
 
 #ifdef D5X_ENABLE
     // D5X: AP12 - whole-layer mixed slots prefer a component that is printed on this (or the previous)
-    // layer anyway, within a bounded ratio deviation; fewer tool changes on the D5X-TC (src/d5x/cmyk/MixPlanner.hpp).
+    // layer anyway, within a bounded ratio deviation; fewer tool changes on the DTC (src/d5x/cmyk/MixPlanner.hpp).
     D5X::Cmyk::PickPolicy     d5x_policy;
     d5x_policy.tolerance_layers = D5X::Cmyk::default_tolerance_layers();
     std::vector<unsigned int> d5x_prev_layer_tools;

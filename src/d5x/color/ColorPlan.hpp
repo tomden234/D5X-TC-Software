@@ -1,5 +1,5 @@
 // D5X: one call for the whole colour pipeline behind the slider (AP4, G7).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 //   original labels --(reduction map: many colours -> tools)--> reduced labels
 //                   --(island merge at the slider's fidelity)--> final labels

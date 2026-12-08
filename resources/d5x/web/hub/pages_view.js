@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: Übersicht, Kameras, Druckstatus, Werkzeuge & Filament, Temperaturen.
+// D5XSlicer (DTC) - Druckerzentrale: Übersicht, Kameras, Druckstatus, Werkzeuge & Filament, Temperaturen.
 // Variants chosen by Tom: Kameras 2, Werkzeuge 3, all others 1. License: AGPL-3.0.
 (function () {
   "use strict";

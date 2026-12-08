@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - dynamic tilting: smooth angle profiles along the tool path (work package AP10).
+// D5XSlicer (DTC) - dynamic tilting: smooth angle profiles along the tool path (work package AP10).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The AP8 tilt slicer gives every move a target pose. In a transition fan the build direction steps once

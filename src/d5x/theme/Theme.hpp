@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3 theme ("V3 Luftig": off-white, petrol, orange, light and dark).
+// D5XSlicer (DTC) - AP3 theme ("V3 Luftig": off-white, petrol, orange, light and dark).
 // OrcaSlicer paints with fixed light-theme colours and translates them to dark ones in two places
 // (StateColor.cpp, BitmapCache.cpp). This module is the third column of that table: for an Orca colour
 // it returns the D5X colour. The values come from resources/d5x/themes/d5x_theme.json (design tokens

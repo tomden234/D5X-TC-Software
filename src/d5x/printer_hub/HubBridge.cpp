@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub: page protocol, see HubBridge.hpp.
+// D5XSlicer (DTC) - printer hub: page protocol, see HubBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "HubBridge.hpp"
 

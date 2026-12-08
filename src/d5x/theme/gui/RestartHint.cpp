@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: hint after a theme change, see RestartHint.hpp.
+// D5XSlicer (DTC) - AP3: hint after a theme change, see RestartHint.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "RestartHint.hpp"
 

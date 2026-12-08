@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: state for the page and the actions it asks for.
+// D5XSlicer (DTC) - toolheads tab: state for the page and the actions it asks for.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Everything goes through OrcaSlicer's own presets, project settings and model, so the sidebar, the

@@ -8,6 +8,7 @@ add_library(d5x_toolheads STATIC
     Relief.hpp          Relief.cpp
     Holes.hpp           Holes.cpp
     Curves.hpp          Curves.cpp
+    Segmentation.hpp    Segmentation.cpp
     SpoolCheck.hpp      SpoolCheck.cpp
     SpoolStore.hpp      SpoolStore.cpp
     ToolSwap.hpp        ToolSwap.cpp
@@ -41,6 +42,10 @@ endif ()
 add_executable(d5x_relief_cli tools/relief_cli.cpp)
 target_link_libraries(d5x_relief_cli PRIVATE d5x_toolheads libslic3r)
 set_target_properties(d5x_relief_cli PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src)
+# the same for the purpose detection (compared with the test bench d5x-pruefstand)
+add_executable(d5x_segment_cli tools/segment_cli.cpp)
+target_link_libraries(d5x_segment_cli PRIVATE d5x_toolheads libslic3r)
+set_target_properties(d5x_segment_cli PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src)
 
 # Catch2 tests: ctest -R "^d5x_toolheads$" (tests/ is added after src/d5x, the Catch2 alias target
 # is resolved at generate time)

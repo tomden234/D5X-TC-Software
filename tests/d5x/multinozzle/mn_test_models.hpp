@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 test fixtures: D5X-TC like multi-nozzle configs and test models.
+// D5XSlicer (DTC) - AP11 test fixtures: DTC like multi-nozzle configs and test models.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 
@@ -12,7 +12,7 @@
 
 namespace d5xtest {
 
-// Tools of the D5X-TC multi-nozzle setup used in AP11 (profile "D5X-TC Mixed nozzles"):
+// Tools of the DTC multi-nozzle setup used in AP11 (profile "DTC Mixed nozzles"):
 // T0-T5 0.4 mm, T6 1.0 mm (coarse infill), T7 0.2 mm (lettering). Index = 0-based tool.
 constexpr unsigned int kTools      = 8;
 constexpr unsigned int kInfillTool = 6;

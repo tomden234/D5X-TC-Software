@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub tab "Druckerzentrale" (AP2).
+// D5XSlicer (DTC) - printer hub tab "Druckerzentrale" (AP2).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The tab shows resources/d5x/web/hub/index.html in a web view. The page sends commands as script

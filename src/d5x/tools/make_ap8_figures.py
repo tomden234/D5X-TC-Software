@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - figures of the AP8 result (tilted layers, axis curves, path in the twin).
+# D5XSlicer (DTC) - figures of the AP8 result (tilted layers, axis curves, path in the twin).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage (venv with d5x_twin and matplotlib):

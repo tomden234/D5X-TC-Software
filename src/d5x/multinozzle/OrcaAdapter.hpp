@@ -1,9 +1,9 @@
-// D5XSlicer (D5X-TC) - AP11 adapter between Orca's config objects and the multi-nozzle module.
+// D5XSlicer (DTC) - AP11 adapter between Orca's config objects and the multi-nozzle module.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Header only and templated on the Orca types, so d5x_multinozzle itself does not depend on
 // libslic3r (no link cycle). Included only by the D5X hooks in Orca files (#ifdef D5X_ENABLE).
-// Tool index = filament index: on the D5X-TC every filament slot is one tool.
+// Tool index = filament index: on the DTC every filament slot is one tool.
 #pragma once
 
 #include <algorithm>

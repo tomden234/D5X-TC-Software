@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 unit tests: tool order with the fewest tool changes, change cost.
+// D5XSlicer (DTC) - AP11 unit tests: tool order with the fewest tool changes, change cost.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP11 figures of a multi-nozzle print from Orca G-code (layer plan, preview cuts, comparison).
+# D5XSlicer (DTC) - AP11 figures of a multi-nozzle print from Orca G-code (layer plan, preview cuts, comparison).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage:

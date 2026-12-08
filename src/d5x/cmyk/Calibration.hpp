@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Calibration print ("Filamentsatz einlernen"):
 //   * wall patches: upright plates printed with a recipe (pure filaments, pairs at 1:3, 1:1, 3:1,
 //     the CMY triple and a black/white ramp); their front face is measured;

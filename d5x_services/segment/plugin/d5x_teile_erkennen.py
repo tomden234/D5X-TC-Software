@@ -4,8 +4,8 @@
 #
 # [tool.orcaslicer.plugin]
 # name = "D5X Teile erkennen"
-# description = "KI-Teileerkennung fuer den D5X-TC: Klick aufs Teil oder Teile vorschlagen, benennen, Werkzeug T0-T7 zuweisen und als Farbbemalung uebernehmen (lokal, ohne Cloud)."
-# author = "D5X-TC (Hendrik Schuster, Tom Denner)"
+# description = "KI-Teileerkennung fuer den DTC: Klick aufs Teil oder Teile vorschlagen, benennen, Werkzeug T0-T7 zuweisen und als Farbbemalung uebernehmen (lokal, ohne Cloud)."
+# author = "DTC (Hendrik Schuster, Tom Denner)"
 # version = "0.1.0"
 # ///
 # D5X: AP5 KI-Teileerkennung - OrcaSlicer 2.5 script plugin (entry file).

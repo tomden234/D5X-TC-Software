@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 tool order per layer with the fewest tool changes, time and waste estimate.
+// D5XSlicer (DTC) - AP11 tool order per layer with the fewest tool changes, time and waste estimate.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/multinozzle/ToolSequence.hpp"
 

@@ -1,7 +1,7 @@
-// D5XSlicer (D5X-TC) - AP11 tool order per layer with the fewest tool changes, time and waste estimate.
+// D5XSlicer (DTC) - AP11 tool order per layer with the fewest tool changes, time and waste estimate.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
-// On the D5X-TC every tool change docks one INDX tool and picks up another (about 12-14 s) and
+// On the DTC every tool change docks one INDX tool and picks up another (about 12-14 s) and
 // primes the new tool at the fixed prime station (no prime tower, R1-F3). So the number of tool
 // changes, not the flush volume between filaments, is what a print order should minimise.
 #pragma once
@@ -33,7 +33,7 @@ SequenceResult minimal_change_sequence(const LayerTools &layer_sets, int initial
 // Lower bound of the changes for the given tool sets (equals minimal_change_sequence().changes).
 std::size_t minimal_tool_changes(const LayerTools &layer_sets, int initial_tool = -1);
 
-// Cost model of one tool change on the D5X-TC.
+// Cost model of one tool change on the DTC.
 struct ChangeCost
 {
     double seconds_per_change    = 14.0; // printer profile machine_tool_change_time (AP1/R1: 12-14 s)

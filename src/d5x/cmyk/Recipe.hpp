@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Mixing recipe ("Mischrezept"): which tools, and how many layers of each per repeating cycle.
 // This is the integer form of an OrcaSlicer 2.5 mixed filament slot (filament_mixed_components +
 // filament_mixed_sublayer_ratios, see OrcaMixedSlots.hpp).

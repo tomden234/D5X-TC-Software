@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: how much filament is left on the spool of every tool.
+// D5XSlicer (DTC) - toolheads tab: how much filament is left on the spool of every tool.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // UI independent. The remaining weight is entered by the user and reduced by booking the filament use

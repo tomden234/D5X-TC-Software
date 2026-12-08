@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: bridge to the slicer and DOM helpers. License: AGPL-3.0.
+// D5XSlicer (DTC) - Druckerzentrale: bridge to the slicer and DOM helpers. License: AGPL-3.0.
 (function () {
   "use strict";
   var H = window.H = {};

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d5x-tc.local/schemas/i2_segment/0.1",
-  "title": "D5X-TC I2: segmentation service (POST /segment), draft 0.1",
+  "title": "DTC I2: segmentation service (POST /segment), draft 0.1",
   "description": "Interface I2 between D5XSlicer (plugin 'Teile erkennen') and the local segmentation service. Transport: HTTP on 127.0.0.1 (POST /segment, GET /health, GET /backends) or the in-process call d5x_segment.segment(request) with the same JSON objects. Draft by AP5, 2026-12-02; changes only by Tom (KONTEXT rule 4).",
   "anyOf": [
     {"$ref": "#/$defs/request"},

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - which tilt axes the machine description (I1) allows.
+// D5XSlicer (DTC) - which tilt axes the machine description (I1) allows.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Since 2026-12-03 the bed is fixed (I1 bed.kinematics = "fixed") and the head is held level

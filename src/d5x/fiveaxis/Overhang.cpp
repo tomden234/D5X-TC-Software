@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: overhang analysis and build-direction search.
+// D5XSlicer (DTC) - 5-axis module: overhang analysis and build-direction search.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Overhang.hpp"
 

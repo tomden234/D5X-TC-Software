@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 multi-nozzle slicing: different nozzle sizes in one print.
+// D5XSlicer (DTC) - AP11 multi-nozzle slicing: different nozzle sizes in one print.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/multinozzle/MultiNozzle.hpp"
 

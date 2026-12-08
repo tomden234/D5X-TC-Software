@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: colours of the D5X theme in OrcaSlicer's local web pages and the start page
+// D5XSlicer (DTC) - AP3: colours of the D5X theme in OrcaSlicer's local web pages and the start page
 // in the layout "V3 Luftig". Added to every local page by src/d5x/theme/gui/WebTheme.cpp, which replaces
 // the two placeholders below. License: AGPL-3.0.
 (function () {

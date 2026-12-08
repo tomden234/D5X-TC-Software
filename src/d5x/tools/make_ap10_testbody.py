@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - test body for dynamic tilting (work package AP10).
+# D5XSlicer (DTC) - test body for dynamic tilting (work package AP10).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Test body PK-AP10 for the first real print with dynamic tilting (TESTDRUCK_ANLEITUNG.md of AP10).
 

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - the spool weights of the running program and the automatic booking when a plate
+// D5XSlicer (DTC) - the spool weights of the running program and the automatic booking when a plate
 // is sent to the printer. UI thread only, except the returned send callback.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once

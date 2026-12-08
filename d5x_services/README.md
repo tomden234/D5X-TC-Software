@@ -1,6 +1,6 @@
 # d5x_services – Python-Dienste von D5XSlicer
 
-Platz für die Python-Dienste des D5X-TC-Forks, zum Beispiel den lokalen Segmentierungsdienst
+Platz für die Python-Dienste des DTC-Forks, zum Beispiel den lokalen Segmentierungsdienst
 für die KI-Teileerkennung (AP5, Schnittstelle I2 `POST /segment`) und Hilfsdienste für die
 Druckerzentrale (AP2).
 

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - local service pages inside the slicer (AP14 cameras, DT3 endurance run).
+// D5XSlicer (DTC) - local service pages inside the slicer (AP14 cameras, DT3 endurance run).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // D2-F7: HTML in the embedded browser. The pages come from local Python services on 127.0.0.1

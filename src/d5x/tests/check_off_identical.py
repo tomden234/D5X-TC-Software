@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - checks that every change to an Orca file vanishes when D5X_ENABLE is OFF.
+# D5XSlicer (DTC) - checks that every change to an Orca file vanishes when D5X_ENABLE is OFF.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage:  python src/d5x/tests/check_off_identical.py <orca-base-ref> [<head-ref>]
@@ -10,7 +10,7 @@ For every file that differs between the Orca base and HEAD outside the D5X folde
     D5X_ENABLE were undefined; the result must equal the Orca base file.
   * CMake files: "if (D5X_ENABLE) ... endif ()" blocks, "option(D5X_ENABLE ...)" and
     "# D5X:" comment lines are removed; the result must equal the Orca base file.
-  * New files are only allowed for .github/workflows/d5x_*.yml, the D5X-TC printer profile
+  * New files are only allowed for .github/workflows/d5x_*.yml, the DTC printer profile
     (resources/profiles/D5X.json, resources/profiles/D5X/...; data, not code, so it is present
     with D5X_ENABLE=OFF as well, see docs/d5x/UPSTREAM.md) and the D5X tests in tests/d5x/.
 Anything else is reported. Exit code 0 = OFF build sources identical to Orca, 1 = not.

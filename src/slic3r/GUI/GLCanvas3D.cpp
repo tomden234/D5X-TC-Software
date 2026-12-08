@@ -2929,6 +2929,9 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
         _render_selection();
         _render_objects(GLVolumeCollection::ERenderType::Transparent, !m_gizmos.is_running());
         _render_wireframe_overlay();
+        // D5X: triangles in the colour of their purpose; not while a gizmo shows its own colours
+        if (!m_design_canvas && !m_gizmos.is_running())
+            D5X::Toolheads::render_purpose_colours(*this);
         m_frame_profiler.mark("transparent");
     }
     /* preview render */

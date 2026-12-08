@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - digital twin autostart, see TwinAutostart.hpp.
+// D5XSlicer (DTC) - digital twin autostart, see TwinAutostart.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "TwinAutostart.hpp"
 #include "HubText.hpp"

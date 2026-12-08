@@ -375,14 +375,14 @@ int write_demo_3mf(const std::string &path)
     std::vector<std::string> colours, presets;
     for (size_t l = 1; l <= n; ++l) {
         colours.push_back(to_hex(cm.label_colors[l]));
-        presets.push_back("Generic PLA @D5X-TC");
+        presets.push_back("Generic PLA @DTC");
     }
     DynamicPrintConfig cfg = DynamicPrintConfig::full_print_config();
     cfg.set_num_filaments(unsigned(n));
     cfg.option<ConfigOptionStrings>("filament_colour", true)->values = colours;
     cfg.option<ConfigOptionStrings>("filament_settings_id", true)->values = presets;
-    cfg.set_key_value("printer_settings_id", new ConfigOptionString("D5X-TC 0.4 nozzle"));
-    cfg.set_key_value("print_settings_id", new ConfigOptionString("0.20mm Standard @D5X-TC"));
+    cfg.set_key_value("printer_settings_id", new ConfigOptionString("DTC 0.4 nozzle"));
+    cfg.set_key_value("print_settings_id", new ConfigOptionString("0.20mm Standard @DTC"));
     PlateData plate;
     plate.plate_index = 0;
     StoreParams sp;

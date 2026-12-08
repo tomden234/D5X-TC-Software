@@ -110,9 +110,9 @@ py::dict apply_segment_labels(int object_index, int volume_index, const std::vec
 
 void register_host_bindings(py::module_& host)
 {
-    auto d5x = host.def_submodule("d5x", "D5XSlicer extensions (D5X-TC). Only present in D5X builds.");
+    auto d5x = host.def_submodule("d5x", "D5XSlicer extensions (DTC). Only present in D5X builds.");
     d5x.def("api_version", []() { return HOST_API_VERSION; }, "Version of the orca.host.d5x API.");
-    d5x.def("max_tools", []() { return SEGMENT_MAX_STATE; }, "Number of tools the D5X-TC paints with (T0..T7).");
+    d5x.def("max_tools", []() { return SEGMENT_MAX_STATE; }, "Number of tools the DTC paints with (T0..T7).");
     d5x.def("selected_object", &selected_object,
             "Selected object as {object_index, volume_index} (volume_index -1 = whole object), or None.");
     d5x.def("apply_segment_labels", &apply_segment_labels, py::arg("object_index"), py::arg("volume_index"),

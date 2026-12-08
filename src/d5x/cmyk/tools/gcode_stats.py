@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP12 tool change counter for G-code ("Wechselzaehler").
+# D5XSlicer (DTC) - AP12 tool change counter for G-code ("Wechselzaehler").
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
-"""Counts the tool changes of a D5X-TC G-code per layer and estimates the extra time and the waste
+"""Counts the tool changes of a DTC G-code per layer and estimates the extra time and the waste
 (prime pellets at the prime station, which Orca does not see because the T<n> macro does it).
 
     python gcode_stats.py <file.gcode> [--set filamentsatz.json] [--plan plan_result.json] [--json out.json]

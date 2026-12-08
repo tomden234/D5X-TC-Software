@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- D5XSlicer (D5X-TC) - Druckerzentrale: page inside the slicer tab (wxWebView). License: AGPL-3.0.
+<!-- D5XSlicer (DTC) - Druckerzentrale: page inside the slicer tab (wxWebView). License: AGPL-3.0.
      Gets the state from the slicer (window.d5xHub.receive) and sends commands back (window.wx.postMessage).
      Classic scripts only (loaded from file://), no external resources. All printer data is inserted as text. -->
 <html lang="de">
@@ -15,7 +15,7 @@
   <nav id="rail" aria-label="Druckerzentrale"></nav>
   <div id="right">
     <div id="banner"></div>
-    <main id="main"><div id="pagehost"><div class="waiting">Verbinde mit dem Slicer …</div></div><section id="calib" aria-label="Kalibrieren" hidden></section><section id="fault" aria-label="Fehlersimulation" hidden></section></main>
+    <main id="main"><div id="pagehost"><div class="waiting">Verbinde mit dem Slicer …</div></div><section id="calib" aria-label="Kalibrieren" hidden></section><section id="fault" aria-label="Fehlersimulation" hidden></section><section id="screen" aria-label="Bildschirm" hidden></section></main>
   </div>
 </div>
 <button id="estop" type="button" title="Sofort anhalten (Not-Aus)">NOT-AUS</button>
@@ -30,6 +30,7 @@
 <script src="pages_view.js"></script>
 <script src="pages_control.js"></script>
 <script src="calib.js"></script>
+<script src="bildschirm.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Make the filament profiles of other vendors (Bambu Lab, Prusa) usable on the D5X-TC.
+"""Make the filament profiles of other vendors (Bambu Lab, Prusa) usable on the DTC.
 
 Why only "Generic" showed up: a vendor's filament presets are bound to its own printers
 (compatible_printers), and a preset can inherit only from its own vendor or from
-OrcaFilamentLibrary. So the Bambu and Prusa filaments are never offered for the D5X-TC.
+OrcaFilamentLibrary. So the Bambu and Prusa filaments are never offered for the DTC.
 
 This script copies one preset per filament (not per Bambu/Prusa printer and nozzle) into
-resources/profiles/D5X/filament as "<filament> @D5X-TC", with the whole inheritance chain
-flattened (inherits and include resolved), compatible_printers set to the D5X-TC, and registers
-them in D5X.json (filament_list) and in the D5X-TC model (default_materials).
+resources/profiles/D5X/filament as "<filament> @DTC", with the whole inheritance chain
+flattened (inherits and include resolved), compatible_printers set to the DTC, and registers
+them in D5X.json (filament_list) and in the DTC model (default_materials).
 
 Run from the repository root:  python src/d5x/tools/gen_vendor_filaments.py
 The script is repeatable: files and list entries it made earlier (marked by the key
 "d5x_derived_from") are replaced, nothing else is touched.
 
-License: AGPL-3.0-or-later (D5X-TC project)
+License: AGPL-3.0-or-later (DTC project)
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3] / "resources" / "profiles"
 OUT = ROOT / "D5X" / "filament"
-PRINTERS = ["D5X-TC 0.4 nozzle", "D5X-TC Mixed nozzles"]
+PRINTERS = ["DTC 0.4 nozzle", "DTC Mixed nozzles"]
 MARK = "d5x_derived_from"
 
 # which printer's variant of a filament to take (first match wins; none: the first one found)
@@ -33,7 +33,7 @@ PREFER = {
     "BBL": ["@BBL X1C", "@BBL P1S", "@BBL A1", "@BBL H2D"],
     "Prusa": ["@Prusa CORE One", "@Prusa MK4S", "@Prusa MK4", "@Prusa MK3.5"],
 }
-SKIP = {"BBL": ["Generic "], "Prusa": ["Generic "]}       # D5X-TC has its own Generic profiles
+SKIP = {"BBL": ["Generic "], "Prusa": ["Generic "]}       # DTC has its own Generic profiles
 
 
 def load(path: Path) -> dict:
@@ -88,7 +88,7 @@ def pick(vendor: str, names: list[str]) -> str:
 
 
 def library_ids() -> set[str]:
-    """filament_id of all library presets (the library is offered to every printer, so also to the D5X-TC): a second preset with
+    """filament_id of all library presets (the library is offered to every printer, so also to the DTC): a second preset with
     the same id would make the matching of a spool ambiguous (the profile validator refuses that)."""
     ids = set()
     for p in (ROOT / "OrcaFilamentLibrary" / "filament").rglob("*.json"):
@@ -121,7 +121,7 @@ def derive(vendor: str) -> list[tuple[str, dict]]:
         r = v.resolve(src)
         r = {k: x for k, x in r.items() if k not in ("inherits", "include", "compatible_printers_condition", "renamed_from")}
         base = base.replace("/", "-")                # no path separator in a preset name
-        r.update({"type": "filament", "name": f"{base} @D5X-TC", "from": "system", "instantiation": "true",
+        r.update({"type": "filament", "name": f"{base} @DTC", "from": "system", "instantiation": "true",
                   "compatible_printers": PRINTERS, MARK: src})
         if "filament_id" not in r:
             print(f"  skipped {src}: no filament_id", file=sys.stderr)
@@ -153,7 +153,7 @@ def main() -> int:
     own = [e for e in j["filament_list"] if e["name"].startswith("Generic ")]
     j["filament_list"] = own + [{"name": n, "sub_path": f"filament/{n}.json"} for n in made]
     index.write_text(json.dumps(j, indent="\t", ensure_ascii=False) + "\n", encoding="utf-8")
-    model = ROOT / "D5X" / "machine" / "D5X-TC.json"
+    model = ROOT / "D5X" / "machine" / "DTC.json"
     m = load(model)
     generic = [x for x in m["default_materials"].split(";") if x.startswith("Generic ")]
     m["default_materials"] = ";".join(generic + made)

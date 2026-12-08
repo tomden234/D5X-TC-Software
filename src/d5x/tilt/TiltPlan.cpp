@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tilt plan read from the analysis report (interface I5, STUB until AP7 delivers it).
+// D5XSlicer (DTC) - tilt plan read from the analysis report (interface I5, STUB until AP7 delivers it).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/tilt/TiltPlan.hpp"
 

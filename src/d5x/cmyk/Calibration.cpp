@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 calibration print and fit (see Calibration.hpp).
+// D5XSlicer (DTC) - AP12 calibration print and fit (see Calibration.hpp).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Calibration.hpp"
 #include "MixModel.hpp"

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - geometry of tilted regions: plane cuts, rigid region frames, transition fans (AP8).
+// D5XSlicer (DTC) - geometry of tilted regions: plane cuts, rigid region frames, transition fans (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/tilt/TiltGeometry.hpp"
 

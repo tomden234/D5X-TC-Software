@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - AP12 tests of the Python CMYK tools (pytest).
+# D5XSlicer (DTC) - AP12 tests of the Python CMYK tools (pytest).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Tests of src/d5x/cmyk/tools (no build needed for the first group).
 

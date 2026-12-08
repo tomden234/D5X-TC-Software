@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - relief_cli: runs the relief detection over STL files and prints JSON (for the test models).
+// D5XSlicer (DTC) - relief_cli: runs the relief detection over STL files and prints JSON (for the test models).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/Holes.hpp"

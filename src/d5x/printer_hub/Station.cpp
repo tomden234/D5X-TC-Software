@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - prime/wipe station (AP13). License: AGPL-3.0, see LICENSE.txt.
+// D5XSlicer (DTC) - prime/wipe station (AP13). License: AGPL-3.0, see LICENSE.txt.
 #include "Station.hpp"
 
 #include <boost/nowide/fstream.hpp>

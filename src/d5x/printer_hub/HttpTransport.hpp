@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): minimal HTTP/1.1 client for the LAN.
+// D5XSlicer (DTC) - printer hub (AP2): minimal HTTP/1.1 client for the LAN.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Used for Moonraker's REST API and the digital twin service. Plain http:// only: the printer and

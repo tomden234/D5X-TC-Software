@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: relief detection, see Relief.hpp.
+// D5XSlicer (DTC) - toolheads: relief detection, see Relief.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Relief.hpp"
 

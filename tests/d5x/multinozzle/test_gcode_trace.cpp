@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 unit tests: G-code trace and the height rule.
+// D5XSlicer (DTC) - AP11 unit tests: G-code trace and the height rule.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -45,7 +45,7 @@ TEST_CASE("G-code trace reads tools, layers, filament and Orca's footer", "[d5x]
         "; CHANGE_LAYER\n; Z_HEIGHT: 0.2\n; LAYER_HEIGHT: 0.2\n; FEATURE: Outer wall\n; LINE_WIDTH: 0.4\n" + wall(0.2) +
         "; CHANGE_LAYER\n; Z_HEIGHT: 0.4\n" + wall(0.4) +
         "; CHANGE_LAYER\n; Z_HEIGHT: 0.6\n" + wall(0.6) +
-        "; D5X-TC tool change T0 -> T6\nT6\n; FEATURE: Sparse infill\n; LAYER_HEIGHT: 0.6\n; LINE_WIDTH: 1.1\n" + infill(0.6) +
+        "; DTC tool change T0 -> T6\nT6\n; FEATURE: Sparse infill\n; LAYER_HEIGHT: 0.6\n; LINE_WIDTH: 1.1\n" + infill(0.6) +
         "; CHANGE_LAYER\n; Z_HEIGHT: 0.8\nT0\n; FEATURE: Outer wall\n; LAYER_HEIGHT: 0.2\n; LINE_WIDTH: 0.4\n" + wall(0.8) +
         "; estimated printing time (normal mode) = 1h 2m 3s\n; total filament used [g] = 1.25\n";
     const GCodeTrace t = trace_of(g);

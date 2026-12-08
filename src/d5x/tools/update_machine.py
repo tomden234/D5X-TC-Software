@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - one command that brings every file derived from the machine description I1 up to date.
+# D5XSlicer (DTC) - one command that brings every file derived from the machine description I1 up to date.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage (from the repository root):
@@ -32,7 +32,7 @@ I1_PATH = MACHINE_DIR / "d5x_machine.json"
 SCHEMA_PATH = MACHINE_DIR / "schema.json"
 VENDOR = REPO / "resources" / "profiles" / "D5X"
 MACHINE_COMMON = VENDOR / "machine" / "fdm_machine_d5x_common.json"
-MACHINE_NOZZLE = VENDOR / "machine" / "D5X-TC 0.4 nozzle.json"
+MACHINE_NOZZLE = VENDOR / "machine" / "DTC 0.4 nozzle.json"
 PROCESS_COMMON = VENDOR / "process" / "fdm_process_d5x_common.json"
 FILAMENT_DIR = VENDOR / "filament"
 

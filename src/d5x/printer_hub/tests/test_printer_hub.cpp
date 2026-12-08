@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - unit tests of the printer hub core (AP2). No printer, no twin needed:
+// D5XSlicer (DTC) - unit tests of the printer hub core (AP2). No printer, no twin needed:
 // a fake transport answers like Moonraker and the twin; local sockets test offline/timeout.
 // Run: ctest -R "^d5x_" or d5x_printer_hub_test.exe
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.

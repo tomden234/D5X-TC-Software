@@ -1,7 +1,7 @@
 {
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
-  "machine": "D5X-TC",
+  "machine": "DTC",
   "cad_revision": "v15, Stand 04.12.2026: Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, Rahmen 809 x 1313 x 1633 mm",
   "units": {
     "length": "mm",

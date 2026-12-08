@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - speed modes, see SpeedModes.hpp.
+// D5XSlicer (DTC) - speed modes, see SpeedModes.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpeedModes.hpp"
 

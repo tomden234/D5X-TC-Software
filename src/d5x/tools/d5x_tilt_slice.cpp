@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - command line tool for tilt slicing with I3 output (AP8, AP10).
+// D5XSlicer (DTC) - command line tool for tilt slicing with I3 output (AP8, AP10).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Usage:

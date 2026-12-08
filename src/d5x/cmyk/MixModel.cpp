@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 colour model of the layer mixing (see MixModel.hpp).
+// D5XSlicer (DTC) - AP12 colour model of the layer mixing (see MixModel.hpp).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "MixModel.hpp"
 

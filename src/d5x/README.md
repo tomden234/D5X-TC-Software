@@ -1,6 +1,6 @@
 # src/d5x – C++-Module von D5XSlicer
 
-Hier liegt aller neue C++-Code des D5X-TC-Forks. Im übrigen Orca-Code gibt es nur kleine,
+Hier liegt aller neue C++-Code des DTC-Forks. Im übrigen Orca-Code gibt es nur kleine,
 mit `// D5X:` markierte Einhängepunkte; jeder davon steht in `docs/d5x/UPSTREAM.md`.
 
 ## Einbindung in den Build

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: one call for the whole analysis (used by the tab and the CLI).
+// D5XSlicer (DTC) - 5-axis module: one call for the whole analysis (used by the tab and the CLI).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "FiveAxis.hpp"
 

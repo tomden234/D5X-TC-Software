@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP11 comparison single nozzle / mixed nozzles with the real D5X-TC profile (Orca CLI).
+# D5XSlicer (DTC) - AP11 comparison single nozzle / mixed nozzles with the real DTC profile (Orca CLI).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage (from the repository root, after building with -DD5X_ENABLE=ON):
     python src/d5x/tools/mn_cli_compare.py <build dir> <output dir> [--size 40]
 
 Slices a cube (default 40 mm) with the shipped D5X profiles through orca-slicer.exe:
-    single  "D5X-TC 0.4 nozzle"    + "0.20mm Standard @D5X-TC"  / "0.12mm Fine @D5X-TC"
-    mixed   "D5X-TC Mixed nozzles" + "0.20mm Mixed Infill @D5X-TC" / "0.12mm Mixed Detail @D5X-TC"
-with "Generic PLA @D5X-TC" on every tool, analyses each G-code with d5x_multinozzle_report and
+    single  "DTC 0.4 nozzle"    + "0.20mm Standard @DTC"  / "0.12mm Fine @DTC"
+    mixed   "DTC Mixed nozzles" + "0.20mm Mixed Infill @DTC" / "0.12mm Mixed Detail @DTC"
+with "Generic PLA @DTC" on every tool, analyses each G-code with d5x_multinozzle_report and
 writes cli_compare.csv plus the G-code files into <output dir>. Uses a fresh --datadir in the output
 dir, so the user's settings are never touched.
 """
@@ -25,10 +25,10 @@ PROFILES = REPO / "resources" / "profiles" / "D5X"
 TOOLS = 8
 
 CASES = [
-    ("cube_single_0.20", "D5X-TC 0.4 nozzle", "0.20mm Standard @D5X-TC", 1),
-    ("cube_mixed_0.20", "D5X-TC Mixed nozzles", "0.20mm Mixed Infill @D5X-TC", TOOLS),
-    ("cube_single_0.12", "D5X-TC 0.4 nozzle", "0.12mm Fine @D5X-TC", 1),
-    ("cube_mixed_0.12", "D5X-TC Mixed nozzles", "0.12mm Mixed Detail @D5X-TC", TOOLS),
+    ("cube_single_0.20", "DTC 0.4 nozzle", "0.20mm Standard @DTC", 1),
+    ("cube_mixed_0.20", "DTC Mixed nozzles", "0.20mm Mixed Infill @DTC", TOOLS),
+    ("cube_single_0.12", "DTC 0.4 nozzle", "0.12mm Fine @DTC", 1),
+    ("cube_mixed_0.12", "DTC Mixed nozzles", "0.12mm Mixed Detail @DTC", TOOLS),
 ]
 
 
@@ -67,7 +67,7 @@ def main():
     for name, machine, process, filaments in CASES:
         case_dir = out / name
         case_dir.mkdir(exist_ok=True)
-        fil = ";".join([str(PROFILES / "filament" / "Generic PLA @D5X-TC.json")] * filaments)
+        fil = ";".join([str(PROFILES / "filament" / "Generic PLA @DTC.json")] * filaments)
         cmd = [str(exe), "--datadir", str(out / "datadir"),
                "--load-settings", f"{PROFILES / 'machine' / (machine + '.json')};{PROFILES / 'process' / (process + '.json')}",
                "--load-filaments", fil, "--arrange", "1", "--slice", "0", "--outputdir", str(case_dir), str(stl)]

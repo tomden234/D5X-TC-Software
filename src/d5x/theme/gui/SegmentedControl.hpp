@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - labelled segmented control ("Einfach | Erweitert | Experte" and the speed modes).
+// D5XSlicer (DTC) - labelled segmented control ("Einfach | Erweitert | Experte" and the speed modes).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

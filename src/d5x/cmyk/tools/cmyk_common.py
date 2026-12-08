@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP12 shared helpers for the CMYK tools (CLI wrapper, STL writer, G-code statistics).
+# D5XSlicer (DTC) - AP12 shared helpers for the CMYK tools (CLI wrapper, STL writer, G-code statistics).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Helpers used by make_cmyk_testmodels.py, gcode_stats.py and make_ap12_images.py.
 

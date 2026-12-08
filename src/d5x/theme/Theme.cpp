@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3 theme, see Theme.hpp.
+// D5XSlicer (DTC) - AP3 theme, see Theme.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Theme.hpp"
 

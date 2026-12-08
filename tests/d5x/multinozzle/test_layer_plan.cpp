@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 unit tests: nozzle limits, layer height tools, infill combination plan.
+// D5XSlicer (DTC) - AP11 unit tests: nozzle limits, layer height tools, infill combination plan.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -13,7 +13,7 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// D5X-TC multi-nozzle setup: T0-T5 0.4, T6 1.0, T7 0.2 (min 20 %, max 75 % of the nozzle).
+// DTC multi-nozzle setup: T0-T5 0.4, T6 1.0, T7 0.2 (min 20 %, max 75 % of the nozzle).
 std::vector<ToolNozzle> d5x_nozzles()
 {
     std::vector<ToolNozzle> n(8, ToolNozzle{0.4, 0.08, 0.3});

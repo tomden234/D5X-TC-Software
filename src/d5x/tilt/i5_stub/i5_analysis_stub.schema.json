@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d5x-tc.local/schemas/i5_analysis_stub.schema.json",
-  "title": "D5X-TC interface I5 - analysis report (STUB draft by AP8, AP7 is authoritative)",
+  "title": "DTC interface I5 - analysis report (STUB draft by AP8, AP7 is authoritative)",
   "description": "Draft of the analysis report I5 (overhang, tilt angles, collision, verdict) as far as AP8 needs it. Written by AP8 while AP7 runs in parallel; AP7 defines the final schema. All coordinates in the BED frame of I1 (origin = bed centre on the print surface, z normal to the bed), mm and degrees. License AGPL-3.0.",
   "type": "object",
   "required": ["schema", "version", "objects"],

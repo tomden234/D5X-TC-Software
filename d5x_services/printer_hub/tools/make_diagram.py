@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5XSlicer (D5X-TC) - printer hub (AP2): draws the flow diagrams for the AP2 report (PNG, matplotlib).
+# D5XSlicer (DTC) - printer hub (AP2): draws the flow diagrams for the AP2 report (PNG, matplotlib).
 """python make_diagram.py <output folder>  ->  AP2_ablauf_bewegung.png, AP2_architektur.png"""
 from __future__ import annotations
 

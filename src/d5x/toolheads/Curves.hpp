@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: finds rounded surfaces (fillets, domes, rounded edges) where the layer steps show.
+// D5XSlicer (DTC) - toolheads: finds rounded surfaces (fillets, domes, rounded edges) where the layer steps show.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

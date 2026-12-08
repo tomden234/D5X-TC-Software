@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP11 check of a multi-nozzle G-code against the Digital Twin (reachability, time).
+# D5XSlicer (DTC) - AP11 check of a multi-nozzle G-code against the Digital Twin (reachability, time).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Usage:

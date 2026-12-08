@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 report tool: multi-nozzle analysis of a G-code file.
+// D5XSlicer (DTC) - AP11 report tool: multi-nozzle analysis of a G-code file.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Usage: d5x_multinozzle_report <file.gcode> [--nozzles 0.4,0.4,0.4,0.4,0.4,0.4,1.0,0.2]

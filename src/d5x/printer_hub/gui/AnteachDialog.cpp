@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - anteach assistant (AP2, B13).
+// D5XSlicer (DTC) - anteach assistant (AP2, B13).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "AnteachDialog.hpp"
 #include "HubText.hpp"

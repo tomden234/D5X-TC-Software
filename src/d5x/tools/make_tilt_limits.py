@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - bed tilt limits over the payload from the digital twin (work package AP10).
+# D5XSlicer (DTC) - bed tilt limits over the payload from the digital twin (work package AP10).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 r"""Bed tilt rate limit over the payload (mass of the printed part), computed with the twin (DT2 dynamics).
 

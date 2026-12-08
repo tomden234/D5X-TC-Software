@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): connection state shared by the hub tab and the anteach dialog.
+// D5XSlicer (DTC) - printer hub (AP2): connection state shared by the hub tab and the anteach dialog.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Owns the Moonraker client, the WebSocket status stream and the twin client. All network work

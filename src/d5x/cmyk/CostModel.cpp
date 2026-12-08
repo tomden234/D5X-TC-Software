@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 time and waste of tool changes (see CostModel.hpp).
+// D5XSlicer (DTC) - AP12 time and waste of tool changes (see CostModel.hpp).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "CostModel.hpp"
 

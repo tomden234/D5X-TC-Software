@@ -1,9 +1,10 @@
 {
 	"type": "filament",
-	"name": "Generic ASA @D5X-TC",
-	"inherits": "Generic ASA @System",
+	"name": "Generic ABS @DTC",
+	"renamed_from": "Generic ABS @D5X-TC",
+	"inherits": "Generic ABS @System",
 	"from": "system",
-	"setting_id": "gM2VGkWcpoKSi1ad",
+	"setting_id": "q4jLtVz2jm2w1DAb",
 	"instantiation": "true",
 	"chamber_temperature": [
 		"50"
@@ -17,15 +18,15 @@
 		"10.5"
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle",
-		"D5X-TC Mixed nozzles"
+		"DTC 0.4 nozzle",
+		"DTC Mixed nozzles"
 	],
 	"filament_max_volumetric_speed": [
-		"22",
-		"22",
-		"22",
-		"22",
-		"22",
-		"22"
+		"24",
+		"24",
+		"24",
+		"24",
+		"24",
+		"24"
 	]
 }

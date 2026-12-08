@@ -1,6 +1,6 @@
 # resources/d5x – Ressourcen von D5XSlicer
 
-Platz für Ressourcen des D5X-TC-Forks: Themes und Farbpaletten (AP3), Icons und Logos (AP3),
+Platz für Ressourcen des DTC-Forks: Themes und Farbpaletten (AP3), Icons und Logos (AP3),
 Hilfsdaten der D5X-Module (z. B. Maschinenbeschreibung, Schnittstelle I1).
 
 Stand AP1: `machine/` enthält eine unveränderte Kopie der Maschinenbeschreibung I1
@@ -18,7 +18,7 @@ Beschreibung: `docs/d5x/CMYK_FARBDRUCK.md`.
   Haupt-`CMakeLists.txt`). Dieser Ordner landet daher auch ohne `D5X_ENABLE` im Installationspaket;
   das Programm selbst ändert sich dadurch nicht.
 - Druckerprofile: Orca lädt Hersteller-Profile nur aus `resources/profiles/<Hersteller>.json` und
-  `resources/profiles/<Hersteller>/`. Das D5X-TC-Profil liegt deshalb als eigener Hersteller in
+  `resources/profiles/<Hersteller>/`. Das DTC-Profil liegt deshalb als eigener Hersteller in
   `resources/profiles/D5X.json` und `resources/profiles/D5X/` (AP1, AP0-F2 Variante A;
   Beschreibung in `docs/d5x/DRUCKERPROFIL.md`).
 - Bilder und Icons nur mit geklärter Lizenz ablegen (AGPL-3.0-kompatibel).

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: parts used on several pages. License: AGPL-3.0.
+// D5XSlicer (DTC) - Druckerzentrale: parts used on several pages. License: AGPL-3.0.
 (function () {
   "use strict";
   var H = window.H, D = H.D, el = H.el, W = H.W = {};

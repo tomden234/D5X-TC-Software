@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - speed bar of the sidebar, see SpeedBar.hpp.
+// D5XSlicer (DTC) - speed bar of the sidebar, see SpeedBar.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpeedBar.hpp"
 
@@ -61,7 +61,7 @@ double first_value(const DynamicPrintConfig &config, const char *key)
 Limits current_limits()
 {
     const DynamicPrintConfig &printer = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
-    // the printing limits of the machine description belong to the D5X-TC only
+    // the printing limits of the machine description belong to the DTC only
     const auto *model = dynamic_cast<const ConfigOptionString *>(printer.option("printer_model"));
     const Limits base = model != nullptr && model->value.rfind("D5X", 0) == 0 ? machine_description_limits() : Limits{};
     MachineLimits machine;

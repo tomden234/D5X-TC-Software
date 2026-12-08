@@ -108,7 +108,7 @@ $env:D5X_PRINTER_HUB_URL="http://127.0.0.1:7125"; $env:D5X_PRINTER_HUB_SELECT="1
 ## 7. Testanleitung für Tom am echten Drucker (später)
 1. Mini-PC: Klipper (D5X-Firmware AP9) mit `dry_run: True`, Moonraker, Mainsail, Kameras in Moonrakers `[webcam]`-Abschnitten
    (Namen „K1 Rückwand“, „K2 rechte Wand“). Obico lokal einrichten (beide Kameras).
-2. Laptop: `d5x-twin serve` starten. D5XSlicer: Druckerprofil D5X-TC → „Verbindung …“ → Host `http://<Mini-PC>`.
+2. Laptop: `d5x-twin serve` starten. D5XSlicer: Druckerprofil DTC → „Verbindung …“ → Host `http://<Mini-PC>`.
 3. Reiter Druckerzentrale: Verbindung grün, Temperaturen plausibel, beide Kamerabilder, `d5x_kinematics` wird angezeigt.
 4. **Ohne Bewegung:** Anteach-Assistent → Schritt „Prüfung aller Punkte“ → alle Punkte zulässig?
 5. Am Drucker (Mainsail): `G28` mit der Hand am Not-Aus, `D5X_PARK_BED`. Im Assistenten Schritt 1–3 grün.

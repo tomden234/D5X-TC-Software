@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - "Details erkannt": list of embossed logos and text in the Prepare view, with marks on the plate.
+// D5XSlicer (DTC) - "Details erkannt": list of embossed logos and text in the Prepare view, with marks on the plate.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 #include <string>
@@ -20,5 +20,8 @@ void                           detail_set_choice(int row, int tool); // tool < 0
 
 // Called from GLCanvas3D::_render_overlays (3D view only). Draws into the current ImGui frame.
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float scale, float top_margin, float bottom_margin);
+// Called from GLCanvas3D::render after the objects (3D view only): every triangle in the colour of its
+// purpose, as the test bench shows it. Switched in the "Zwecke" block of the overlay.
+void render_purpose_colours(const GUI::GLCanvas3D &canvas);
 
 }}} // namespace Slic3r::D5X::Toolheads

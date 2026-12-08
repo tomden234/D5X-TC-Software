@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP12 figures for the report (PNG).
+# D5XSlicer (DTC) - AP12 figures for the report (PNG).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Renders the AP12 figures from d5x_cmyk_cli results.
 
@@ -372,7 +372,7 @@ def fig_zeit_abfall(models, out, plans, measured_stats):
     a2.legend(fontsize=7)
     a2.set_title(f"Faustregel: {costs['tool_change_s']:g} s Wechsel + {costs['prime_wipe_s']:g} s Priming, "
                  f"{costs['purge_mg_per_change']:g} mg je Wechsel")
-    fig.suptitle("AP12 – Zeit und Abfall der Werkzeugwechsel (D5X-TC, Prime-Station statt Prime-Tower)")
+    fig.suptitle("AP12 – Zeit und Abfall der Werkzeugwechsel (DTC, Prime-Station statt Prime-Tower)")
     note(fig, "14 s je Wechsel: DYNAMIK_v12/Bondtech; 13 mg Prime-Pellet: Prusa INDX (R1); 3 s Priming/Wischen: Annahme.")
     fig.tight_layout(rect=(0, 0.04, 1, 0.94))
     fig.savefig(out / "AP12_zeit_abfall.png", dpi=DPI)

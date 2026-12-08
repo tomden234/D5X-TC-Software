@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP3: theme of OrcaSlicer's embedded web pages (start page, guide, project page).
+// D5XSlicer (DTC) - AP3: theme of OrcaSlicer's embedded web pages (start page, guide, project page).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

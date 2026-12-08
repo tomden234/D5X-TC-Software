@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 colour spaces and CIEDE2000.
+// D5XSlicer (DTC) - AP12 colour spaces and CIEDE2000.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ColorSpace.hpp"
 

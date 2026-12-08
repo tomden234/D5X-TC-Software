@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - unit tests of the 5-axis module (Catch2 v3).
+// D5XSlicer (DTC) - unit tests of the 5-axis module (Catch2 v3).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_all.hpp>
 
@@ -44,7 +44,7 @@ public:
         bodies.push_back(body);
         status = 200;
         if (path == "/health")
-            resp = R"({"ok": true, "version": "0.2.0", "machine": "D5X-TC", "cad_revision": "v12 0112"})";
+            resp = R"({"ok": true, "version": "0.2.0", "machine": "DTC", "cad_revision": "v12 0112"})";
         else if (path == "/openapi.json")
             resp = R"({"components": {"schemas": {"PathRequest": {"properties": {"points_bed": {}}}}}})";
         else if (answers.count(path))

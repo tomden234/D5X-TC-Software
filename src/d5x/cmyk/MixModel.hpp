@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Colour model of the layer mixing.
 //
 // Side walls: a wall printed with alternating layers shows horizontal stripes. From a normal viewing

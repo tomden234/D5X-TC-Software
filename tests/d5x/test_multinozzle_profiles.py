@@ -1,9 +1,9 @@
-# D5XSlicer (D5X-TC) - AP11 checks of the mixed nozzle presets of the D5X-TC profile (no build needed).
+# D5XSlicer (DTC) - AP11 checks of the mixed nozzle presets of the DTC profile (no build needed).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Run from the repository root:  python -m pytest -p no:cacheprovider tests/d5x
 
-The preset "D5X-TC Mixed nozzles" is an example setup of AP11 (Toms example in ANTWORTEN.md 4):
+The preset "DTC Mixed nozzles" is an example setup of AP11 (Toms example in ANTWORTEN.md 4):
 T0-T5 0.4 mm, T6 1.0 mm for coarse sparse infill, T7 0.2 mm for lettering. The C++ side
 (combined infill limit, layer height tools, warnings) is tested in tests/d5x/multinozzle (Catch2).
 """
@@ -80,9 +80,9 @@ def test_mixed_processes(name, bundle, ofl, mixed):
 
 def test_detail_process_fits_lettering_tool(bundle, ofl, mixed):
     _, lo7, hi7 = nozzle(mixed, FINE_TOOL)
-    detail = resolve("0.12mm Mixed Detail @D5X-TC", "process", bundle, ofl)
+    detail = resolve("0.12mm Mixed Detail @DTC", "process", bundle, ofl)
     assert lo7 <= float(detail["layer_height"]) <= hi7
-    infill = resolve("0.20mm Mixed Infill @D5X-TC", "process", bundle, ofl)
+    infill = resolve("0.20mm Mixed Infill @DTC", "process", bundle, ofl)
     assert float(infill["layer_height"]) > hi7, "0.20 mm is too thick for T7 - the notes point to the 0.12 mm profile"
     assert "0.12 mm" in infill["notes"]
 

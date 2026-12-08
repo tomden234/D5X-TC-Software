@@ -1,5 +1,5 @@
 // D5X: mixed colours from 2-3 tools (alternating layers / sub-layers) as recipes (AP4, G8; base for AP12).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // A recipe says which tools (T0..T7) are mixed in which integer weights, e.g. "T3 + T0, 2:1".
 // OrcaSlicer 2.5.3 already prints such blends ("mixed filament" slots: filament_is_mixed,

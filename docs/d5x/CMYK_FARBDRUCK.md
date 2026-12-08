@@ -1,6 +1,6 @@
 # CMYK-ähnlicher Farbdruck mit Wechselschichten (AP12, Basisversion)
 
-Mischfarben entstehen beim D5X-TC, indem dünne Schichten (0,08–0,12 mm) verschiedener Filamente
+Mischfarben entstehen beim DTC, indem dünne Schichten (0,08–0,12 mm) verschiedener Filamente
 übereinander gedruckt werden. An der Wand sieht man aus normalem Abstand keine Streifen mehr,
 sondern eine Mischfarbe. OrcaSlicer 2.5.3 bringt dafür „Mixed Filament“ mit (ein zusätzlicher
 Filament-Slot aus 2–n echten Filamenten mit Verhältnis). AP12 baut darauf auf und ergänzt:
@@ -27,7 +27,7 @@ Eine Oberfläche (Farbeditor, Regler) baut AP4; AP12 liefert die Rechenkerne und
 - **Rezept**: `T0:1 T2:2` heißt „je Zyklus 1 Schicht T0 und 2 Schichten T2“ (Verhältnis 1:2, Zyklus 3).
   Zyklen bis 10 Schichten (Orca rundet Verhältnisse auf Nenner ≤ 10), bis 3 Komponenten (einstellbar bis 4).
 - **Mixed-Filament-Slot**: so speichert Orca ein Rezept (Filament 9, 10, … nach den 8 echten).
-  Filament n wird auf dem D5X-TC von Werkzeug T(n−1) gedruckt.
+  Filament n wird auf dem DTC von Werkzeug T(n−1) gedruckt.
 - **Toleranz** (Schichtplaner): um wie viele Schichthöhen eine Komponente vorübergehend „zu viel“
   gedruckt werden darf, damit ein Werkzeug, das in der Schicht ohnehin dran ist, mitbenutzt wird.
 
@@ -134,7 +134,7 @@ fast jede Schicht. AP12 rechnet Oberseiten nur als Vorhersage mit (TD-Modell); e
   | Kontrollsatz (nicht angepasst) | 3 Farben | 19 | 15,1 / 18,7 / 33,4 | 10,7 / 12,0 / 22,1 | 10,2 / 10,3 / 19,3 |
 
   Auf dem Kontrollsatz ist der Vorteil gegenüber Yule-Nielsen kleiner als auf dem Anpassungssatz.
-  Gemessen wurden flache Plättchen eines anderen Druckers, keine D5X-TC-Wände.
+  Gemessen wurden flache Plättchen eines anderen Druckers, keine DTC-Wände.
 - **Oberseite:** nur die letzten 5 Schichten sind sichtbar. Jede Schicht der Dicke h lässt
   `T = 10^(−h/TD)` des Lichts durch (TD = Dicke mit 10 % Durchlass), Stapel ohne Mehrfachreflexion:
   `R_neu = c·(1 − T²) + T²·R_darunter`, Start auf der Wandmischung. Ergebnis: Oberseiten weichen

@@ -1,10 +1,11 @@
-// D5XSlicer (D5X-TC) - tests of the toolheads tab core (detail detection, proposals, spools, swap).
+// D5XSlicer (DTC) - tests of the toolheads tab core (detail detection, proposals, spools, swap).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include <catch2/catch_all.hpp>
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
 #include "d5x/toolheads/Proposals.hpp"
 #include "d5x/toolheads/Relief.hpp"
+#include "d5x/toolheads/Segmentation.hpp"
 #include "d5x/toolheads/SpoolCheck.hpp"
 #include "d5x/toolheads/SpoolStore.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
@@ -282,4 +283,31 @@ TEST_CASE("relief detection finds embossed text and a logo on a plinth", "[d5x][
     CHECK(text == 1);
     CHECK(logo == 1);
     CHECK(find_reliefs(box(30., 30., 5.)).empty());
+}
+
+TEST_CASE("purpose detection: faces of a cube, a pin and a bore", "[d5x][toolheads][segmentation]")
+{
+    // cube: only flat faces
+    const Segmentation cube = segment(box(20., 20., 20.));
+    REQUIRE(cube.purpose.size() == 12);
+    for (Purpose p : cube.purpose)
+        CHECK(p == Purpose::Flat);
+    CHECK(cube.holes.empty());
+
+    // pin, r = 8 mm, 64 sides: the mantle is a curved surface of revolution, the caps are flat
+    const indexed_triangle_set pin  = its_make_cylinder(8., 15., 2. * PI / 64.);
+    const Segmentation         spin = segment(pin);
+    CHECK(spin.area[int(Purpose::Curved)] == Approx(2. * PI * 8. * 15.).epsilon(0.02));
+    CHECK(spin.area[int(Purpose::Flat)] == Approx(2. * PI * 64.).epsilon(0.02));
+    CHECK(spin.holes.empty());
+
+    // the same turned inside out is the wall of a bore of 16 mm (its two caps are the bottoms)
+    indexed_triangle_set bore = pin;
+    for (auto &t : bore.indices)
+        std::swap(t[1], t[2]);
+    const Segmentation sbore = segment(bore);
+    REQUIRE(sbore.holes.size() == 1);
+    CHECK(sbore.holes.front().diameter == Approx(16.).epsilon(0.01));
+    CHECK(sbore.area[int(Purpose::Hole)] == Approx(2. * PI * 8. * 15. + 2. * PI * 64.).epsilon(0.02)); // wall and both bottoms
+    CHECK(std::string(purpose_name(Purpose::Hole)) == "Loch");
 }

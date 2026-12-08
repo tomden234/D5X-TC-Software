@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - integration test of the 5-axis module against the digital twin service.
+# D5XSlicer (DTC) - integration test of the 5-axis module against the digital twin service.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """
 Runs d5x_fiveaxis_cli on the sample parts against a running `d5x-twin serve` and checks the

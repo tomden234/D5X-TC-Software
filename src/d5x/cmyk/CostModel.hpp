@@ -1,5 +1,5 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
-// Time and waste of tool changes. On the D5X-TC every change docks the tool, picks the next one,
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
+// Time and waste of tool changes. On the DTC every change docks the tool, picks the next one,
 // heats it (~14 s, DYNAMIK_v12 / Bondtech), and primes a pellet (~13 mg, Prusa INDX) at the fixed
 // prime station with the silicone wiper (no prime tower, ANTWORTEN R1-F3).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.

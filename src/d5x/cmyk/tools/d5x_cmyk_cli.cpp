@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 command line tool for CMYK-like colour printing.
+// D5XSlicer (DTC) - AP12 command line tool for CMYK-like colour printing.
 // Used by the Python tools (test models, images) and for checks without the GUI.
 //
 //   d5x_cmyk_cli default-set [--rgb] --out set.json

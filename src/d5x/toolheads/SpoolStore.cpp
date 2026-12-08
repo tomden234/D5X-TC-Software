@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: spool weights, see SpoolStore.hpp.
+// D5XSlicer (DTC) - toolheads tab: spool weights, see SpoolStore.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpoolStore.hpp"
 

@@ -1,5 +1,5 @@
 // D5X: merge colour islands to save tool changes (AP4, slider "colour fidelity <-> fewer changes", G7).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // An island is a connected patch of one colour. A tool is needed in a layer as long as one island
 // of its colour reaches that layer, so islands of one colour whose layer ranges overlap form a

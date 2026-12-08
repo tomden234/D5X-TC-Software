@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: machine limits used by the slicer-side pre-checks.
+// D5XSlicer (DTC) - 5-axis module: machine limits used by the slicer-side pre-checks.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The exact reachability and collision check is done by the digital twin (d5x-twin serve). The
@@ -21,7 +21,7 @@ struct HeadTiltBand
 
 struct MachineLimits
 {
-    std::string machine            = "D5X-TC";
+    std::string machine            = "DTC";
     std::string cad_revision       = "";
     std::string i1_schema_version  = "";
     std::string source             = "built-in defaults (CAD v12, DT1)";

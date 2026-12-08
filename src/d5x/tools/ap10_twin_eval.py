@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - evaluation of a planned I3 print in the digital twin (work package AP10).
+# D5XSlicer (DTC) - evaluation of a planned I3 print in the digital twin (work package AP10).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 r"""Complete example print through the twin: nozzle deviation, angle rates/accelerations/jerk, flow,
 motor load and collision.

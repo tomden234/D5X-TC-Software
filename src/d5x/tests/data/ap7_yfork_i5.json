@@ -9,7 +9,7 @@
   "module_version": "0.1.0"
  },
  "machine": {
-  "name": "D5X-TC",
+  "name": "DTC",
   "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
   "i1_schema_version": "1.0.0",
   "i1_source": "resources/d5x/machine/d5x_machine.json",
@@ -409,7 +409,7 @@
    "url": "http://127.0.0.1:8771",
    "available": true,
    "version": "0.2.0",
-   "machine": "D5X-TC",
+   "machine": "DTC",
    "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
    "path_printed_part": false,
    "error": ""

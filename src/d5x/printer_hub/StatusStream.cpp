@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): live status over Moonraker's WebSocket.
+// D5XSlicer (DTC) - printer hub (AP2): live status over Moonraker's WebSocket.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "StatusStream.hpp"
 #include "HttpTransport.hpp"

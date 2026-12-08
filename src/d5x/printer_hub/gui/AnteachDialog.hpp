@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - anteach assistant (AP2, B13): teach the INDX docks T0..T7, the purge position,
+// D5XSlicer (DTC) - anteach assistant (AP2, B13): teach the INDX docks T0..T7, the purge position,
 // the silicone wiper and the tool offsets step by step.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //

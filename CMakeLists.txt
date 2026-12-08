@@ -121,7 +121,7 @@ option(SLIC3R_MSVC_PDB          "Generate PDB files on MSVC in Release mode" 1)
 option(SLIC3R_RELATIVE_DEBUG_PATHS "Record a relative compilation directory in debug info (clang-cl)" 0)
 option(SLIC3R_ASAN              "Enable ASan on Clang and GCC" 0)
 # D5X: D5XSlicer fork extensions in src/d5x. OFF (default) keeps the build identical to upstream OrcaSlicer.
-option(D5X_ENABLE               "Build the D5XSlicer (D5X-TC) extensions in src/d5x" OFF)
+option(D5X_ENABLE               "Build the D5XSlicer (DTC) extensions in src/d5x" OFF)
 
 # Python stubgen module
 option(ORCA_BUILD_PYTHON_STUBGEN_MODULE "Build importable Python module for pybind11-stubgen" ON)

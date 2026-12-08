@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP12 test models: colour gradient ("Farbverlauf") and calibration print.
+# D5XSlicer (DTC) - AP12 test models: colour gradient ("Farbverlauf") and calibration print.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 """Creates the AP12 test models as STL parts plus an OrcaSlicer assemble list.
 

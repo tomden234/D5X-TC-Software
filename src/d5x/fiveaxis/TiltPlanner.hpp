@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: tilt proposal per height band / segment.
+// D5XSlicer (DTC) - 5-axis module: tilt proposal per height band / segment.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The part (in bed coordinates, resting on z = 0) is cut into height bands. For every band the

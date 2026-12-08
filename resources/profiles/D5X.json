@@ -1,12 +1,12 @@
 {
 	"name": "D5X",
-	"version": "01.00.06.00",
+	"version": "01.00.08.00",
 	"force_update": "0",
-	"description": "D5X-TC delta tool changer (8 Bondtech INDX tools, Klipper, round bed 420 mm). Flat-bed profile without bed tilting. Project D5X-TC, AGPL-3.0.",
+	"description": "DTC delta tool changer (8 Bondtech INDX tools, Klipper, round bed 420 mm). Flat-bed profile without bed tilting. Project DTC, AGPL-3.0.",
 	"machine_model_list": [
 		{
-			"name": "D5X-TC",
-			"sub_path": "machine/D5X-TC.json"
+			"name": "DTC",
+			"sub_path": "machine/DTC.json"
 		}
 	],
 	"process_list": [
@@ -15,78 +15,78 @@
 			"sub_path": "process/fdm_process_d5x_common.json"
 		},
 		{
-			"name": "0.12mm Fine @D5X-TC",
-			"sub_path": "process/0.12mm Fine @D5X-TC.json"
+			"name": "0.12mm Fine @DTC",
+			"sub_path": "process/0.12mm Fine @DTC.json"
 		},
 		{
-			"name": "0.12mm Mixed Detail @D5X-TC",
-			"sub_path": "process/0.12mm Mixed Detail @D5X-TC.json"
+			"name": "0.12mm Mixed Detail @DTC",
+			"sub_path": "process/0.12mm Mixed Detail @DTC.json"
 		},
 		{
-			"name": "0.20mm Mixed Infill @D5X-TC",
-			"sub_path": "process/0.20mm Mixed Infill @D5X-TC.json"
+			"name": "0.20mm Mixed Infill @DTC",
+			"sub_path": "process/0.20mm Mixed Infill @DTC.json"
 		},
 		{
-			"name": "0.20mm Standard @D5X-TC",
-			"sub_path": "process/0.20mm Standard @D5X-TC.json"
+			"name": "0.20mm Standard @DTC",
+			"sub_path": "process/0.20mm Standard @DTC.json"
 		},
 		{
-			"name": "0.28mm Extra Draft @D5X-TC",
-			"sub_path": "process/0.28mm Extra Draft @D5X-TC.json"
+			"name": "0.28mm Extra Draft @DTC",
+			"sub_path": "process/0.28mm Extra Draft @DTC.json"
 		}
 	],
 	"filament_list": [
 		{
-			"name": "Generic ABS @D5X-TC",
-			"sub_path": "filament/Generic ABS @D5X-TC.json"
+			"name": "Generic ABS @DTC",
+			"sub_path": "filament/Generic ABS @DTC.json"
 		},
 		{
-			"name": "Generic ASA @D5X-TC",
-			"sub_path": "filament/Generic ASA @D5X-TC.json"
+			"name": "Generic ASA @DTC",
+			"sub_path": "filament/Generic ASA @DTC.json"
 		},
 		{
-			"name": "Generic PA-CF @D5X-TC",
-			"sub_path": "filament/Generic PA-CF @D5X-TC.json"
+			"name": "Generic PA-CF @DTC",
+			"sub_path": "filament/Generic PA-CF @DTC.json"
 		},
 		{
-			"name": "Generic PETG @D5X-TC",
-			"sub_path": "filament/Generic PETG @D5X-TC.json"
+			"name": "Generic PETG @DTC",
+			"sub_path": "filament/Generic PETG @DTC.json"
 		},
 		{
-			"name": "Generic PLA @D5X-TC",
-			"sub_path": "filament/Generic PLA @D5X-TC.json"
+			"name": "Generic PLA @DTC",
+			"sub_path": "filament/Generic PLA @DTC.json"
 		},
 		{
-			"name": "Prusament ASA @D5X-TC",
-			"sub_path": "filament/Prusament ASA @D5X-TC.json"
+			"name": "Prusament ASA @DTC",
+			"sub_path": "filament/Prusament ASA @DTC.json"
 		},
 		{
-			"name": "Prusament PA11 Carbon Fiber @D5X-TC",
-			"sub_path": "filament/Prusament PA11 Carbon Fiber @D5X-TC.json"
+			"name": "Prusament PA11 Carbon Fiber @DTC",
+			"sub_path": "filament/Prusament PA11 Carbon Fiber @DTC.json"
 		},
 		{
-			"name": "Prusament PC Blend @D5X-TC",
-			"sub_path": "filament/Prusament PC Blend @D5X-TC.json"
+			"name": "Prusament PC Blend @DTC",
+			"sub_path": "filament/Prusament PC Blend @DTC.json"
 		},
 		{
-			"name": "Prusament PC Blend Carbon Fiber @D5X-TC",
-			"sub_path": "filament/Prusament PC Blend Carbon Fiber @D5X-TC.json"
+			"name": "Prusament PC Blend Carbon Fiber @DTC",
+			"sub_path": "filament/Prusament PC Blend Carbon Fiber @DTC.json"
 		},
 		{
-			"name": "Prusament PETG @D5X-TC",
-			"sub_path": "filament/Prusament PETG @D5X-TC.json"
+			"name": "Prusament PETG @DTC",
+			"sub_path": "filament/Prusament PETG @DTC.json"
 		},
 		{
-			"name": "Prusament PLA @D5X-TC",
-			"sub_path": "filament/Prusament PLA @D5X-TC.json"
+			"name": "Prusament PLA @DTC",
+			"sub_path": "filament/Prusament PLA @DTC.json"
 		},
 		{
-			"name": "Prusament PVB @D5X-TC",
-			"sub_path": "filament/Prusament PVB @D5X-TC.json"
+			"name": "Prusament PVB @DTC",
+			"sub_path": "filament/Prusament PVB @DTC.json"
 		},
 		{
-			"name": "Prusament rPLA @D5X-TC",
-			"sub_path": "filament/Prusament rPLA @D5X-TC.json"
+			"name": "Prusament rPLA @DTC",
+			"sub_path": "filament/Prusament rPLA @DTC.json"
 		}
 	],
 	"machine_list": [
@@ -95,12 +95,12 @@
 			"sub_path": "machine/fdm_machine_d5x_common.json"
 		},
 		{
-			"name": "D5X-TC 0.4 nozzle",
-			"sub_path": "machine/D5X-TC 0.4 nozzle.json"
+			"name": "DTC 0.4 nozzle",
+			"sub_path": "machine/DTC 0.4 nozzle.json"
 		},
 		{
-			"name": "D5X-TC Mixed nozzles",
-			"sub_path": "machine/D5X-TC Mixed nozzles.json"
+			"name": "DTC Mixed nozzles",
+			"sub_path": "machine/DTC Mixed nozzles.json"
 		}
 	]
 }

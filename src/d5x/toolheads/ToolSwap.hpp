@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: exchange two tools so that the print stays the same.
+// D5XSlicer (DTC) - toolheads tab: exchange two tools so that the print stays the same.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Everything that refers to a filament by number is renumbered: object, part and height range

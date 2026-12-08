@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d5x-tc.local/schemas/d5x.cmyk.filamentsatz.schema.json",
-  "title": "D5X-TC Filamentsatz (AP12, CMYK-ähnlicher Farbdruck)",
+  "title": "DTC Filamentsatz (AP12, CMYK-ähnlicher Farbdruck)",
   "description": "Physische Filamente auf T0..T7 und Parameter des Schichtmischmodells. Eine Datei je Filamentsatz. License: AGPL-3.0.",
   "type": "object",
   "required": ["schema", "version", "id", "filaments"],

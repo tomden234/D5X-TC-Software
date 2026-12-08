@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads: rounded surface detection, see Curves.hpp.
+// D5XSlicer (DTC) - toolheads: rounded surface detection, see Curves.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Curves.hpp"
 

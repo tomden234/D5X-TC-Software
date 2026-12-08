@@ -1,9 +1,10 @@
 {
 	"type": "process",
-	"name": "0.12mm Fine @D5X-TC",
+	"name": "0.12mm Fine @DTC",
+	"renamed_from": "0.12mm Fine @D5X-TC",
 	"inherits": "fdm_process_d5x_common",
 	"from": "system",
-	"setting_id": "B0iZfgvDedTDsx1G",
+	"setting_id": "mNrU9iBP3PWQ3e4u",
 	"instantiation": "true",
 	"layer_height": "0.12",
 	"initial_layer_print_height": "0.2",
@@ -12,6 +13,6 @@
 	"support_top_z_distance": "0.08",
 	"support_bottom_z_distance": "0.08",
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle"
+		"DTC 0.4 nozzle"
 	]
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5XSlicer (D5X-TC) - AP12 slices a test model from make_cmyk_testmodels.py with the OrcaSlicer CLI.
+# D5XSlicer (DTC) - AP12 slices a test model from make_cmyk_testmodels.py with the OrcaSlicer CLI.
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
-"""Slices <model dir> (assemble_list.json + orca_mixed.json) with orca-slicer.exe and the D5X-TC
+"""Slices <model dir> (assemble_list.json + orca_mixed.json) with orca-slicer.exe and the DTC
 profile, then counts the tool changes in the G-code (gcode_stats).
 
     python slice_with_orca.py --orca <orca-slicer.exe> --repo <D5XSlicer checkout> --model <dir>
@@ -20,9 +20,9 @@ from pathlib import Path
 
 from cmyk_common import PHYSICAL_TOOLS, cost, gcode_stats
 
-MACHINE = r"resources\profiles\D5X\machine\D5X-TC 0.4 nozzle.json"
-PROCESS = r"resources\profiles\D5X\process\0.12mm Fine @D5X-TC.json"
-FILAMENT = r"resources\profiles\D5X\filament\Generic PLA @D5X-TC.json"
+MACHINE = r"resources\profiles\D5X\machine\DTC 0.4 nozzle.json"
+PROCESS = r"resources\profiles\D5X\process\0.12mm Fine @DTC.json"
+FILAMENT = r"resources\profiles\D5X\filament\Generic PLA @DTC.json"
 
 
 def main():

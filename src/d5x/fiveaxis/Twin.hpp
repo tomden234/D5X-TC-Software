@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: access to the digital twin service (d5x-twin serve).
+// D5XSlicer (DTC) - 5-axis module: access to the digital twin service (d5x-twin serve).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The twin is a local HTTP service bound to 127.0.0.1 (DT1/DT2, openapi.json). The transport is an

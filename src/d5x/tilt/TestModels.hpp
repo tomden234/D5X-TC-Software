@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - procedural test models for the tilt slicer (AP8).
+// D5XSlicer (DTC) - procedural test models for the tilt slicer (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d5x-tc.local/schemas/i4_segments/0.1",
-  "title": "D5X-TC I4 draft: detected parts in the 3MF project (Metadata/D5X/segments.json), version 0.1",
+  "title": "DTC I4 draft: detected parts in the 3MF project (Metadata/D5X/segments.json), version 0.1",
   "description": "Proposal by AP5 (2026-12-02), decided by Tom. Colours stay in OrcaSlicer's per-triangle attribute paint_color (format unchanged). This extra archive entry keeps part names (G3), the tool per part and the part id of every triangle (run-length encoded) per painted model volume. OrcaSlicer ignores unknown files in Metadata/.",
   "type": "object",
   "required": ["d5x_i4_segments_version", "objects"],

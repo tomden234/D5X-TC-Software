@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - speed modes, time estimate, see TimeEstimate.hpp.
+// D5XSlicer (DTC) - speed modes, time estimate, see TimeEstimate.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "TimeEstimate.hpp"
 

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - local service pages inside the slicer. License: AGPL-3.0, see LICENSE.txt.
+// D5XSlicer (DTC) - local service pages inside the slicer. License: AGPL-3.0, see LICENSE.txt.
 #include "ServiceDialog.hpp"
 #include "HubText.hpp"
 

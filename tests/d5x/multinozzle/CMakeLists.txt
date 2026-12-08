@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - AP11 Catch2 tests of the multi-nozzle module (src/d5x/multinozzle).
+# D5XSlicer (DTC) - AP11 Catch2 tests of the multi-nozzle module (src/d5x/multinozzle).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 # Added by tests/CMakeLists.txt only with D5X_ENABLE=ON and BUILD_TESTS=ON.
 # Run: ctest --test-dir <build dir> -C Release -R "^d5x_multinozzle" --output-on-failure

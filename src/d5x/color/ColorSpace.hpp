@@ -1,5 +1,5 @@
 // D5X: colour space conversions and colour difference (CIEDE2000) for the D5X colour tools (AP4).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0 (same as OrcaSlicer, see LICENSE.txt).
+// Copyright (c) 2026 DTC project. License: AGPL-3.0 (same as OrcaSlicer, see LICENSE.txt).
 //
 // Dependency-free (C++17 standard library only) so the algorithms can be unit tested without
 // building OrcaSlicer. sRGB uses the IEC 61966-2-1 transfer curve, CIELAB uses the D65 white

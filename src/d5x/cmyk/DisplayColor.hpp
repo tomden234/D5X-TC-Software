@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // Display colour of an Orca mixed filament slot, from the AP12 wall model (default: hybrid, MixModel.hpp).
 // Called by Slic3r::blend_color_multi() (one marked hook, docs/d5x/UPSTREAM.md), so that the sidebar,
 // the 3D view and Orca's own recipe search show and use the same prediction as the AP12 solver.

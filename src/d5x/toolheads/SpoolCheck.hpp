@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - is there enough filament on every spool for a print?
+// D5XSlicer (DTC) - is there enough filament on every spool for a print?
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // UI independent. The remaining weights can come from several places, so the interface stays open:

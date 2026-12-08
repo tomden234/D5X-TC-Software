@@ -1,4 +1,4 @@
-# Klipper-Makros des D5X-TC-Druckerprofils (Slicer → Firmware)
+# Klipper-Makros des DTC-Druckerprofils (Slicer → Firmware)
 
 Stand: AP1 (2026-12-02). Das Druckerprofil `resources/profiles/D5X/` enthält **keine Bewegungen**:
 Start, Ende, Werkzeugwechsel und Pause sind reine Makroaufrufe. Die Makros selbst schreiben
@@ -58,7 +58,7 @@ konservative Grenzen sind Pflicht (KONTEXT, Regel 7).
 Erzeugter Wechsel-G-Code (Beispiel Wechsel T0 → T3 in Schicht 12):
 
 ```
-; D5X-TC tool change T0 -> T3, layer 12, Z 2.6
+; DTC tool change T0 -> T3, layer 12, Z 2.6
 ; Docking, pick-up, heating, priming and wiping at the fixed prime station are done by the Klipper
 ; macro of the new tool (AP9/AP2). No prime tower by default (R1).
 T3

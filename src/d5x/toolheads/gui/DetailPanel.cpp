@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - see DetailPanel.hpp.
+// D5XSlicer (DTC) - see DetailPanel.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "DetailPanel.hpp"
 #include "DetailOverlay.hpp"

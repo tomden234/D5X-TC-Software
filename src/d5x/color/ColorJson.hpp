@@ -1,5 +1,5 @@
 // D5X: JSON formats of the colour tools (AP4).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 //  - "d5x.mix_recipes" 0.1: mixed colour recipes (I4 draft, schema mischrezept.schema.json). Stored in
 //    the 3MF project as model metadata item kMixRecipesMetadataKey (see PaintingBridge), shared with AP12.
@@ -56,8 +56,8 @@ struct ToolMapEntry
 
 struct ToolMap
 {
-    std::string               printer_model;   // "D5X-TC"
-    std::string               printer_preset;  // "D5X-TC 0.4 nozzle"
+    std::string               printer_model;   // "DTC"
+    std::string               printer_preset;  // "DTC 0.4 nozzle"
     std::string               source = "D5XSlicer";
     std::vector<ToolMapEntry> tools;
     std::vector<MixRecipe>    mixes;           // mixed slots used by the job (optional)

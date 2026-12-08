@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - client of the digital twin service (d5x-twin serve, 127.0.0.1:8765) (AP8).
+// D5XSlicer (DTC) - client of the digital twin service (d5x-twin serve, 127.0.0.1:8765) (AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/tilt/TwinClient.hpp"
 

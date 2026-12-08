@@ -7,13 +7,13 @@ man es benutzt und was im Orca-Code geändert wurde.
 ## 1. Was Orca 2.5.3 schon kann („Mixed Nozzles“) und was fehlt
 | Thema | Orca 2.5.3 | D5X (AP11) |
 | --- | --- | --- |
-| Düsendurchmesser je Werkzeug | ja (`nozzle_diameter`, `min/max_layer_height` als Vektor je Extruder) | Profil „D5X-TC Mixed nozzles“ mit T0–T5 0,4 / T6 1,0 / T7 0,2 mm |
+| Düsendurchmesser je Werkzeug | ja (`nozzle_diameter`, `min/max_layer_height` als Vektor je Extruder) | Profil „DTC Mixed nozzles“ mit T0–T5 0,4 / T6 1,0 / T7 0,2 mm |
 | Werkzeug je Rolle („Filament für Features“) | ja: Außen-/Innenwand, Füllung, Massivfüllung, Ober-/Unterseite je Objekt, Teil, Höhenbereich | Prozessprofile setzen Füllung = T6 |
 | Werkzeug je Bereich | ja: Teil/Modifizierer mit eigenem Werkzeug, Farbbemalung | Schrift als Teil oder bemalt mit T7 |
 | Linienbreite je Rolle aus der Düse des Werkzeugs | ja, wenn die Breiten in % angegeben sind (D5X-Profile: alle in %) | unverändert genutzt, getestet |
 | Schichthöhe | **eine je Objekt**; Grenzen = Schnittmenge aller benutzten Düsen | Werkzeug, das nur kombinierte Füllung druckt, begrenzt die Schichthöhe nicht mehr |
 | „Infill combination“ (Füllung über mehrere Schichten) | ja, aber Grenze = **kleinere** Düse von Füllung und Massivfüllung → mit 1,0-mm-Füllung und 0,4-mm-Massivfüllung höchstens 0,4 mm | Grenze = Düse des Werkzeugs, das die kombinierte Fläche druckt, höchstens dessen `max_layer_height` |
-| Werkzeugreihenfolge je Schicht | Minimierung der Spülmenge mit Vorausschau auf die nächste Schicht | geprüft: liefert für den D5X-TC das Minimum an Wechseln (Abschnitt 5) |
+| Werkzeugreihenfolge je Schicht | Minimierung der Spülmenge mit Vorausschau auf die nächste Schicht | geprüft: liefert für den DTC das Minimum an Wechseln (Abschnitt 5) |
 | Warnungen | „Layer height cannot exceed nozzle diameter“, Linienbreite zu klein | zusätzliche Warnungen je Werkzeug (Abschnitt 4) |
 
 ## 2. Prinzip: Schichtplan und Höhenregel
@@ -40,11 +40,11 @@ Bilder (Schichtplan, Vorschau-Schnitt, Schichtansichten, Vergleich) liegen im Er
 aus dem G-Code der Tests erzeugt.
 
 ## 3. Bedienung
-1. Drucker **„D5X-TC Mixed nozzles“** wählen (Hersteller D5X, Modell D5X-TC, Variante 0.4). Er ist
-   bis auf die Düsen identisch mit „D5X-TC 0.4 nozzle“. Andere Bestückung: in den Druckereinstellungen
+1. Drucker **„DTC Mixed nozzles“** wählen (Hersteller D5X, Modell DTC, Variante 0.4). Er ist
+   bis auf die Düsen identisch mit „DTC 0.4 nozzle“. Andere Bestückung: in den Druckereinstellungen
    je Extruder Düsendurchmesser und min./max. Schichthöhe ändern (Regel der Profile: 20 % / 75 % der Düse).
-2. Prozess **„0.20mm Mixed Infill @D5X-TC“** (Würfel, Gehäuse: grobe Füllung, keine Schrift) oder
-   **„0.12mm Mixed Detail @D5X-TC“** (mit Schrift/Feindetails durch T7).
+2. Prozess **„0.20mm Mixed Infill @DTC“** (Würfel, Gehäuse: grobe Füllung, keine Schrift) oder
+   **„0.12mm Mixed Detail @DTC“** (mit Schrift/Feindetails durch T7).
    Beide setzen *Füllung = Filament 7 (T6)*, *Infill combination = an*, *max. Höhe = 60 %*.
 3. Filamente: in die Plätze 7 (T6) und 8 (T7) das Material der jeweiligen Werkzeuge eintragen.
 4. Schrift/Details: Teil oder Modifizierer auf Werkzeug 8 (T7) stellen oder die Fläche mit T7
@@ -52,7 +52,7 @@ aus dem G-Code der Tests erzeugt.
 5. Slicen. Warnungen der Form „T7 (0.20 mm nozzle) prints the outer wall with 0.200 mm layers, above
    its maximum layer height …“ beachten.
 
-Werkzeugwechsel kosten auf dem D5X-TC je ca. 14 s (Profil `machine_tool_change_time`) plus Abfall an der
+Werkzeugwechsel kosten auf dem DTC je ca. 14 s (Profil `machine_tool_change_time`) plus Abfall an der
 Prime-Station. Mehrdüse lohnt sich deshalb nur bei viel Füllvolumen (Abschnitt 6).
 
 ## 4. Code
@@ -73,7 +73,7 @@ D5X-Weg exakt dasselbe wie Orca (Test „single nozzle: identical to Orca for ev
 zufällige Schichtfolgen gegen Orcas Original-Schleife).
 
 ## 5. Werkzeugwechsel-Optimierung
-Orca ordnet die Werkzeuge je Schicht nach minimaler Spülmenge mit Vorausschau. Für den D5X-TC (kein
+Orca ordnet die Werkzeuge je Schicht nach minimaler Spülmenge mit Vorausschau. Für den DTC (kein
 Prime-Tower) setzt Orca jede Spülmenge auf `prime_volume`; dann ist jeder Wechsel gleich teuer und die
 Optimierung entspricht der Minimierung der Wechsel. `minimal_change_sequence()` berechnet das exakte
 Minimum (dynamische Programmierung über das letzte Werkzeug jeder Schicht, gegen Brute Force getestet).

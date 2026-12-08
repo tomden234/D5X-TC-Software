@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - labelled segmented control, see SegmentedControl.hpp.
+// D5XSlicer (DTC) - labelled segmented control, see SegmentedControl.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SegmentedControl.hpp"
 

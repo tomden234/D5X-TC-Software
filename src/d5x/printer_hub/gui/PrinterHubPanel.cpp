@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub tab "Druckerzentrale" (AP2).
+// D5XSlicer (DTC) - printer hub tab "Druckerzentrale" (AP2).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "PrinterHubPanel.hpp"
 #include "AnteachDialog.hpp"
@@ -752,7 +752,7 @@ bool confirm_spools(const std::map<int, double> &used_g, const std::string &host
 
 bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::string &api_key)
 {
-    // the spools belong to the tools of the D5X-TC
+    // the spools belong to the tools of the DTC
     const auto *model = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
     if (model == nullptr || model->value.rfind("D5X", 0) != 0)
         return true;

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: which nozzle for which purpose (rules of the detail detection).
+// D5XSlicer (DTC) - toolheads tab: which nozzle for which purpose (rules of the detail detection).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // UI independent: a proposal carries codes and numbers, the page words them.

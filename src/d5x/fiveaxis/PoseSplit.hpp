@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: split a build direction into bed angles (A, B) and head tilt (P, Q).
+// D5XSlicer (DTC) - 5-axis module: split a build direction into bed angles (A, B) and head tilt (P, Q).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Conventions (SCHNITTSTELLE_I3.md 0.1, I1 frame):

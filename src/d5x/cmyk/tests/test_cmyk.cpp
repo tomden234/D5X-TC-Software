@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 unit tests of the CMYK library (no Catch2 needed, runs with BUILD_TESTS=OFF).
+// D5XSlicer (DTC) - AP12 unit tests of the CMYK library (no Catch2 needed, runs with BUILD_TESTS=OFF).
 // Run: ctest --test-dir <build> -C Release -R "^d5x_cmyk" --output-on-failure
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/cmyk/FullSpectrum.hpp"

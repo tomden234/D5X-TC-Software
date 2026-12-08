@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tilt slicing and I3 G-code output (work package AP8).
+// D5XSlicer (DTC) - tilt slicing and I3 G-code output (work package AP8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Pipeline for one object (bed frame, mm):

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - toolheads tab: exchange two tools, see ToolSwap.hpp.
+// D5XSlicer (DTC) - toolheads tab: exchange two tools, see ToolSwap.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolSwap.hpp"
 

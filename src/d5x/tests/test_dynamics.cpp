@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tests of dynamic tilting (AP10): smoothing of the angle profiles, limits, E6 slider,
+// D5XSlicer (DTC) - tests of dynamic tilting (AP10): smoothing of the angle profiles, limits, E6 slider,
 // payload table. No libslic3r, no twin.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //

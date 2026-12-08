@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: Bewegung (variant 3), Konsole (variant 2), Verlauf, Einstellungen. License: AGPL-3.0.
+// D5XSlicer (DTC) - Druckerzentrale: Bewegung (variant 3), Konsole (variant 2), Verlauf, Einstellungen. License: AGPL-3.0.
 (function () {
   "use strict";
   var H = window.H, D = H.D, W = H.W, el = H.el, P = H.pages;

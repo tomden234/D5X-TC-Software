@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - size of the user interface (90 / 100 / 115 / 130 %), applied at start-up.
+// D5XSlicer (DTC) - size of the user interface (90 / 100 / 115 / 130 %), applied at start-up.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Orca derives its layout from the em unit of the window (GUI_Utils.hpp, update_em_unit) and its text

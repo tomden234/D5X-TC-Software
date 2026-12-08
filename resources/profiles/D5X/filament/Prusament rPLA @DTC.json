@@ -1,55 +1,58 @@
 {
 	"type": "filament",
-	"name": "Prusament PA11 Carbon Fiber @D5X-TC",
+	"name": "Prusament rPLA @DTC",
+	"renamed_from": "Prusament rPLA @D5X-TC",
 	"from": "system",
+	"setting_id": "VQsOMB8rFYafnlcG",
+	"filament_id": "OFWRITFw",
 	"instantiation": "true",
 	"cool_plate_temp": [
-		"0"
+		"35"
 	],
 	"eng_plate_temp": [
-		"100"
-	],
-	"hot_plate_temp": [
-		"115"
-	],
-	"cool_plate_temp_initial_layer": [
 		"0"
 	],
+	"hot_plate_temp": [
+		"60"
+	],
+	"cool_plate_temp_initial_layer": [
+		"35"
+	],
 	"eng_plate_temp_initial_layer": [
-		"100"
+		"0"
 	],
 	"hot_plate_temp_initial_layer": [
-		"90"
+		"60"
 	],
 	"overhang_fan_threshold": [
-		"95%"
+		"50%"
 	],
 	"overhang_fan_speed": [
-		"20"
+		"100"
 	],
 	"slow_down_for_layer_cooling": [
 		"1"
 	],
 	"close_fan_the_first_x_layers": [
-		"4"
+		"1"
 	],
 	"filament_end_gcode": [
 		"; Filament-specific end gcode"
 	],
 	"filament_flow_ratio": [
-		"1.05"
+		"1"
 	],
 	"reduce_fan_stop_start_freq": [
-		"0"
+		"1"
 	],
 	"fan_cooling_layer_time": [
-		"15"
+		"40"
 	],
 	"filament_cost": [
-		"124.99"
+		"37.49"
 	],
 	"filament_density": [
-		"1.11"
+		"1.24"
 	],
 	"filament_deretraction_speed": [
 		"nil"
@@ -58,10 +61,10 @@
 		"1.75"
 	],
 	"filament_max_volumetric_speed": [
-		"6.5"
+		"10"
 	],
 	"filament_minimal_purge_on_wipe_tower": [
-		"35"
+		"15"
 	],
 	"filament_retraction_minimum_travel": [
 		"nil"
@@ -76,7 +79,7 @@
 		"nil"
 	],
 	"filament_z_hop": [
-		"0.2"
+		"0.6"
 	],
 	"filament_retract_restart_extra": [
 		"nil"
@@ -91,7 +94,7 @@
 		"0"
 	],
 	"filament_type": [
-		"PA11-CF"
+		"PLA"
 	],
 	"filament_vendor": [
 		"Prusa Polymers"
@@ -106,43 +109,46 @@
 		"Cool Plate"
 	],
 	"nozzle_temperature_initial_layer": [
-		"275"
+		"205"
 	],
 	"full_fan_speed_layer": [
-		"0"
+		"3"
 	],
 	"fan_max_speed": [
-		"20"
+		"100"
 	],
 	"fan_min_speed": [
-		"15"
+		"85"
 	],
 	"slow_down_min_speed": [
-		"15"
-	],
-	"slow_down_layer_time": [
 		"20"
 	],
+	"slow_down_layer_time": [
+		"8"
+	],
 	"filament_start_gcode": [
-		"M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.07{elsif nozzle_diameter[filament_extruder_id]==0.3}0.09{elsif nozzle_diameter[filament_extruder_id]==0.35}0.08{elsif nozzle_diameter[filament_extruder_id]==0.6}0.04{elsif nozzle_diameter[filament_extruder_id]==0.5}0.05{elsif nozzle_diameter[filament_extruder_id]==0.8}0.02{else}0{endif} ; Filament gcode\n\n{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}\nM572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.05{elsif nozzle_diameter[filament_extruder_id]==0.5}0.035{elsif nozzle_diameter[filament_extruder_id]==0.6}0.025{elsif nozzle_diameter[filament_extruder_id]==0.8}0.016{elsif nozzle_diameter[filament_extruder_id]==0.25}0.14{elsif nozzle_diameter[filament_extruder_id]==0.3}0.09{else}0{endif} ; Filament gcode\n{endif}\n\nM142 S45 ; set heatbreak target temp"
+		"M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.05{elsif nozzle_diameter[filament_extruder_id]==0.25}0.14{elsif nozzle_diameter[filament_extruder_id]==0.3}0.07{elsif nozzle_diameter[filament_extruder_id]==0.35}0.06{elsif nozzle_diameter[filament_extruder_id]==0.6}0.03{elsif nozzle_diameter[filament_extruder_id]==0.5}0.035{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{else}0{endif} ; Filament gcode\n\n{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}\nM572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.025{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.014{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode\n{endif}\n\nM142 S36 ; set heatbreak target temp"
 	],
 	"nozzle_temperature": [
-		"285"
+		"205"
 	],
 	"temperature_vitrification": [
-		"108"
+		"60"
 	],
 	"idle_temperature": [
-		"130"
+		"170"
 	],
 	"nozzle_temperature_range_low": [
-		"270"
+		"190"
 	],
 	"nozzle_temperature_range_high": [
-		"300"
+		"230"
+	],
+	"additional_cooling_fan_speed": [
+		"70"
 	],
 	"filament_ramming_parameters": [
-		"250 100 42.4194 42.4194 42.4194 42.4194 42.4194| 0.05 42.4387 0.45 42.4387 0.95 42.4387 1.45 42.4387 1.95 42.4387 2.45 42.4387 2.95 42.4387 3.45 42.4387 3.95 42.4387 4.45 42.4387 4.95 42.4387"
+		"250 100 40.1613 40.3548 40.4516 40.3548 40.2581| 0.05 40.1483 0.45 40.3419 0.95 40.3419 1.45 40.3419 1.95 40.3419 2.45 40.3419 2.95 40.3419 3.45 40.3419 3.95 40.3419 4.45 40.3419 4.95 40.3419"
 	],
 	"filament_loading_speed": [
 		"10"
@@ -151,37 +157,38 @@
 		"50"
 	],
 	"filament_unloading_speed": [
-		"60"
+		"40"
 	],
 	"filament_unloading_speed_start": [
-		"60"
+		"30"
 	],
 	"filament_cooling_moves": [
-		"3"
+		"2"
 	],
 	"filament_cooling_initial_speed": [
-		"5"
+		"10"
 	],
 	"filament_cooling_final_speed": [
-		"2.5"
+		"3.5"
 	],
 	"filament_stamping_distance": [
 		"45"
 	],
 	"filament_stamping_loading_speed": [
-		"26.5"
+		"29"
 	],
-	"setting_id": "sNGgucQjiFXwuFkq",
-	"filament_id": "OF4MZtnE",
 	"chamber_temperature": [
-		"40"
+		"20"
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle",
-		"D5X-TC Mixed nozzles"
+		"DTC 0.4 nozzle",
+		"DTC Mixed nozzles"
 	],
 	"filament_notes": [
 		""
 	],
-	"d5x_derived_from": "Prusament PA11 Carbon Fiber @CORE One"
+	"filament_z_hop_types": [
+		"Slope Lift"
+	],
+	"d5x_derived_from": "Prusament rPLA @CORE One"
 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5XSlicer (D5X-TC) - printer hub (AP2): tests of the Moonraker mock itself (behaves like the AP9 firmware where it matters).
+# D5XSlicer (DTC) - printer hub (AP2): tests of the Moonraker mock itself (behaves like the AP9 firmware where it matters).
 from __future__ import annotations
 
 import asyncio

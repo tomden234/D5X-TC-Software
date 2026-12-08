@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - Catch2 tests of the speed modes (src/d5x/speed).
+# D5XSlicer (DTC) - Catch2 tests of the speed modes (src/d5x/speed).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 # Added by tests/CMakeLists.txt only with D5X_ENABLE=ON and BUILD_TESTS=ON.
 # Run: ctest --test-dir <build dir> -C Release -R "^d5x_speed" --output-on-failure

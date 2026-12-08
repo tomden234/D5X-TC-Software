@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: feasibility verdict (green / yellow / red) with reasons.
+// D5XSlicer (DTC) - 5-axis module: feasibility verdict (green / yellow / red) with reasons.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Feasibility.hpp"
 

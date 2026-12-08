@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - 5-axis module: automatic orientation (normal and 5-axis, E9).
+// D5XSlicer (DTC) - 5-axis module: automatic orientation (normal and 5-axis, E9).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Orient.hpp"
 

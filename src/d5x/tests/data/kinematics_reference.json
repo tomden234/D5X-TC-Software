@@ -1,7 +1,7 @@
 {
  "generator": "src/d5x/tools/make_kinematics_reference.py",
  "twin_version": "0.2.0",
- "machine": "D5X-TC",
+ "machine": "DTC",
  "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
  "schema_version": "1.0.0",
  "conventions": "bed normal n = Ry(b) Rx(a) ez; bed rotation R = Rmin(n) Rz(yaw); tcp_world = p + R point_bed; axis_world = R axis_bed; P = angle(axis_world, ez), Q = atan2(y, x) in [0, 360)",

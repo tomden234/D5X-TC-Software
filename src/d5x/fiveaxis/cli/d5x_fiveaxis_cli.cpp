@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - command line front end of the 5-axis module (tests, twin integration, images).
+// D5XSlicer (DTC) - command line front end of the 5-axis module (tests, twin integration, images).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 //   d5x_fiveaxis_cli make-sample <name> <out.stl> [--place X,Y]

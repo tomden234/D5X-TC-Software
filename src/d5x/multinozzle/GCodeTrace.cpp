@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP11 G-code trace of a multi-tool print and the height rule check.
+// D5XSlicer (DTC) - AP11 G-code trace of a multi-tool print and the height rule check.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "d5x/multinozzle/GCodeTrace.hpp"
 

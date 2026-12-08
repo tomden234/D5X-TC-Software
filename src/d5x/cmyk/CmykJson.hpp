@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 CMYK-like colour printing with thin alternating layers.
+// D5XSlicer (DTC) - AP12 CMYK-like colour printing with thin alternating layers.
 // JSON form of filament sets, recipes, calibration plans/results and layer plans.
 // Schemas: resources/d5x/cmyk/*.schema.json (AP12 working formats). Recipes are exchanged in AP4's
 // shared format "d5x.mix_recipes" (Software/Slicer/02_ergebnisse/AP4/mischrezept.schema.json), see

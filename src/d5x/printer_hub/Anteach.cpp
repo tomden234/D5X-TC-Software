@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
+// D5XSlicer (DTC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Anteach.hpp"
 
@@ -63,7 +63,7 @@ MachineNominal MachineNominal::builtin()
 {
     MachineNominal m;
     m.schema_version = "1.1.0";
-    m.machine        = "D5X-TC v15";
+    m.machine        = "DTC v15";
     m.source         = "built-in copy of I1 (CAD v15 Stand 0412)";
     for (int t = 0; t < 8; ++t) {
         m.docks[t].tip    = {-175.0 + 50.0 * t, -281.5, 520.0};

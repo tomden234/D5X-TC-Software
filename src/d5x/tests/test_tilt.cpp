@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tests of the tilt slicer (AP8): geometry, partition, parser, end-to-end I3 output.
+// D5XSlicer (DTC) - tests of the tilt slicer (AP8): geometry, partition, parser, end-to-end I3 output.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 //   d5x_tilt_test <d5x_machine.json> <orca settings.json>

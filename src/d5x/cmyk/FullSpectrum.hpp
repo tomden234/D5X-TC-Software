@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 "Full Spectrum" mode: as many clearly different mixed colours as possible
+// D5XSlicer (DTC) - AP12 "Full Spectrum" mode: as many clearly different mixed colours as possible
 // from a few primary filaments (thin alternating layers, FullSpectrum style).
 //   * select_primaries(): which k filaments of the set reproduce a list of target colours best
 //   * make_palette():     n mixed colours that are as far apart as possible (farthest point selection
@@ -13,7 +13,7 @@
 namespace Slic3r { namespace D5X { namespace Cmyk {
 
 // OrcaSlicer 2.5 limits a project to 32 filaments including mixed slots (TriangleSelector
-// EnforcerBlockerType::ExtruderMax); 8 are the physical tools of the D5X-TC.
+// EnforcerBlockerType::ExtruderMax); 8 are the physical tools of the DTC.
 constexpr int MAX_MIXED_SLOTS = 32 - MAX_TOOLS;
 
 struct PrimaryChoice

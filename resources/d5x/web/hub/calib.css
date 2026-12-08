@@ -1,4 +1,4 @@
-/* D5XSlicer (D5X-TC) - Druckerzentrale, section "Kalibrieren". License: AGPL-3.0.
+/* D5XSlicer (DTC) - Druckerzentrale, section "Kalibrieren". License: AGPL-3.0.
    Uses the colour variables of the hub page; the values after the comma are fallbacks. */
 .dxcal{--k-card:var(--card,#fbfcfb);--k-card2:var(--card2,#f4f7f6);--k-line:var(--line,#dce2e0);--k-tx:var(--tx,#20282a);
   --k-tx2:var(--tx2,#5d686b);--k-pet:var(--pet,#0b7f86);--k-petbg:var(--petbg,#dff0f0);--k-pettx:var(--pettx,#0a6b71);

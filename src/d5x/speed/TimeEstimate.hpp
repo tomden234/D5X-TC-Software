@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - speed modes: print times of the other modes, estimated from one sliced plate.
+// D5XSlicer (DTC) - speed modes: print times of the other modes, estimated from one sliced plate.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The slicer's time of every move of the sliced mode is the starting point. Per move: the new speed

@@ -1,7 +1,7 @@
 // D5X: colour tools dialog (AP4): tool palette T0..T7 and mixed colours, colour reduction to the
 // tools (CIEDE2000), slider "colour fidelity <-> fewer tool changes" with change/time/prime estimate,
 // mixed colour recipes (OrcaSlicer mixed filament slots) and the tool map export for the printer (G9).
-// Copyright (c) 2026 D5X-TC project. License: AGPL-3.0.
+// Copyright (c) 2026 DTC project. License: AGPL-3.0.
 //
 // Placeholder look (plain wxWidgets controls): the final design comes with AP3 (D2 selection).
 #pragma once

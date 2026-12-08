@@ -289,12 +289,12 @@ int main(int argc, char **argv)
 
         // Tool map (G9) of the D2 mock-up: 8 PLA tools, the minifigure uses all of them, mixes M1/M2.
         ToolMap map;
-        map.printer_model  = "D5X-TC";
-        map.printer_preset = "D5X-TC 0.4 nozzle";
+        map.printer_model  = "DTC";
+        map.printer_preset = "DTC 0.4 nozzle";
         for (int t = 0; t < 8; ++t) {
             ToolMapEntry e;
             e.tool               = t;
-            e.filament_preset    = "Generic PLA @D5X-TC";
+            e.filament_preset    = "Generic PLA @DTC";
             e.filament_type      = "PLA";
             e.vendor             = "Generic";
             e.color              = tools[size_t(t)];

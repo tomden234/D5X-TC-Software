@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- D5XSlicer (D5X-TC) - page of the tab "Werkzeugköpfe" (src/d5x/toolheads). License: AGPL-3.0.
+<!-- D5XSlicer (DTC) - page of the tab "Werkzeugköpfe" (src/d5x/toolheads). License: AGPL-3.0.
      Gets the state from the slicer (window.d5xToolheads.receive) and sends commands back
      (window.wx.postMessage). No external libraries. Colours: theme V3 "Luftig" (resources/d5x/themes). -->
 <html lang="de">
@@ -19,15 +19,15 @@ html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A
   --orange:#F08C3A;--orange-soft:#3A2817;--orange-text:#F5A262;--on-orange:#1A1410;--warn:#E5B04F;--warn-soft:#352B16;
   --danger:#F07A6E;--danger-soft:#3B1F1C;--ok:#66C28C;--ok-soft:#173025;color-scheme:dark}
 
-.dock{border-radius:20px;padding:22px 14px 14px;background:radial-gradient(ellipse at 50% 100%,#3a4244 0,#1e2325 60%,#171b1c 100%);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}
-.dock .slot{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 2px 10px;border-radius:14px;cursor:pointer;border:2px solid transparent;min-width:0;color:#f2f5f5}
+.dock{border-radius:16px;padding:12px 10px 10px;background:radial-gradient(ellipse at 50% 100%,#3a4244 0,#1e2325 60%,#171b1c 100%);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.dock .slot{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 8px;border-radius:14px;cursor:pointer;border:2px solid transparent;min-width:0;color:#f2f5f5}
 .dock .slot.sel{background:rgba(255,255,255,.08);border-color:var(--petrol)}
 .dock .slot.over{background:rgba(255,160,60,.18);border-color:var(--orange)}
 .dock .slot:focus-visible{outline:2px solid #fff}
 .dock .plate{font-size:11px;letter-spacing:.08em;color:#8d9a9a}
-.dock svg{width:100%;height:clamp(150px,26vw,300px)}
+.dock svg{width:100%;height:clamp(80px,8vw,130px)}
 .dock .lab{font-weight:700;font-size:15px}
-.dock .fil{font-size:12.5px;color:#b9c4c4;text-align:center;min-height:32px;overflow-wrap:anywhere}
+.dock .fil{font-size:12px;color:#b9c4c4;text-align:center;overflow-wrap:anywhere;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .dbadge{font-size:12px;padding:2px 10px;border-radius:99px;font-weight:600;background:#2c3335;color:#93a0a0}
 .dock .dbadge.used{background:#15494b;color:#8fe3e3}
 .dock .hint{grid-column:1/-1;text-align:center;color:#8d9a9a;font-size:12.5px;margin-top:4px}
@@ -427,14 +427,17 @@ td:first-child{overflow-wrap:anywhere}
   function dock() {
     if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
     var box = el("div", { class: "dock" });
+    var total = state.tools.reduce(function (a, t) { return a + (t.plannedG || 0); }, 0);
     state.tools.forEach(function (t) {
       var f = state.filaments.filter(function (x) { return x.name === t.preset; })[0];
+      var share = total > 0 && t.plannedG ? t.plannedG / total : 0;
       var slot = el("div", { class: "slot" + (ui.sel === t.index ? " sel" : ""), tabindex: 0, draggable: t.editable ? "true" : "false", role: "button",
                              "aria-label": "Werkzeug T" + t.index + " wählen" },
         el("div", { class: "plate", text: "PLATZ " + (t.index + 1) }), headSvg(t),
         el("div", { class: "lab", text: "T" + t.index + " · " + fmt(t.nozzle) + " mm" }),
         el("div", { class: "fil", text: f ? f.label : t.preset }),
-        el("span", { class: "dbadge" + (t.used ? " used" : ""), text: t.used ? "in Benutzung" : "nicht benutzt" }));
+        el("span", { class: "dbadge" + (t.used ? " used" : ""), text: t.used ? (share > 0 ? pct(share) : "in Benutzung") : "nicht benutzt",
+                  title: t.used ? (share > 0 ? "Anteil am Filament dieser Platte" : "auf dieser Platte benutzt") : "" }));
       function pick() { ui.sel = t.index; ui.swapA = t.index; render(); }
       slot.addEventListener("click", pick);
       slot.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
@@ -459,7 +462,7 @@ td:first-child{overflow-wrap:anywhere}
     var p = state.printer;
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
-      p.d5x ? null : note("Gewählt ist nicht der D5X-TC. Wähle in „Vorbereiten“ den Drucker D5X-TC, um alle 8 Werkzeuge zu sehen.", "warn"),
+      p.d5x ? null : note("Gewählt ist nicht der DTC. Wähle in „Vorbereiten“ den Drucker DTC, um alle 8 Werkzeuge zu sehen.", "warn"),
       warnBar(), dock(),
       el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
   }

@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - prime/wipe station (AP13): waste estimate of a G-code file and bin check.
+// D5XSlicer (DTC) - prime/wipe station (AP13): waste estimate of a G-code file and bin check.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Counts the D5X_PRIME_STATION calls of the sliced file (printer profile, change_filament_gcode).

@@ -1,33 +1,84 @@
-// D5XSlicer (D5X-TC) - see DetailOverlay.hpp.
+// D5XSlicer (DTC) - see DetailOverlay.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "DetailOverlay.hpp"
 
+#include "d5x/segmentation/SegmentPaint.hpp"
 #include "d5x/toolheads/Relief.hpp"
+#include "d5x/toolheads/Segmentation.hpp"
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/Camera.hpp"
+#include "slic3r/GUI/GLModel.hpp"
+#include "slic3r/GUI/GLShader.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
 
+#include <glad/gl.h>
 #include <imgui/imgui.h>
+#include <wx/glcanvas.h>
 
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <chrono>
+#include <future>
 #include <map>
+#include <memory>
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
 
 namespace {
 
+// The detections run in a worker thread: on big parts they take seconds, and the 3D view must not
+// freeze meanwhile (nor while a part is dragged). Until a result is there, the last one is shown.
 struct Cached
 {
-    size_t                     key = 0;
-    std::vector<ReliefFeature> features; // world coordinates
+    size_t                                  key = 0;
+    std::vector<ReliefFeature>              features; // world coordinates
+    size_t                                  job_key = 0;
+    std::future<std::vector<ReliefFeature>> job;
 };
+
+bool ready(const std::future<std::vector<ReliefFeature>> &f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
+
+// repaint the 3D view once a worker has finished (from any thread)
+void redraw_when_idle()
+{
+    GUI::wxGetApp().CallAfter([]() {
+        if (GUI::Plater *p = GUI::wxGetApp().plater())
+            if (GUI::GLCanvas3D *c = p->get_view3D_canvas3D()) {
+                c->set_as_dirty();
+                c->request_extra_frame();
+                if (c->get_wxglcanvas())
+                    c->get_wxglcanvas()->Refresh();
+            }
+    });
+}
+
+// the model parts of an object, in world coordinates of one instance (copied: the worker must not touch the model)
+std::vector<indexed_triangle_set> world_meshes(const ModelObject &o, size_t instance, bool keep_slots)
+{
+    std::vector<indexed_triangle_set> out;
+    const Transform3d                 im = o.instances[instance]->get_matrix();
+    for (const ModelVolume *v : o.volumes) {
+        if (!v->is_model_part()) {
+            if (keep_slots)
+                out.emplace_back();
+            continue;
+        }
+        out.push_back(v->mesh().its);
+        const Transform3f m = (im * v->get_matrix()).cast<float>();
+        for (auto &p : out.back().vertices)
+            p = m * p;
+    }
+    return out;
+}
 
 size_t key_of(const ModelObject &o, size_t instance)
 {
@@ -47,17 +98,10 @@ size_t key_of(const ModelObject &o, size_t instance)
     return k;
 }
 
-std::vector<ReliefFeature> detect(const ModelObject &o, size_t instance)
+std::vector<ReliefFeature> detect(const std::vector<indexed_triangle_set> &meshes)
 {
     std::vector<ReliefFeature> all;
-    const Transform3d          im = o.instances[instance]->get_matrix();
-    for (const ModelVolume *v : o.volumes) {
-        if (!v->is_model_part())
-            continue;
-        indexed_triangle_set its = v->mesh().its;
-        const Transform3f    m   = (im * v->get_matrix()).cast<float>();
-        for (auto &p : its.vertices)
-            p = m * p;
+    for (const indexed_triangle_set &its : meshes) {
         auto f = find_reliefs_all(its);
         all.insert(all.end(), f.begin(), f.end());
     }
@@ -103,7 +147,237 @@ std::vector<DetailInfo> g_info;
 std::vector<DetailTool>   g_tools;
 int                     g_rev = 0;
 
+// ---- purposes (Segmentation.hpp): one tool per purpose, applied as colour painting
+// every triangle in the colour of its purpose (as in the test bench)
+bool g_show_purposes = true;
+
+// tool per purpose: -2 = the suggestion, -1 = no own tool (the part's filament), 0.. = T1..
+int g_purpose_tool[PURPOSE_COUNT] = {-2, -2, -2, -2, -2, -2, -2};
+
+// purposes offered for an own tool, in this order (flat faces are what the part is printed with)
+const Purpose PURPOSES[] = {Purpose::Text, Purpose::Logo, Purpose::Fillet, Purpose::Hole, Purpose::Curved};
+
+struct SegCached
+{
+    size_t                                 key = 0;
+    std::vector<Segmentation>              volumes; // one per volume of the object (empty for modifiers etc.)
+    size_t                                 job_key = 0;
+    std::future<std::vector<Segmentation>> job;
+};
+std::map<ObjectID, SegCached> g_seg;
+
+// The result only depends on the size of the part, not on where it stands or how it is turned:
+// moving a part does not run the detection again.
+size_t seg_key(const ModelObject &o, size_t instance)
+{
+    size_t     k   = o.volumes.size() * 1000003u;
+    const auto mix = [&k](double v) { k = k * 1099511628211ull ^ size_t(std::llround(v * 1000.)); };
+    const Vec3d s  = o.instances[instance]->get_scaling_factor();
+    mix(s.x()); mix(s.y()); mix(s.z());
+    for (const ModelVolume *v : o.volumes) {
+        k = k * 31 + v->mesh().its.indices.size() + (v->is_model_part() ? 7 : 0);
+        const Transform3d vm = v->get_matrix();
+        for (int i = 0; i < 16; ++i)
+            mix(vm.data()[i]);
+    }
+    return k;
+}
+
+// wait = true: compute now if needed (when painting); else start a worker and return what is there
+const SegCached &segmentation_of(const ModelObject &o, size_t instance, bool wait = false)
+{
+    SegCached   &c = g_seg[o.id()];
+    const size_t k = seg_key(o, instance);
+    if (c.job.valid() && (wait || c.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+        c.volumes = c.job.get();
+        c.key     = c.job_key;
+    }
+    if (c.key == k && c.volumes.size() == o.volumes.size())
+        return c;
+    if (c.volumes.size() != o.volumes.size()) // never show a result of another set of volumes
+        c.volumes.assign(o.volumes.size(), Segmentation());
+    if (!c.job.valid()) {
+        c.job_key = k;
+        c.job     = std::async(std::launch::async, [meshes = world_meshes(o, instance, true)]() {
+            std::vector<Segmentation> out(meshes.size());
+            for (size_t i = 0; i < meshes.size(); ++i)
+                if (!meshes[i].indices.empty())
+                    out[i] = segment(meshes[i]);
+            redraw_when_idle();
+            return out;
+        });
+        if (wait) {
+            c.volumes = c.job.get();
+            c.key     = c.job_key;
+        }
+    }
+    return c;
+}
+
+// the tool a purpose gets: the user's choice, else for text and logos the coarsest nozzle that
+// still fits the narrowest stroke, else none (the part's own filament)
+int purpose_tool(Purpose p, const std::vector<Tool> &tools, double finest_stroke)
+{
+    const int c = g_purpose_tool[int(p)];
+    if (c >= -1)
+        return c < int(tools.size()) ? c : -1;
+    if ((p == Purpose::Text || p == Purpose::Logo) && finest_stroke > 0.) {
+        bool fits = false;
+        const int t = propose(tools, finest_stroke, fits);
+        return fits ? t : -1;
+    }
+    return -1;
+}
+
+// paint the triangles of every purpose that has an own tool on all parts of the current plate
+int apply_purposes(const std::vector<Tool> &tools, double finest_stroke)
+{
+    using namespace GUI;
+    Plater    *plater = wxGetApp().plater();
+    Model     &model  = plater->model();
+    PartPlate *plate  = plater->get_partplate_list().get_curr_plate();
+    int        painted = 0;
+    Plater::TakeSnapshot snapshot(plater, "D5X: Zwecke einfärben");
+    for (size_t oi = 0; oi < model.objects.size(); ++oi) {
+        ModelObject &o  = *model.objects[oi];
+        int          ii = -1;
+        for (size_t i = 0; i < o.instances.size() && ii < 0; ++i)
+            if (plate->contain_instance(int(oi), int(i)))
+                ii = int(i);
+        if (ii < 0)
+            continue;
+        const SegCached &c       = segmentation_of(o, size_t(ii), true);
+        bool             changed = false;
+        for (size_t vi = 0; vi < o.volumes.size(); ++vi) {
+            const Segmentation &s = c.volumes[vi];
+            if (s.purpose.empty() || s.purpose.size() != o.volumes[vi]->mesh().its.indices.size())
+                continue;
+            std::vector<int> states(s.purpose.size(), -1); // -1: leave the triangle as it is
+            int              n = 0;
+            for (size_t f = 0; f < s.purpose.size(); ++f) {
+                const Purpose p = s.purpose[f];
+                if (p == Purpose::Flat || p == Purpose::Unknown)
+                    continue;
+                const int t = purpose_tool(p, tools, finest_stroke);
+                if (t >= 0 && t + 1 <= SEGMENT_MAX_STATE) {
+                    states[f] = t + 1;
+                    ++n;
+                }
+            }
+            if (n == 0)
+                continue;
+            apply_facet_states(*o.volumes[vi], states, true);
+            painted += n;
+            changed = true;
+        }
+        if (changed) {
+            if (ObjectList *list = wxGetApp().obj_list())
+                list->update_info_items(oi);
+            plater->changed_object(int(oi));
+        }
+    }
+    return painted;
+}
+
+ColorRGBA rgba_of(const char *hex)
+{
+    unsigned r = 128, g = 128, b = 128;
+    std::sscanf(hex + 1, "%2x%2x%2x", &r, &g, &b);
+    return ColorRGBA(float(r) / 255.f, float(g) / 255.f, float(b) / 255.f, 1.f);
+}
+
+// one model per purpose and volume, in the volume's own coordinates (it moves with the part)
+struct PurposeModels
+{
+    size_t                                              key = 0;
+    std::array<std::unique_ptr<GUI::GLModel>, PURPOSE_COUNT> models;
+};
+std::map<std::pair<ObjectID, size_t>, PurposeModels> g_purpose_models;
+
+void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector<Purpose> &purpose)
+{
+    for (int k = 0; k < PURPOSE_COUNT; ++k) {
+        GUI::GLModel::Geometry g;
+        g.format = {GUI::GLModel::Geometry::EPrimitiveType::Triangles, GUI::GLModel::Geometry::EVertexLayout::P3N3};
+        unsigned int n = 0;
+        for (size_t f = 0; f < purpose.size(); ++f) {
+            if (int(purpose[f]) != k)
+                continue;
+            const Vec3f &a = its.vertices[size_t(its.indices[f][0])], &b = its.vertices[size_t(its.indices[f][1])],
+                        &c = its.vertices[size_t(its.indices[f][2])];
+            const Vec3f nrm = (b - a).cross(c - a).normalized();
+            g.add_vertex(a, nrm); g.add_vertex(b, nrm); g.add_vertex(c, nrm);
+            g.add_triangle(n, n + 1, n + 2);
+            n += 3;
+        }
+        pm.models[size_t(k)].reset();
+        if (n == 0)
+            continue;
+        g.color = rgba_of(purpose_colour(Purpose(k)));
+        pm.models[size_t(k)] = std::make_unique<GUI::GLModel>();
+        pm.models[size_t(k)]->init_from(std::move(g));
+    }
+}
+
 } // namespace
+
+void render_purpose_colours(const GUI::GLCanvas3D &canvas)
+{
+    using namespace GUI;
+    if (!g_show_purposes)
+        return;
+    const Model *model  = canvas.get_model();
+    auto        *bundle = wxGetApp().preset_bundle;
+    if (!model || !bundle || model->objects.empty())
+        return;
+    // only where the overlay with the purpose list is shown (printer with more than one tool)
+    const auto *nozzles = bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
+    if (!nozzles || nozzles->values.size() < 2)
+        return;
+    GLShaderProgram *shader = wxGetApp().get_shader("gouraud_light");
+    if (shader == nullptr)
+        return;
+    const Camera      &camera = wxGetApp().plater()->get_camera();
+    const Transform3d &view   = camera.get_view_matrix();
+    PartPlate         *plate  = wxGetApp().plater()->get_partplate_list().get_curr_plate();
+
+    shader->start_using();
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+    shader->set_uniform("emission_factor", 0.15f);
+    glsafe(::glEnable(GL_DEPTH_TEST));
+    glsafe(::glEnable(GL_POLYGON_OFFSET_FILL));
+    glsafe(::glPolygonOffset(-1.f, -1.f)); // in front of the part's own surface
+    for (size_t oi = 0; oi < model->objects.size(); ++oi) {
+        const ModelObject &o = *model->objects[oi];
+        for (size_t ii = 0; ii < o.instances.size(); ++ii) {
+            if (!plate->contain_instance(int(oi), int(ii)))
+                continue;
+            const SegCached &c = segmentation_of(o, ii);
+            for (size_t vi = 0; vi < o.volumes.size() && vi < c.volumes.size(); ++vi) {
+                const ModelVolume          *v   = o.volumes[vi];
+                const indexed_triangle_set &its = v->mesh().its;
+                const Segmentation         &s   = c.volumes[vi];
+                if (s.purpose.empty() || s.purpose.size() != its.indices.size())
+                    continue;
+                PurposeModels &pm = g_purpose_models[{o.id(), vi}];
+                if (pm.key != c.key + vi) {
+                    build(pm, its, s.purpose);
+                    pm.key = c.key + vi;
+                }
+                const Transform3d world = o.instances[ii]->get_matrix() * v->get_matrix();
+                shader->set_uniform("view_model_matrix", view * world);
+                const Matrix3d nm = view.matrix().block(0, 0, 3, 3) * world.matrix().block(0, 0, 3, 3).inverse().transpose();
+                shader->set_uniform("view_normal_matrix", nm);
+                for (const auto &m : pm.models)
+                    if (m)
+                        m->render();
+            }
+        }
+    }
+    glsafe(::glPolygonOffset(0.f, 0.f));
+    glsafe(::glDisable(GL_POLYGON_OFFSET_FILL));
+    shader->stop_using();
+}
 
 const std::vector<DetailInfo> &detail_infos() { return g_info; }
 const std::vector<DetailTool> &  detail_tools() { return g_tools; }
@@ -146,12 +420,32 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                 continue;
             Cached &c = cache[{o.id(), ii}];
             const size_t k = key_of(o, ii);
-            if (c.key != k) {
-                c.features = detect(o, ii);
-                c.key      = k;
+            if (ready(c.job)) {
+                c.features = c.job.get();
+                c.key      = c.job_key;
             }
-            for (const ReliefFeature &f : c.features)
-                rows.push_back({f, o.name});
+            if (c.key != k && !c.job.valid()) {
+                c.job_key = k;
+                c.job     = std::async(std::launch::async, [meshes = world_meshes(o, ii, false)]() {
+                    auto f = detect(meshes);
+                    redraw_when_idle();
+                    return f;
+                });
+            }
+            for (const ReliefFeature &f : c.features) {
+                // a step much higher than its stroke is wide is a thin wall or rib, not lettering
+                if (f.height > 3. * f.detail_mm)
+                    continue;
+                // the same finding twice (e.g. from both sides of a wall)
+                const auto same = [&f](const Row &r) {
+                    double d = 0.;
+                    for (int i = 0; i < 3; ++i)
+                        d = std::max({d, std::abs(r.f.corner[0][i] - f.corner[0][i]), std::abs(r.f.corner[3][i] - f.corner[3][i])});
+                    return r.f.kind == f.kind && d < 1.;
+                };
+                if (std::none_of(rows.begin(), rows.end(), same))
+                    rows.push_back({f, o.name});
+            }
         }
     }
     {
@@ -190,7 +484,34 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         if (!same) { g_info.swap(info); g_tools.swap(ti); ++g_rev; }
         if (g_selected >= int(g_info.size())) g_selected = -1;
     }
-    if (rows.empty())
+    // purposes of all parts on the plate
+    double area[PURPOSE_COUNT] = {};
+    int    counts[PURPOSE_COUNT] = {};
+    double finest = 0.;
+    for (size_t oi = 0; oi < model->objects.size(); ++oi) {
+        const ModelObject &o  = *model->objects[oi];
+        int                ii = -1;
+        for (size_t i = 0; i < o.instances.size() && ii < 0; ++i)
+            if (plate->contain_instance(int(oi), int(i)))
+                ii = int(i);
+        if (ii < 0)
+            continue;
+        for (const Segmentation &s : segmentation_of(o, size_t(ii)).volumes) {
+            for (int k = 0; k < PURPOSE_COUNT; ++k)
+                area[k] += s.area[k];
+            counts[int(Purpose::Text)] += int(s.texts.size());
+            counts[int(Purpose::Logo)] += int(s.logos.size());
+            counts[int(Purpose::Hole)] += int(s.holes.size());
+            counts[int(Purpose::Fillet)] += int(s.fillets.size());
+            const double f = s.finest_stroke();
+            if (f > 0. && (finest == 0. || f < finest))
+                finest = f;
+        }
+    }
+    bool any_purpose = false;
+    for (Purpose p : PURPOSES)
+        any_purpose |= area[int(p)] > 0.;
+    if (rows.empty() && !any_purpose)
         return;
 
     ImGuiWrapper &imgui = *wxGetApp().imgui();
@@ -278,6 +599,71 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.12f, .15f, .16f, .93f));
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.93f, .95f, .95f, 1.f));
     imgui.begin(std::string("##D5XDetails"), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+    if (any_purpose) {
+        // one row per purpose: its colour, what was found, and the tool (nozzle) it is printed with
+        ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Zwecke");
+        ImGui::SameLine(width * 0.47f);
+        if (ImGui::Checkbox("farbig anzeigen##zweckfarben", &g_show_purposes))
+            canvas.set_as_dirty();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Jedes Dreieck in der Farbe seines Zwecks, wie im Prüfstand.");
+        ImGui::Separator();
+        for (Purpose p : PURPOSES) {
+            const int k = int(p);
+            if (area[k] <= 0.)
+                continue;
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, pos.y + 3.f * sc), ImVec2(pos.x + 14.f * sc, pos.y + 17.f * sc), colour_of(purpose_colour(p)), 3.f * sc);
+            ImGui::Dummy(ImVec2(18.f * sc, 0.f));
+            ImGui::SameLine();
+            if (counts[k] > 0)
+                ImGui::Text("%s  %d×, %.0f mm²", purpose_name(p), counts[k], area[k]);
+            else
+                ImGui::Text("%s  %.0f mm²", purpose_name(p), area[k]);
+            const int  cur  = purpose_tool(p, tools, finest);
+            const bool auto_ = g_purpose_tool[k] == -2;
+            char       preview[96];
+            if (cur >= 0)
+                std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", cur + 1, tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
+            else
+                std::snprintf(preview, sizeof preview, "kein eigenes Werkzeug%s", auto_ ? "  (Vorschlag)" : "");
+            ImGui::SameLine(width * 0.47f);
+            ImGui::SetNextItemWidth(width * 0.5f);
+            char id[32];
+            std::snprintf(id, sizeof id, "##zweck%d", k);
+            if (ImGui::BeginCombo(id, preview)) {
+                if (ImGui::Selectable("Vorschlag", auto_))
+                    g_purpose_tool[k] = -2;
+                if (ImGui::Selectable("kein eigenes Werkzeug", g_purpose_tool[k] == -1))
+                    g_purpose_tool[k] = -1;
+                for (size_t t = 0; t < tools.size(); ++t) {
+                    char item[64];
+                    const bool coarse = (p == Purpose::Text || p == Purpose::Logo) && finest > 0. && tools[t].nozzle > finest * 0.5 + 1e-6;
+                    std::snprintf(item, sizeof item, "T%d  Düse %.2g mm%s", int(t) + 1, tools[t].nozzle, coarse ? "  (zu grob)" : "");
+                    const ImVec2 ip = ImGui::GetCursorScreenPos();
+                    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(ip.x + 6.f * sc, ip.y + 9.f * sc), 5.f * sc, colour_of(tools[t].colour));
+                    ImGui::Dummy(ImVec2(14.f * sc, 0.f));
+                    ImGui::SameLine();
+                    if (ImGui::Selectable(item, g_purpose_tool[k] == int(t)))
+                        g_purpose_tool[k] = int(t);
+                }
+                ImGui::EndCombo();
+            }
+        }
+        if (finest > 0.)
+            ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "feinste Strichbreite %.2f mm", finest);
+        if (ImGui::Button("Zwecke einfärben (Werkzeuge zuweisen)"))
+            wxGetApp().CallAfter([tools, finest]() { apply_purposes(tools, finest); });
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Bemalt die Dreiecke jedes Zwecks mit seinem Werkzeug.\nZwecke ohne eigenes Werkzeug bleiben, wie sie sind.");
+        ImGui::Spacing();
+    }
+    if (rows.empty()) {
+        imgui.end();
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar();
+        return;
+    }
     ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Details erkannt (%d)", int(rows.size()));
     ImGui::Separator();
     n = 0;

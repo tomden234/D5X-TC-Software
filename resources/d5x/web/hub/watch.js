@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - Druckerzentrale: Fehlererkennung (Obico), erste Schicht, Zeitraffer, Kippachsen.
+// D5XSlicer (DTC) - Druckerzentrale: Fehlererkennung (Obico), erste Schicht, Zeitraffer, Kippachsen.
 // Detection, first layer check and time-lapse come from the phantom printer (simulation). License: AGPL-3.0.
 (function () {
   "use strict";

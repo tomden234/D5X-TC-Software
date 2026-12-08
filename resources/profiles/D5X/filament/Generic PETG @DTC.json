@@ -1,9 +1,10 @@
 {
 	"type": "filament",
-	"name": "Generic PETG @D5X-TC",
+	"name": "Generic PETG @DTC",
+	"renamed_from": "Generic PETG @D5X-TC",
 	"inherits": "Generic PETG @System",
 	"from": "system",
-	"setting_id": "brrgBBSbWJLSfrNW",
+	"setting_id": "evsCDOGPIl69Y9SS",
 	"instantiation": "true",
 	"chamber_temperature": [
 		"0"
@@ -17,8 +18,8 @@
 		"10.5"
 	],
 	"compatible_printers": [
-		"D5X-TC 0.4 nozzle",
-		"D5X-TC Mixed nozzles"
+		"DTC 0.4 nozzle",
+		"DTC Mixed nozzles"
 	],
 	"filament_max_volumetric_speed": [
 		"20",

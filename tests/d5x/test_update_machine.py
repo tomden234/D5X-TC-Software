@@ -1,4 +1,4 @@
-# D5XSlicer (D5X-TC) - tests of src/d5x/tools/update_machine.py (one command updates everything derived from I1).
+# D5XSlicer (DTC) - tests of src/d5x/tools/update_machine.py (one command updates everything derived from I1).
 # License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 import copy
 import importlib.util
@@ -74,7 +74,7 @@ def test_new_parts_change_the_profile(um, i1):
     assert process["travel_speed"] == "800" and process["travel_acceleration"] == "15000"
     assert process["default_acceleration"] == "7500"
     assert process["inner_wall_speed"] == "340"  # 30 / (0.2 * 0.44) = 340.9
-    assert values(t, "Generic PLA @D5X-TC.json")["filament_max_volumetric_speed"] == ["30"] * 6
+    assert values(t, "Generic PLA @DTC.json")["filament_max_volumetric_speed"] == ["30"] * 6
 
 
 def test_without_printing_block_only_planner_limits(um, i1):

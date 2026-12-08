@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - AP12 mixing recipes.
+// D5XSlicer (DTC) - AP12 mixing recipes.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "Recipe.hpp"
 #include "FilamentSet.hpp"

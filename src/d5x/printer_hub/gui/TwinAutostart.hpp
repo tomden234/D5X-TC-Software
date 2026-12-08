@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - starts the digital twin's phantom printer by itself.
+// D5XSlicer (DTC) - starts the digital twin's phantom printer by itself.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #pragma once
 

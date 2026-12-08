@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - "5 Axes" tab (AP7): overhang analysis, tilt proposal, orientation, verdict, preview.
+// D5XSlicer (DTC) - "5 Axes" tab (AP7): overhang analysis, tilt proposal, orientation, verdict, preview.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "FiveAxisPanel.hpp"
 

@@ -141,7 +141,7 @@
 		"0"
 	],
 	"change_extrusion_role_gcode": "",
-	"change_filament_gcode": "; D5X-TC tool change T{previous_extruder} -> T{next_extruder}, layer {layer_num}, Z {toolchange_z}\n; Docking, pick-up, heating, priming and wiping at the fixed prime station are done by the Klipper\n; macro of the new tool (AP9/AP2). No prime tower by default (R1).\nT{next_extruder}\n",
+	"change_filament_gcode": "; DTC tool change T{previous_extruder} -> T{next_extruder}, layer {layer_num}, Z {toolchange_z}\n; Docking, pick-up, heating, priming and wiping at the fixed prime station are done by the Klipper\n; macro of the new tool (AP9/AP2). No prime tower by default (R1).\nT{next_extruder}\n",
 	"close_additional_fan_first_x_layers": [
 		"1"
 	],
@@ -185,7 +185,7 @@
 		""
 	],
 	"default_filament_profile": [
-		"Generic PLA @D5X-TC"
+		"Generic PLA @DTC"
 	],
 	"default_jerk": [
 		"0"
@@ -203,7 +203,7 @@
 		"Standard",
 		"Standard"
 	],
-	"default_print_profile": "0.20mm Standard @D5X-TC",
+	"default_print_profile": "0.20mm Standard @DTC",
 	"deretract_speed_extruder_change": [
 		"0"
 	],
@@ -810,7 +810,7 @@
 		"1"
 	],
 	"filament_settings_id": [
-		"Generic PLA @D5X-TC"
+		"Generic PLA @DTC"
 	],
 	"filament_shrink": [
 		"100%"
@@ -1147,7 +1147,7 @@
 		"0"
 	],
 	"machine_bed_mass_Y": "0",
-	"machine_end_gcode": "; D5X-TC print end (profile AP1). Docking the tool, parking, heaters off and cool-down are done by\n; the Klipper macro PRINT_END (AP9/AP2).\nPRINT_END\n",
+	"machine_end_gcode": "; DTC print end (profile AP1). Docking the tool, parking, heaters off and cool-down are done by\n; the Klipper macro PRINT_END (AP9/AP2).\nPRINT_END\n",
 	"machine_hotend_change_time": "0",
 	"machine_load_filament_time": "0",
 	"machine_max_acceleration_e": [
@@ -1450,7 +1450,7 @@
 	],
 	"machine_pause_gcode": "PAUSE\n",
 	"machine_prepare_compensation_time": "260",
-	"machine_start_gcode": "; D5X-TC print start (profile AP1). Homing, heating, bed mesh, tool pick-up and priming are done by\n; the Klipper macro PRINT_START (AP9/AP2). This profile commands no moves and never tilts the bed.\nSET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count}\nPRINT_START BED_TEMP={min(bed_temperature_initial_layer_single, 120)} CHAMBER_TEMP={min(overall_chamber_temperature, 55)} TOOL={initial_tool} TOOL_TEMP={first_layer_temperature[initial_tool]}{if is_extruder_used[0]} T0_TEMP={first_layer_temperature[0]}{endif}{if is_extruder_used[1]} T1_TEMP={first_layer_temperature[1]}{endif}{if is_extruder_used[2]} T2_TEMP={first_layer_temperature[2]}{endif}{if is_extruder_used[3]} T3_TEMP={first_layer_temperature[3]}{endif}{if is_extruder_used[4]} T4_TEMP={first_layer_temperature[4]}{endif}{if is_extruder_used[5]} T5_TEMP={first_layer_temperature[5]}{endif}{if is_extruder_used[6]} T6_TEMP={first_layer_temperature[6]}{endif}{if is_extruder_used[7]} T7_TEMP={first_layer_temperature[7]}{endif} PRINT_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} PRINT_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}\n",
+	"machine_start_gcode": "; DTC print start (profile AP1). Homing, heating, bed mesh, tool pick-up and priming are done by\n; the Klipper macro PRINT_START (AP9/AP2). This profile commands no moves and never tilts the bed.\nSET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count}\nPRINT_START BED_TEMP={min(bed_temperature_initial_layer_single, 120)} CHAMBER_TEMP={min(overall_chamber_temperature, 55)} TOOL={initial_tool} TOOL_TEMP={first_layer_temperature[initial_tool]}{if is_extruder_used[0]} T0_TEMP={first_layer_temperature[0]}{endif}{if is_extruder_used[1]} T1_TEMP={first_layer_temperature[1]}{endif}{if is_extruder_used[2]} T2_TEMP={first_layer_temperature[2]}{endif}{if is_extruder_used[3]} T3_TEMP={first_layer_temperature[3]}{endif}{if is_extruder_used[4]} T4_TEMP={first_layer_temperature[4]}{endif}{if is_extruder_used[5]} T5_TEMP={first_layer_temperature[5]}{endif}{if is_extruder_used[6]} T6_TEMP={first_layer_temperature[6]}{endif}{if is_extruder_used[7]} T7_TEMP={first_layer_temperature[7]}{endif} PRINT_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} PRINT_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}\n",
 	"machine_tool_change_time": "14",
 	"machine_unload_filament_time": "0",
 	"make_overhang_printable": "0",
@@ -1654,7 +1654,7 @@
 	"prime_volume": "45",
 	"prime_volume_mode": "Default",
 	"print_compatible_printers": [
-		"D5X-TC 0.4 nozzle"
+		"DTC 0.4 nozzle"
 	],
 	"print_extruder_id": [
 		"1"
@@ -1668,7 +1668,7 @@
 	"print_order": "default",
 	"print_plugin_config_overrides": "",
 	"print_sequence": "by layer",
-	"print_settings_id": "0.20mm Standard @D5X-TC",
+	"print_settings_id": "0.20mm Standard @DTC",
 	"printable_area": [
 		"209.201x18.3027",
 		"206.81x36.4661",
@@ -1765,10 +1765,10 @@
 		"Direct Drive Standard",
 		"Direct Drive Standard"
 	],
-	"printer_model": "D5X-TC",
-	"printer_notes": "D5X-TC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFlat-bed (3-axis) profile from AP1: no bed or head tilting.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).",
+	"printer_model": "DTC",
+	"printer_notes": "DTC delta tool changer, 8 Bondtech INDX tools, Klipper.\nFlat-bed (3-axis) profile from AP1: no bed or head tilting.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).",
 	"printer_plugin_config_overrides": "",
-	"printer_settings_id": "D5X-TC 0.4 nozzle",
+	"printer_settings_id": "DTC 0.4 nozzle",
 	"printer_structure": "delta",
 	"printer_technology": "FFF",
 	"printer_variant": "0.4",

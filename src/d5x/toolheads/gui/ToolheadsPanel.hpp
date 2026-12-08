@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - tab "Toolheads": the eight tools, their filaments and nozzles.
+// D5XSlicer (DTC) - tab "Toolheads": the eight tools, their filaments and nozzles.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The page is resources/d5x/web/toolheads.html in a web view. It gets the state as JSON

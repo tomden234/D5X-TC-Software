@@ -1,4 +1,4 @@
-// D5XSlicer (D5X-TC) - light or dark, see ColorMode.hpp.
+// D5XSlicer (DTC) - light or dark, see ColorMode.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ColorMode.hpp"
 
