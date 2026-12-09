@@ -326,7 +326,7 @@
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
     "planner": {
       "max_velocity": 1000.0,
-      "max_accel": 18000.0,
+      "max_accel": 12000.0,
       "square_corner_velocity": 8.0,
       "minimum_cruise_ratio": 0.5,
       "tilt_rate_max": 8.0,
@@ -337,7 +337,7 @@
       "carriage_speed_max": 1000.0,
       "slider_speed_max": 50.0,
       "assumed": true,
-      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 18000 mm/s2 (Tom 2026-12-05: travel 15000 with the v15 motors) until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 12000 mm/s2 in the twin until measured with input shaping (Tom 2026-12-09, D5; before: 18000, Tom 2026-12-05); the slicer profile plans with 20000 (D5, CAD_AUSWAHL: 20000 within the NEMA 23, 30000 not). conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
     },
     "safety_factor": 2.0,
     "motor_model": {
@@ -544,18 +544,19 @@
     {
       "name": "K2",
       "position": [
-        -120.0,
-        304.0,
-        300.0
+        350.0,
+        -153.0,
+        880.0
       ],
       "target": [
-        40.0,
-        -240.0,
-        330.0
+        0.0,
+        0.0,
+        60.0
       ],
       "hfov_deg": 75.0,
       "lens": "Arducam B0200 + LN003 6 mm",
-      "role": "docks and cleaning station"
+      "role": "bed obliquely from the front right (error detection with K1)",
+      "source": "Hendrik/Tom 2026-12-09 (Bild 1): fixed to the frame beside the rail of tower B (front right). Assumption, confirm in CAD. Before: (-120, 304, 300) looking at the docks."
     },
     {
       "name": "K3",
@@ -571,6 +572,23 @@
       ],
       "lens": "Arducam B0201",
       "role": "first layer, level 12 mm above the bed"
+    },
+    {
+      "name": "K4",
+      "position": [
+        -265.0,
+        -200.0,
+        600.0
+      ],
+      "target": [
+        -60.0,
+        -285.0,
+        500.0
+      ],
+      "hfov_deg": 100.0,
+      "lens": "Arducam B0201, 120 deg",
+      "role": "tool station: all 8 heads in their docks, nozzle tips, cleaning station",
+      "source": "Hendrik/Tom 2026-12-09 (Bild 2): at the left end of the dock row (T0), looking along the row and slightly down (aimed at T2/T3 so that all 8 heads are in the picture, twin preview 09.12.). Below the lowest carriage (z 680), 90 mm left of T0. Assumption, confirm in CAD."
     }
   ]
 }

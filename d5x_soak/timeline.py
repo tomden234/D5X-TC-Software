@@ -23,6 +23,20 @@ import numpy as np
 
 from d5x_twin.planner import planner_limits
 
+from . import duesen_xy
+
+_XY_CFG: list = []
+
+
+def xy_station():
+    """The pin station of duesen_xy_station.json (None when the file is missing)."""
+    if not _XY_CFG:
+        try:
+            _XY_CFG.append(duesen_xy.load())
+        except OSError:
+            _XY_CFG.append(None)
+    return _XY_CFG[0]
+
 TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
 WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
@@ -36,6 +50,8 @@ SEQUENCE_NOTES = (
 # speeds of the sequences, mm/s
 V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
 V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
+XY_EVERY = 10              # cloud d5x_duesen_xy.cfg check_every: the tool just picked after every 10th change
+PARK_Y = 150.0             # cloud macros.cfg end_park_y
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
 # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
 MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
@@ -332,6 +348,49 @@ class Builder:
         for p in self.station[2:]:
             self.move(p, V_WIPE)
 
+    # ------------------------------------------------------------------ nozzle XY check at the pin (cloud 2.2, F2/F5)
+    def xy_check(self, tools, auto: bool = False, how: str = "pin"):
+        """NOZZLE_XY_CHECK: fetch each tool in turn (the carried one first) and touch the pin four times
+        (keyframes of duesen_xy.py). auto = the check after every XY_EVERY-th change (_NOZZLE_XY_MAYBE)."""
+        cfg = xy_station()
+        if cfg is None:
+            return
+        order = sorted({int(t) for t in tools if int(t) in self.docks}, key=lambda t: (t != self.tool, t))
+        px, py, pz = cfg["station"]["pin"]["center_top"]
+        hz = pz + float(cfg["probe"]["hover"])
+        what = "Spule (Wirbelstrom)" if how == "eddy" else "Pin"
+        for t in order:
+            if t != self.tool:
+                self.change(t)
+            if self.tool != t:
+                continue
+            tag = f"Düsen-XY-Prüfung T{t}" + (f" (automatisch nach {XY_EVERY} Wechseln)" if auto else "")
+            self.step(f"{tag}: Anfahrt", "change")
+            self.lift_clear()
+            self.move((px, self.approach_y, max(hz, self.pos[2])), V_TOOL)
+            self.move((px, py, hz), V_DOCK_NEAR)
+            self.step(f"{tag}: {what} antasten (Z, +X, −X, +Y, −Y)", "change")
+            for _t, x, y, z, _ev in duesen_xy.keyframes(cfg, (0.0, 0.0)):
+                self.move((x, y, z), float(cfg["probe"]["travel_speed"]) if not _ev.startswith("Kontakt") else
+                          float(cfg["probe"]["probe_speed"]))
+                if _ev.startswith("Kontakt"):
+                    self.dwell(0.15)
+            self.step(f"{tag}: Versatz bewerten und speichern", "change")
+            self.dwell(0.4)
+            self.move((px, self.approach_y, self.pos[2]), V_DOCK_NEAR)
+
+    def pause_park(self, label: str, seconds: float = 5.0):
+        """PAUSE / M600 / M601 in the file: lift, park in front (end_park_y of macros.cfg), wait. The real machine
+        waits for RESUME; the twin waits `seconds`."""
+        self.step(f"{label}: Kopf anheben und parken", "change")
+        self.lift_clear()
+        x, y, z = self.pos
+        zp = min(max(z + 10.0, self.z_safe), 480.0)
+        self.move((x, y, zp), 60.0)
+        self.move((0.0, PARK_Y, zp))
+        self.step(f"{label}: wartet auf Fortsetzen (Twin: {seconds:.0f} s)", "change")
+        self.dwell(seconds)
+
     def offsets(self, tools, first: int = 1, total: int | None = None):
         """Offset calibration of the given tools only (those the print file uses). first/total: numbering when
         the caller goes through its own list one tool at a time."""
@@ -600,6 +659,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
     layers = re.search(r"TOTAL_LAYER=(\d+)", text)
     layers = int(layers.group(1)) if layers else 0
     layer = 0
+    changes = 0                           # tool changes since the last XY check (cloud: changes_since_check)
 
     def print_label():
         t = f" mit T{b.tool}" if b.tool >= 0 else ""
@@ -666,8 +726,27 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             if not started:
                 wanted = t
             elif b.change(t):
+                changes += 1
+                if changes >= XY_EVERY:                      # _NOZZLE_XY_MAYBE: the tool just picked, before the wipe
+                    b.xy_check([b.tool], auto=True)
+                    changes = 0
                 if not prime_follows(i):
                     b.wipe(10.0, "wipe")
+                away = True
+            continue
+        if s.startswith(("NOZZLE_XY_CHECK", "D5X_EDDY_CHECK")):
+            if not started or "CALIBRATE=1" in s or "MODE=CALIBRATE" in s:
+                continue
+            m = re.search(r"\bT=([0-9,]+|ALL|CUR)", s)
+            sel = m.group(1) if m else "CUR"
+            tools = list(range(8)) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
+            b.xy_check(tools, how="eddy" if s.startswith("D5X_EDDY_CHECK") else "pin")
+            changes = 0
+            away = True
+            continue
+        if re.fullmatch(r"(PAUSE|M600|M601|D5X_PAUSE_PARK)(\s.*)?", s):
+            if started and b.P:
+                b.pause_park("Filamentwechsel (M600)" if s.startswith("M600") else "Pause")
                 away = True
             continue
         if s.startswith("D5X_PRIME_STATION"):

@@ -21,19 +21,24 @@ SIZE = (1280, 720)
 LENS_PICTURES = 14
 DIST = np.array([-0.10, 0.02, 0.0008, -0.0006, 0.0])
 # how far the simulated "true" camera is off its CAD pose: shift mm, tilt deg down, roll deg
-OFFSET = {"K1": ((7.0, -5.0, 9.0), 1.4, 0.8), "K2": ((-6.0, 4.0, 5.0), -1.1, -0.6), "K3": ((4.0, 3.0, 3.0), 0.9, 0.5)}
+OFFSET = {"K1": ((7.0, -5.0, 9.0), 1.4, 0.8), "K2": ((-6.0, 4.0, 5.0), -1.1, -0.6), "K3": ((4.0, 3.0, 3.0), 0.9, 0.5),
+          "K4": ((-5.0, 6.0, 4.0), 1.2, -0.7)}
 # assumed places of the AP14 boards (d5x_camera/targets.py) for each camera, machine frame, mm
 BOARDS = {
     "K1": {"bett": {"board": "A3", "origin": [-157.5, 50.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
                     "where": "Tafel A3 flach auf das Bett, Hinterkante 50 mm vor der Bettmitte, lange Seite entlang X"},
            "bett_vorn": {"board": "A4", "origin": [-125.0, 230.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
                          "where": "Tafel A4 flach davor auf die Kameraseite des Betts"}},
-    "K2": {"bett_hinten": {"board": "A3", "origin": [-180.0, -20.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
-                           "where": "Tafel A3 flach auf die Bettseite vor den Docks, links der Mitte"},
-           "station": {"board": "S2", "origin": [-110.0, -250.0, 35.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
-                       "where": "Tafel S2 waagerecht auf die Reinigungsstation"}},
+    # K2 since 09.12.2026 at tower B (front right), looking down at the bed
+    "K2": {"bett": {"board": "A3", "origin": [-180.0, 120.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+                    "where": "Tafel A3 flach auf das Bett, hintere Hälfte, lange Seite entlang X"},
+           "bett_vorn": {"board": "A4", "origin": [-60.0, -40.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+                         "where": "Tafel A4 flach auf die vordere Bettseite, zur Kamera K2 hin"}},
     "K3": {"stehend": {"board": "A4", "origin": [125.0, 0.0, 182.0], "x_axis": [-1, 0, 0], "y_axis": [0, 0, -1],
                        "where": "Tafel A4 aufrecht in die Bettmitte stellen, Druckseite zur Kamera K3"}},
+    # K4 (new 09.12.2026) at the left end of the dock row, looking along it
+    "K4": {"dock": {"board": "A4", "origin": [-100.0, -100.0, 650.0], "x_axis": [0, -1, 0], "y_axis": [0, 0, -1],
+                    "where": "Tafel A4 aufrecht zwischen T1 und T2 in die Dockreihe halten, Druckseite nach links zur Kamera K4"}},
 }
 STEPS = (
     ("Livebild prüfen", "Helligkeit, Schärfe und Verdeckung des aktuellen Kamerabilds."),

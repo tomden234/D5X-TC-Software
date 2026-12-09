@@ -44,6 +44,7 @@ VIEW = Path(__file__).with_name("phantom_view.html")
 PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
 FAULT_VIEW = Path(__file__).with_name("faults.html")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
+CHECK_PENDING = "fertig, Prüfung läuft"   # the file has run out, the reachability/collision check is still going
 
 
 def _gcode_from(data: bytes, name: str, plate: int = 1) -> str:
@@ -184,6 +185,8 @@ class Phantom:
         for j in self.jobs:
             if j.get("state") in ("prüft", "druckt", "wartet"):
                 j["state"] = "abgebrochen"
+            elif j.get("state") == CHECK_PENDING:
+                j["state"] = "fertig, Prüfung abgebrochen"
 
     # ------------------------------------------------------------------ files
     def store(self, filename: str, data: bytes) -> str:
@@ -239,6 +242,20 @@ class Phantom:
         if self.pr.hub:
             self.pr.hub.info("Stopp: der Drucker parkt, dann endet der Druck und die Heizungen gehen aus (Simulation)")
 
+    def _check_done(self, job: dict, error: list):
+        """The check of a print that has already ended: put its result into the job."""
+        with self.lock:
+            if job.get("state") != CHECK_PENDING:
+                return
+            if error:
+                job["state"], job["error"] = "Fehler", f"{type(error[0]).__name__}: {error[0]}"[:300]
+            else:
+                job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
+            self._save()
+        self._write_report(job)
+        if self.pr.hub:
+            self.pr.hub.info(f"Phantom: Prüfung fertig: {job['name']} ({job['state']}, Simulation)")
+
     def _check(self, job: dict, text: str):
         """Reachability, collision and dynamics check of the whole file; runs beside the playback."""
         with self.chk_lock:                               # a cancelled job's check may still be running
@@ -277,19 +294,25 @@ class Phantom:
                     error.append(e)
                 finally:
                     done.set()
+                    self._check_done(job, error)
 
             threading.Thread(target=check, daemon=True).start()
             if not self.cancel.is_set():
                 self._play(job, text)
-            while not self.cancel.is_set() and not done.wait(0.1):
-                pass
+            # 1.1 (12-09): the print ends when its file has run out. It no longer waits for the reachability/collision
+            # check: on a slow PC (25 % clock) that check took minutes, the job stood at 100 % "printing" and the next
+            # upload from the slicer was refused ("Es läuft schon ein Phantom-Druck"). The findings follow in the report.
             if self.cancel.is_set():
                 job["state"] = "abgebrochen"
             elif error:
                 raise error[0]
             else:
                 job["progress"] = 1.0
-                job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
+                with self.lock:
+                    if done.is_set():
+                        job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
+                    else:
+                        job["state"] = CHECK_PENDING
         except Exception as e:                            # report, never crash the server
             job["state"] = "Fehler"
             job["error"] = f"{type(e).__name__}: {e}"[:300]
@@ -591,8 +614,10 @@ def _md_to_html(md: str) -> str:
 # so that the bed is not lost in the wide angle (Tom, 05.12.2026).
 CAMERA_DEFAULTS = {
     "K1": {"role": "Übersicht Bett und Docks", "pos": [0.0, 120.0, 1100.0], "target": [0.0, -120.0, 300.0], "hfov": 100.0, "k": 0.20},
-    "K2": {"role": "Docks und Reinigung", "pos": [-120.0, 304.0, 300.0], "target": [40.0, -240.0, 330.0], "hfov": 75.0, "k": 0.04},
+    "K2": {"role": "Bett schräg von vorn rechts", "pos": [350.0, -153.0, 880.0], "target": [0.0, 0.0, 60.0], "hfov": 75.0, "k": 0.04},
     "K3": {"role": "erste Schicht", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
+    # DTC (5X) 09.12.2026: K4 at the left end of the dock row (Hendrik, Bild 2)
+    "K4": {"role": "Werkzeugbahnhof", "pos": [-265.0, -200.0, 600.0], "target": [-60.0, -285.0, 500.0], "hfov": 100.0, "k": 0.20},
 }
 
 
@@ -691,6 +716,10 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     if headless:
         renderer = camrender.Renderer(feeds, data / "kamera-renderer")
     app.state.renderer = renderer
+    # 1.1 (12-09) Twin-Ruckeln: the camera pictures are drawn only by the windowless camera renderer, never by the open
+    # device page (four 1280x720 pictures read back about 13 times a second each cost the page its frame rate on a
+    # slow laptop). D5X_CAMS_IN_PAGE=1 brings back the old behaviour; without Edge/Chrome the page still draws them.
+    cams_in_service = bool(renderer and renderer.exe) and os.environ.get("D5X_CAMS_IN_PAGE", "") != "1"
 
     def shutdown():
         if renderer:
@@ -794,7 +823,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
 
     @app.get("/phantom/cameras")
     def cameras():
-        """Pose, lens and size of the three simulated cameras (K1 overview, K2 bed from the right, K3 first layer)."""
+        """Pose, lens and size of the simulated cameras (K1 overview, K2 bed from the front right, K3 first layer, K4 tool station)."""
         return cams
 
     @app.post("/phantom/camera/{cid}/frame")
@@ -976,7 +1005,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
-                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
+                "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "start_end_s", "colors", "filament_types", "checked")},
@@ -1196,6 +1226,14 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
             return _report_html(name, f"<h1>{html.escape(name)}</h1><p>Für diese Datei gibt es noch keinen Bericht. "
                                       "Er entsteht, sobald der Phantom-Drucker die Datei druckt.</p>", 5)
         return _report_html(name, _md_to_html(p.read_text(encoding="utf-8")))
+
+    # Phone app "DTC Control" (PWA, DTC (5X) 3.1) from the same address as the printer, like nginx on the mini PC:
+    # D5X_APP_DIR = folder of the app (index.html). Then http://127.0.0.1:7125/dtc/ on the laptop, or the laptop's
+    # address in the WLAN when the phantom is started with --host 0.0.0.0 (only with Tom's yes).
+    app_dir = os.environ.get("D5X_APP_DIR", "")
+    if app_dir and (Path(app_dir) / "index.html").is_file():
+        from starlette.staticfiles import StaticFiles
+        app.mount("/dtc", StaticFiles(directory=app_dir, html=True), name="dtc_app")
 
     return app
 

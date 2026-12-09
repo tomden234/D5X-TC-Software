@@ -52,7 +52,7 @@ HELP = {
     "T0": "Werkzeug T0 holen", "T1": "Werkzeug T1 holen", "T2": "Werkzeug T2 holen", "T3": "Werkzeug T3 holen", "T4": "Werkzeug T4 holen",
     "T5": "Werkzeug T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
-    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
+    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "WERT=0..1 (Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
     "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
@@ -603,6 +603,18 @@ class Hub:
             raise GcodeError(f"D5X_LIGHT_SCENE: unknown scene '{n}'")
         self.scene = n
         self.lights.update(zip(LIGHTS, SCENES[n]))
+
+    # LICHT / LICHT_UMSCHALTEN of klipper/d5x_bedienung.cfg (phone app "DTC Control", touch screen): the twin has
+    # other channels (light_*) than the cloud printer.cfg (licht_dock/ring/decke), so here: scene normal or off.
+    def c_licht(self, par):
+        w = _num(par, "WERT", _num(par, "VALUE", 0.6))
+        self.c_dx_light_scene({"NAME": "normal" if w and w > 0 else "off"})
+
+    def c_licht_umschalten(self, par):
+        self.c_licht({"WERT": 0.0 if any(v > 0 for v in self.lights.values()) else 0.6})
+
+    def c_d5x_notaus(self, par):
+        return self.emergency_stop()
 
     def c_respond(self, par):
         msg = par.get("MSG", "")

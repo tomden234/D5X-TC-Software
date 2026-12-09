@@ -258,7 +258,10 @@ class Machine:
         zeta = TOL["bed_zeta"] if is_bed else TOL["nozzle_zeta"]
         wn = 1.0 / (tau * 0.62)
         draft = TOL["draft_w_per_k"] / 1000.0 * (1.0 + (TOL["draft_fan_factor"] - 1.0) * fan + (1.5 if door_open else 0.0)) * (0.2 if is_bed else 1.0)
-        goal = max(target, amb)
+        # 1.1 (12-09) Fühler: Klipper regelt auf den Fühlerwert, nicht auf die wahre Temperatur. Der feste Fühlerfehler
+        # verschiebt die wahre Temperatur, die Anzeige läuft aufs Soll. Vorher lag die Anzeige um bis zu 1,5 K neben dem
+        # Soll, M190 (Toleranz 1 K) bzw. M109 wartete dann ewig und der Testdruck hing.
+        goal = max(target - self.heater_off(name), amb) if target > 0 else amb
         t, v, integ = true_t, st["v"], st["i"]
         ki = 0.12 * wn ** 3                                  # Integralanteil: gleicht Zugluft im Halten aus
         n = max(1, min(400, int(dt / max(0.05 * tau, 0.05)) + 1))

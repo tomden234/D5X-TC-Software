@@ -1,0 +1,13 @@
+{
+  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage = Annahme aus v15/fw18, im CAD bestaetigen.",
+  "station": {
+    "name": "Duesen-XY-Station",
+    "base": {"type": "box", "center": [225.0, -215.0, 503.0], "size": [60.0, 75.0, 6.0], "color": "#2e7d32"},
+    "bracket": {"type": "polyline", "points": [[225.0, -297.0, 572.0], [225.0, -280.0, 572.0], [225.0, -280.0, 500.0], [225.0, -180.0, 500.0]], "width": 20.0, "color": "#455a64"},
+    "pin": {"type": "cylinder", "center_top": [225.0, -225.0, 512.0], "diameter": 3.0, "height": 6.0, "color": "#c62828", "module_box": {"center": [225.0, -225.0, 507.0], "size": [40.0, 30.0, 8.0]}},
+    "coil": {"type": "cylinder", "center_top": [225.0, -195.0, 512.0], "diameter": 18.0, "height": 2.0, "color": "#6a1b9a", "optional": true}
+  },
+  "probe": {"hover": 3.0, "lower_z": 0.5, "spread": 4.0, "lift_z": 1.0, "probe_speed": 2.0, "travel_speed": 50.0, "samples": 3, "pin_diameter": 3.0, "nozzle_tip_diameter": 1.0},
+  "limits": {"ok": 0.05, "fix": 0.15},
+  "simulation": {"offset_sigma_mm": 0.03, "drift_per_change_mm": 0.002, "seed": 7}
+}

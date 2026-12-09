@@ -53,7 +53,7 @@ def test_heater_overshoot_ripple_noise_draft():
         peak = max(peak, t)
         if i > 400:
             shown.append(s)
-    assert 210.5 < peak < 220.0 and abs(np.mean(shown) - 210.0 - m.heater_off("extruder")) < 1.0 and np.std(shown) > 0.1
+    assert 210.5 < peak < 220.0 and abs(np.mean(shown) - 210.0) < 1.0 and np.std(shown) > 0.1
     assert m.heat_step("extruder", 210.0, 210.0, 25.0, 25.0, 500.0)[0] > 0                                # große Zeitschritte bleiben stabil
 
 
@@ -79,3 +79,20 @@ def test_hub_status_and_command(tmp_path):
         assert o["mode"] == "ideal" and o["assumed"] is True
         c.post("/printer/gcode/script", json={"script": "DX_REALISM MODE=realistic"})
         assert c.get("/printer/objects/query?d5x_realism").json()["result"]["status"]["d5x_realism"]["mode"] == "realistic"
+
+
+def test_heater_display_settles_on_target_despite_sensor_error():
+    """1.1 Fühler: Klipper regelt den Fühlerwert aufs Soll. Auch bei größtem Fühlerfehler (±1,5 K) kommt die Anzeige
+    in die Warte-Toleranz von M190 (1 K) und M109 (3 K); die wahre Temperatur liegt um den Fühlerfehler daneben."""
+    for off in (-1.5, 1.5):
+        m = RL.Machine(7)
+        for name, target, tau, tol in (("heater_bed", 60.0, 120.0, 1.0), ("extruder", 220.0, 25.0, 3.0)):
+            m.sensor_off[name] = off
+            t, shown = 25.0, 25.0
+            seen = []
+            for _ in range(3000):
+                t, shown = m.heat_step(name, t, target, 25.0, tau, 1.0)
+                seen.append(shown)
+            late = seen[-600:]
+            assert max(abs(s - target) for s in late) < tol, (name, off, min(late), max(late))
+            assert abs((t + off) - target) < 0.8                 # wahre Temperatur = Soll minus Fühlerfehler

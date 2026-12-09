@@ -23,7 +23,7 @@ def client(tmp_path):
 
 def wait(ph, timeout=120):
     t0 = time.time()
-    while ph.current is not None and time.time() - t0 < timeout:
+    while (ph.current is not None or (ph.jobs and ph.jobs[0]["state"] == phantom.CHECK_PENDING)) and time.time() - t0 < timeout:
         time.sleep(0.1)
     return ph.jobs[0]
 
@@ -110,3 +110,32 @@ def test_view_script_parses():
     js = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)[-1]
     r = subprocess.run([node, "--check", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
+
+
+def test_print_end_does_not_wait_for_the_check(client, monkeypatch):
+    """1.1: the print ends with its file; a slow check no longer holds the job at 100 % (and blocks the next upload)."""
+    c, ph = client
+    import threading
+    gate = threading.Event()
+    slow = ph._check
+
+    def held(job, text):
+        gate.wait(60)
+        slow(job, text)
+
+    monkeypatch.setattr(ph, "_check", held)
+    c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
+           files={"file": ("eins.gcode", GOOD.encode(), "application/octet-stream")})
+    t0 = time.time()
+    while ph.current is not None and time.time() - t0 < 120:
+        time.sleep(0.1)
+    assert ph.current is None and ph.jobs[0]["state"] == phantom.CHECK_PENDING
+    assert c.get("/printer/objects/query?print_stats").json()["result"]["status"]["print_stats"]["state"] == "complete"
+    r = c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
+               files={"file": ("zwei.gcode", GOOD.encode(), "application/octet-stream")}).json()
+    assert r["print_started"] is True                     # the slicer can send the next file at once
+    gate.set()
+    t0 = time.time()
+    while (ph.current is not None or any(j["state"] == phantom.CHECK_PENDING for j in ph.jobs[:2])) and time.time() - t0 < 120:
+        time.sleep(0.1)
+    assert ph.jobs[1]["state"] == "fertig, keine Fehler" and ph.jobs[0]["state"] == "fertig, keine Fehler"

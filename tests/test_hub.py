@@ -59,7 +59,7 @@ def test_info_objects_lists(client):
                      "output_pin light_chamber", "d5x_tool_offsets", "d5x_kinematics", "webhooks"}
     assert objects(c, "d5x_tool_offsets")["d5x_tool_offsets"] == {"tools": {}, "running": False, "current": -1, "simulated": True}
     cams = c.get("/server/webcams/list").json()["result"]["webcams"]
-    assert [x["name"] for x in cams] == ["K1", "K2", "K3"]
+    assert [x["name"] for x in cams] == ["K1", "K2", "K3", "K4"]
     assert all(x["extra_data"]["d5x_simulation"] and x["stream_url"].endswith(f"/webcam/{x['name']}/stream") for x in cams)
     assert "DX_CAL_TOOLS" in c.get("/printer/gcode/help").json()["result"]
     assert "extruder" in c.get("/server/temperature_store").json()["result"]
@@ -190,7 +190,7 @@ def test_camera_calibration(client, tmp_path):
     c, app = client
     app.state.camera_feeds.want()
     lst = c.get("/d5x/cameras").json()["result"]["cameras"]
-    assert [x["id"] for x in lst] == ["K1", "K2", "K3"] and not any(x["calibrated"] for x in lst)
+    assert [x["id"] for x in lst] == ["K1", "K2", "K3", "K4"] and not any(x["calibrated"] for x in lst)
     assert c.get("/d5x/cameras/K9").status_code == 404
     assert c.post("/d5x/cameras/K1/calibrate", json={"action": "next"}).status_code == 409
     assert c.post("/d5x/cameras/K1/calibrate", json={"action": "quatsch"}).status_code == 400
@@ -198,7 +198,7 @@ def test_camera_calibration(client, tmp_path):
     import numpy as np
 
     jpg = cv2.imencode(".jpg", np.random.default_rng(1).integers(60, 190, (360, 640), np.uint8))[1].tobytes()
-    for cid in ("K1", "K2", "K3"):
+    for cid in ("K1", "K2", "K3", "K4"):
         assert c.post(f"/phantom/camera/{cid}/frame", content=jpg).status_code == 200
         assert c.post(f"/d5x/cameras/{cid}/calibrate", json={"action": "start"}).json()["result"]["state"] == "running"
         for _ in range(2):
