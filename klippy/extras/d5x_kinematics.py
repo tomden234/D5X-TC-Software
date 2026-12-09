@@ -1,10 +1,10 @@
-# D5X-TC: G-code dialect I3 (tilting), dry run, chamber limit, status object
+# DTC: G-code dialect I3 (tilting), dry run, chamber limit, status object
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# New file of the D5X-TC fork of Kalico (AGPL-3.0-or-later).
+# New file of the DTC fork of Kalico (AGPL-3.0-or-later).
 """[d5x_kinematics] module (the same section also holds the geometry that
 kinematics/d5x.py reads).
 
@@ -64,8 +64,10 @@ class D5XKinematicsModule:
                 raise config.error("tool_offset_t%d needs x, y, z" % (t,))
             self.tool_offsets[t] = off
         self.active_tool = config.getint("initial_tool", 3, minval=0, maxval=7)
+        self.tool_known = False
         # test/debug only: file for D5X_DUMP_TRAPQ (simulator comparison)
         self.dump_path = config.get("debug_trapq_dump", None)
+        self.last_pose_check = None
         self.kin = None
         self.toolhead = None
         self.next_transform = None
@@ -140,6 +142,19 @@ class D5XKinematicsModule:
     def _handle_ready(self):
         if self.dry_run:
             self._heaters_off()
+        # The carried tool survives a restart only in save_variables (dx_tool). Without it the
+        # tool on the head is unknown: tool changes are refused until D5X_SET_TOOL says which one
+        # (a wrong guess would drive a carried tool into an occupied dock).
+        sv = self.printer.lookup_object("save_variables", None)
+        saved = (sv.allVariables if sv is not None else {}).get("dx_tool")
+        self.tool_known = False
+        try:
+            tool = int(saved)
+        except (TypeError, ValueError):
+            return
+        if 0 <= tool <= 7:
+            self._apply_tool_offset(tool)
+            self.tool_known = True
 
     def _handle_pose_error(self, codes, pos):
         self.last_pose_error = {"codes": list(codes),
@@ -267,6 +282,16 @@ class D5XKinematicsModule:
     def cmd_D5(self, gcmd):
         name, params, words = self.parse_d5x_line(gcmd.get_commandline())
         handler = self.subcommands.get(name)
+        if handler is None and name.startswith("D5X_"):
+            # D5X (AP13): "D5X_<NAME> args" -> macro "DX_<NAME> args" (Klipper
+            # cannot register extended names with a digit in second place)
+            macro = "DX_" + name[4:]
+            if macro in self.gcode.ready_gcode_handlers:
+                line = gcmd.get_commandline().split(";", 1)[0].strip()
+                rest = line.split(None, 1)[1] if " " in line else ""
+                self.gcode.run_script_from_command(
+                    ("%s %s" % (macro, rest)).strip())
+                return
         if handler is None:
             raise gcmd.error("Unknown command:\"%s\"" % (name,))
         # same mechanism as GCodeDispatch._get_extended_params
@@ -382,7 +407,10 @@ class D5XKinematicsModule:
                         for n, v in metrics.items()},
         }
         result = "ok" if not codes else "error " + ",".join(codes)
-        gcmd.respond_info("D5X_POSE_CHECK: %s %s" % (result, json.dumps(info)))
+        # D5X (AP13): readable from macros (station targets)
+        self.last_pose_check = {"ok": not codes, "codes": codes}
+        if codes or not gcmd.get_int("QUIET", 0):   # QUIET=1: only report a problem (station macros)
+            gcmd.respond_info("D5X_POSE_CHECK: %s %s" % (result, json.dumps(info)))
 
     cmd_D5X_DRY_RUN_help = "Dry run: no heating, no extrusion (ENABLE=0|1)"
 
@@ -418,6 +446,10 @@ class D5XKinematicsModule:
         pos[:3] = newpos[:3]
         self._set_position_keep_grid(pos)
         self.printer.lookup_object("gcode_move").reset_last_position()
+        self.tool_known = True
+        if self.printer.lookup_object("save_variables", None) is not None:
+            self.gcode.run_script_from_command(
+                "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,))
         gcmd.respond_info("D5X tool T%d active, offset %s"
                           % (tool, self.tool_offsets.get(tool)))
 
@@ -516,11 +548,13 @@ class D5XKinematicsModule:
             "bed_yaw_parasitic": round(bed["yaw"], 5),
             "bed_centre_world": [round(v, 4) for v in bed["p"]],
             "tool": self.active_tool,
+            "tool_known": self.tool_known,
             "tilt_mode": self.tilt_enabled,
             "dry_run": self.dry_run,
             "homed": bool(self.kin.head_homed and self.kin.bed_homed),
             "last_check": self.kin.last_check,
             "last_pose_error": self.last_pose_error,
+            "last_pose_check": self.last_pose_check,
             "chamber_temp_max": self.chamber_max,
             "interface": "I3 v0.1",
             "joint_names": ["A1", "A2", "B1", "B2", "C1", "C2"],
