@@ -1,0 +1,553 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""3D twin and the simulated cameras K1..K4, following a real Klipper through Moonraker (simulation VM).
+
+Same page, model and camera renderer as the phantom printer; the motion comes from Klipper. Binds to 127.0.0.1.
+Pause, resume and stop on the page are passed on to Moonraker; nothing else is written to the printer.
+
+    python -m d5x_soak.klipper_view --port 8766 --moonraker http://127.0.0.1:7125
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import asyncio
+import bisect
+import json
+import re
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, StreamingResponse
+
+from . import camrender, faultfx
+from .phantom import VIEW, CameraFeeds, camera_list, default_data_dir
+
+VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
+
+OBJECTS = ("webhooks", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "d5x_kinematics",
+           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "output_pin light_chamber")
+
+
+def parse_toolpath(text: str):
+    """(float32 rows x0 y0 z0 x1 y1 z1 index tool, byte offset of every row, filament colours)."""
+    pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
+    colours = None
+    for line in text.splitlines(keepends=True):
+        at += len(line.encode("utf-8"))
+        if line.startswith("; filament_colour ="):
+            colours = [c for c in re.findall(r"#[0-9A-Fa-f]{6}", line)]
+        code = line.split(";", 1)[0].split()
+        if not code:
+            continue
+        cmd = code[0].upper()
+        if cmd in ("M82", "M83"):
+            rel_e = cmd == "M83"
+        elif re.fullmatch(r"T[0-7]", cmd):
+            tool = int(cmd[1])
+        elif cmd in ("G92", "G0", "G1"):
+            word = {}
+            for w in code[1:]:
+                try:
+                    word[w[0].upper()] = float(w[1:])
+                except ValueError:
+                    pass
+            if cmd == "G92":
+                e = word.get("E", e)
+                continue
+            new = [word.get(a, pos[i]) for i, a in enumerate("XYZ")]
+            de = 0.0
+            if "E" in word:
+                de = word["E"] if rel_e else word["E"] - e
+                e = e + de
+            if de > 0 and new[:2] != pos[:2]:
+                rows.append((*pos, *new, len(rows), tool))
+                offsets.append(at)
+            pos = new
+    return np.asarray(rows, np.float32).reshape(-1, 8), offsets, colours
+
+
+# Klipper's messages in plain German for the twin's status line (what the printer is doing right now)
+GERMAN = [
+    (r"D5X calibration: tower (\d) alone", "Kalibrieren: Turm {0} tastet oben an den Endschalter"),
+    (r"D5X calibration: tower (\d): switch", "Kalibrieren: Turm {0} gemessen"),
+    (r"D5X calibration: all three towers", "Kalibrieren: alle drei Türme zusammen nach oben"),
+    (r"D5X calibration: (top calibrated|towers differ)", "Kalibrieren: oben fertig gemessen"),
+    (r"D5X calibration: circle round", "Kalibrieren: fährt einmal um die Druckplatte"),
+    (r"D5X calibration: circle finished", "Kalibrieren: Kreis fertig, gleich Bett-Höhe"),
+    (r"D5X calibration: (bed touched|nozzle on the bed)", "Kalibrieren: Bett-Höhe gemessen"),
+    (r"probe at ([-\d.]+),([-\d.]+)", "Bett-Mesh: tastet bei X {0}, Y {1}"),
+    (r"D5X calibration: bed mesh measured", "Bett-Mesh gemessen und gespeichert"),
+    (r"D5X calibration finished", "Kalibrieren fertig"),
+    (r"D5X tool T(\d) active", "Werkzeug T{0} aufgenommen"),
+]
+
+
+def german(msg):
+    for pat, rep in GERMAN:
+        m = re.search(pat, msg)
+        if m:
+            return rep.format(*[str(int(round(float(g)))) if re.fullmatch(r"-?[\d.]+", g) else g for g in m.groups()])
+    return re.sub(r"^D5X:? ?", "", msg)[:110]
+
+
+class Klipper:
+    def __init__(self, url: str):
+        self.url = url.rstrip("/")
+        self.lock = threading.Lock()
+        self.status: dict = {}
+        self.at = 0.0
+        self.jobs: dict[str, tuple] = {}      # file name -> toolpath
+
+    def get(self, path: str, timeout: float = 4.0) -> bytes:
+        with urllib.request.urlopen(self.url + path, timeout=timeout) as r:
+            return r.read()
+
+    def post(self, path: str):
+        urllib.request.urlopen(urllib.request.Request(self.url + path, method="POST", data=b""), timeout=60).read()
+
+    def state(self) -> dict:
+        with self.lock:
+            if time.time() - self.at > 0.15:
+                q = "&".join(urllib.parse.quote(o) for o in OBJECTS)
+                self.status = json.loads(self.get("/printer/objects/query?" + q))["result"]["status"]
+                self.at = time.time()
+            return self.status
+
+    def toolpath(self, name: str):
+        if name not in self.jobs:
+            text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
+            self.jobs = {name: parse_toolpath(text)}      # only the current file is kept
+        return self.jobs[name]
+
+
+def create_app(moonraker: str, data_dir: Path, port: int):
+    from d5x_twin import Kinematics, load_machine, viewmesh
+
+    kin = Kinematics(load_machine())
+    klipper = Klipper(moonraker)
+    cams = camera_list(kin.m.raw)
+    # K4 watches the tool dock from its left end along the row (assumption of the camera hand-over, exact place from CAD later);
+    # only the Klipper twin has it, the detection (dtc-watch) keeps to K1..K3
+    cams.append({"id": "K4", "role": "Werkzeugbahnhof", "lens": "Arducam B0201", "pos": [0.0, -150.0, 330.0],
+                 "target": [0.0, -281.5, 500.0], "hfov": 85.0, "k": 0.08, "size": [1920, 1080]})
+    extra = os.environ.get("D5X_CAM_EXTRA")        # test aid: more camera poses (proposal pictures), a JSON list like camera_list()
+    if extra and Path(extra).exists():
+        cams.extend(json.loads(Path(extra).read_text(encoding="utf-8")))
+    ids = {c["id"] for c in cams}
+    feeds = CameraFeeds()
+    renderer = camrender.Renderer(feeds, data_dir / "kamera-renderer-klipper")
+    renderer.url = f"http://127.0.0.1:{port}/"
+    model: dict = {}
+    test: dict = {}                       # "test spaghetti": shapes drawn into the pictures, nothing else
+    page = VIEW.read_text(encoding="utf-8")
+    app = FastAPI(title="DTC (5X) Digitaler Zwilling")
+    app.router.on_shutdown.append(renderer.close)
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+        if host not in ("127.0.0.1", "localhost", "testserver"):
+            return Response("nur lokal", status_code=403)
+        if request.method == "POST":
+            origin = request.headers.get("origin")
+            if origin and urllib.parse.urlsplit(origin).netloc != request.headers.get("host"):
+                return Response("fremde Seite", status_code=403)
+        response = await call_next(request)
+        # Mainsail reads the camera pictures with fetch() from another port: allow exactly its addresses
+        origin = request.headers.get("origin")
+        if request.url.path.startswith("/webcam/") and origin and urllib.parse.urlsplit(origin).hostname in ("127.0.0.1", "localhost"):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
+        return response
+
+    @app.get("/", response_class=HTMLResponse)
+    def index():
+        return page
+
+    @app.get("/ansicht/modell")
+    def ansicht_modell():
+        if "d" not in model:
+            model["d"] = viewmesh.load(kin)
+        return Response(model["d"], media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+    # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
+    # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
+    poses = {"s": [], "off": None}
+
+    def pose_reader():
+        while True:
+            try:
+                with urllib.request.urlopen(klipper.url + "/instant/posestream", timeout=10) as r:
+                    for raw in r:
+                        parts = raw.split()
+                        if len(parts) != 4:
+                            continue
+                        t, x, y, z = (float(v) for v in parts)
+                        off = time.time() - t
+                        poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
+                        s = poses["s"]
+                        s.append((t, x, y, z))
+                        while s and s[0][0] < t - 2.0:
+                            s.pop(0)
+            except (OSError, ValueError):
+                poses["s"], poses["off"] = [], None
+                time.sleep(2)
+
+    threading.Thread(target=pose_reader, daemon=True).start()
+
+    @app.get("/phantom/pose")
+    def pose():
+        s, off = list(poses["s"]), poses["off"]
+        if not s or off is None:
+            return {"now": None, "s": []}
+        return {"now": time.time() - off, "s": s[-40:]}
+
+    # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
+    rep: dict = {}
+
+    def rep_t() -> float:
+        if rep.get("paused"):
+            return rep["t"]
+        return min(rep["tl"].duration, rep["t"] + (time.time() - rep["wall"]) * rep["x"])
+
+    def rep_mark(**kw):
+        rep.update(t=rep_t(), wall=time.time(), epoch=rep.get("epoch", 0) + 1, **kw)
+
+    def rep_status() -> dict:
+        tl, t = rep["tl"], rep_t()
+        done = t >= tl.duration
+        at = tl.at(t)
+        step = at.get("step") or {}
+        m = re.search(r"Schicht (\d+)/(\d+)", step.get("label", "") if isinstance(step, dict) else "")
+        prog = t / tl.duration if tl.duration else 1.0
+        return {"follow": False, "replay": True, "state": "complete" if done else "printing", "paused": rep["paused"],
+                "halted": rep["paused"], "manual": False, "time_scale": rep["x"], "play_rate": rep["x"], "t": t,
+                "duration": tl.duration, "epoch": rep["epoch"], "key": rep["key"], "tool": at["tool"],
+                "phase_label": "Wiedergabe %g×" % rep["x"],
+                "activity": (step.get("label", "") if isinstance(step, dict) else "") or "Wiedergabe",
+                "progress": prog, "remaining_s": (tl.duration - t) / rep["x"], "layer": int(m.group(1)) if m else None,
+                "layers": int(m.group(2)) if m else None, "klippy": "ready", "message": "", "speed": float(np.linalg.norm(at["v"])),
+                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": 1.0, "temps": [], "skip_start": False,
+                "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
+                "job": {"name": rep["name"] + " (Wiedergabe, nur im Twin)", "state": "fertig" if done else "spielt",
+                        "findings": [], "checked": True}, "jobs": []}
+
+    @app.post("/phantom/replay")
+    def replay(name: str = "", x: float = 20.0):
+        """Plays a print file from Moonraker in the twin; without a name the current or last file."""
+        from . import timeline
+        if not name:
+            name = ((klipper.state().get("print_stats") or {}).get("filename") or "")
+        if not name:
+            try:
+                files = json.loads(klipper.get("/server/files/list?root=gcodes"))["result"]
+                name = max(files, key=lambda f: f.get("modified", 0))["path"] if files else ""
+            except (OSError, ValueError, KeyError):
+                name = ""
+        if not name:
+            raise HTTPException(404, "keine Druckdatei gefunden")
+        text = klipper.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
+        tl = timeline.build(text, kin)
+        colors, types = timeline.filament_info(text)
+        key = "wiedergabe:%s:%d" % (name, int(time.time()))
+        data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
+        rep.clear()
+        rep.update(name=name, key=key, tl=tl, data=data, x=max(1.0, min(200.0, x)), t=0.0, wall=time.time(), paused=False, epoch=1)
+        return {"ok": True, "name": name, "duration_s": round(tl.duration, 1)}
+
+    @app.post("/phantom/replay/stop")
+    def replay_stop():
+        rep.clear()
+        return {"ok": True}
+
+    @app.post("/phantom/speed")
+    def speed(x: float):
+        if not rep:
+            raise HTTPException(409, "Live-Druck läuft in Echtzeit; Tempo gilt nur für die Wiedergabe")
+        rep_mark(x=max(1.0, min(200.0, x)))
+        return {"ok": True}
+
+    @app.post("/phantom/seek")
+    def seek(t: float | None = None, to: str = ""):
+        if not rep:
+            raise HTTPException(409, "nur in der Wiedergabe")
+        tl = rep["tl"]
+        if to == "print":
+            t = tl.start_end
+        elif to == "change":
+            now = rep_t()
+            t = next((s["t"] for s in tl.steps if s.get("phase") == "change" and s["t"] > now + 0.5), now)
+        rep_mark()
+        rep["t"] = max(0.0, min(tl.duration, t or 0.0))
+        return {"ok": True}
+
+    @app.get("/phantom/timeline")
+    def timeline_bin(key: str):
+        if not rep or key != rep["key"]:
+            raise HTTPException(404, "keine Wiedergabe")
+        return Response(rep["data"], media_type="application/octet-stream")
+
+    @app.get("/phantom/live")
+    def live():
+        if rep:
+            return rep_status()
+        try:
+            st = klipper.state()
+        except OSError:
+            raise HTTPException(503, "Klipper nicht erreichbar")
+        ps, dk = st.get("print_stats") or {}, st.get("d5x_kinematics") or {}
+        sv = (st.get("save_variables") or {}).get("variables") or {}
+        mr = st.get("motion_report") or {}
+        state, name = ps.get("state", "standby"), ps.get("filename") or ""
+        tcp = dk.get("tcp_world") or (mr.get("live_position") or [0, 0, 250])[:3]
+        tool = -1 if int(sv.get("dx_tool_docked", 0)) == 1 else int(dk.get("tool", -1))
+        key, seg, colours = None, -1, None
+        if name and name in klipper.jobs and state in ("printing", "paused", "complete", "cancelled"):
+            _, offsets, colours = klipper.jobs[name]
+            key = name
+            pos = (st.get("virtual_sdcard") or {}).get("file_position", 0)
+            seg = bisect.bisect_right(offsets, pos) - 1
+        elif name and state in ("printing", "paused", "complete"):
+            threading.Thread(target=lambda: klipper.toolpath(name), daemon=True).start()
+        heat = [("extruder", "T%d" % max(tool, 0), tool if tool >= 0 else None), ("heater_bed", "Bett", None),
+                ("heater_generic chamber", "Kammer", None)]
+        temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
+                  "temperature": st[k].get("temperature", 0.0), "target": st[k].get("target", 0.0)}
+                 for k, lab, t in heat if k in st]
+        progress = (st.get("display_status") or {}).get("progress", 0.0)
+        used = ps.get("print_duration") or 0.0
+        info = ps.get("info") or {}
+        ready = (st.get("webhooks") or {}).get("state")
+        # what the printer is doing right now, in words (the twin shows it instead of a bare "printing")
+        ex, bd = st.get("extruder") or {}, st.get("heater_bed") or {}
+        ex_cold = ex.get("target", 0) > 0 and ex.get("temperature", 0) < ex["target"] - 2.5
+        bd_cold = bd.get("target", 0) > 0 and bd.get("temperature", 0) < bd["target"] - 1.0
+        moving = (mr.get("live_velocity") or 0) > 1.0
+        heat_txt = ("Düse heizt auf %d° (jetzt %d°)" % (ex["target"], ex["temperature"]) if ex_cold else
+                    "Bett heizt auf %d° (jetzt %d°)" % (bd["target"], bd["temperature"]) if bd_cold else "")
+        if state == "paused":
+            phase, activity = "Pause", "Druck ist pausiert"
+        elif state == "printing" and used < 1.0:
+            phase = "Vorbereitung"
+            activity = heat_txt or ("Kalibriert und holt das Werkzeug" if moving else
+                                    "Wartet auf Temperatur oder bereitet vor (Start-Makro läuft)")
+            if not heat_txt:
+                try:
+                    msgs = json.loads(klipper.get("/server/gcode_store?count=40"))["result"]["gcode_store"]
+                    last = [m for m in msgs if re.match(r"(echo: |// )D5X", m["message"]) and "POSE_CHECK" not in m["message"] and time.time() - m["time"] < 60]
+                    if last:
+                        activity = german(re.sub(r"^(echo: |// )", "", last[-1]["message"]).splitlines()[0])
+                except (OSError, ValueError, KeyError):
+                    pass
+        elif state == "printing":
+            phase = "Drucken"
+            activity = (("Wartet: " + heat_txt) if heat_txt else
+                        "Druckt" + (", Lage %s/%s" % (info.get("current_layer"), info.get("total_layer")) if info.get("total_layer") else "") if moving
+                        else "Kurze Pause im Ablauf (Werkzeugwechsel oder Warten)")
+        elif (st.get("idle_timeout") or {}).get("state") == "Printing":
+            # a macro runs outside a print (calibration, tool change, wipe ...): Klipper does one thing at a time
+            phase = "Aktion"
+            activity = "Klipper führt gerade eine Aktion aus"
+            try:
+                msgs = json.loads(klipper.get("/server/gcode_store?count=40"))["result"]["gcode_store"]
+                last = [m["message"] for m in msgs if re.match(r"(echo: |// )(D5X|probe at)", m["message"])
+                        and "POSE_CHECK" not in m["message"] and time.time() - m["time"] < 120]
+                if last:
+                    activity = german(re.sub(r"^(echo: |// )", "", last[-1]).splitlines()[0])
+            except (OSError, ValueError, KeyError):
+                pass
+        else:
+            phase, activity = "", ""
+        return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
+                "halted": state == "paused", "manual": False, "time_scale": 1, "tool": tool, "t": 0, "duration": 0,
+                "key": key, "seg": seg, "colors": colours, "tcp": tcp, "speed": mr.get("live_velocity", 0.0),
+                "progress": progress, "remaining_s": used / progress - used if progress > 0.02 else 0.0,
+                "layer": info.get("current_layer"), "layers": info.get("total_layer"),
+                "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
+                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": False,
+                "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
+                "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}
+
+    @app.get("/phantom/toolpath")
+    def toolpath(key: str):
+        if rep and key == rep["key"]:
+            return Response(rep["tl"].path.tobytes(), media_type="application/octet-stream")
+        if key not in klipper.jobs:
+            raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
+        return Response(klipper.jobs[key][0].tobytes(), media_type="application/octet-stream")
+
+    heat = {"until": 0.0}
+
+    def heat_fast(factor: float):
+        """Simulation only: lets the virtual heaters warm up faster (factor file read by the virtual board)."""
+        cmd = "echo %g > /tmp/d5x_heat_x" % factor if factor > 1 else "rm -f /tmp/d5x_heat_x"
+        try:
+            subprocess.run(["ssh", "-F", "ssh_config", "default", cmd], cwd=VM_DIR, timeout=20,
+                           capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def heat_watch():
+        """Fast heating, slower near the target so the controller does not overshoot; at most 3 minutes."""
+        heat["until"] = time.time() + 180
+        cur = 0.0
+        try:
+            while time.time() < heat["until"]:
+                try:
+                    st = klipper.state()
+                except OSError:
+                    time.sleep(1)
+                    continue
+                gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in ("extruder", "heater_bed")
+                        if (st.get(k) or {}).get("target", 0) > 0]
+                gap = max(gaps) if gaps else 0.0
+                if gap <= 1.0:
+                    break
+                want = 20.0 if gap > 30 else 6.0 if gap > 12 else 2.0
+                if want != cur:
+                    cur = want
+                    heat_fast(cur)
+                time.sleep(0.5)
+        finally:
+            heat["until"] = 0.0
+            heat_fast(0)
+
+    def heat_skip():
+        if not heat["until"]:
+            threading.Thread(target=heat_watch, daemon=True).start()
+
+    def forward(what: str):
+        # Pause and stop wait for the running macro (tool change, calibration, wipe) in Klipper, but heating must not
+        # be waited for: the virtual heaters then warm up fast so the wait is over soon.
+        if what in ("pause", "cancel"):
+            heat_skip()
+        try:
+            klipper.post("/printer/print/" + what)
+        except OSError as e:
+            raise HTTPException(502, str(e))
+        return {"ok": True}
+
+    @app.post("/phantom/heatskip")
+    def heatskip():
+        heat_skip()
+        return {"ok": True}
+
+    @app.post("/phantom/pause")
+    def pause():
+        if rep:
+            rep_mark(paused=True)
+            return {"ok": True}
+        return forward("pause")
+
+    @app.post("/phantom/resume")
+    def resume():
+        if rep:
+            if rep_t() >= rep["tl"].duration:
+                rep_mark()
+                rep["t"] = 0.0
+            rep_mark(paused=False)
+            return {"ok": True}
+        return forward("resume")
+
+    @app.post("/phantom/stop")
+    def stop():
+        if rep:
+            rep.clear()
+            return {"ok": True}
+        return forward("cancel")
+
+    @app.post("/test/spaghetti")
+    def test_spaghetti(an: int = 1, x: float = 0.0, y: float = 0.0):
+        """Draws a heap of loose filament on the plate, to try out the fault detection."""
+        test.clear()
+        if an:
+            inst = {"iid": 7, "anchor": {"part": [x, y, 0.3], "top": 8.0, "tool": 0, "tcp": [x, y, 8.0]}, "frozen_end": True}
+            test["v"] = faultfx.spaghetti(inst, 1.0)
+        return {"ok": True, "an": bool(test)}
+
+    @app.get("/phantom/cameras")
+    def cameras():
+        return cams
+
+    @app.post("/phantom/camera/{cid}/frame")
+    async def camera_put(cid: str, request: Request):
+        data = await request.body()
+        if cid not in ids or not data.startswith(b"\xff\xd8"):
+            raise HTTPException(400, "kein Bild dieser Kamera")
+        feeds.put(cid, data)
+        return {"ok": True}
+
+    @app.post("/phantom/camera/{cid}/raw")
+    async def camera_raw(cid: str, request: Request, w: int, h: int):
+        """Raw RGBA picture from the renderer page; the JPEG is coded here (side by side on several cores)."""
+        data = await request.body()
+        if cid not in ids or w <= 0 or h <= 0 or len(data) != w * h * 4:
+            raise HTTPException(400, "kein Bild dieser Kamera")
+        import cv2
+        import numpy as np
+
+        def code():
+            img = cv2.cvtColor(np.frombuffer(data, np.uint8).reshape(h, w, 4), cv2.COLOR_RGBA2BGR)
+            ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return jpg.tobytes() if ok else None
+        jpg = await asyncio.get_running_loop().run_in_executor(None, code)
+        if jpg is None:
+            raise HTTPException(500, "Kodierung fehlgeschlagen")
+        feeds.put(cid, jpg)
+        return {"ok": True}
+
+    @app.get("/webcam/{cid}/snapshot")
+    async def snapshot(cid: str, wait: float = 5.0):
+        if cid not in ids:
+            raise HTTPException(404, "unbekannte Kamera")
+        feeds.want()
+        feeds.want_full()
+        end = time.time() + min(max(wait, 0.0), 20.0)
+        while not feeds.fresh(cid) and time.time() < end:
+            await asyncio.sleep(0.05)
+            feeds.want()
+        f = feeds.fresh(cid)
+        if not f:
+            raise HTTPException(503, "noch kein Bild: " + (renderer.error or "der Kamera-Renderer startet"))
+        return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-D5X-Simulation": "1"})
+
+    @app.get("/webcam/{cid}/stream")
+    async def stream(cid: str, request: Request):
+        if cid not in ids:
+            raise HTTPException(404, "unbekannte Kamera")
+        feeds.want()
+
+        async def gen():
+            n, last = -1, time.time()
+            while time.time() - last < 90.0 and not await request.is_disconnected():
+                feeds.want()
+                f = feeds.fresh(cid)
+                if f is None or f[2] == n:
+                    await asyncio.sleep(0.01)
+                    continue
+                n, last = f[2], time.time()
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(f[0])).encode() + b"\r\n\r\n" + f[0] + b"\r\n"
+
+        return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
+
+    return app
+
+
+def main(argv=None):
+    import uvicorn
+
+    p = argparse.ArgumentParser(prog="d5x_soak.klipper_view")
+    p.add_argument("--port", type=int, default=8766)
+    p.add_argument("--moonraker", default="http://127.0.0.1:7125")
+    a = p.parse_args(argv)
+    uvicorn.run(create_app(a.moonraker, default_data_dir(), a.port), host="127.0.0.1", port=a.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

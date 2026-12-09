@@ -29,6 +29,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-ac
 canvas#c.drag{cursor:grabbing}
 .chip{background:var(--chip);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.10)}
 #stepcard{position:absolute;left:12px;top:12px;max-width:min(560px,calc(100% - 130px));padding:9px 14px 10px;pointer-events:none}
+#heatskip[hidden]{display:none}
 #phase{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fff;border-radius:5px;padding:1px 7px;background:var(--p-end)}
 #steptext{font-size:16px;font-weight:600;margin-top:4px}
 #stepnext{font-size:12px;color:var(--muted)}
@@ -109,6 +110,20 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
   header .sim{display:none}
   header #theme{margin-left:auto}
 }
+/* following a real Klipper (klipper_view.py): slicer colours, no playback; ?kompakt: only the 3D view */
+:root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
+:root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
+.follow #scrubbox,.follow .playonly,.follow #fps{display:none}
+:root:not(.follow):not(.replay) .liveonly,:root:not(.replay) .reponly,.replay .liveonly,.replay .check{display:none}
+.follow #left{grid-template-rows:minmax(0,1fr)}
+:root.kompakt,:root.kompakt body{height:100%;overflow:hidden}
+.kompakt #app{display:block;height:100%}
+.kompakt header,.kompakt aside,.kompakt #viewbtn{display:none}
+.kompakt main{display:block;height:100%}
+.kompakt #left{height:100%;min-height:0;max-height:none}
+.kompakt #stepcard{left:8px;top:8px;padding:5px 9px 6px}
+.kompakt #steptext{font-size:13px}.kompakt #stepnext{display:none}
+.kompakt #views{bottom:6px;font-size:12px}
 </style>
 </head>
 <body>
@@ -154,13 +169,15 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="row"><div id="pct">0<small> %</small></div><div id="rest">–<small></small></div></div>
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
-    <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
+    <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button><button id="heatskip" class="btn" title="Simulation: Düse und Bett heizen viel schneller auf" hidden>Aufheizen überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
-    <div class="seg" id="speed"><button data-x="1">1×</button><button data-x="5">5×</button><button data-x="20">20×</button><button data-x="50">50×</button><button data-x="100">100×</button></div>
-    <div class="buttons"><button id="skip" class="btn">Startsequenz überspringen</button><button id="nextc" class="btn">Nächster Wechsel</button></div>
-    <label class="check"><input type="checkbox" id="skipAlways"> Startsequenz bei neuen Aufträgen immer überspringen</label>
+    <div class="buttons liveonly"><button id="replay" class="btn">Letzten Druck schnell abspielen</button></div>
+    <div class="buttons reponly"><button id="tolive" class="btn">Zurück zum Live-Drucker</button></div>
+    <div class="seg playonly" id="speed"><button data-x="1">1×</button><button data-x="5">5×</button><button data-x="20">20×</button><button data-x="50">50×</button><button data-x="100">100×</button></div>
+    <div class="buttons playonly"><button id="skip" class="btn">Startsequenz überspringen</button><button id="nextc" class="btn">Nächster Wechsel</button></div>
+    <label class="check playonly"><input type="checkbox" id="skipAlways"> Startsequenz bei neuen Aufträgen immer überspringen</label>
   </div>
   <div class="card">
     <h2><span>Werkzeuge</span><span id="headtool">Kopf leer</span></h2>
@@ -170,11 +187,11 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <h2><span>Temperaturen</span><span>simuliert</span></h2>
     <div class="temps" id="temps"></div>
   </div>
-  <div class="card">
+  <div class="card playonly">
     <h2><span>Prüfung im Twin</span></h2>
     <div id="finds">–</div>
   </div>
-  <div class="card">
+  <div class="card playonly">
     <h2><span>Aufträge</span></h2>
     <div id="jobs"></div>
     <details style="margin-top:8px"><summary>Wie die Abläufe gezeigt werden</summary><ul id="notes"><li>Im Slicer: Drucker vom Typ Moonraker, Adresse 127.0.0.1:7125.</li></ul></details>
@@ -204,6 +221,7 @@ applyTheme();
 winDark.addEventListener('change', applyTheme);
 $('theme').onchange = e => { themeWish = e.target.value; store.set('d5x.theme', themeWish); applyTheme(); };
 if (Q.get('layout')) document.documentElement.dataset.layout = Q.get('layout');
+if (Q.has('kompakt')) document.documentElement.classList.add('kompakt', 'follow');
 // ------------------------------------------------------------------ math (column-major 4x4)
 const M = {
   persp(fy, a, n, f) { const t = 1 / Math.tan(fy / 2), r = 1 / (n - f); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * r, -1, 0, 0, 2 * f * n * r, 0]; },
@@ -407,6 +425,85 @@ async function loadJob(key) {
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
 }
+async function loadFollow(key) {
+  loading = key;
+  try {
+    const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(key)); if (!r.ok) throw new Error('noch nicht fertig');
+    const S = new Float32Array(await r.arrayBuffer()), n = S.length / 8, seg = new Float32Array(n);
+    for (let i = 0; i < n; i++) seg[i] = S[8 * i + 6];
+    if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); }
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, S, gl.STATIC_DRAW);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
+    gl.bindVertexArray(null);
+    part = {vao, buf: vb, n, seg}; tl = {key, kind: [], steps: [], probes: [], layers: [], duration: 0};
+  } catch (x) { retry = performance.now() + 700; }
+  loading = '';
+}
+let glide = null, poseBuf = [], poseOff = null, posePolling = false;
+async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
+  try {
+    const r = await (await fetch('/phantom/pose', {cache: 'no-store'})).json();
+    if (r.now != null && r.s.length) {
+      const o = r.now - performance.now() / 1000;
+      poseOff = poseOff == null || Math.abs(o - poseOff) > 1 ? o : poseOff + (o - poseOff) * 0.05;
+      for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push(p);
+      const lim = poseBuf[poseBuf.length - 1][0] - 2; while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
+    }
+  } catch (x) { }
+  setTimeout(posePoll, 80);
+}
+function poseAt() {              // position 0.4 s in the past, between two samples: smooth and exact (Klipper sometimes answers 0.4 s late)
+  if (poseOff == null || poseBuf.length < 2) return null;
+  const tq = performance.now() / 1000 + poseOff - 0.4, b = poseBuf;
+  if (tq <= b[0][0]) return b[0].slice(1);
+  for (let i = b.length - 1; i > 0; i--) if (b[i - 1][0] <= tq) {
+    if (tq >= b[i][0]) return b[i].slice(1);
+    const k = (tq - b[i - 1][0]) / (b[i][0] - b[i - 1][0]);
+    return [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k);
+  }
+  return b[b.length - 1].slice(1);
+}
+// Which tool is on the head, seen from the motion: Klipper names the new tool only after the whole change, so the
+// twin puts a tool down / takes it up the moment the nozzle reaches that dock (else it would carry the old tool
+// into the new dock and swap them at the end). Klipper's tool is taken over once the head is away from the docks.
+let carry = null, atDock = -1, kTool = null;
+function carried(p) {
+  const docks = model && model.kin.docks;
+  if (carry === null || !docks) { carry = last.tool; kTool = last.tool; return carry; }
+  let here = -1;
+  docks.forEach((d, i) => { if (Math.abs(p[0] - d[0]) < 3 && Math.abs(p[1] - d[1]) < 3 && Math.abs(p[2] - d[2]) < 8) here = i; });
+  if (here >= 0 && here !== atDock) carry = carry === here ? -1 : carry === -1 ? here : carry;
+  atDock = here;
+  const nearDocks = p[1] < docks[0][1] + 140;
+  if (last.tool !== kTool && !nearDocks) { kTool = last.tool; carry = last.tool; }
+  else if (!nearDocks && carry !== last.tool) carry = last.tool;
+  return carry;
+}
+function followSample(dt) {      // smooth position from the motor steps, else glide between the positions Klipper reports
+  if (!posePolling) { posePolling = true; posePoll(); }
+  const exact = poseAt();
+  if (exact) { glide = exact; return {p: exact, tool: carried(exact), seg: tl && last.key === tl.key ? last.seg : -1, frac: 1, step: 0, speed: last.speed || 0, kind: 0, t: 0}; }
+  const to = last.tcp || IDLE;
+  if (!glide || Math.hypot(to[0] - glide[0], to[1] - glide[1], to[2] - glide[2]) > 250) glide = to.slice();
+  else { const k = Math.min(1, dt * 9); glide = glide.map((v, i) => v + (to[i] - v) * k); }
+  return {p: glide, tool: last.tool, seg: tl && last.key === tl.key ? last.seg : -1, frac: 1, step: 0, speed: last.speed || 0, kind: 0, t: 0};
+}
+let headDone = false;
+function followHead() {
+  if (headDone) return; headDone = true; document.title = 'DTC (5X) Digitaler Zwilling';
+  const h = document.querySelector('header'); h.querySelector('.logo').innerHTML = '<b>DTC (5X)</b>'; h.querySelector('.tab').textContent = 'Digitaler Zwilling';
+  h.querySelector('.tab').nextElementSibling.textContent = ''; h.querySelector('.sim').textContent = 'Simulation: echter Klipper, kein echter Drucker';
+}
+function followUi(tcp, carried) {
+  const L = last, run = L.state === 'printing';
+  const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
+  setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')';
+  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); setText('stepnext', carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer');
+  setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(L.speed || 0, 0));
+  setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
+  setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
+  setText('layer', L.layer != null ? L.layer + (L.layers ? '/' + L.layers : '') : '–');
+}
 function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Schicht (\d+(?:\/\d+)?)/.exec(s.label); if (m) cur = m[1]; return s.phase === 'start' ? '–' : cur; }); }
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
@@ -432,9 +529,12 @@ async function poll() {
     const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
     last = s; camsWanted = !!s.cams_wanted; camSetFull(!!s.cams_full); pruneTubes(faultList());
     const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
-    if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await loadJob(s.key);
+    document.documentElement.classList.toggle('follow', !!s.follow); document.documentElement.classList.toggle('replay', !!s.replay);
+    if (s.follow) { followHead(); if (s.colors && s.colors.length) colors = colors.map((c, i) => s.colors[i] || c); }
+    if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await (s.follow ? loadFollow : loadJob)(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
-    if (tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
+    if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
+    if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
     panel(s);
   } catch (x) { $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }
   setTimeout(poll, 250);
@@ -451,6 +551,7 @@ function panel(s) {
   setText('file', j.name || 'kein Auftrag');
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
+  $('heatskip').hidden = !(s.follow && s.state === 'printing' && !s.paused && /heizt/.test(s.activity || ''));
   $('pp').disabled = !(s.state === 'printing' || replay); $('cancel').disabled = !(s.state === 'printing' || checking);
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.x - s.time_scale) < 0.5));
   const has = !!s.key && (s.state === 'printing' || s.state === 'complete');
@@ -469,6 +570,9 @@ function temps(s) {
 $('jobs').addEventListener('click', e => { const n = e.target.dataset && e.target.dataset.n; if (n) post('/printer/print/start?filename=' + n); });
 $('pp').onclick = () => post(last && last.paused ? '/phantom/resume' : '/phantom/pause');
 $('cancel').onclick = () => post('/phantom/stop');
+$('heatskip').onclick = () => post('/phantom/heatskip');
+$('replay').onclick = () => post('/phantom/replay?x=20');
+$('tolive').onclick = () => post('/phantom/replay/stop');
 $('speed').addEventListener('click', e => { const x = e.target.dataset.x; if (x) post('/phantom/speed?x=' + x); });
 $('skip').onclick = () => post('/phantom/seek?to=print');
 $('nextc').onclick = () => post('/phantom/seek?to=change');
@@ -512,6 +616,7 @@ function chooseView(v) { setView(v); store.set('d5x.view', view); }     // the u
 $('views').addEventListener('click', e => { const v = e.target.dataset.v; if (v) chooseView(v); });
 $('camsel').onchange = e => chooseView(e.target.value);
 function autoView(s) {       // bed while printing; the wider frame while tools are changed, cleaned or calibrated
+  if (last && last.follow) return s && (s.p[1] < -150 || s.p[2] > 200) ? 'prozess' : 'bett';
   if (!tl || !s) return 'bett';
   const st = tl.steps[s.step];
   if (!st) return 'bett';
@@ -612,7 +717,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     // purge: the strand grows at the nozzle, then drops into the chute
     if (s && carried >= 0) {
       if (s.kind === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 1.2 - 2.2 * s.frac], 0.8 + 3.2 * Math.cbrt(s.frac));
-      else if (s.seg > 0 && tl.kind[s.seg - 1] === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 3.4 - 95 * s.frac * s.frac], 4);
+      else if (s.seg > 0 && tl && tl.kind[s.seg - 1] === KINDS.PURGE) blob(hex(colors[carried]), [tcp[0], tcp[1], tcp[2] - 3.4 - 95 * s.frac * s.frac], 4);
     }
     // fault simulation: threads, loose filament, clots, hot spots (positions in world mm, "follow" = relative to the nozzle)
     {
@@ -632,7 +737,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       }
     }
     // bed probing and offset calibration: the points touched so far
-    if (s && tl.steps[s.step] && tl.steps[s.step].phase === 'start') {
+    if (s && tl && tl.steps[s.step] && tl.steps[s.step].phase === 'start') {
       let flash = null;
       for (const q of tl.probes) { if (q[0] > clock.t) break; blob([0.0, 0.75, 0.35], [q[1], q[2], 0.2], 2.6); flash = q; }
       if (flash && clock.t - flash[0] < 0.6) blob([1, 1, 1], [flash[1], flash[2], 0.4], 4);
@@ -655,6 +760,7 @@ function scene(VP, e, tcp, carried, s, shell) {
 // Each camera renders the whole machine from its CAD pose into a small target, then a lens/sensor pass (barrel
 // distortion, chromatic fringe, vignette, exposure curve, grain) writes the picture. The pictures are not shown on
 // this page: they only feed the camera URLs (print centre), and are only rendered while somebody asks for them.
+const RENDER_ONLY = Q.get('renderer') === 'kameras';
 let CW = 1280, CH = 720, camFull = false; const CSS = 1.5;              // picture size; the scene is rendered larger and scaled down (smooth edges)
 let cams = [], camsWanted = false, camSlot = 0, camNext = 0, camMs = 8;
 const PCVS = `#version 300 es
@@ -728,18 +834,19 @@ function camRender(c, tcp, carried, s, tn, fm) {
   c.fr++;
 }
 function camUpload(c) {       // read the picture back and hand it to the service (one upload per camera at a time)
-  if (c.busy || performance.now() - c.up < 60) return;
+  if (c.busy || performance.now() - c.up < 30) return;
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPx);   // already top-down: the pass draws flipped
   camCtx.putImageData(new ImageData(camPx, CW, CH), 0, 0); c.up = performance.now(); c.busy = true;
-  camCanvas.toBlob(b => { if (!b) { c.busy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { c.busy = false; }); }, 'image/jpeg', 0.85);
+  camCanvas.toBlob(b => { if (!b) { c.busy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { c.busy = false; }); }, 'image/jpeg', 0.8);
 }
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
+  if (!RENDER_ONLY && last && last.headless_cams) return;  // Klipper mode: only the hidden camera renderer draws the pictures, this window keeps its frame rate
   // budget: one camera picture per slot; fewer slots when the page is slow or the playback fast
   const f = parseFloat($('fps').dataset.f || '60');
   const rate = clock.rate >= 50 ? 2 : 1, slow = f < 25 ? 4 : f < 40 ? 2 : 1;
   if (tn < camNext) return;
-  const c = cams[camSlot % cams.length]; if (c.busy || tn - c.up < 60) { camSlot++; return; }     // render only what can be uploaded now
+  const c = cams[camSlot % cams.length]; if (c.busy || tn - c.up < 30) { camSlot++; return; }     // render only what can be uploaded now
   camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
   const fm = last && last.faults && last.faults.cam && last.faults.cam[c.id];     // fault simulation: a frozen camera sends its old picture again
   if (fm !== 'freeze' || !c.fr) camRender(c, tcp, carried, s, tn, fm);
@@ -749,7 +856,7 @@ function cameraStep(tn, tcp, carried, s, W, H) {
 function frame(tn) {
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
   clockStep(dt); smStep(Math.min(dt, 0.1));
-  const s = tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
+  const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
   camStep(Math.min(dt, 0.1), tcp, s);
@@ -766,8 +873,7 @@ function frame(tn) {
   cameraStep(tn, tcp, carried, s, w, h);
   // text and bars, ten times a second
   if (tn - uiT > 100) { uiT = tn; ui(s, tcp, carried); }
-  drawScrub();
-  $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0';
+  if (!(last && last.follow)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
   fpsN++;
   if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT); $('fps').textContent = Math.round(f) + ' Bilder/s'; $('fps').dataset.f = f; fpsN = 0; fpsT = tn;
     slow = f < 28 ? slow + 1 : 0; if (slow > 3 && dprCap > 1) dprCap = 1; }
@@ -776,6 +882,7 @@ function frame(tn) {
 const toolNames = a => (a || []).map(i => 'T' + i).join(', ');
 function ui(s, tcp, carried) {
   toolTiles(carried);
+  if (last && last.follow) return followUi(tcp, carried);
   setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(s ? s.speed : 0, 0));
   const checking = last && last.job && last.job.state === 'prüft';
   let ph = ['Bereit', '--p-end'], text = 'Warte auf einen Druckauftrag aus dem Slicer', next = '';
@@ -808,13 +915,12 @@ startModel();
 function renderOnly() {
   const tn = performance.now(), dt = tPrev === null ? 0 : Math.min(0.5, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
   clockStep(dt);
-  const s = tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
+  const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
   if (last) cameraStep(tn, tcp, carried, s, 1, 1);
   setTimeout(renderOnly, 8);
 }
-const RENDER_ONLY = Q.get('renderer') === 'kameras';
 if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
 poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
 </script>

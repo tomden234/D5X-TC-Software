@@ -590,8 +590,8 @@ def _md_to_html(md: str) -> str:
 # computed from the 6 mm lens; K3: Arducam B0201, 120 deg diagonal is about 100 deg horizontal; K1 is cropped to 80 deg
 # so that the bed is not lost in the wide angle (Tom, 05.12.2026).
 CAMERA_DEFAULTS = {
-    "K1": {"role": "Übersicht Bett und Docks", "pos": [150.0, 308.0, 1012.0], "target": [0.0, -60.0, 150.0], "hfov": 80.0, "k": 0.20},
-    "K2": {"role": "Docks und Reinigung", "pos": [220.0, 261.0, 638.0], "target": [-40.0, -285.0, 20.0], "hfov": 50.0, "k": 0.04},
+    "K1": {"role": "Übersicht Bett und Docks", "pos": [0.0, 120.0, 1100.0], "target": [0.0, -120.0, 300.0], "hfov": 100.0, "k": 0.20},
+    "K2": {"role": "Docks und Reinigung", "pos": [-120.0, 304.0, 300.0], "target": [40.0, -240.0, 330.0], "hfov": 75.0, "k": 0.04},
     "K3": {"role": "erste Schicht", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
 }
 

@@ -1,7 +1,7 @@
 {
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
-  "machine": "D5X-TC",
+  "machine": "DTC",
   "cad_revision": "v15, Stand 04.12.2026: Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, Rahmen 809 x 1313 x 1633 mm",
   "units": {
     "length": "mm",
@@ -299,7 +299,7 @@
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "D5X-TC_v15_Vollversion_Stand_0412/STEP",
+    "step_dir": "04_CAD/D5X-TC_v15_Vollversion_Stand_0412/STEP",
     "reference_pose": {
       "tcp": [
         0.0,
@@ -463,7 +463,7 @@
   ],
   "inputs": {
     "bom": {
-      "file": "D5X-TC_v15_Vollversion_Stand_0412/D5X-TC_v15_Stueckliste.xlsx"
+      "file": "04_CAD/D5X-TC_v15_Vollversion_Stand_0412/D5X-TC_v15_Stueckliste.xlsx"
     }
   },
   "towers_center": [
@@ -528,32 +528,32 @@
     {
       "name": "K1",
       "position": [
-        150.0,
-        308.0,
-        1012.0
+        0.0,
+        120.0,
+        1100.0
       ],
       "target": [
         0.0,
-        -60.0,
-        150.0
+        -120.0,
+        300.0
       ],
-      "hfov_deg": 80.0,
+      "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks"
     },
     {
       "name": "K2",
       "position": [
-        220.0,
-        261.0,
-        638.0
+        -120.0,
+        304.0,
+        300.0
       ],
       "target": [
-        -40.0,
-        -285.0,
-        20.0
+        40.0,
+        -240.0,
+        330.0
       ],
-      "hfov_deg": 50.0,
+      "hfov_deg": 75.0,
       "lens": "Arducam B0200 + LN003 6 mm",
       "role": "docks and cleaning station"
     },
