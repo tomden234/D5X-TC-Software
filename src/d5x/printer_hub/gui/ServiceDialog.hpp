@@ -26,6 +26,8 @@ public:
 
 private:
     void       start_service();
+    // Themed page while the service starts or is not running (no white web view in dark mode).
+    static wxString placeholder_page(bool dark, const wxString &text, const wxString &url);
     wxString   m_module, m_url;
     int        m_port;
     wxWebView *m_web{nullptr};

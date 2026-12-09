@@ -34,16 +34,39 @@ ServiceDialog::ServiceDialog(wxWindow *parent, const wxString &title, const wxSt
     bar->Add(ext, 0, wxRIGHT, 12);
     bar->Add(new wxStaticText(this, wxID_ANY, m_url), 0, wxALIGN_CENTER_VERTICAL);
     root->Add(bar, 0, wxALL, 8);
-    m_web = WebView::CreateWebView(this, m_url);
-    if (m_web != nullptr)
+    // 1.1 (12-09) "weißer Dialog": the web view used to start on a white page while the service was still coming up,
+    // and the dialog itself was never given Orca's dark colours. Now: themed placeholder page first, then the service.
+    m_web = WebView::CreateWebView(this, wxString());
+    if (m_web != nullptr) {
+        const bool dark = GUI::wxGetApp().dark_mode();
+        m_web->SetBackgroundColour(dark ? wxColour(0x2D, 0x2D, 0x31) : wxColour(0xFA, 0xFB, 0xFA));
+        m_web->SetPage(placeholder_page(dark, tr("Waiting for the service ..."), m_url), wxString());
         root->Add(m_web, 1, wxEXPAND);
+        CallAfter([this]() { if (m_web) m_web->LoadURL(m_url); });
+        // A service that is not running yet: the error page of the web view would be white again.
+        m_web->Bind(wxEVT_WEBVIEW_ERROR, [this](wxWebViewEvent &) {
+            if (m_web)
+                m_web->SetPage(placeholder_page(GUI::wxGetApp().dark_mode(), tr("The service is not running. Start it with \"Start service\"."), m_url),
+                               wxString());
+        });
+    }
     SetSizer(root);
     SetSize(FromDIP(wxSize(1280, 860)));
+    GUI::wxGetApp().UpdateDlgDarkUI(this);
     CentreOnParent();
     start->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start_service(); });
     load->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { if (m_web) m_web->LoadURL(m_url); });
     ext->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { wxLaunchDefaultBrowser(m_url); });
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &) { Destroy(); });
+}
+
+wxString ServiceDialog::placeholder_page(bool dark, const wxString &text, const wxString &url)
+{
+    const char *bg = dark ? "#2D2D31" : "#FAFBFA", *fg = dark ? "#E6E8E8" : "#1D2122", *ac = "#0F6E78";
+    return wxString::Format("<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%%;background:%s;color:%s;"
+                            "font:15px 'Segoe UI',sans-serif}div{display:flex;height:100%%;align-items:center;justify-content:center;"
+                            "flex-direction:column;gap:8px}small{color:%s}</style></head><body><div><b>%s</b><small>%s</small></div></body></html>",
+                            bg, fg, ac, text, url);
 }
 
 void ServiceDialog::start_service()

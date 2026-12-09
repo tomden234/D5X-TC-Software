@@ -142,6 +142,7 @@ ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
     fill_tools();
     fill_sources();
     recompute();
+    GUI::wxGetApp().UpdateDlgDarkUI(this); // 1.1 (12-09): buttons and lists follow the theme as well
 }
 
 ColorToolsDialog::~ColorToolsDialog()

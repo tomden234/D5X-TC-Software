@@ -4,6 +4,7 @@
 #include "HubText.hpp"
 
 #include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 
 #include <boost/filesystem.hpp>
 
@@ -142,6 +143,7 @@ AnteachDialog::AnteachDialog(wxWindow *parent, std::shared_ptr<HubConnection> co
     });
     SetSize(FromDIP(wxSize(1320, 820)));
     SetMinSize(FromDIP(wxSize(1000, 640)));
+    GUI::wxGetApp().UpdateDlgDarkUI(this); // 1.1 (12-09): no white dialog in dark mode
     CentreOnParent();
     show_step(std::max(0, std::min(int(S_COUNT) - 1, start_step)));
 }

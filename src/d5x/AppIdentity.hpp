@@ -22,7 +22,7 @@ inline constexpr char DATA_DIR_NAME[] = "D5XSlicer";
 
 // Name in the title bar of the main window (AP3). Preliminary as well, change it here and in
 // src/d5x/theme/platform/D5XSlicer.rc.in and the logo files in resources/d5x/images.
-inline constexpr char DISPLAY_NAME[] = "D5XSlicer";
+inline constexpr char DISPLAY_NAME[] = "DTC (5X)";
 
 } // namespace D5X
 } // namespace Slic3r
