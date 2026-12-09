@@ -143,9 +143,15 @@ async function readStream(c, f) {
     }
   } catch (x) {
     if (f.abort.signal.aborted) return;
-    $$(`img[data-cam="${CSS.escape(c.id)}"]`).forEach(i => i.src = c.stream_url);       // other address without permission: plain stream
+    // other address without permission, or the camera service restarted: plain stream, and try the counted way again later
+    // (before, a restart of the camera service left the pictures black until the page was reloaded)
+    const bust = c.stream_url + (c.stream_url.includes('?') ? '&' : '?') + 't=' + Date.now();
+    $$(`img[data-cam="${CSS.escape(c.id)}"]`).forEach(i => { if (!f.plain || !i.naturalWidth) i.src = bust; });
+    f.plain = true;
+    setTimeout(() => { if (feeds.get(c.id) === f) readStream(c, f); }, 3000);
     return;
   }
+  f.plain = false;
   setTimeout(() => { if (feeds.get(c.id) === f) readStream(c, f); }, 1500);
 }
 setInterval(() => {
