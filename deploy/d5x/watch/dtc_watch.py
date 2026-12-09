@@ -326,6 +326,17 @@ def instant_server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            if self.path.startswith("/abort"):
+                try:
+                    out = klippy_call("d5x/abort", {}, timeout=3)
+                    code, body = 200, json.dumps(out.get("result", out))
+                except Exception as e:
+                    code, body = 500, json.dumps({"error": str(e)})
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body.encode())
+                return
             if self.path.startswith("/d5x/cameras"):
                 out = self.camera_stub()
                 self.send_response(200 if out else 404)

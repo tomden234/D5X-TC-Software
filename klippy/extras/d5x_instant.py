@@ -6,6 +6,7 @@
 
 
 import json
+import logging
 import math
 import os
 
@@ -34,6 +35,7 @@ class D5XInstant:
         webhooks = self.printer.lookup_object("webhooks")
         webhooks.register_endpoint("d5x/pin", self._handle_pin)
         webhooks.register_endpoint("d5x/pose", self._handle_pose)
+        webhooks.register_endpoint("d5x/abort", self._handle_abort)
 
     def _handle_pin(self, web_request):
         name = web_request.get_str("name")
@@ -47,6 +49,23 @@ class D5XInstant:
         obj.gcrq.send_async_request(value)
         obj.last_value = value
         web_request.send({"name": name, "value": value})
+
+    def _handle_abort(self, web_request):
+        """Stop in any phase. A running macro (heating, homing, calibration) holds the G-code lock, so a normal
+        CANCEL_PRINT waits behind it. This does not: heaters off at once, then a host restart that drops the
+        running job and every wait. The head stays where it is; the next homing starts from the saved position."""
+        printer = self.printer
+        off = []
+        try:
+            heaters = printer.lookup_object("heaters")
+            for name, heater in heaters.heaters.items():
+                heater.set_temp(0.)
+                off.append(name)
+        except Exception:
+            logging.exception("d5x abort: heaters")
+        web_request.send({"heaters_off": off, "restart": True})
+        reactor = printer.get_reactor()
+        reactor.register_callback(lambda e: printer.request_exit("restart"), reactor.monotonic() + 0.3)
 
     def _handle_pose(self, web_request):
         """Head position from where the motors really are right now (step history), so single tower

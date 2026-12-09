@@ -238,7 +238,11 @@ const MACROS = [['Kalibrieren', 'DX_CALIBRATE'], ['Selbsttest', 'DX_SELFTEST'], 
 const macroButtons = () => MACROS.map(([n, g]) => `<button data-macro="${g}" data-label="${n}">${T(n)}</button>`).join('') + '<button data-macro="G28" data-label="Nullpunkt">⌂ G28</button>';
 async function job(what) {
   if (what === 'cancel' && S.askStop && !await ask('Druck abbrechen?', 'Der laufende Druck wird beendet.', 'Stopp')) return;
-  run(post('printer/print/' + what), what === 'pause' ? 'Pause angefordert' : '');
+  if (what !== 'cancel') return run(post('printer/print/' + what), what === 'pause' ? 'Pause angefordert' : '');
+  // A running start macro holds the G-code lock, so a stop waits behind it: after 6 s restart Klipper (heaters off, job ends, Home works again).
+  const t = new AbortController(), timer = setTimeout(() => t.abort(), 6000);
+  try { await api('printer/print/cancel', {method: 'POST', signal: t.signal}); clearTimeout(timer); toast('Druck abgebrochen'); }
+  catch (e) { clearTimeout(timer); toast('Stopp hängt: Notstopp, Klipper startet neu (etwa 20 s)', true); run(post('printer/restart'), 'Klipper startet neu'); }
 }
 async function startPrint(file) {
   if (printing()) return toast('Es läuft schon ein Druck', true);
@@ -416,7 +420,7 @@ const PAGES = {
     main.innerHTML = card(T('Statistik'), '<div class="stats" id="stats"></div>') + `<div class="cols" style="margin-top:12px"><div class="col">${card('Druckstunden je Tag (14 Tage)', '<div class="chart" id="chart"></div>')}</div><div class="col" style="flex:1.5">${card(T('Letzte Drucke'), '<div class="scroll" id="hist">lädt …</div>')}</div></div>`;
     try {
       const [tot, list, db] = await Promise.all([api('server/history/totals'), api('server/history/list?limit=100&order=desc'), api('server/database/item?namespace=dtc').catch(() => ({}))]);
-      const t = tot.job_totals, jobs = list.jobs, done = jobs.filter(j => j.status === 'completed').length, ended = jobs.filter(j => j.status !== 'in_progress').length;
+      const t = tot.job_totals, jobs = list.jobs, done = jobs.filter(j => j.status === 'completed').length, ended = jobs.filter(j => j.status !== 'in_progress' && (j.status === 'completed' || j.print_duration >= 60)).length;   // jobs stopped within a minute are start-ups that never printed, not failed prints
       $('#stats').innerHTML = [[t.total_jobs | 0, 'Drucke'], [ended ? Math.round(done / ended * 100) + ' %' : '–', 'erfolgreich'], [dur(t.total_print_time), 'Druckzeit'], [(t.total_filament_used / 1000).toFixed(1) + ' m', 'Filament']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('');
       const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return d; });
       const hours = days.map(d => jobs.filter(j => new Date(j.start_time * 1000).toDateString() === d.toDateString()).reduce((a, j) => a + j.print_duration / 3600, 0));
