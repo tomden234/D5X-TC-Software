@@ -526,7 +526,10 @@ function followUi(tcp, carried) {
   const L = last, run = L.state === 'printing';
   const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')';
-  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); setText('stepnext', carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer');
+  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer'];
+  for (const [nm, lab] of [['extruder', 'Düse'], ['heater_bed', 'Bett']]) { const h = tp.find(x => x.name === nm); if (h) det.push(lab + ' ' + f1(h.temperature) + (h.target ? '/' + f1(h.target) : '')); }
+  if (L.tcp) det.push('X ' + fmt(L.tcp[0], 1) + ' Y ' + fmt(L.tcp[1], 1) + ' Z ' + fmt(L.tcp[2], 1));
+  det.push(fmt(L.speed || 0, 0) + ' mm/s'); setText('stepnext', det.join(' · '));
   setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(L.speed || 0, 0));
   setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
   setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
