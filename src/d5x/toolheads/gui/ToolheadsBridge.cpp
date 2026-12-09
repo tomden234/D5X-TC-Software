@@ -1,10 +1,12 @@
-// D5XSlicer (DTC) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
+// D5XSlicer (DTC (5X)) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsBridge.hpp"
 #include "SpoolBooking.hpp"
 
 #include "d5x/color/PaintingBridge.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
+#include "d5x/printer_hub/HttpTransport.hpp"
+#include "d5x/printer_hub/MoonrakerClient.hpp"
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
@@ -380,7 +382,7 @@ json ToolheadsBridge::state()
     s["dark"]    = GUI::GUI_App::dark_mode();
     s["printer"] = {{"name", printer.name},
                     {"dirty", bundle().printers.current_is_dirty()},
-                    {"d5x", printer_model() == "DTC"},
+                    {"d5x", printer_model() == "DTC (5X)"},
                     {"toolCount", tools}};
 
     const auto nozzle_types = vector_entries(printer_config(), "nozzle_type");
@@ -536,6 +538,8 @@ void ToolheadsBridge::handle(const json &m)
         else if (cmd == "swap")
             swap_tools(m.at("a").get<int>(), m.at("b").get<int>(), m.value("filament", true), m.value("nozzle", true),
                        m.value("keep", true));
+        else if (cmd == "swap_docks")
+            swap_printer_docks(m.at("a").get<int>(), m.at("b").get<int>());
         else if (cmd == "set_role")
             set_role(m.at("key").get<std::string>(), tool);
         else if (cmd == "set_option")
@@ -639,6 +643,35 @@ void ToolheadsBridge::set_nozzle_type(int tool, const std::string &type)
     DynamicPrintConfig changes;
     set_entry(changes, "nozzle_type", size_t(tool), type);
     apply_printer_settings(changes);
+}
+
+void ToolheadsBridge::swap_printer_docks(int a, int b)
+{
+    if (a == b || !valid_tool(a) || !valid_tool(b))
+        return;
+    std::string url, key;
+    if (GUI::wxGetApp().preset_bundle != nullptr) {
+        const DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+        if (cfg.has("print_host"))
+            url = cfg.opt_string("print_host");
+        if (cfg.has("printhost_apikey"))
+            key = cfg.opt_string("printhost_apikey");
+    }
+    if (url.empty())
+        return notify("dock_no_printer", "warn");
+    if (url.find("://") == std::string::npos)
+        url = "http://" + url;
+    hub::Timeouts to;
+    to.connect = std::chrono::seconds(2);
+    to.request = std::chrono::seconds(4);
+    to.gcode   = std::chrono::seconds(15);
+    hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{url, key}, to);
+    // CONFIRM=1: the page asked the person first; the printer refuses while printing or when the head carries one of the tools.
+    const auto r = client.gcode("DX_SWAP_DOCKS A=" + std::to_string(a) + " B=" + std::to_string(b) + " CONFIRM=1");
+    if (r.ok)
+        notify("dock_swapped", "info", {{"a", a}, {"b", b}});
+    else
+        notify("dock_swap_failed", "error", {{"a", a}, {"b", b}, {"detail", r.message}});
 }
 
 void ToolheadsBridge::swap_tools(int a, int b, bool filament, bool nozzle, bool keep_print)

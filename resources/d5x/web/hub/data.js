@@ -296,7 +296,18 @@
   };
   D.cancelPrint = function () {
     return D.act({ title: "Druck abbrechen?", text: "Der laufende Auftrag „" + (D.filename() || "?") + "“ wird beendet. Er kann nicht fortgesetzt werden.", ok: "Druck abbrechen", danger: true,
-      lock: function () { return D.offline() || (D.printing() ? null : "Es läuft kein Druck"); }, run: function () { return D.post("/printer/print/cancel", undefined, "Druck abgebrochen"); } });
+      lock: function () { return D.offline() || (D.printing() ? null : "Es läuft kein Druck"); }, run: function () {
+        // A running start macro (heating, homing, calibration) holds Klipper's G-code lock, so the stop waits behind it.
+        // After 6 s the host is restarted instead: heaters go off, the job ends, the head stays where it is, homing works again.
+        return H.request("POST", "/printer/print/cancel", undefined, 6000).then(function (r) {
+          if (r.ok) { H.toast("Druck abgebrochen", "ok"); tasks.query.last = 0; tasks.live.last = 0; return true; }
+          H.toast("Der Drucker steckt in einem Schritt fest. Notstopp: Klipper startet neu, Heizungen gehen aus.", "error");
+          return H.request("POST", "/printer/restart", undefined, 8000).then(function (a) {
+            H.toast(a.ok ? "Klipper startet neu (etwa 20 s). Danach geht Home wieder." : "Nicht ausgeführt: " + a.error, a.ok ? "ok" : "error");
+            tasks.query.last = 0; tasks.live.last = 0; return a.ok;
+          });
+        });
+      } });
   };
   D.startPrint = function (filename) {
     return D.act({ title: "Druck starten?", text: "Datei auf dem Drucker: " + filename + "\nDer Drucker heizt und fährt. Das Druckbett muss frei sein.", ok: "Drucken",

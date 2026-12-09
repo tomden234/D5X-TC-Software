@@ -347,8 +347,8 @@ td:first-child{overflow-wrap:anywhere}
       var what = ui.swapFilament && ui.swapNozzle ? "Filament, Spule und Werkzeugkopf" : ui.swapFilament ? "Filament und Spule" : "den Werkzeugkopf (Düse)";
       ask("T" + ui.swapA + " und T" + ui.swapB + " tauschen?",
         "Getauscht wird " + what + "." + (ui.swapFilament && ui.swapKeep ? " Objekte, Teile, Bemalung und Zwecke werden mit umnummeriert, der Druck sieht danach gleich aus." : "") +
-        " Rückgängig: einfach noch einmal tauschen.",
-        function () { send("swap", { a: ui.swapA, b: ui.swapB, filament: ui.swapFilament, nozzle: ui.swapNozzle, keep: ui.swapKeep }); });
+        " Der Drucker bekommt die neue Dock-Belegung, wenn der Kopf getauscht wird: bitte nur bestätigen, wenn die Köpfe wirklich von Hand getauscht wurden oder gleich getauscht werden. Rückgängig: einfach noch einmal tauschen.",
+        function () { send("swap", { a: ui.swapA, b: ui.swapB, filament: ui.swapFilament, nozzle: ui.swapNozzle, keep: ui.swapKeep }); if (ui.swapNozzle) send("swap_docks", { a: ui.swapA, b: ui.swapB }); });
     }, opts.length < 2 || ui.swapA === ui.swapB || (!ui.swapFilament && !ui.swapNozzle));
     return el("div", { class: "card", style: "margin-top:12px" },
       el("h3", { text: "Zwei Werkzeuge tauschen" }),
@@ -450,8 +450,8 @@ td:first-child{overflow-wrap:anywhere}
         e.preventDefault(); slot.classList.remove("over");
         var a = ui.drag; ui.drag = undefined;
         if (a === undefined || a === t.index) return;
-        ask("T" + a + " und T" + t.index + " tauschen?", "Die beiden Köpfe tauschen Filament, Spule und Düse. Objekte, Teile und Bemalung werden mit umnummeriert, der Druck sieht danach gleich aus. Rückgängig: noch einmal tauschen.",
-          function () { send("swap", { a: a, b: t.index, filament: true, nozzle: true, keep: true }); });
+        ask("T" + a + " und T" + t.index + " tauschen?", "Die beiden Köpfe tauschen Filament, Spule und Düse. Objekte, Teile und Bemalung werden mit umnummeriert, der Druck sieht danach gleich aus. Der Drucker bekommt die neue Dock-Belegung: nur bestätigen, wenn die Köpfe wirklich von Hand getauscht wurden oder gleich getauscht werden. Rückgängig: noch einmal tauschen.",
+          function () { send("swap", { a: a, b: t.index, filament: true, nozzle: true, keep: true }); send("swap_docks", { a: a, b: t.index }); });
       });
       slot.addEventListener("dragend", function () { ui.drag = undefined; });
       box.appendChild(slot);
@@ -694,6 +694,9 @@ td:first-child{overflow-wrap:anywhere}
   var MESSAGES = {
     nozzle_set: function (a) { return "T" + a.tool + ": Düse " + fmt(a.diameter) + " mm eingestellt."; },
     swapped: function (a) { return "T" + a.a + " und T" + a.b + " getauscht."; },
+    dock_swapped: function (a) { return "T" + a.a + " und T" + a.b + " getauscht, auch im Drucker (Dock-Belegung)."; },
+    dock_swap_failed: function (a) { return "Im Slicer getauscht, aber der Drucker hat die Dock-Belegung nicht übernommen: " + (a.detail || "keine Antwort") + " Die Köpfe nicht im Drucker tauschen, bevor das geklärt ist."; },
+    dock_no_printer: function () { return "Im Slicer getauscht. Kein Drucker eingetragen, die Dock-Belegung im Drucker bleibt unverändert."; },
     applied: function (a) { return a.count === 1 ? "Vorschlag übernommen." : a.count + " Vorschläge übernommen."; },
     booked: function () { return "Verbrauch abgebucht."; },
     booking_undone: function () { return "Buchung zurückgenommen."; },
