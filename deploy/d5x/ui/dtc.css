@@ -54,7 +54,7 @@ tr.pick{cursor:pointer}tr.pick:hover,tr.sel{background:var(--p2)}
 .cam .tag,.cam .det{position:absolute;bottom:6px;background:#000a;color:#fff;font-size:12px;padding:1px 7px;border-radius:6px}
 .cam .tag{right:6px}.cam .det{left:6px}
 .camgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.camgrid.main{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+.camgrid.main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
 .camgrid.main>:first-child{grid-row:span 3}
 canvas.graph{width:100%;height:150px;display:block}
 .console{font-family:Consolas,monospace;font-size:13px;height:52vh;overflow:auto;background:var(--bg);border:1px solid var(--ln);border-radius:var(--brad);padding:8px;white-space:pre-wrap;word-break:break-word}
