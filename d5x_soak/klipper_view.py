@@ -30,7 +30,7 @@ from .phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
-OBJECTS = ("webhooks", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "d5x_kinematics",
+OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "d5x_kinematics",
            "save_variables", "extruder", "heater_bed", "heater_generic chamber", "output_pin light_chamber")
 
 
@@ -85,15 +85,25 @@ GERMAN = [
     (r"D5X calibration: bed mesh measured", "Bett-Mesh gemessen und gespeichert"),
     (r"D5X calibration finished", "Kalibrieren fertig"),
     (r"D5X tool T(\d) active", "Werkzeug T{0} aufgenommen"),
+    (r"D5X start (\d)/(\d): (.*)", "Schritt {0}/{1}: {2}"),
+    (r"D5X start fertig: (.*)", "Start fertig: {0}"),
 ]
+
+
+UMLAUT = (("Tuerme", "Türme"), ("faehrt", "fährt"), ("Duese", "Düse"), ("Hoehe", "Höhe"), ("zurueck", "zurück"))
 
 
 def german(msg):
     for pat, rep in GERMAN:
         m = re.search(pat, msg)
         if m:
-            return rep.format(*[str(int(round(float(g)))) if re.fullmatch(r"-?[\d.]+", g) else g for g in m.groups()])
-    return re.sub(r"^D5X:? ?", "", msg)[:110]
+            msg = rep.format(*[str(int(round(float(g)))) if re.fullmatch(r"-?[\d.]+", g) else g for g in m.groups()])
+            break
+    else:
+        msg = re.sub(r"^D5X:? ?", "", msg)[:110]
+    for a, b in UMLAUT:
+        msg = msg.replace(a, b)
+    return re.sub(r"(\d) C\b", r"\1 °C", msg)
 
 
 class Klipper:
@@ -334,17 +344,29 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if state == "paused":
             phase, activity = "Pause", "Druck ist pausiert"
         elif state == "printing" and used < 1.0:
+            # the start macro says each step (D5X start n/7); the facts next to it come from Klipper's state,
+            # so the line never claims what has already happened
             phase = "Vorbereitung"
-            activity = heat_txt or ("Kalibriert und holt das Werkzeug" if moving else
-                                    "Wartet auf Temperatur oder bereitet vor (Start-Makro läuft)")
-            if not heat_txt:
-                try:
-                    msgs = json.loads(klipper.get("/server/gcode_store?count=40"))["result"]["gcode_store"]
-                    last = [m for m in msgs if re.match(r"(echo: |// )D5X", m["message"]) and "POSE_CHECK" not in m["message"] and time.time() - m["time"] < 60]
-                    if last:
-                        activity = german(re.sub(r"^(echo: |// )", "", last[-1]["message"]).splitlines()[0])
-                except (OSError, ValueError, KeyError):
-                    pass
+            parts, step = [], ""
+            try:
+                msgs = json.loads(klipper.get("/server/gcode_store?count=60"))["result"]["gcode_store"]
+                start = [m for m in msgs if "D5X start" in m["message"]]
+                if start:
+                    step = german(re.sub(r"^(echo: |// )", "", start[-1]["message"]).splitlines()[0])
+                    since = start[-1]["time"]
+                    other = [m for m in msgs if m["time"] > since and re.match(r"(echo: |// )(D5X|probe at)", m["message"])
+                             and "D5X start" not in m["message"] and "POSE_CHECK" not in m["message"]]
+                    if other and time.time() - other[-1]["time"] < 20:
+                        step += " · " + german(re.sub(r"^(echo: |// )", "", other[-1]["message"]).splitlines()[0])
+            except (OSError, ValueError, KeyError):
+                pass
+            parts.append(step or ("Start-Makro läuft" + (", Kopf fährt" if moving else "")))
+            if heat_txt:
+                parts.append(heat_txt)
+            parts.append("Kopf trägt T%d" % tool if tool >= 0 else "Kopf leer")
+            if "xyz" not in ((st.get("toolhead") or {}).get("homed_axes") or "xyz"):
+                parts.append("Position noch nicht referenziert")
+            activity = " · ".join(parts)
         elif state == "printing":
             phase = "Drucken"
             activity = (("Wartet: " + heat_txt) if heat_txt else
