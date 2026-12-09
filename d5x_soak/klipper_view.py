@@ -450,7 +450,16 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if what in ("pause", "cancel"):
             heat_skip()
         try:
-            klipper.post("/printer/print/" + what)
+            if what == "cancel":
+                # A macro that is running (heating, homing, calibration) holds Klipper's G-code lock and the stop waits behind
+                # it. After 8 s the host is restarted instead: heaters off, job ended, the head stays, Home works again.
+                try:
+                    urllib.request.urlopen(urllib.request.Request(klipper.url + "/printer/print/cancel", method="POST", data=b""), timeout=8).read()
+                except (OSError, TimeoutError):
+                    threading.Thread(target=lambda: klipper.post("/printer/restart"), daemon=True).start()   # answers only when Klipper is back
+                    return {"ok": True, "restart": True}
+            else:
+                klipper.post("/printer/print/" + what)
         except OSError as e:
             raise HTTPException(502, str(e))
         return {"ok": True}
