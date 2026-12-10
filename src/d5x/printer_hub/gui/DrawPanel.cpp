@@ -6,6 +6,7 @@
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/Notebook.hpp"
 #include "slic3r/GUI/Widgets/WebView.hpp"
 #include "slic3r/Utils/Http.hpp"
@@ -15,11 +16,14 @@
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
 #include <wx/filedlg.h>
+#include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/weakref.h>
 #include <wx/webview.h>
 #include <algorithm>
+#include <cmath>
+#include <sstream>
 
 namespace Slic3r {
 namespace D5X {
@@ -119,6 +123,8 @@ void DrawPanel::handle(const std::string &text)
         fetch_cameras();
     else if (cmd == "save" && msg.contains("gcode") && msg["gcode"].is_string())
         save(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
+    else if (cmd == "send" && msg.contains("gcode") && msg["gcode"].is_string())
+        send(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
 }
 
 void DrawPanel::save(const std::string &name, const std::string &gcode)
@@ -139,6 +145,118 @@ void DrawPanel::save(const std::string &name, const std::string &gcode)
         return;
     }
     toast(tr("G-code saved") + ": " + wxString::FromUTF8(boost::filesystem::path(path).filename().string()));
+}
+
+// upload the pen G-code to the selected printer (Moonraker) and start it; Klipper fetches T9 and draws, the twin shows it
+void DrawPanel::send(const std::string &name, const std::string &gcode)
+{
+    std::string file = boost::filesystem::path(name).filename().string();
+    if (file.empty() || file == "." || file == "..")
+        file = "zeichnung.gcode";
+    std::string url, key, twin;
+    HubConnection::address_from_app(url, key, twin);
+    if (url.empty()) {
+        toast(tr("No printer address is set."));
+        return;
+    }
+    if (url.find("://") == std::string::npos)
+        url = "http://" + url;
+    const std::string base = Slic3r::D5X::hub::url_origin(url);
+    if (base.empty()) {
+        toast(tr("The printer address is invalid."));
+        return;
+    }
+    if (m_busy.exchange(true)) {
+        toast(tr("Please wait, the printer is still busy."));
+        return;
+    }
+    // same look as the other themed dialogs of the slicer: printer, file, tool, estimated time
+    long seconds = 0;
+    {
+        double x = 0, y = 0, f = 3000, t = 0;
+        std::istringstream in(gcode);
+        std::string        line;
+        while (std::getline(in, line)) {
+            if (line.size() < 3 || line[0] != 'G' || (line[1] != '0' && line[1] != '1') || line[2] != ' ')
+                continue;
+            double nx = x, ny = y;
+            std::istringstream words(line);
+            std::string        w;
+            while (words >> w) {
+                if (w.size() < 2)
+                    continue;
+                const double v = std::atof(w.c_str() + 1);
+                if (w[0] == 'X') nx = v;
+                else if (w[0] == 'Y') ny = v;
+                else if (w[0] == 'F' && v > 0) f = v;
+            }
+            t += std::hypot(nx - x, ny - y) / (f / 60.);
+            x = nx;
+            y = ny;
+        }
+        seconds = long(t + 0.5);
+    }
+    const wxString duration = seconds >= 3600 ? wxString::Format("%ld h %ld min", seconds / 3600, (seconds % 3600) / 60) :
+                              seconds >= 60   ? wxString::Format("%ld min", (seconds + 30) / 60) :
+                                                wxString::Format("%ld s", seconds);
+    const wxString question = tr("Printer") + ": DTC (5X)\n" + tr("File") + ": " + wxString::FromUTF8(file) + "\n" + tr("Tool") + ": " +
+                              tr("Pen (T9)") + "\n" + tr("Estimated time") + ": " + tr("about") + " " + duration + "\n" + tr("Address") + ": " +
+                              wxString::FromUTF8(base) + "\n\n" + tr("The printer fetches the pen (T9) and draws.");
+    {
+        GUI::MessageDialog dlg(this, question, tr("Send the drawing to the printer and start it?"), wxYES_NO | wxICON_QUESTION);
+        dlg.SetButtonLabel(wxID_YES, tr("Start drawing"));
+        dlg.SetButtonLabel(wxID_NO, tr("Cancel"));
+        if (dlg.ShowModal() != wxID_YES) {
+            m_busy = false;
+            return;
+        }
+    }
+    boost::system::error_code ec;
+    const auto tmp = boost::filesystem::temp_directory_path(ec) / ("d5x_draw_" + file);
+    {
+        boost::nowide::ofstream out(tmp.string(), std::ios::binary);
+        out << gcode;
+        out.close();
+        if (!out) {
+            toast(tr("The G-code could not be saved."));
+            m_busy = false;
+            return;
+        }
+    }
+    if (m_job.joinable())
+        m_job.join();
+    wxWeakRef<wxWindow> self(this);
+    m_job = std::thread([self, this, base, key, file, tmp]() {
+        unsigned    status = 0;
+        std::string body;
+        try {
+            auto http = Slic3r::Http::post(base + "/server/files/upload");
+            if (!key.empty())
+                http.header("X-Api-Key", key);
+            http.form_add("root", "gcodes")
+                .form_add("print", "true")
+                .form_add_file("file", tmp, file)
+                .timeout_connect(3)
+                .timeout_max(60)
+                .on_complete([&](std::string b, unsigned s) { body = std::move(b); status = s; })
+                .on_error([&](std::string b, std::string e, unsigned s) { body = e.empty() ? std::move(b) : std::move(e); status = s; })
+                .perform_sync();
+        } catch (const std::exception &e) {
+            body = e.what();
+        }
+        boost::system::error_code ec2;
+        boost::filesystem::remove(tmp, ec2);
+        GUI::wxGetApp().CallAfter([self, this, status, body, file] {
+            if (!self)
+                return;
+            if (status >= 200 && status < 300)
+                toast(tr("Sent and started") + ": " + wxString::FromUTF8(file));
+            else
+                toast(tr("The printer did not accept the drawing") + (status ? " (" + wxString::Format("%u", status) + ")" : wxString()) +
+                      (body.empty() ? wxString() : ": " + wxString::FromUTF8(body.substr(0, 160))));
+            m_busy = false;
+        });
+    });
 }
 
 namespace {
@@ -257,7 +375,7 @@ void add_draw_tab(::Notebook *book)
 {
     if (book == nullptr)
         return;
-    book->InsertPage(book->PositionAfter({"d5x_printer_hub", "monitor_web", "monitor", "preview"}), DrawPanel::TAB_ID, new DrawPanel(book),
+    book->InsertPage(book->PositionAfter({"monitor_web", "monitor", "preview"}), DrawPanel::TAB_ID, new DrawPanel(book),
                      tr("Draw"), "d5x_tab_draw");
 }
 

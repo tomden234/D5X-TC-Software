@@ -182,6 +182,24 @@ namespace GUI {
 
 wxDEFINE_EVENT(EVT_SELECT_TAB, wxCommandEvent);
 wxDEFINE_EVENT(EVT_HTTP_ERROR, wxCommandEvent);
+
+#ifdef D5X_ENABLE
+// D5X: the tab bar is Prepare, Preview, Toolheads, Draw, Hub (Tom 2026-12-10): no Device, Device (Web), Multi-device, Project tab.
+static void d5x_trim_tabs(Notebook *book)
+{
+    if (book == nullptr)
+        return;
+    for (const char *id : {"monitor_web", "monitor", "multi_device", "project"}) {
+        const int i = book->FindPageByName(id);
+        if (i == wxNOT_FOUND)
+            continue;
+        if (wxWindow *page = book->GetPage(size_t(i)))
+            page->Show(false);
+        book->RemovePage(size_t(i));
+    }
+}
+#endif
+
 wxDEFINE_EVENT(EVT_USER_LOGIN, wxCommandEvent);
 wxDEFINE_EVENT(EVT_USER_LOGIN_HANDLE, wxCommandEvent);
 wxDEFINE_EVENT(EVT_CHECK_PRIVACY_VER, wxCommandEvent);
@@ -1275,7 +1293,7 @@ void MainFrame::update_layout()
 #endif
 #ifdef D5X_ENABLE
         // D5X: tab "Toolheads" right after Prepare (src/d5x/toolheads)
-        D5X::Toolheads::insert_toolheads_tab(m_tabpanel, prepare_pos + 1);
+        D5X::Toolheads::insert_toolheads_tab(m_tabpanel, prepare_pos + 2);
 #endif
         m_main_sizer->Add(m_tabpanel, 1, wxEXPAND | wxTOP, 0);
 
@@ -1671,9 +1689,9 @@ void MainFrame::init_tabpanel() {
     m_tabpanel->AddPage(TAB_ID_PROJECT, m_project_page, _L("Project"), "tab_auxiliary_active");
 #ifdef D5X_ENABLE
     // D5X: AP2 printer hub tab "Druckerzentrale", inserted after the Device tab (docs/d5x/UPSTREAM.md)
-    Slic3r::D5X::hub::gui::add_printer_hub_tab(m_tabpanel);
-    // D5X: tab "Zeichnen" (pen tool T9), right after the printer hub
+    // Draw first, the hub is inserted right behind it (order: Prepare, Preview, Toolheads, Draw, Hub)
     Slic3r::D5X::hub::gui::add_draw_tab(m_tabpanel);
+    Slic3r::D5X::hub::gui::add_printer_hub_tab(m_tabpanel);
 #endif
 
     // show_device() removes this tab for printers without the Bambu device tab, and the page
@@ -1681,6 +1699,9 @@ void MainFrame::init_tabpanel() {
     m_calibration_page = new LazyPage<CalibrationPanel>(m_tabpanel, TAB_ID_CALIBRATION, 30);
     m_lazy_pages.push_back(m_calibration_page);
     m_tabpanel->AddPage(TAB_ID_CALIBRATION, m_calibration_page, _L("Calibration"), "tab_calibration_active");
+#ifdef D5X_ENABLE
+    d5x_trim_tabs(m_tabpanel);
+#endif
 
     // Plugin pages are appended after the built-in tabs; their ids are namespaced
     // (plugin.<plugin_key>.<name>) so they can't collide with the built-in TAB_ID_* constants.
@@ -1703,6 +1724,9 @@ void MainFrame::init_tabpanel() {
 // SoftFever
 void MainFrame::show_device(bool should_use_native) {
     auto idx = -1;
+#ifdef D5X_ENABLE
+    struct D5XTrimOnExit { Notebook *book; ~D5XTrimOnExit() { d5x_trim_tabs(book); } } d5x_trim_on_exit{m_tabpanel};
+#endif
 
     const bool use_printer_agents = wxGetApp().app_config->get_bool("use_printer_agents");
 

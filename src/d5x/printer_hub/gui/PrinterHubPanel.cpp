@@ -766,7 +766,7 @@ void add_printer_hub_tab(::Notebook *book)
     g_book      = book;
     auto *panel = new PrinterHubPanel(book);
     // Right after Orca's Device tab (Mainsail web view for Klipper printers), like Bambu's "Device".
-    book->InsertPage(book->PositionAfter({"monitor_web", "monitor", "preview"}), PrinterHubPanel::TAB_ID, panel, tr("Printer hub"),
+    book->InsertPage(book->PositionAfter({"d5x_draw", "monitor_web", "monitor", "preview"}), PrinterHubPanel::TAB_ID, panel, tr("Printer hub"),
                      "d5x_tab_hub");
     // Screenshots/tests: D5X_PRINTER_HUB_SELECT=1 selects the tab after start, D5X_PRINTER_HUB_ANTEACH=<step> opens the assistant.
     if (const char *sel = std::getenv("D5X_PRINTER_HUB_SELECT"); sel != nullptr && *sel == '1') {
