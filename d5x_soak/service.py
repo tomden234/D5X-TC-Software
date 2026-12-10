@@ -32,7 +32,7 @@ def guard_local(request: Request):
 
 
 def create_app(cfg: dict, cfg_path: str | None = None) -> FastAPI:
-    app = FastAPI(title="D5X-TC Dauerlauf")
+    app = FastAPI(title="DTC (5X) Dauerlauf")
     st = Store(cfg["workdir"])
     page = Path(__file__).with_name("live.html")
 

@@ -547,7 +547,7 @@ class Hub:
             self.pr._heat()
             h = self.pr.heaters
             parts = [f"B:{h['heater_bed']['temperature']:.1f} /{h['heater_bed']['target']:.1f}"]
-            parts += [f"T{i}:{h[MockPrinter._tool_heater(i)]['temperature']:.1f} /{h[MockPrinter._tool_heater(i)]['target']:.1f}" for i in range(8)]
+            parts += [f"T{i}:{h[MockPrinter._tool_heater(i)]['temperature']:.1f} /{h[MockPrinter._tool_heater(i)]['target']:.1f}" for i in range(MockPrinter.N_TOOLS)]
         self.log("ok " + " ".join(parts))
 
     # fan, light, display

@@ -64,7 +64,7 @@ sim_trap = simulate(Reachability(kin), path, opts={"planner": "trapezoid", "dt":
 dres = run(kin, path, {"dt": 0.02}, dyn)
 log(f"dynamics {dres['violations']}")
 out_html = build_html(kin, sim, OUT / "vorschau_beispiel.html", dyn=dres, max_frames=400,
-                      title="D5X-TC Vorschau – Beispiel DT2")
+                      title="DTC Vorschau – Beispiel DT2")
 log(f"preview {out_html.stat().st_size / 1e6:.1f} MB")
 data["example"] = {"gcode": "examples/beispiel_dt2.gcode", "duration_klipper_s": sim["duration_s"],
                    "duration_trapezoid_s": sim_trap["duration_s"], "kinematic_violations": sim["violations"],

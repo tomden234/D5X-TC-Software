@@ -160,11 +160,12 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -175.0,
+        "x": -189.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
-      }
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      },
+      "role": "Stift (kein Filament, keine Heizung) - Annahme 10.12."
     },
     {
       "index": 1,
@@ -177,10 +178,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -125.0,
+        "x": -147.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -194,10 +195,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -75.0,
+        "x": -105.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -211,10 +212,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -25.0,
+        "x": -63.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -228,10 +229,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 25.0,
+        "x": -21.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -245,10 +246,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 75.0,
+        "x": 21.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -262,10 +263,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 125.0,
+        "x": 63.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
     },
     {
@@ -279,20 +280,57 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 175.0,
+        "x": 105.0,
         "y": -281.5,
         "z_tip": 520.0,
-        "source": "CAD v15 (04.12.2026), delta15 fest(): xk(k), Y_ROW + 30, Z_TIP"
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
       }
+    },
+    {
+      "index": 8,
+      "name": "T8",
+      "active": false,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 147.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 9,
+      "name": "T9",
+      "active": false,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 189.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      },
+      "role": "Reserve/Ersatzkopf (ohne ACE-Slot) - Annahme 10.12."
     }
   ],
   "docks": {
-    "count": 8,
-    "pitch": 50.0,
+    "count": 10,
+    "pitch": 42.0,
     "y_row": -281.5,
     "z_tip": 520.0,
     "safe_dx": 125.0,
-    "source": "CAD v15 (04.12.2026), dock row moved 30 mm inwards (DX 30), 8 docks, pitch 50, nozzle height 520, approach y -156.5 to -281.5"
+    "source": "CAD v18 (10.12.2026): 10 Docks T0-T9, Teilung 42 (Armwinkel an T0/T9 67,4 Grad <= 68), Dockleiste 430"
   },
   "chamber": {
     "temperature_max": 55.0,
@@ -471,58 +509,60 @@
     -20.0
   ],
   "cleaning_station": {
-    "y": -285.0,
-    "wipe_z": 22.0,
-    "chute_x": -125.0,
-    "lip_x": -74.5,
-    "wiper_x": [
-      -46.0,
-      -14.0
+    "center": [
+      -199.8,
+      -143.5
     ],
+    "wipe_z": 23.0,
     "path": [
       [
-        -125.0,
-        -285.0,
-        30.0
+        -223.2,
+        -111.0,
+        40.0
       ],
       [
-        -125.0,
-        -285.0,
+        -223.2,
+        -111.0,
         23.0
       ],
       [
-        -74.5,
-        -285.0,
+        -210.9,
+        -128.0,
         23.0
       ],
       [
-        -100.0,
-        -285.0,
+        -196.9,
+        -147.5,
         23.0
       ],
       [
-        -74.5,
-        -285.0,
+        -187.0,
+        -161.3,
         23.0
       ],
       [
-        -46.0,
-        -285.0,
+        -179.4,
+        -171.9,
         23.0
       ],
       [
-        -14.0,
-        -285.0,
+        -196.9,
+        -147.5,
         23.0
       ],
       [
-        -14.0,
-        -285.0,
+        -179.4,
+        -171.9,
+        23.0
+      ],
+      [
+        -179.4,
+        -171.9,
         40.0
       ]
     ],
-    "drawer_litre": 2.7,
-    "source": "CAD v15 (04.12.2026), anbau15 STATION_X / Y0S / ZTS and the 7 checked cleaning poses (modell15 pruef)"
+    "cup_litre": 0.05,
+    "source": "CAD v18 (10.12.2026): Reinigung links neben dem Bett, 2 Wischer + Lippe tangential, Becher nach vorn ziehbar; alter Fallschacht entfaellt"
   },
   "cameras": [
     {
@@ -544,19 +584,19 @@
     {
       "name": "K2",
       "position": [
-        350.0,
-        -153.0,
-        880.0
+        287.8,
+        -278.6,
+        840.9
       ],
       "target": [
         0.0,
         0.0,
         60.0
       ],
-      "hfov_deg": 75.0,
-      "lens": "Arducam B0200 + LN003 6 mm",
+      "hfov_deg": 80.0,
+      "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
       "role": "bed obliquely from the front right (error detection with K1)",
-      "source": "Hendrik/Tom 2026-12-09 (Bild 1): fixed to the frame beside the rail of tower B (front right). Assumption, confirm in CAD. Before: (-120, 304, 300) looking at the docks."
+      "source": "CAD v18 (10.12.2026): am Turm B, Fuss z 880, Arm 45; 4-mm-Optik testen"
     },
     {
       "name": "K3",
@@ -576,19 +616,19 @@
     {
       "name": "K4",
       "position": [
-        -265.0,
-        -200.0,
-        600.0
+        -255.9,
+        -346.3,
+        639.9
       ],
       "target": [
-        -60.0,
-        -285.0,
-        500.0
+        -120.0,
+        -270.0,
+        560.0
       ],
-      "hfov_deg": 100.0,
+      "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "tool station: all 8 heads in their docks, nozzle tips, cleaning station",
-      "source": "Hendrik/Tom 2026-12-09 (Bild 2): at the left end of the dock row (T0), looking along the row and slightly down (aimed at T2/T3 so that all 8 heads are in the picture, twin preview 09.12.). Below the lowest carriage (z 680), 90 mm left of T0. Assumption, confirm in CAD."
+      "source": "CAD v18 (10.12.2026): am Dockholm links (Fuss -290/-365,5/590, Arm 70), sieht T0-T9 Spitze bis Oberkante mit >= 7 Grad Rand (kameras18)"
     }
   ]
 }

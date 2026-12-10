@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - load studies over the build volume (comparison with the CAD study DYNAMIK_v12) (DT2).
+# DTC digital twin - load studies over the build volume (comparison with the CAD study DYNAMIK_v12) (DT2).
 """Studies with the inverse dynamics.
 
 - arm_load_study: arm forces at rest, per m/s^2 horizontal acceleration and per N lateral force at the

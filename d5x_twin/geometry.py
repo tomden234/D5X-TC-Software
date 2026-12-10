@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - posed CAD geometry and collision checks (python-fcl).
+# DTC digital twin - posed CAD geometry and collision checks (python-fcl).
 """Collision scene.
 
 Library choice: python-fcl (Flexible Collision Library, BSD) on trimesh meshes. FCL gives exact

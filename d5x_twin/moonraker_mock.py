@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - local Moonraker test server (mock printer) for the live connection (DT2).
+# DTC digital twin - local Moonraker test server (mock printer) for the live connection (DT2).
 """Moonraker mock.
 
 A small stand-in for Moonraker + Klipper so that the live connection can be tested without a printer.
@@ -50,6 +50,8 @@ class GcodeError(Exception):
 
 
 class MockPrinter:
+    N_TOOLS = 10                        # CAD v18: 10 Docks T0-T9 (vorher 8)
+
     def __init__(self, kin, time_scale: float = 1.0, start=(0.0, 0.0, 50.0)):
         self.kin = kin
         self.time_scale = time_scale
@@ -63,7 +65,7 @@ class MockPrinter:
         self.heaters = {"extruder": {"temperature": 25.0, "target": 0.0}, "heater_bed": {"temperature": 24.0, "target": 0.0}}
         # D5X: 8 tool slots, bed inner and outer zone, heated chamber; temperatures follow the targets with a time
         # constant (simulated). Names as the slicer queries them.
-        for i in range(1, 8):
+        for i in range(1, self.N_TOOLS):
             self.heaters[f"extruder{i}"] = {"temperature": 25.0, "target": 0.0}
         self.heaters["heater_generic bed_outer"] = {"temperature": 24.0, "target": 0.0}
         self.heaters["heater_generic chamber"] = {"temperature": 24.0, "target": 0.0}
@@ -231,7 +233,7 @@ class MockPrinter:
                         self._target("heater_generic bed_outer", float(w.get("BED_OUTER_TEMP", w["BED_TEMP"])))
                     if "CHAMBER_TEMP" in w:
                         self._target("heater_generic chamber", float(w["CHAMBER_TEMP"]))
-                    for i in range(8):
+                    for i in range(self.N_TOOLS):
                         if f"T{i}_TEMP" in w:
                             self._target(self._tool_heater(i), float(w[f"T{i}_TEMP"]))
                     if "TOOL" in w and "TOOL_TEMP" in w:
@@ -264,7 +266,7 @@ class MockPrinter:
 
     @staticmethod
     def _tool_heater(i: int) -> str:
-        return "extruder" if i <= 0 else f"extruder{min(i, 7)}"
+        return "extruder" if i <= 0 else f"extruder{min(i, MockPrinter.N_TOOLS - 1)}"
 
     def _target(self, name: str, value: float):
         self.heaters[name]["target"] = max(0.0, min(value, self.heat_max.get(name, 300.0)))
@@ -326,7 +328,7 @@ def _parse_query(params) -> dict:
 
 def create_app(kin, printer: MockPrinter | None = None, interval: float = 0.05):
     pr = printer or MockPrinter(kin)
-    app = FastAPI(title="Moonraker mock (D5X-TC twin)")
+    app = FastAPI(title="Moonraker mock (DTC twin)")
     app.state.printer = pr
 
     def server_info():

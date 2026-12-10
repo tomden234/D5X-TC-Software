@@ -1,7 +1,7 @@
 {
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
-  "machine": "D5X-TC",
+  "machine": "DTC",
   "cad_revision": "v12, Stand 01.12.2026, ohne Bettkippen (Tom, 2026-12-03 18:32); Ma\u00dfe und Motoren \u00e4ndern sich noch",
   "units": {
     "length": "mm",

@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "D5X-TC Digital Twin",
-    "description": "Reachability, collision, motion simulation, dynamics and live state of the D5X-TC (interface for the D5XSlicer). Units mm and deg (dynamics: N, Nm). Bed coordinates: origin at the bed centre on the print surface, z normal to the bed.",
+    "title": "DTC Digital Twin",
+    "description": "Reachability, collision, motion simulation, dynamics and live state of the DTC (interface for the D5XSlicer). Units mm and deg (dynamics: N, Nm). Bed coordinates: origin at the bed centre on the print surface, z normal to the bed.",
     "version": "0.2.0"
   },
   "paths": {

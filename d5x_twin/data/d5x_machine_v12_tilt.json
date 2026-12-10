@@ -1,7 +1,7 @@
 {
   "$schema": "./schema_v12_tilt.json",
   "schema_version": "1.1.0",
-  "machine": "D5X-TC",
+  "machine": "DTC",
   "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
   "units": {
     "length": "mm",

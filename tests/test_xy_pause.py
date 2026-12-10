@@ -55,7 +55,7 @@ def test_check_in_the_file_resets_the_counter(kin):
 def test_check_all_and_eddy(kin):
     t = timeline.build(_file(["NOZZLE_XY_CHECK T=all", "D5X_EDDY_CHECK"]), kin)
     pin = [x for x in _labels(t) if x.endswith("Pin antasten (Z, +X, −X, +Y, −Y)")]
-    assert [x.split(":")[0] for x in pin] == [f"Düsen-XY-Prüfung T{k}" for k in range(8)]   # the carried T0 first
+    assert [x.split(":")[0] for x in pin] == [f"Düsen-XY-Prüfung T{k}" for k in range(8)]   # the carried T0 first (CAD v18: 10 docks, T8/T9 unused)
     assert any("Spule (Wirbelstrom)" in x for x in _labels(t))
     _inside(kin, t, "Düsen-XY-Prüfung")
 

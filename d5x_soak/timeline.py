@@ -159,7 +159,9 @@ class Builder:
         m = kin.m
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
-        self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"]}
+        # CAD v18: docks marked "active": false (T8, T9) stay in the model but are never driven to
+        self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"]))
+                      for t in m.raw["tools"] if t.get("active", True)}
         self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
         cs = m.raw.get("cleaning_station") or {}
         self.station = [tuple(float(v) for v in p) for p in cs.get("path", [])]
@@ -256,7 +258,7 @@ class Builder:
             self.move((0.0, 0.0, 150.0), V_TEST)
         self.move((0.0, 0.0, 40.0), 150.0)
         self.move((0.0, 0.0, 420.0), 150.0)
-        self.step("Selbsttest: Dockreihe prüfen (8 Werkzeuge)", "start")
+        self.step(f"Selbsttest: Dockreihe prüfen ({len(self.docks)} Werkzeuge)", "start")
         xs = [d[0] for d in self.docks.values()]
         z = self.docks[0][2]
         self.move((min(xs), self.approach_y, z))
@@ -739,7 +741,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
                 continue
             m = re.search(r"\bT=([0-9,]+|ALL|CUR)", s)
             sel = m.group(1) if m else "CUR"
-            tools = list(range(8)) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
+            tools = sorted(b.docks) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
             b.xy_check(tools, how="eddy" if s.startswith("D5X_EDDY_CHECK") else "pin")
             changes = 0
             away = True

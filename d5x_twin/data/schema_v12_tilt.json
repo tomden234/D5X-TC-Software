@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tomden234/D5X-TC-Software/d5x_machine.schema.json",
-  "title": "D5X-TC machine description (interface I1)",
-  "description": "Machine description of the D5X-TC delta toolchanger with 3-PRS tilting bed. Units mm, deg, kg, s. Values marked assumed=true are placeholders.",
+  "title": "DTC machine description (interface I1)",
+  "description": "Machine description of the DTC delta toolchanger with 3-PRS tilting bed. Units mm, deg, kg, s. Values marked assumed=true are placeholders.",
   "type": "object",
   "required": ["schema_version", "machine", "cad_revision", "units", "frame", "build_volume", "towers", "hexapod", "bed", "drives", "tools", "docks", "placeholders"],
   "properties": {
     "$schema": {"type": "string"},
     "schema_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
-    "machine": {"const": "D5X-TC"},
+    "machine": {"const": "DTC"},
     "cad_revision": {"type": "string"},
     "units": {
       "type": "object",

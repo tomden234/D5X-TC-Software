@@ -42,9 +42,13 @@ GROUPS = {
     "Bedienung": ("equipment", "dark"),
     "Waende": ("shell", "glass"), "Innenwand": ("shell", "glass"), "Daemmung": ("shell", "glass"), "Tueren": ("shell", "glass"),
     "Dichtung": ("shell", "glass"),
+    # CAD v18
+    "ACE": ("equipment", "plastic"), "Haube": ("equipment", "light"), "Filamentweg": ("equipment", "tube"),
+    "Filament": ("equipment", "filament"), "Station_XY": ("station", "plastic"),
 }
 # (name pattern, material) checked before the group material
 NAMES = (
+    (r"^Dock_T[89]$", "light"),                   # CAD v18: T8, T9 unused in the twin (grey)
     (r"^Schiene_", "steel"), (r"^Dockleiste|^Dockflansch", "alu"), (r"^Filamentschlauch", "tube"), (r"^Fuehrungsbogen", "orange"),
     (r"^Duesenwischer", "silicone"), (r"^Abstreiflippe", "brass"), (r"^Station_Halter", "light"), (r"^Station_", "plastic"),
     (r"^Bettplatte", "alu"), (r"^PEI_Blech", "pei"), (r"^Heizmatte", "orange"), (r"^Daemmung_Bett", "dark"),
@@ -52,7 +56,7 @@ NAMES = (
     (r"^(Gelenkplatte|Kopftraeger|Sattel_|Wagen_|Riemenklemme)", "alu"), (r"^CPAP", "black"), (r"^Schlauch", "black"),
     (r"^Display", "black"), (r"^Not_Halt", "silicone"),
 )
-SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d)")
+SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d|Filament_frei)")
 
 
 def smooth(V: np.ndarray, F: np.ndarray, crease: float = 38.0):
@@ -164,7 +168,7 @@ def _tube(kin_state, j: int, radius: float, zone: float = 47.0, sections: int = 
     return np.asarray(m.vertices, np.float32), np.asarray(m.faces)
 
 
-def build(cache: str | Path, kin, log=None) -> bytes:
+def build(cache: str | Path, kin, log=None, cad: str = "v15") -> bytes:
     cache = Path(cache)
     parts = json.loads((cache / "parts.json").read_text(encoding="utf-8"))
     ref = reference_state(kin)
@@ -236,7 +240,7 @@ def build(cache: str | Path, kin, log=None) -> bytes:
         if fn.exists():
             z = np.load(fn)
             col.add(("arm", "alu", j), *reduce(z["full_v"], z["full_f"], 900))
-    return pack(col, kin, "v15", bool(tool_solids))
+    return pack(col, kin, cad, bool(tool_solids))
 
 
 def build_stick(kin) -> bytes:
@@ -275,6 +279,7 @@ def geometry_info(kin) -> dict:
             "refTcp": ref.head.tcp.tolist(), "refZc": ref.head.zc.tolist(), "refBw": ref.head.Bw.tolist(),
             "refArm": ref.head.arm.tolist(), "printR": m.bed_print_r,
             "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] for t in m.raw["tools"]],
+            "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T8, T9 unused (grey)
             "station": (m.raw.get("cleaning_station") or {}).get("path", [])}
 
 
@@ -306,13 +311,16 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     report = cache / "report.json"
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
-    if json.loads(report.read_text(encoding="utf-8")).get("cad") != "v15":
+    cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
+    if cad not in ("v15", "v18"):
         return build_stick(kin)
-    fn = cache / f"view_v15_{VERSION}.bin"
-    if not rebuild and fn.exists() and fn.stat().st_mtime >= report.stat().st_mtime:
+    fn = cache / f"view_{cad}_{VERSION}.bin"
+    machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header
+    fresh = report.stat().st_mtime if not machine_file.is_file() else max(report.stat().st_mtime, machine_file.stat().st_mtime)
+    if not rebuild and fn.exists() and fn.stat().st_mtime >= fresh:
         return fn.read_bytes()
     try:
-        data = build(cache, kin)
+        data = build(cache, kin, cad=cad)
     except (OSError, ValueError, KeyError):
         return fn.read_bytes() if fn.exists() else build_stick(kin)
     try:

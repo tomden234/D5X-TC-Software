@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""d5x_twin - digital twin of the D5X-TC (kinematics, reachability, collision, BOM, Klipper-like planning,
+"""d5x_twin - digital twin of the DTC (kinematics, reachability, collision, BOM, Klipper-like planning,
 dynamics, print preview, live connection via Moonraker, HTTP service)."""
 __version__ = "0.2.0"
 

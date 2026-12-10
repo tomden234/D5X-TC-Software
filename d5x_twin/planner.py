@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - Klipper-like look-ahead motion planner in bed coordinates (DT2).
+# DTC digital twin - Klipper-like look-ahead motion planner in bed coordinates (DT2).
 """Motion planner (time planning like Klipper).
 
 Re-implementation of the planning rules of Klipper's toolhead (klippy/toolhead.py, GPL-3.0; algorithm
-re-written here, no code copied) for the D5X-TC:
+re-written here, no code copied) for the DTC:
 
 - Every move is a straight line in **bed coordinates** (x, y, z of the nozzle tip in the bed frame) with
   linear interpolation of the bed angles (a, b) and spherical interpolation of the tool axis. The

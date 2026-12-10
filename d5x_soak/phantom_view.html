@@ -743,7 +743,8 @@ function scene(VP, e, tcp, carried, s, shell) {
       const at = i === carried ? tcp : K.docks[i];
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
-      for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(colors[i]) : null);
+      const off = (K.active && K.active[i] === false) || !colors[i];        // CAD v18: T8, T9 unused, drawn grey
+      for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(off ? '#8a8a8a' : colors[i]) : (off ? [0.45, 0.45, 0.45] : null));
     }
     // purge: the strand grows at the nozzle, then drops into the chute
     if (s && carried >= 0) {
