@@ -1,0 +1,707 @@
+diff --git a/d5x_soak/duesen_xy.py b/d5x_soak/duesen_xy.py
+new file mode 100644
+index 0000000..0a17478
+--- /dev/null
++++ b/d5x_soak/duesen_xy.py
+@@ -0,0 +1,85 @@
++"""DTC (5X) - Twin-Teil der Duesen-XY-Pruefung (Aufgabe 2.2, F5).
++
++Eigenstaendig (nur Standardbibliothek), damit es ohne den Twin-Code (liegt nur
++auf dem Laptop, C:\\dev\\d5x-twin) gebaut und getestet werden kann. Der Twin
++ruft nur zwei Dinge auf:
++  keyframes(cfg, tool_offset)  -> Liste (t_s, x, y, z, ereignis) fuer die Duese
++  simulate_check(cfg, true_off, stored_off) -> Messwert + Bewertung fuer die Anzeige
++Einbau in den Twin: siehe EINBAU_TWIN.md (Teil 3).
++"""
++import json
++import math
++import os
++import random
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++
++
++def load(path=None):
++    with open(path or os.path.join(HERE, 'duesen_xy_station.json'), encoding='utf-8') as f:
++        return json.load(f)
++
++
++def keyframes(cfg, tool_offset=(0.0, 0.0)):
++    """Bewegung der Duesenspitze beim Tasten am Pin, wie tools_calibrate:
++    Z antasten, dann +X, -X, +Y, -Y (je von aussen an den Pin), Mitte, anheben.
++    tool_offset: tatsaechlicher Versatz der Duese (mm) -> Kontaktpunkte verschieben sich."""
++    st, pr = cfg['station'], cfg['probe']
++    px, py, pz = st['pin']['center_top']
++    ox, oy = tool_offset
++    cx, cy = px - ox, py - oy             # wo die Steuerung den Kopf hinstellen muss, damit die Duese mittig steht
++    r_touch = pr['pin_diameter'] / 2 + pr['nozzle_tip_diameter'] / 2
++    t = 0.0
++    out = []
++
++    def go(x, y, z, speed, ev=''):
++        nonlocal t
++        if out:
++            lx, ly, lz = out[-1][1:4]
++            t += math.dist((lx, ly, lz), (x, y, z)) / speed
++        out.append((round(t, 3), round(x, 4), round(y, 4), round(z, 4), ev))
++
++    hz = pz + pr['hover']
++    go(cx, cy, hz, pr['travel_speed'], 'ueber Pin')
++    go(cx, cy, pz, pr['probe_speed'], 'Kontakt Z')
++    for axis, sign in (('x', 1), ('x', -1), ('y', 1), ('y', -1)):
++        sx = cx - sign * pr['spread'] if axis == 'x' else cx
++        sy = cy - sign * pr['spread'] if axis == 'y' else cy
++        go(cx, cy, pz + pr['lift_z'], pr['travel_speed'])
++        go(sx, sy, pz + pr['lift_z'], pr['travel_speed'])
++        go(sx, sy, pz - pr['lower_z'], pr['travel_speed'])
++        kx = cx - sign * r_touch if axis == 'x' else cx
++        ky = cy - sign * r_touch if axis == 'y' else cy
++        go(kx, ky, pz - pr['lower_z'], pr['probe_speed'], 'Kontakt %s%s' % ('+' if sign > 0 else '-', axis.upper()))
++    go(cx, cy, pz + pr['lift_z'], pr['travel_speed'])
++    go(cx, cy, hz + 1.0, pr['travel_speed'], 'fertig')
++    return out
++
++
++def simulate_check(cfg, true_off, stored_off, noise=0.003, rnd=None):
++    rnd = rnd or random.Random(cfg['simulation']['seed'])
++    mx = true_off[0] + rnd.gauss(0, noise)
++    my = true_off[1] + rnd.gauss(0, noise)
++    dx, dy = mx - stored_off[0], my - stored_off[1]
++    dev = math.hypot(dx, dy)
++    lim = cfg['limits']
++    status = 'ok' if dev < lim['ok'] else ('korrigiert' if dev <= lim['fix'] else 'zu_gross')
++    return {'measured': (round(mx, 4), round(my, 4)), 'dx': round(dx, 4), 'dy': round(dy, 4),
++            'dev': round(dev, 4), 'status': status,
++            'anzeige': '%s  dX %+.3f  dY %+.3f  |%.3f| mm' % (status.upper(), dx, dy, dev),
++            'farbe': {'ok': '#2e7d32', 'korrigiert': '#f9a825', 'zu_gross': '#c62828'}[status]}
++
++
++def simulated_offsets(cfg, n=8, changes=0):
++    s = cfg['simulation']
++    rnd = random.Random(s['seed'])
++    base = [(0.0, 0.0)] + [(rnd.gauss(0, s['offset_sigma_mm']), rnd.gauss(0, s['offset_sigma_mm'])) for _ in range(n - 1)]
++    drift = s['drift_per_change_mm'] * changes
++    return [(x + drift * rnd.uniform(-1, 1), y + drift * rnd.uniform(-1, 1)) for x, y in base]
++
++
++if __name__ == '__main__':
++    c = load()
++    for k in keyframes(c, (0.08, -0.05)):
++        print(k)
++    print(simulate_check(c, (0.08, -0.05), (0.0, 0.0)))
+diff --git a/d5x_soak/duesen_xy_station.json b/d5x_soak/duesen_xy_station.json
+new file mode 100644
+index 0000000..bc4a0d1
+--- /dev/null
++++ b/d5x_soak/duesen_xy_station.json
+@@ -0,0 +1,13 @@
++{
++  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage = Annahme aus v15/fw18, im CAD bestaetigen.",
++  "station": {
++    "name": "Duesen-XY-Station",
++    "base": {"type": "box", "center": [225.0, -215.0, 503.0], "size": [60.0, 75.0, 6.0], "color": "#2e7d32"},
++    "bracket": {"type": "polyline", "points": [[225.0, -297.0, 572.0], [225.0, -280.0, 572.0], [225.0, -280.0, 500.0], [225.0, -180.0, 500.0]], "width": 20.0, "color": "#455a64"},
++    "pin": {"type": "cylinder", "center_top": [225.0, -225.0, 512.0], "diameter": 3.0, "height": 6.0, "color": "#c62828", "module_box": {"center": [225.0, -225.0, 507.0], "size": [40.0, 30.0, 8.0]}},
++    "coil": {"type": "cylinder", "center_top": [225.0, -195.0, 512.0], "diameter": 18.0, "height": 2.0, "color": "#6a1b9a", "optional": true}
++  },
++  "probe": {"hover": 3.0, "lower_z": 0.5, "spread": 4.0, "lift_z": 1.0, "probe_speed": 2.0, "travel_speed": 50.0, "samples": 3, "pin_diameter": 3.0, "nozzle_tip_diameter": 1.0},
++  "limits": {"ok": 0.05, "fix": 0.15},
++  "simulation": {"offset_sigma_mm": 0.03, "drift_per_change_mm": 0.002, "seed": 7}
++}
+diff --git a/d5x_soak/hub.py b/d5x_soak/hub.py
+index 7fb8d93..b8e07aa 100644
+--- a/d5x_soak/hub.py
++++ b/d5x_soak/hub.py
+@@ -52,7 +52,7 @@ HELP = {
+     "T0": "Werkzeug T0 holen", "T1": "Werkzeug T1 holen", "T2": "Werkzeug T2 holen", "T3": "Werkzeug T3 holen", "T4": "Werkzeug T4 holen",
+     "T5": "Werkzeug T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
+     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
+-    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
++    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "WERT=0..1 (Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
+     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
+     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
+     "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
+@@ -604,6 +604,18 @@ class Hub:
+         self.scene = n
+         self.lights.update(zip(LIGHTS, SCENES[n]))
+ 
++    # LICHT / LICHT_UMSCHALTEN of klipper/d5x_bedienung.cfg (phone app "DTC Control", touch screen): the twin has
++    # other channels (light_*) than the cloud printer.cfg (licht_dock/ring/decke), so here: scene normal or off.
++    def c_licht(self, par):
++        w = _num(par, "WERT", _num(par, "VALUE", 0.6))
++        self.c_dx_light_scene({"NAME": "normal" if w and w > 0 else "off"})
++
++    def c_licht_umschalten(self, par):
++        self.c_licht({"WERT": 0.0 if any(v > 0 for v in self.lights.values()) else 0.6})
++
++    def c_d5x_notaus(self, par):
++        return self.emergency_stop()
++
+     def c_respond(self, par):
+         msg = par.get("MSG", "")
+         if par.get("TYPE", "").lower() == "error":
+diff --git a/d5x_soak/hubcams.py b/d5x_soak/hubcams.py
+index 5f61a43..cf2dde7 100644
+--- a/d5x_soak/hubcams.py
++++ b/d5x_soak/hubcams.py
+@@ -21,19 +21,24 @@ SIZE = (1280, 720)
+ LENS_PICTURES = 14
+ DIST = np.array([-0.10, 0.02, 0.0008, -0.0006, 0.0])
+ # how far the simulated "true" camera is off its CAD pose: shift mm, tilt deg down, roll deg
+-OFFSET = {"K1": ((7.0, -5.0, 9.0), 1.4, 0.8), "K2": ((-6.0, 4.0, 5.0), -1.1, -0.6), "K3": ((4.0, 3.0, 3.0), 0.9, 0.5)}
++OFFSET = {"K1": ((7.0, -5.0, 9.0), 1.4, 0.8), "K2": ((-6.0, 4.0, 5.0), -1.1, -0.6), "K3": ((4.0, 3.0, 3.0), 0.9, 0.5),
++          "K4": ((-5.0, 6.0, 4.0), 1.2, -0.7)}
+ # assumed places of the AP14 boards (d5x_camera/targets.py) for each camera, machine frame, mm
+ BOARDS = {
+     "K1": {"bett": {"board": "A3", "origin": [-157.5, 50.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+                     "where": "Tafel A3 flach auf das Bett, Hinterkante 50 mm vor der Bettmitte, lange Seite entlang X"},
+            "bett_vorn": {"board": "A4", "origin": [-125.0, 230.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+                          "where": "Tafel A4 flach davor auf die Kameraseite des Betts"}},
+-    "K2": {"bett_hinten": {"board": "A3", "origin": [-180.0, -20.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+-                           "where": "Tafel A3 flach auf die Bettseite vor den Docks, links der Mitte"},
+-           "station": {"board": "S2", "origin": [-110.0, -250.0, 35.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
+-                       "where": "Tafel S2 waagerecht auf die Reinigungsstation"}},
++    # K2 since 09.12.2026 at tower B (front right), looking down at the bed
++    "K2": {"bett": {"board": "A3", "origin": [-180.0, 120.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
++                    "where": "Tafel A3 flach auf das Bett, hintere Hälfte, lange Seite entlang X"},
++           "bett_vorn": {"board": "A4", "origin": [-60.0, -40.0, 0.0], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0],
++                         "where": "Tafel A4 flach auf die vordere Bettseite, zur Kamera K2 hin"}},
+     "K3": {"stehend": {"board": "A4", "origin": [125.0, 0.0, 182.0], "x_axis": [-1, 0, 0], "y_axis": [0, 0, -1],
+                        "where": "Tafel A4 aufrecht in die Bettmitte stellen, Druckseite zur Kamera K3"}},
++    # K4 (new 09.12.2026) at the left end of the dock row, looking along it
++    "K4": {"dock": {"board": "A4", "origin": [-100.0, -100.0, 650.0], "x_axis": [0, -1, 0], "y_axis": [0, 0, -1],
++                    "where": "Tafel A4 aufrecht zwischen T1 und T2 in die Dockreihe halten, Druckseite nach links zur Kamera K4"}},
+ }
+ STEPS = (
+     ("Livebild prüfen", "Helligkeit, Schärfe und Verdeckung des aktuellen Kamerabilds."),
+diff --git a/d5x_soak/phantom.py b/d5x_soak/phantom.py
+index 4f025a7..7587ec8 100644
+--- a/d5x_soak/phantom.py
++++ b/d5x_soak/phantom.py
+@@ -44,6 +44,7 @@ VIEW = Path(__file__).with_name("phantom_view.html")
+ PAUSE_SPEED = 2.0            # playback speed of the parking and wiping motions
+ FAULT_VIEW = Path(__file__).with_name("faults.html")
+ SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
++CHECK_PENDING = "fertig, Prüfung läuft"   # the file has run out, the reachability/collision check is still going
+ 
+ 
+ def _gcode_from(data: bytes, name: str, plate: int = 1) -> str:
+@@ -184,6 +185,8 @@ class Phantom:
+         for j in self.jobs:
+             if j.get("state") in ("prüft", "druckt", "wartet"):
+                 j["state"] = "abgebrochen"
++            elif j.get("state") == CHECK_PENDING:
++                j["state"] = "fertig, Prüfung abgebrochen"
+ 
+     # ------------------------------------------------------------------ files
+     def store(self, filename: str, data: bytes) -> str:
+@@ -239,6 +242,20 @@ class Phantom:
+         if self.pr.hub:
+             self.pr.hub.info("Stopp: der Drucker parkt, dann endet der Druck und die Heizungen gehen aus (Simulation)")
+ 
++    def _check_done(self, job: dict, error: list):
++        """The check of a print that has already ended: put its result into the job."""
++        with self.lock:
++            if job.get("state") != CHECK_PENDING:
++                return
++            if error:
++                job["state"], job["error"] = "Fehler", f"{type(error[0]).__name__}: {error[0]}"[:300]
++            else:
++                job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
++            self._save()
++        self._write_report(job)
++        if self.pr.hub:
++            self.pr.hub.info(f"Phantom: Prüfung fertig: {job['name']} ({job['state']}, Simulation)")
++
+     def _check(self, job: dict, text: str):
+         """Reachability, collision and dynamics check of the whole file; runs beside the playback."""
+         with self.chk_lock:                               # a cancelled job's check may still be running
+@@ -277,19 +294,25 @@ class Phantom:
+                     error.append(e)
+                 finally:
+                     done.set()
++                    self._check_done(job, error)
+ 
+             threading.Thread(target=check, daemon=True).start()
+             if not self.cancel.is_set():
+                 self._play(job, text)
+-            while not self.cancel.is_set() and not done.wait(0.1):
+-                pass
++            # 1.1 (12-09): the print ends when its file has run out. It no longer waits for the reachability/collision
++            # check: on a slow PC (25 % clock) that check took minutes, the job stood at 100 % "printing" and the next
++            # upload from the slicer was refused ("Es läuft schon ein Phantom-Druck"). The findings follow in the report.
+             if self.cancel.is_set():
+                 job["state"] = "abgebrochen"
+             elif error:
+                 raise error[0]
+             else:
+                 job["progress"] = 1.0
+-                job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
++                with self.lock:
++                    if done.is_set():
++                        job["state"] = "fertig, Fehler gefunden" if job["findings"] else "fertig, keine Fehler"
++                    else:
++                        job["state"] = CHECK_PENDING
+         except Exception as e:                            # report, never crash the server
+             job["state"] = "Fehler"
+             job["error"] = f"{type(e).__name__}: {e}"[:300]
+@@ -591,8 +614,10 @@ def _md_to_html(md: str) -> str:
+ # so that the bed is not lost in the wide angle (Tom, 05.12.2026).
+ CAMERA_DEFAULTS = {
+     "K1": {"role": "Übersicht Bett und Docks", "pos": [0.0, 120.0, 1100.0], "target": [0.0, -120.0, 300.0], "hfov": 100.0, "k": 0.20},
+-    "K2": {"role": "Docks und Reinigung", "pos": [-120.0, 304.0, 300.0], "target": [40.0, -240.0, 330.0], "hfov": 75.0, "k": 0.04},
++    "K2": {"role": "Bett schräg von vorn rechts", "pos": [350.0, -153.0, 880.0], "target": [0.0, 0.0, 60.0], "hfov": 75.0, "k": 0.04},
+     "K3": {"role": "erste Schicht", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
++    # DTC (5X) 09.12.2026: K2 moved to the frame beside tower B (Bild 1), K4 new at the left end of the dock row (Bild 2)
++    "K4": {"role": "Werkzeugbahnhof", "pos": [-265.0, -200.0, 600.0], "target": [-60.0, -285.0, 500.0], "hfov": 100.0, "k": 0.20},
+ }
+ 
+ 
+@@ -691,6 +716,10 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
+     if headless:
+         renderer = camrender.Renderer(feeds, data / "kamera-renderer")
+     app.state.renderer = renderer
++    # 1.1 (12-09) Twin-Ruckeln: the camera pictures are drawn only by the windowless camera renderer, never by the open
++    # device page (four 1280x720 pictures read back about 13 times a second each cost the page its frame rate on a
++    # slow laptop). D5X_CAMS_IN_PAGE=1 brings back the old behaviour; without Edge/Chrome the page still draws them.
++    cams_in_service = bool(renderer and renderer.exe) and os.environ.get("D5X_CAMS_IN_PAGE", "") != "1"
+ 
+     def shutdown():
+         if renderer:
+@@ -794,7 +823,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
+ 
+     @app.get("/phantom/cameras")
+     def cameras():
+-        """Pose, lens and size of the three simulated cameras (K1 overview, K2 bed from the right, K3 first layer)."""
++        """Pose, lens and size of the simulated cameras (K1 overview, K2 bed from the front right, K3 first layer, K4 tool station)."""
+         return cams
+ 
+     @app.post("/phantom/camera/{cid}/frame")
+@@ -976,7 +1005,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
+                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
+                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
+                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
+-                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
++                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
++                "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                 "light": hub.lights.get("light_chamber"),
+                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
+                                                                         "start_end_s", "colors", "filament_types", "checked")},
+@@ -1197,6 +1227,14 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
+                                       "Er entsteht, sobald der Phantom-Drucker die Datei druckt.</p>", 5)
+         return _report_html(name, _md_to_html(p.read_text(encoding="utf-8")))
+ 
++    # Phone app "DTC Control" (PWA, DTC (5X) 3.1) from the same address as the printer, like nginx on the mini PC:
++    # D5X_APP_DIR = folder of the app (index.html). Then http://127.0.0.1:7125/dtc/ on the laptop, or the laptop's
++    # address in the WLAN when the phantom is started with --host 0.0.0.0 (only with Tom's yes).
++    app_dir = os.environ.get("D5X_APP_DIR", "")
++    if app_dir and (Path(app_dir) / "index.html").is_file():
++        from starlette.staticfiles import StaticFiles
++        app.mount("/dtc", StaticFiles(directory=app_dir, html=True), name="dtc_app")
++
+     return app
+ 
+ 
+diff --git a/d5x_soak/realism.py b/d5x_soak/realism.py
+index 2912d2e..bdcb890 100644
+--- a/d5x_soak/realism.py
++++ b/d5x_soak/realism.py
+@@ -258,7 +258,10 @@ class Machine:
+         zeta = TOL["bed_zeta"] if is_bed else TOL["nozzle_zeta"]
+         wn = 1.0 / (tau * 0.62)
+         draft = TOL["draft_w_per_k"] / 1000.0 * (1.0 + (TOL["draft_fan_factor"] - 1.0) * fan + (1.5 if door_open else 0.0)) * (0.2 if is_bed else 1.0)
+-        goal = max(target, amb)
++        # 1.1 (12-09) Fühler: Klipper regelt auf den Fühlerwert, nicht auf die wahre Temperatur. Der feste Fühlerfehler
++        # verschiebt die wahre Temperatur, die Anzeige läuft aufs Soll. Vorher lag die Anzeige um bis zu 1,5 K neben dem
++        # Soll, M190 (Toleranz 1 K) bzw. M109 wartete dann ewig und der Testdruck hing.
++        goal = max(target - self.heater_off(name), amb) if target > 0 else amb
+         t, v, integ = true_t, st["v"], st["i"]
+         ki = 0.12 * wn ** 3                                  # Integralanteil: gleicht Zugluft im Halten aus
+         n = max(1, min(400, int(dt / max(0.05 * tau, 0.05)) + 1))
+diff --git a/d5x_soak/timeline.py b/d5x_soak/timeline.py
+index a45b287..8cdcfe1 100644
+--- a/d5x_soak/timeline.py
++++ b/d5x_soak/timeline.py
+@@ -23,6 +23,20 @@ import numpy as np
+ 
+ from d5x_twin.planner import planner_limits
+ 
++from . import duesen_xy
++
++_XY_CFG: list = []
++
++
++def xy_station():
++    """The pin station of duesen_xy_station.json (None when the file is missing)."""
++    if not _XY_CFG:
++        try:
++            _XY_CFG.append(duesen_xy.load())
++        except OSError:
++            _XY_CFG.append(None)
++    return _XY_CFG[0]
++
+ TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
+ WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
+ HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
+@@ -36,6 +50,8 @@ SEQUENCE_NOTES = (
+ # speeds of the sequences, mm/s
+ V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
+ V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
++XY_EVERY = 10              # cloud d5x_duesen_xy.cfg check_every: the tool just picked after every 10th change
++PARK_Y = 150.0             # cloud macros.cfg end_park_y
+ PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
+ # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
+ MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
+@@ -332,6 +348,49 @@ class Builder:
+         for p in self.station[2:]:
+             self.move(p, V_WIPE)
+ 
++    # ------------------------------------------------------------------ nozzle XY check at the pin (cloud 2.2, F2/F5)
++    def xy_check(self, tools, auto: bool = False, how: str = "pin"):
++        """NOZZLE_XY_CHECK: fetch each tool in turn (the carried one first) and touch the pin four times
++        (keyframes of duesen_xy.py). auto = the check after every XY_EVERY-th change (_NOZZLE_XY_MAYBE)."""
++        cfg = xy_station()
++        if cfg is None:
++            return
++        order = sorted({int(t) for t in tools if int(t) in self.docks}, key=lambda t: (t != self.tool, t))
++        px, py, pz = cfg["station"]["pin"]["center_top"]
++        hz = pz + float(cfg["probe"]["hover"])
++        what = "Spule (Wirbelstrom)" if how == "eddy" else "Pin"
++        for t in order:
++            if t != self.tool:
++                self.change(t)
++            if self.tool != t:
++                continue
++            tag = f"Düsen-XY-Prüfung T{t}" + (f" (automatisch nach {XY_EVERY} Wechseln)" if auto else "")
++            self.step(f"{tag}: Anfahrt", "change")
++            self.lift_clear()
++            self.move((px, self.approach_y, max(hz, self.pos[2])), V_TOOL)
++            self.move((px, py, hz), V_DOCK_NEAR)
++            self.step(f"{tag}: {what} antasten (Z, +X, −X, +Y, −Y)", "change")
++            for _t, x, y, z, _ev in duesen_xy.keyframes(cfg, (0.0, 0.0)):
++                self.move((x, y, z), float(cfg["probe"]["travel_speed"]) if not _ev.startswith("Kontakt") else
++                          float(cfg["probe"]["probe_speed"]))
++                if _ev.startswith("Kontakt"):
++                    self.dwell(0.15)
++            self.step(f"{tag}: Versatz bewerten und speichern", "change")
++            self.dwell(0.4)
++            self.move((px, self.approach_y, self.pos[2]), V_DOCK_NEAR)
++
++    def pause_park(self, label: str, seconds: float = 5.0):
++        """PAUSE / M600 / M601 in the file: lift, park in front (end_park_y of macros.cfg), wait. The real machine
++        waits for RESUME; the twin waits `seconds`."""
++        self.step(f"{label}: Kopf anheben und parken", "change")
++        self.lift_clear()
++        x, y, z = self.pos
++        zp = min(max(z + 10.0, self.z_safe), 480.0)
++        self.move((x, y, zp), 60.0)
++        self.move((0.0, PARK_Y, zp))
++        self.step(f"{label}: wartet auf Fortsetzen (Twin: {seconds:.0f} s)", "change")
++        self.dwell(seconds)
++
+     def offsets(self, tools, first: int = 1, total: int | None = None):
+         """Offset calibration of the given tools only (those the print file uses). first/total: numbering when
+         the caller goes through its own list one tool at a time."""
+@@ -600,6 +659,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
+     layers = re.search(r"TOTAL_LAYER=(\d+)", text)
+     layers = int(layers.group(1)) if layers else 0
+     layer = 0
++    changes = 0                           # tool changes since the last XY check (cloud: changes_since_check)
+ 
+     def print_label():
+         t = f" mit T{b.tool}" if b.tool >= 0 else ""
+@@ -666,10 +726,29 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
+             if not started:
+                 wanted = t
+             elif b.change(t):
++                changes += 1
++                if changes >= XY_EVERY:                      # _NOZZLE_XY_MAYBE: the tool just picked, before the wipe
++                    b.xy_check([b.tool], auto=True)
++                    changes = 0
+                 if not prime_follows(i):
+                     b.wipe(10.0, "wipe")
+                 away = True
+             continue
++        if s.startswith(("NOZZLE_XY_CHECK", "D5X_EDDY_CHECK")):
++            if not started or "CALIBRATE=1" in s or "MODE=CALIBRATE" in s:
++                continue
++            m = re.search(r"\bT=([0-9,]+|ALL|CUR)", s)
++            sel = m.group(1) if m else "CUR"
++            tools = list(range(8)) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
++            b.xy_check(tools, how="eddy" if s.startswith("D5X_EDDY_CHECK") else "pin")
++            changes = 0
++            away = True
++            continue
++        if re.fullmatch(r"(PAUSE|M600|M601|D5X_PAUSE_PARK)(\s.*)?", s):
++            if started and b.P:
++                b.pause_park("Filamentwechsel (M600)" if s.startswith("M600") else "Pause")
++                away = True
++            continue
+         if s.startswith("D5X_PRIME_STATION"):
+             if not started:
+                 continue
+diff --git a/d5x_twin/data/d5x_machine.json b/d5x_twin/data/d5x_machine.json
+index 6582733..7aa147a 100644
+--- a/d5x_twin/data/d5x_machine.json
++++ b/d5x_twin/data/d5x_machine.json
+@@ -326,7 +326,7 @@
+     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
+     "planner": {
+       "max_velocity": 1000.0,
+-      "max_accel": 18000.0,
++      "max_accel": 12000.0,
+       "square_corner_velocity": 8.0,
+       "minimum_cruise_ratio": 0.5,
+       "tilt_rate_max": 8.0,
+@@ -337,7 +337,7 @@
+       "carriage_speed_max": 1000.0,
+       "slider_speed_max": 50.0,
+       "assumed": true,
+-      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 18000 mm/s2 (Tom 2026-12-05: travel 15000 with the v15 motors) until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
++      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 12000 mm/s2 in the twin until measured with input shaping (Tom 2026-12-09, D5; before: 18000, Tom 2026-12-05); the slicer profile plans with 20000 (D5, CAD_AUSWAHL: 20000 within the NEMA 23, 30000 not). conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+     },
+     "safety_factor": 2.0,
+     "motor_model": {
+@@ -544,18 +544,19 @@
+     {
+       "name": "K2",
+       "position": [
+-        -120.0,
+-        304.0,
+-        300.0
++        350.0,
++        -153.0,
++        880.0
+       ],
+       "target": [
+-        40.0,
+-        -240.0,
+-        330.0
++        0.0,
++        0.0,
++        60.0
+       ],
+       "hfov_deg": 75.0,
+       "lens": "Arducam B0200 + LN003 6 mm",
+-      "role": "docks and cleaning station"
++      "role": "bed obliquely from the front right (error detection with K1)",
++      "source": "Hendrik/Tom 2026-12-09 (Bild 1): fixed to the frame beside the rail of tower B (front right), 60 mm sideways of the rail so the carriage passes; height at the carriage of the CAD reference pose. Assumption, confirm in CAD. Before: (-120, 304, 300) looking at the docks."
+     },
+     {
+       "name": "K3",
+@@ -571,6 +572,23 @@
+       ],
+       "lens": "Arducam B0201",
+       "role": "first layer, level 12 mm above the bed"
++    },
++    {
++      "name": "K4",
++      "position": [
++        -265.0,
++        -200.0,
++        600.0
++      ],
++      "target": [
++        -60.0,
++        -285.0,
++        500.0
++      ],
++      "hfov_deg": 100.0,
++      "lens": "Arducam B0201, 120 deg",
++      "role": "tool station: all 8 heads in their docks, nozzle tips, cleaning station",
++      "source": "Hendrik/Tom 2026-12-09 (Bild 2): at the left end of the dock row (T0), looking along the row and slightly down (aimed at T2/T3 so that all 8 heads are in the picture, twin preview 09.12.). Below the lowest carriage (z 680), 90 mm left of T0. Assumption, confirm in CAD."
+     }
+   ]
+ }
+diff --git a/tests/test_hub.py b/tests/test_hub.py
+index cbf3f13..46328fb 100644
+--- a/tests/test_hub.py
++++ b/tests/test_hub.py
+@@ -59,7 +59,7 @@ def test_info_objects_lists(client):
+                      "output_pin light_chamber", "d5x_tool_offsets", "d5x_kinematics", "webhooks"}
+     assert objects(c, "d5x_tool_offsets")["d5x_tool_offsets"] == {"tools": {}, "running": False, "current": -1, "simulated": True}
+     cams = c.get("/server/webcams/list").json()["result"]["webcams"]
+-    assert [x["name"] for x in cams] == ["K1", "K2", "K3"]
++    assert [x["name"] for x in cams] == ["K1", "K2", "K3", "K4"]
+     assert all(x["extra_data"]["d5x_simulation"] and x["stream_url"].endswith(f"/webcam/{x['name']}/stream") for x in cams)
+     assert "DX_CAL_TOOLS" in c.get("/printer/gcode/help").json()["result"]
+     assert "extruder" in c.get("/server/temperature_store").json()["result"]
+@@ -190,7 +190,7 @@ def test_camera_calibration(client, tmp_path):
+     c, app = client
+     app.state.camera_feeds.want()
+     lst = c.get("/d5x/cameras").json()["result"]["cameras"]
+-    assert [x["id"] for x in lst] == ["K1", "K2", "K3"] and not any(x["calibrated"] for x in lst)
++    assert [x["id"] for x in lst] == ["K1", "K2", "K3", "K4"] and not any(x["calibrated"] for x in lst)
+     assert c.get("/d5x/cameras/K9").status_code == 404
+     assert c.post("/d5x/cameras/K1/calibrate", json={"action": "next"}).status_code == 409
+     assert c.post("/d5x/cameras/K1/calibrate", json={"action": "quatsch"}).status_code == 400
+@@ -198,7 +198,7 @@ def test_camera_calibration(client, tmp_path):
+     import numpy as np
+ 
+     jpg = cv2.imencode(".jpg", np.random.default_rng(1).integers(60, 190, (360, 640), np.uint8))[1].tobytes()
+-    for cid in ("K1", "K2", "K3"):
++    for cid in ("K1", "K2", "K3", "K4"):
+         assert c.post(f"/phantom/camera/{cid}/frame", content=jpg).status_code == 200
+         assert c.post(f"/d5x/cameras/{cid}/calibrate", json={"action": "start"}).json()["result"]["state"] == "running"
+         for _ in range(2):
+diff --git a/tests/test_phantom.py b/tests/test_phantom.py
+index ee4fae1..0af403f 100644
+--- a/tests/test_phantom.py
++++ b/tests/test_phantom.py
+@@ -23,7 +23,7 @@ def client(tmp_path):
+ 
+ def wait(ph, timeout=120):
+     t0 = time.time()
+-    while ph.current is not None and time.time() - t0 < timeout:
++    while (ph.current is not None or (ph.jobs and ph.jobs[0]["state"] == phantom.CHECK_PENDING)) and time.time() - t0 < timeout:
+         time.sleep(0.1)
+     return ph.jobs[0]
+ 
+@@ -110,3 +110,32 @@ def test_view_script_parses():
+     js = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)[-1]
+     r = subprocess.run([node, "--check", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
+     assert r.returncode == 0, r.stderr
++
++
++def test_print_end_does_not_wait_for_the_check(client, monkeypatch):
++    """1.1: the print ends with its file; a slow check no longer holds the job at 100 % (and blocks the next upload)."""
++    c, ph = client
++    import threading
++    gate = threading.Event()
++    slow = ph._check
++
++    def held(job, text):
++        gate.wait(60)
++        slow(job, text)
++
++    monkeypatch.setattr(ph, "_check", held)
++    c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
++           files={"file": ("eins.gcode", GOOD.encode(), "application/octet-stream")})
++    t0 = time.time()
++    while ph.current is not None and time.time() - t0 < 120:
++        time.sleep(0.1)
++    assert ph.current is None and ph.jobs[0]["state"] == phantom.CHECK_PENDING
++    assert c.get("/printer/objects/query?print_stats").json()["result"]["status"]["print_stats"]["state"] == "complete"
++    r = c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
++               files={"file": ("zwei.gcode", GOOD.encode(), "application/octet-stream")}).json()
++    assert r["print_started"] is True                     # the slicer can send the next file at once
++    gate.set()
++    t0 = time.time()
++    while (ph.current is not None or any(j["state"] == phantom.CHECK_PENDING for j in ph.jobs[:2])) and time.time() - t0 < 120:
++        time.sleep(0.1)
++    assert ph.jobs[1]["state"] == "fertig, keine Fehler" and ph.jobs[0]["state"] == "fertig, keine Fehler"
+diff --git a/tests/test_tolerances.py b/tests/test_tolerances.py
+index 111252f..09c1253 100644
+--- a/tests/test_tolerances.py
++++ b/tests/test_tolerances.py
+@@ -53,7 +53,7 @@ def test_heater_overshoot_ripple_noise_draft():
+         peak = max(peak, t)
+         if i > 400:
+             shown.append(s)
+-    assert 210.5 < peak < 220.0 and abs(np.mean(shown) - 210.0 - m.heater_off("extruder")) < 1.0 and np.std(shown) > 0.1
++    assert 210.5 < peak < 220.0 and abs(np.mean(shown) - 210.0) < 1.0 and np.std(shown) > 0.1
+     assert m.heat_step("extruder", 210.0, 210.0, 25.0, 25.0, 500.0)[0] > 0                                # große Zeitschritte bleiben stabil
+ 
+ 
+@@ -79,3 +79,20 @@ def test_hub_status_and_command(tmp_path):
+         assert o["mode"] == "ideal" and o["assumed"] is True
+         c.post("/printer/gcode/script", json={"script": "DX_REALISM MODE=realistic"})
+         assert c.get("/printer/objects/query?d5x_realism").json()["result"]["status"]["d5x_realism"]["mode"] == "realistic"
++
++
++def test_heater_display_settles_on_target_despite_sensor_error():
++    """1.1 Fühler: Klipper regelt den Fühlerwert aufs Soll. Auch bei größtem Fühlerfehler (±1,5 K) kommt die Anzeige
++    in die Warte-Toleranz von M190 (1 K) und M109 (3 K); die wahre Temperatur liegt um den Fühlerfehler daneben."""
++    for off in (-1.5, 1.5):
++        m = RL.Machine(7)
++        for name, target, tau, tol in (("heater_bed", 60.0, 120.0, 1.0), ("extruder", 220.0, 25.0, 3.0)):
++            m.sensor_off[name] = off
++            t, shown = 25.0, 25.0
++            seen = []
++            for _ in range(3000):
++                t, shown = m.heat_step(name, t, target, 25.0, tau, 1.0)
++                seen.append(shown)
++            late = seen[-600:]
++            assert max(abs(s - target) for s in late) < tol, (name, off, min(late), max(late))
++            assert abs((t + off) - target) < 0.8                 # wahre Temperatur = Soll minus Fühlerfehler
+diff --git a/tests/test_xy_pause.py b/tests/test_xy_pause.py
+new file mode 100644
+index 0000000..b0c1c51
+--- /dev/null
++++ b/tests/test_xy_pause.py
+@@ -0,0 +1,75 @@
++# SPDX-License-Identifier: AGPL-3.0-or-later
++"""DTC (5X) 1.5: nozzle XY check at the pin station and pauses in the playback timeline."""
++import numpy as np
++import pytest
++
++from d5x_soak import timeline
++from d5x_twin import Kinematics, load_machine
++
++
++@pytest.fixture(scope="module")
++def kin():
++    return Kinematics(load_machine())
++
++
++def _file(body):
++    return "\n".join(["PRINT_START TOOL=0", "G1 X0 Y0 Z0.4 F6000", "G1 X20 Y0 E1", *body, "G1 X0 Y10 E1", "PRINT_END"])
++
++
++def _labels(t):
++    return [s["label"] for s in t.steps]
++
++
++def _inside(kin, t, word):
++    for i, s in enumerate(t.step[:-1]):
++        if word in t.steps[s]["label"]:
++            for f in (0.0, 0.5, 1.0):
++                r = kin.hexa.ik(t.P[i] + (t.P[i + 1] - t.P[i]) * f)
++                assert r.ok and kin.m.zc_min <= r.zc.min() and r.zc.max() <= kin.m.zc_max and r.theta.max() <= kin.m.theta_max
++
++
++def test_auto_check_after_every_tenth_change(kin):
++    body = []
++    for k in range(1, 22):                                   # 21 changes: checks after the 10th and the 20th
++        body += [f"T{k % 4}", f"G1 X{k} Y5 E1"]
++    t = timeline.build(_file(body), kin)
++    auto = [x for x in _labels(t) if x.startswith("Düsen-XY-Prüfung") and "automatisch nach 10 Wechseln" in x and x.endswith("antasten (Z, +X, −X, +Y, −Y)")]
++    assert len(auto) == 2
++    assert "T2" in auto[0] and "T0" in auto[1]               # the tool just picked: change 10 -> T2, change 20 -> T0
++    _inside(kin, t, "Düsen-XY-Prüfung")
++    assert np.all(np.diff(t.t1) >= -1e-9)
++
++
++def test_check_in_the_file_resets_the_counter(kin):
++    body = []
++    for k in range(1, 10):
++        body += [f"T{k % 3}", f"G1 X{k} Y5 E1"]
++    body += ["NOZZLE_XY_CHECK T=cur"]
++    for k in range(1, 6):
++        body += [f"T{k % 3}", f"G1 X{k} Y6 E1"]
++    t = timeline.build(_file(body), kin)
++    checks = [x for x in _labels(t) if x.startswith("Düsen-XY-Prüfung") and x.endswith("antasten (Z, +X, −X, +Y, −Y)")]
++    assert len(checks) == 1 and "automatisch" not in checks[0]
++
++
++def test_check_all_and_eddy(kin):
++    t = timeline.build(_file(["NOZZLE_XY_CHECK T=all", "D5X_EDDY_CHECK"]), kin)
++    pin = [x for x in _labels(t) if x.endswith("Pin antasten (Z, +X, −X, +Y, −Y)")]
++    assert [x.split(":")[0] for x in pin] == [f"Düsen-XY-Prüfung T{k}" for k in range(8)]   # the carried T0 first
++    assert any("Spule (Wirbelstrom)" in x for x in _labels(t))
++    _inside(kin, t, "Düsen-XY-Prüfung")
++
++
++def test_calibrate_is_not_a_print_step(kin):
++    t = timeline.build(_file(["NOZZLE_XY_CHECK CALIBRATE=1"]), kin)
++    assert not any(x.startswith("Düsen-XY-Prüfung") for x in _labels(t))
++
++
++@pytest.mark.parametrize("cmd, word", [("PAUSE", "Pause"), ("M600", "Filamentwechsel (M600)")])
++def test_pause_in_the_file_parks_and_returns(kin, cmd, word):
++    t = timeline.build(_file([cmd]), kin)
++    labels = _labels(t)
++    i = labels.index(f"{word}: Kopf anheben und parken")
++    assert labels[i + 1].startswith(f"{word}: wartet auf Fortsetzen")
++    assert "Zurück zum Druckteil" in labels[i + 2:]
++    _inside(kin, t, word)

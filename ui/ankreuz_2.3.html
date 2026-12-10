@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DTC (5X) Komfort-Auswahl</title>
+<meta name="claude:search" content="Ankreuzseite für die Bedienoberfläche des Druckers DTC (5X): je drei Entwürfe für das Komfort-Feld in der Druckerzentrale, die Touch-Ansicht am Drucker und den geführten Filamentwechsel. Man kreuzt pro Gruppe einen Entwurf an und kann eine Notiz schreiben; die Auswahl wird gespeichert. Schlichte Mockup-Skizzen in Schwarz, Weiß und Betongrau mit einem gelben Akzent.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, Werkstatt-Auswahlbogen, kurz.
+   IDEA: ein Prüfbogen mit Kreuzfeldern neben jeder Skizze.
+   PICTURE: neun Bildschirm-Mockups, groß, je mit Kreuzfeld.
+   COLOUR and TYPE: Weiß, Schwarz, Beton #d8d8d4, Signalgelb nur auf dem gewählten Kreuz; Hanken Grotesk.
+   LAYOUT: drei Bänder, je drei Mockups nebeneinander, unter 900px untereinander. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#eee);--mut:light-dark(#555,#aaa);--con:light-dark(#d8d8d4,#2c2c2a);--line:light-dark(#111,#ddd);--y:#ffe600;--scr:light-dark(#f4f4f2,#232321)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:700;margin:0 0 10px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px}
+p{margin:0 0 10px;max-width:70ch}
+.mut{color:var(--mut);font-size:14px}
+.grp{border-top:2px solid var(--line)}
+.grp:nth-child(even){background:var(--con)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:18px}
+@media(max-width:900px){.row{grid-template-columns:minmax(0,1fr)}}
+.card{border:1.5px solid var(--line);background:var(--bg);display:flex;flex-direction:column}
+.card.on{outline:4px solid var(--y);outline-offset:-1px}
+.scr{aspect-ratio:16/10;background:var(--scr);border-bottom:1.5px solid var(--line);padding:8px;font-size:11px;line-height:1.25;overflow:hidden;position:relative}
+.scr.tch{aspect-ratio:800/480}
+.cap{padding:12px 14px 6px;flex:1}
+.cap b{font-size:17px}
+.cap ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.tick{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 14px;border-top:1.5px solid var(--line);cursor:pointer;font:inherit;font-weight:500;background:none;color:inherit;width:100%;text-align:left}
+.tick:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.box{width:28px;height:28px;border:2px solid var(--ink);display:grid;place-items:center;font-size:22px;font-weight:700;flex:none;background:var(--bg)}
+.on .box{background:var(--y);color:#111;border-color:#111}
+textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;padding:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);min-height:64px;margin-top:14px}
+#status{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg);font-size:14px;padding:8px max(5vw,16px)}
+/* Mockup-Bausteine */
+.m{position:absolute;background:light-dark(#fff,#333);border:1px solid light-dark(#999,#666);border-radius:3px;padding:4px;overflow:hidden}
+.bt{display:inline-block;border:1px solid #111;background:light-dark(#fff,#444);border-radius:3px;padding:2px 5px;margin:2px;font-weight:700}
+.bt.big{display:block;text-align:center;padding:8px 4px;font-size:13px;margin:4px 0}
+.bt.y{background:var(--y);color:#111}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #111;vertical-align:-1px;margin-right:3px}
+.bar{height:5px;background:light-dark(#ccc,#555);margin:2px 0 4px}.bar i{display:block;height:100%;background:#111}
+:root[data-theme=dark] .bar i{background:#ddd}
+.ttl{font-weight:700;font-size:12px;margin-bottom:3px}
+.step{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid #111;text-align:center;line-height:16px;font-weight:700;margin-right:2px;background:light-dark(#fff,#444)}
+.step.d{background:#111;color:#fff}.step.a{background:var(--y);color:#111}
+</style></head><body>
+<div id="app">
+<div id="status">Lade Auswahl …</div>
+<header class="band"><div class="wrap">
+<h1>DTC (5X): Komfort-Bedienung, bitte je Gruppe ankreuzen</h1>
+<p>Für Hendrik und Tom. Je Gruppe einen Entwurf ankreuzen, das Kreuz wird sofort gespeichert. Ein zweiter Klick nimmt es wieder weg. Notizen werden beim Verlassen des Feldes gespeichert.</p>
+<p class="mut">Skizzen, keine fertigen Bildschirme. Inhalte (Köpfe, Farben, Zeiten) sind Beispielwerte. Gilt für Druckerzentrale, Touch-Ansicht und Mainsail (G4).</p>
+</div></header>
+<main id="groups"></main>
+</div>
+<script type="application/json" id="st">{"choice":{},"note":{},"at":{}}</script>
+<script id="main">{
+const HEAD=document.head.innerHTML, APP0=document.getElementById('app').outerHTML, MAIN=document.getElementById('main').textContent;
+let S={choice:{},note:{},at:{}};
+try{S=Object.assign(S,JSON.parse(document.getElementById('st').textContent))}catch(e){}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H=[['T0','1,0','#111','PLA'],['T1','0,5','#e33','PLA'],['T2','0,5','#fff','PLA'],['T3','0,5','#28c','PETG'],['T4','0,5','#2a5','PETG'],['T5','0,5','#fc0','PLA'],['T6','0,5','#888','ASA'],['T7','0,25','#a4d','PLA']];
+const pct=[80,15,62,40,90,55,30,70];
+const dot=c=>`<span class="dot" style="background:${c}"></span>`;
+const heads=(n=8,mini)=>H.slice(0,n).map((h,i)=>`<div>${dot(h[2])}<b>${h[0]}</b> ${h[1]} ${mini?'':h[3]}<div class="bar"><i style="width:${pct[i]}%"></i></div></div>`).join('');
+const G=[
+ {id:'A',t:'Druckerzentrale (PC)',d:'Komfort-Feld neben der Druckansicht: Nochmal drucken, Vorheizen mit Zeitplan, Filament je Kopf, Meldungen.',tch:false,v:[
+  {n:'A1 Seitenleiste',p:['Alles rechts in einer Spalte','Druckbild bleibt groß','Wenig Platz für 8 Köpfe'],m:()=>`
+   <div class="m" style="left:6px;top:6px;width:62%;bottom:6px"><div class="ttl">Druck läuft 42 %</div><div style="height:70%;border:1px dashed #999;display:grid;place-items:center">Kamera / Vorschau</div></div>
+   <div class="m" style="right:6px;top:6px;width:33%;bottom:6px"><span class="bt y">Nochmal drucken</span><span class="bt">Vorheizen</span><div style="margin:3px 0">Zeitplan 06:30 PLA</div>${heads(5,1)}<div class="mut">… T5–T7</div></div>`},
+  {n:'A2 Kopfleiste',p:['Oben eine Leiste mit 8 Farbfeldern','Klick auf Kopf öffnet Wechsel','Vorheizen als Knopf mit Uhr'],m:()=>`
+   <div class="m" style="left:6px;right:6px;top:6px;height:24%;display:flex;gap:3px;align-items:center">${H.map((h,i)=>`<div style="flex:1;text-align:center">${dot(h[2])}<br><b>${h[0]}</b><div class="bar"><i style="width:${pct[i]}%"></i></div></div>`).join('')}</div>
+   <div class="m" style="left:6px;top:32%;width:70%;bottom:6px;display:grid;place-items:center">Kamera / Vorschau</div>
+   <div class="m" style="right:6px;top:32%;width:25%;bottom:6px"><span class="bt big y">Nochmal</span><span class="bt big">Vorheizen ⏱</span><span class="bt big">Meldungen 1</span></div>`},
+  {n:'A3 Kachel-Board',p:['Große Kacheln, auch für Laien','Jede Kachel = eine Aufgabe','Druckbild nur klein'],m:()=>`
+   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;height:100%">
+   <div class="m" style="position:static"><div class="ttl">Druck</div>42 %<div class="bar"><i style="width:42%"></i></div>noch 1:12 h</div>
+   <div class="m" style="position:static;background:#ffe600;color:#111"><div class="ttl">Nochmal drucken</div>Bett frei?</div>
+   <div class="m" style="position:static"><div class="ttl">Vorheizen</div>Bett 60 / Düse 150<br>Start 06:30</div>
+   <div class="m" style="position:static;grid-column:span 2"><div class="ttl">Filament</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 6px">${heads(8,1)}</div></div>
+   <div class="m" style="position:static"><div class="ttl">Meldungen</div>T1 fast leer<br>Ersatzkopf T3?</div></div>`}]},
+ {id:'B',t:'Touch-Ansicht am Drucker',d:'Display am Gerät (800×480). Große Ziele, wenig Text, mit Handschuh bedienbar.',tch:true,v:[
+  {n:'B1 Drei große Tasten',p:['Startseite nur 3 Tasten','Unterseiten für Details','Sehr einfach'],m:()=>`
+   <div class="ttl" style="font-size:13px">DTC (5X) · bereit · Bett 22 °C</div>
+   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;height:78%">
+   <div class="bt big y" style="display:grid;place-items:center;font-size:15px">Nochmal<br>drucken</div>
+   <div class="bt big" style="display:grid;place-items:center;font-size:15px">Vorheizen</div>
+   <div class="bt big" style="display:grid;place-items:center;font-size:15px">Filament<br>wechseln</div></div>`},
+  {n:'B2 Kopf-Ring',p:['8 Köpfe im Kreis wie die Docks','Antippen = Wechsel für diesen Kopf','Mitte: Druckstatus'],m:()=>`
+   <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58%;aspect-ratio:1">
+   ${H.map((h,i)=>{const a=i/8*2*Math.PI-Math.PI/2;return `<div style="position:absolute;left:${50+40*Math.cos(a)}%;top:${50+40*Math.sin(a)}%;transform:translate(-50%,-50%);text-align:center"><span class="dot" style="width:22px;height:22px;background:${h[2]}"></span><br><b>${h[0]}</b></div>`}).join('')}
+   <div style="position:absolute;inset:32%;border:1px solid #111;border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:700">42 %</div></div>
+   <div class="bt y" style="position:absolute;right:6px;bottom:6px">Nochmal</div><div class="bt" style="position:absolute;left:6px;bottom:6px">Vorheizen</div>`},
+  {n:'B3 Reiter unten',p:['Reiter: Druck · Filament · Heizen · Meldungen','Wie ein Handy','Bekanntes Muster'],m:()=>`
+   <div class="m" style="left:6px;right:6px;top:6px;bottom:22%"><div class="ttl">Filament</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:2px 6px">${heads(8,1)}</div></div>
+   <div style="position:absolute;left:6px;right:6px;bottom:6px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
+   <span class="bt" style="text-align:center">Druck</span><span class="bt y" style="text-align:center">Filament</span><span class="bt" style="text-align:center">Heizen</span><span class="bt" style="text-align:center">Meldungen</span></div>`}]},
+ {id:'C',t:'Geführter Filamentwechsel (G3)',d:'Ablauf: Kopf holen und heizen, entladen, Spule tauschen, laden, Probe-Extrusion, Spoolman. Gleich in Druckerzentrale, Touch und Mainsail.',tch:false,v:[
+  {n:'C1 Ein Dialog je Schritt',p:['Immer nur eine Frage','Wie Mainsail-Dialog (action:prompt)','Am wenigsten Fehler'],m:()=>`
+   <div class="m" style="left:12%;right:12%;top:10%;bottom:10%;padding:8px"><div class="ttl" style="font-size:13px">Filamentwechsel T1 · Schritt 3 von 6</div>
+   <p style="font-size:12px;margin:6px 0">Alte Spule von Slot 2 abnehmen, neue einsetzen und einfädeln bis der Sensor grün ist.</p>
+   <div>${dot('#2a5')} Sensor: Filament erkannt</div>
+   <div style="position:absolute;bottom:8px;right:8px"><span class="bt">Zurück</span><span class="bt">Abbrechen</span><span class="bt y">Weiter</span></div></div>`},
+  {n:'C2 Schrittleiste',p:['Alle 6 Schritte oben sichtbar','Man sieht, wo man steht','Etwas mehr Text'],m:()=>`
+   <div class="m" style="left:6px;right:6px;top:6px;height:22%"><span class="step d">1</span><span class="step d">2</span><span class="step a">3</span><span class="step">4</span><span class="step">5</span><span class="step">6</span> <b>Spule</b></div>
+   <div class="m" style="left:6px;top:30%;width:60%;bottom:6px"><div class="ttl">3 · Spule tauschen (T1, Slot 2)</div>Neue Spule einsetzen, bis Sensor grün.<br>${dot('#2a5')} erkannt<br><br>Material <span class="bt">PLA ▾</span> Farbe <span class="bt">${dot('#e33')}▾</span></div>
+   <div class="m" style="right:6px;top:30%;width:35%;bottom:6px"><span class="bt big y">Weiter</span><span class="bt big">Zurück</span><span class="bt big">Abbrechen</span></div>`},
+  {n:'C3 Checkliste',p:['Liste zum Abhaken','Automatische Schritte haken sich selbst','Gut für Geübte'],m:()=>`
+   <div class="m" style="left:6px;right:6px;top:6px;bottom:6px"><div class="ttl">Filamentwechsel T1</div>
+   ${[['Kopf geholt, 230 °C erreicht',1],['Entladen, Spitze geformt',1],['Neue Spule eingesetzt',2],['Laden 1000 mm',0],['Probe-Extrusion ok?',0],['Spoolman-Spule zuordnen',0]].map(r=>`<div style="padding:2px 0;border-bottom:1px solid #bbb"><span class="step ${r[1]==1?'d':r[1]==2?'a':''}" style="width:14px;height:14px;line-height:12px;font-size:9px">${r[1]==1?'✓':''}</span>${r[0]}</div>`).join('')}
+   <div style="position:absolute;bottom:6px;right:6px"><span class="bt y">Weiter</span></div></div>`}]}];
+const st=document.getElementById('status'), main=document.getElementById('groups');
+let art=null,timer=null,busy=false;
+function render(){
+ main.innerHTML=G.map(g=>`<section class="band grp"><div class="wrap"><h2>${g.t}</h2><p class="mut">${g.d}</p>
+ <div class="row">${g.v.map((v,i)=>{const on=S.choice[g.id]===i;return `<div class="card${on?' on':''}">
+  <div class="scr${g.tch?' tch':''}" role="img" aria-label="Skizze ${esc(v.n)}">${v.m()}</div>
+  <div class="cap"><b>${v.n}</b><ul>${v.p.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <button class="tick" id="t-${g.id}${i}" data-g="${g.id}" data-i="${i}" aria-pressed="${on}"><span class="box">${on?'✕':''}</span>${on?'Angekreuzt':'Ankreuzen'}</button></div>`}).join('')}</div>
+ <textarea id="n-${g.id}" data-g="${g.id}" placeholder="Notiz zu ${g.t} (optional)">${esc(S.note[g.id]||'')}</textarea>
+ ${S.at[g.id]?`<p class="mut">Zuletzt gespeichert: ${esc(S.at[g.id])}</p>`:''}</div></section>`).join('');
+ const n=G.filter(g=>Number.isInteger(S.choice[g.id])).length;
+ st.textContent=`${n} von ${G.length} Gruppen angekreuzt`+(art?'':' · Speichern hier nicht möglich (nur Ansicht)');
+}
+function stamp(){const d=new Date(),p=x=>String(x).padStart(2,'0');return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`}
+function doc(){return '<!DOCTYPE html>\n<html lang="de"><head>'+HEAD+'</head><body>\n'+APP0+'\n<script type="application/json" id="st">'+JSON.stringify(S).replace(/</g,'\\u003c')+'<\/script>\n<script id="main">'+MAIN+'<\/script>\n</body></html>\n'}
+function save(){if(!art){render();return}clearTimeout(timer);st.textContent='Speichere …';timer=setTimeout(async()=>{busy=true;try{await art.publish(doc());st.textContent='Gespeichert'}catch(e){st.textContent=(e&&/not_(granted|writer)/.test(String(e.code||e.message||e)))?'Nur Ansicht: Speichern nicht erlaubt':'Nicht gespeichert, bitte nochmal klicken'}busy=false},700)}
+main.addEventListener('click',e=>{const b=e.target.closest('.tick');if(!b)return;const g=b.dataset.g,i=+b.dataset.i;S.choice[g]=S.choice[g]===i?null:i;S.at[g]=stamp();render();document.getElementById('t-'+g+i)?.focus();save()});
+main.addEventListener('change',e=>{const t=e.target.closest('textarea');if(!t)return;S.note[t.dataset.g]=t.value;S.at[t.dataset.g]=stamp();save()});
+render();
+if(window.claude&&claude.use)claude.use('artifact').then(a=>{art=a;render()}).catch(()=>{});
+}</script>
+</body></html>

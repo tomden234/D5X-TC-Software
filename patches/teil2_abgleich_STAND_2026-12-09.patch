@@ -1,0 +1,327 @@
+diff --git a/ergebnisse/klipper/crowsnest.conf b/ergebnisse/klipper/crowsnest.conf
+new file mode 100644
+index 0000000..46e0a6c
+--- /dev/null
++++ b/ergebnisse/klipper/crowsnest.conf
+@@ -0,0 +1,47 @@
++# =====================================================================
++# DTC (5X) - crowsnest.conf, 4 USB-Kameras (Arducam UVC). Stand 09.12.2026.
++# Geraetepfade am Mini-PC nachsehen:  ls /dev/v4l/by-id/   (feste Pfade, nicht /dev/videoN)
++# nginx (Mainsail) leitet /webcam, /webcam2, /webcam3, /webcam4 auf die Ports 8080-8083.
++# Last: MJPEG direkt aus der Kamera (kein Umrechnen auf der CPU).
++# =====================================================================
++[crowsnest]
++log_path: ~/printer_data/logs/crowsnest.log
++log_level: quiet
++delete_log: false
++no_proxy: false
++
++[cam K1]
++# Rueckwand oben, Uebersicht Bett + Docks (Arducam B0201, 120 Grad)
++mode: ustreamer
++enable_rtsp: false
++port: 8080
++device: /dev/v4l/by-id/usb-PLATZHALTER_K1-video-index0
++resolution: 1920x1080
++max_fps: 15
++
++[cam K2]
++# NEU 09.12.: am Rahmen neben Turm B (vorn rechts), schraeg aufs Bett (Arducam B0200 + 6 mm)
++mode: ustreamer
++enable_rtsp: false
++port: 8081
++device: /dev/v4l/by-id/usb-PLATZHALTER_K2-video-index0
++resolution: 1920x1080
++max_fps: 15
++
++[cam K3]
++# erste Schicht, 12 mm ueber dem Bett (Arducam B0201)
++mode: ustreamer
++enable_rtsp: false
++port: 8082
++device: /dev/v4l/by-id/usb-PLATZHALTER_K3-video-index0
++resolution: 1280x720
++max_fps: 10
++
++[cam K4]
++# NEU 09.12.: Werkzeugbahnhof, linkes Ende der Dockreihe (T0), laengs der Reihe (Arducam B0201, 120 Grad)
++mode: ustreamer
++enable_rtsp: false
++port: 8083
++device: /dev/v4l/by-id/usb-PLATZHALTER_K4-video-index0
++resolution: 1280x720
++max_fps: 10
+diff --git a/ergebnisse/klipper/d5x_bedienung.cfg b/ergebnisse/klipper/d5x_bedienung.cfg
+new file mode 100644
+index 0000000..c8a025e
+--- /dev/null
++++ b/ergebnisse/klipper/d5x_bedienung.cfg
+@@ -0,0 +1,70 @@
++# =====================================================================
++# DTC (5X) - Bedienung: Licht, Software-Not-Aus, Kopf-Filamentsensoren
++# Abgleich mit STAND/klipper-konzept (Tom, 05.12.2026): was dort stand und in
++# den Cloud-Dateien 2.1-2.5 fehlte. Stand 09.12.2026. Einbinden in printer.cfg:
++# [include d5x_bedienung.cfg]
++# Wird von der Handy-App "DTC Control" (Licht, Not-Aus) und vom Touchscreen benutzt.
++# =====================================================================
++
++# ---------------------------------------------------------------- Licht
++# STAND hatte einen Kanal "licht"; der Aufbau (elek15) hat drei: Dock, Ring, Decke.
++# LICHT                     -> alle an (Standardhelligkeit)
++# LICHT WERT=0              -> alle aus
++# LICHT KANAL=ring WERT=0.8 -> nur ein Kanal
++# VALUE= geht weiter (alter Name aus STAND).
++[gcode_macro LICHT]
++description: Licht an/aus. KANAL=alle|dock|ring|decke WERT=0..1 (Standard 0,6)
++variable_an: 1
++gcode:
++  {% set k = params.KANAL|default('alle')|lower %}
++  {% set w = params.WERT|default(params.VALUE|default(0.6))|float %}
++  {% set w = [[w, 0.0]|max, 1.0]|min %}
++  {% set kanaele = ['dock', 'ring', 'decke'] if k == 'alle' else [k] %}
++  {% for c in kanaele %}
++    {% if c not in ['dock', 'ring', 'decke'] %}
++      { action_raise_error("LICHT: KANAL=%s unbekannt (alle, dock, ring, decke)" % c) }
++    {% endif %}
++    SET_PIN PIN=licht_{c} VALUE={w}
++  {% endfor %}
++  SET_GCODE_VARIABLE MACRO=LICHT VARIABLE=an VALUE={1 if w > 0 else 0}
++
++[gcode_macro LICHT_UMSCHALTEN]
++description: Licht an <-> aus (ein Knopf in App und Touchscreen)
++gcode:
++  {% if printer["gcode_macro LICHT"].an|int == 1 %}
++    LICHT WERT=0
++  {% else %}
++    LICHT
++  {% endif %}
++
++# ---------------------------------------------------------------- Not-Aus
++# Software-Not-Aus fuer Bildschirm und App. Ersetzt KEINEN Hardware-Not-Aus!
++# Achtung Delta: ohne Motorstrom faellt der Effektor (siehe OFFENE_ANNAHMEN).
++[gcode_macro D5X_NOTAUS]
++description: Software-Not-Aus (M112). Ersetzt keinen Hardware-Not-Aus
++gcode:
++  M112
++
++# ---------------------------------------------------------------- Filament-Ende am Kopf
++# STAND/ACE_ANBINDUNG "Hart (Kopf)": ein Sensor je Kopf am Einlauf, faengt Riss und
++# Verheddern, die die ACE nicht merkt. D5X_RUNOUT (extras/d5x_ace.py) nimmt denselben
++# Weg wie "Fach leer": Ersatzkopf, sonst Pause + Park + nach 2 min alles aus.
++# Pins: offen (INDX-Toolboard hat evtl. einen eigenen Sensor [?]). Vorlage fuer T0,
++# T1..T7 analog; erst einkommentieren, wenn der Pin feststeht.
++#[filament_switch_sensor kopf0]
++#switch_pin: ^indxmcu:PLATZHALTER
++#pause_on_runout: False
++#runout_gcode: D5X_RUNOUT HEAD=0
++#insert_gcode: D5X_RUNOUT HEAD=0 CLEAR=1
++#event_delay: 1.0
++
++# ---------------------------------------------------------------- Silica-Luefter
++# STAND hatte [temperature_fan silica_luefter] (Feuchte im Bauraum). Im E-Plan elek15
++# ist kein Ausgang dafuer belegt: als Vorlage, Pin und Sensor offen.
++#[temperature_fan silica_luefter]
++#pin: aux:PLATZHALTER
++#sensor_type: temperature_host
++#control: watermark
++#max_temp: 70
++#min_temp: 0
++#target_temp: 40
+diff --git a/ergebnisse/klipper/extras/d5x_ace.py b/ergebnisse/klipper/extras/d5x_ace.py
+index a1aa1cd..b7aacce 100644
+--- a/ergebnisse/klipper/extras/d5x_ace.py
++++ b/ergebnisse/klipper/extras/d5x_ace.py
+@@ -272,6 +272,7 @@ class D5xAce(object):
+                 ('D5X_ACE_DRY', self.cmd_DRY, 'Trocknen UNIT= TEMP= DURATION= (min)'),
+                 ('D5X_ACE_DRY_STOP', self.cmd_DRY_STOP, 'Trocknen aus UNIT='),
+                 ('D5X_ACE_MOCK', self.cmd_MOCK, 'Nur Mock: HEAD= REMAIN=mm | ERROR=name | REFILL=1'),
++                ('D5X_RUNOUT', self.cmd_RUNOUT, 'Filament-Ende vom Kopfsensor: HEAD= (oder TOOL=) [CLEAR=1]'),
+         ):
+             self.gcode.register_command(name, fn, desc=desc)
+ 
+@@ -569,6 +570,19 @@ class D5xAce(object):
+         if self.links[u] is not None:
+             self.links[u].dry_stop()
+ 
++    def cmd_RUNOUT(self, gcmd):
++        # STAND 12-05 (ACE_ANBINDUNG "Hart (Kopf)"): der Sensor am Kopfeinlauf meldet das Ende, auch wenn die ACE
++        # nichts merkt (Riss, Verheddern). Gleicher Weg wie "Fach leer": Ersatzkopf, sonst Pause + Park.
++        name = 'HEAD' if gcmd.get('HEAD', None) is not None else 'TOOL'
++        h = self._head(gcmd, name)
++        if gcmd.get_int('CLEAR', 0):
++            self.runout[h] = False
++            self._notify('info', 'T%d: Kopfsensor meldet wieder Filament' % h)
++            return
++        if self.runout[h]:
++            return
++        self._on_event(('empty', h))
++
+     def cmd_MOCK(self, gcmd):
+         if self.backend != 'mock':
+             raise gcmd.error('D5X_ACE_MOCK nur mit backend: mock')
+diff --git a/ergebnisse/klipper/moonraker.conf b/ergebnisse/klipper/moonraker.conf
+new file mode 100644
+index 0000000..5dcd4c5
+--- /dev/null
++++ b/ergebnisse/klipper/moonraker.conf
+@@ -0,0 +1,42 @@
++# =====================================================================
++# DTC (5X) - moonraker.conf (Mini-PC im Drucker)
++# Abgleich 09.12.2026: Basis = STAND/klipper-konzept/moonraker.conf (Tom, 05.12.),
++# dazu die Cloud-Komponente d5x_komfort (2.3), die Kameras K1-K4 und die
++# Handy-App "DTC Control" (3.1). Platzhalter in GROSSBUCHSTABEN.
++# =====================================================================
++[server]
++host: 0.0.0.0
++port: 7125
++klippy_uds_address: ~/printer_data/comms/klippy.sock
++
++[authorization]
++# Nur Heimnetz. Nichts offen ins Internet (Fernzugriff spaeter nur ueber Tailscale, nach Toms Ja).
++trusted_clients:
++  192.168.0.0/16
++  10.0.0.0/8
++  127.0.0.0/8
++cors_domains:
++  *.local
++  # Handy-App als Android-APK (Capacitor): eigene Herkunft "https://localhost"
++  https://localhost
++  capacitor://localhost
++  http://localhost
++
++[file_manager]
++enable_object_processing: True
++
++[octoprint_compat]
++[history]
++[announcements]
++
++# Handy-Meldungen: STAND hatte [notifier d5x] (Apprise/ntfy). Die Cloud-Komponente
++# d5x_komfort schickt dieselben Ereignisse selbst an ntfy und an die Druckerzentrale.
++# Beide gleichzeitig = doppelte Meldungen, deshalb hier aus. Die App "DTC Control"
++# meldet ohnehin selbst (Pause, Abbruch, Fehler, fertig, Filament leer, offline).
++#[notifier d5x]
++#url: ntfy://ntfy.sh/PLATZHALTER_THEMA
++#events: error, paused
++#body: {event_message}
++
++[include moonraker_d5x.conf]
++[include moonraker_webcams.conf]
+diff --git a/ergebnisse/klipper/moonraker_webcams.conf b/ergebnisse/klipper/moonraker_webcams.conf
+new file mode 100644
+index 0000000..3244ce1
+--- /dev/null
++++ b/ergebnisse/klipper/moonraker_webcams.conf
+@@ -0,0 +1,42 @@
++# =====================================================================
++# DTC (5X) - Kameras K1-K4 fuer Moonraker (Druckerzentrale im Slicer, Handy-App,
++# Mainsail, Obico). Streams kommen von crowsnest (crowsnest.conf, Ports 8080-8083).
++# Stand 09.12.2026: K2 versetzt (Turm B, vorn rechts), K4 neu (Werkzeugbahnhof).
++# Die Druckerzentrale und die App lesen diese Liste (/server/webcams/list):
++# keine Aenderung im Slicer-Code noetig.
++# =====================================================================
++[webcam K1]
++location: printer
++service: mjpegstreamer
++target_fps: 15
++target_fps_idle: 5
++stream_url: /webcam/?action=stream
++snapshot_url: /webcam/?action=snapshot
++aspect_ratio: 16:9
++
++[webcam K2]
++location: printer
++service: mjpegstreamer
++target_fps: 15
++target_fps_idle: 5
++stream_url: /webcam2/?action=stream
++snapshot_url: /webcam2/?action=snapshot
++aspect_ratio: 16:9
++
++[webcam K3]
++location: printer
++service: mjpegstreamer
++target_fps: 10
++target_fps_idle: 2
++stream_url: /webcam3/?action=stream
++snapshot_url: /webcam3/?action=snapshot
++aspect_ratio: 16:9
++
++[webcam K4]
++location: printer
++service: mjpegstreamer
++target_fps: 10
++target_fps_idle: 2
++stream_url: /webcam4/?action=stream
++snapshot_url: /webcam4/?action=snapshot
++aspect_ratio: 16:9
+diff --git a/ergebnisse/klipper/printer.cfg b/ergebnisse/klipper/printer.cfg
+index 0e59843..15d73b3 100644
+--- a/ergebnisse/klipper/printer.cfg
++++ b/ergebnisse/klipper/printer.cfg
+@@ -21,6 +21,7 @@
+ [include d5x_duesen_xy.cfg]
+ [include d5x_komfort.cfg]
+ [include d5x_fehlererkennung.cfg]
++[include d5x_bedienung.cfg]
+ [include macros.cfg]
+ 
+ # ---------------------------------------------------------------- MCUs
+diff --git a/ergebnisse/tests/test_config_25.py b/ergebnisse/tests/test_config_25.py
+index b7ff767..81ef02b 100644
+--- a/ergebnisse/tests/test_config_25.py
++++ b/ergebnisse/tests/test_config_25.py
+@@ -152,3 +152,23 @@ def test_tempo_needs_shaper(p):
+     p.config_settings['input_shaper']['shaper_freq_x'] = 52.0
+     p.gcode('D5X_TEMPO STUFE=voll')
+     assert p.velocity_limit['ACCEL'] == '20000'
++
++
++def test_licht_und_notaus(tmp_path):
++    # Abgleich STAND: LICHT / LICHT_UMSCHALTEN / D5X_NOTAUS (Handy-App, Touchscreen)
++    pr = Printer([os.path.join(KL, 'd5x_bedienung.cfg')], {})
++    pins = []
++    pr.commands['SET_PIN'] = lambda g: pins.append((g.get('PIN'), g.get_float('VALUE')))
++    pr.commands['M112'] = lambda g: pins.append(('M112', 1.0))
++    pr.start()
++    pr.gcode('LICHT')
++    assert pins == [('licht_dock', 0.6), ('licht_ring', 0.6), ('licht_decke', 0.6)]
++    pins.clear()
++    pr.gcode('LICHT_UMSCHALTEN')
++    assert pins == [('licht_dock', 0.0), ('licht_ring', 0.0), ('licht_decke', 0.0)]
++    pins.clear()
++    pr.gcode('LICHT KANAL=ring VALUE=1.5')
++    assert pins == [('licht_ring', 1.0)]
++    pins.clear()
++    pr.gcode('D5X_NOTAUS')
++    assert pins == [('M112', 1.0)]
+diff --git a/ergebnisse/tests/test_d5x_ace.py b/ergebnisse/tests/test_d5x_ace.py
+index d31e974..ece90cf 100644
+--- a/ergebnisse/tests/test_d5x_ace.py
++++ b/ergebnisse/tests/test_d5x_ace.py
+@@ -283,3 +283,25 @@ def test_head_state_persists(sim, tmp_path):
+     p2 = Printer(CFG, {'d5x_ace': A.load_config}, overrides={'d5x_ace': {'state_file': str(tmp_path / 'heads.json')}})
+     assert p2.objects['d5x_ace'].heads[3]['material'] == 'PLA'
+     assert p2.objects['d5x_ace'].heads[3]['color'] == 'FF0000'
++
++
++def test_head_sensor_runout_uses_the_same_path(sim):
++    # Abgleich STAND 12-05: harter Sensor am Kopf (D5X_RUNOUT) -> Ersatzkopf wie bei "Fach leer"
++    p, ace = sim()
++    p.gcode('T3')
++    extrude(p, 5.0)
++    p.gcode('D5X_RUNOUT TOOL=3')
++    p.reactor.advance(1.0)
++    assert ace.get_status(0)['active_head'] == 5 and not p.is_paused
++    p.gcode('D5X_RUNOUT HEAD=3')                       # zweite Meldung: nichts doppelt
++    p.gcode('D5X_RUNOUT HEAD=3 CLEAR=1')
++    assert ace.runout[3] is False
++
++
++def test_head_sensor_runout_without_spare_pauses(sim):
++    p, ace = sim()
++    p.gcode('T2')
++    extrude(p, 5.0, at=(31.0, -40.0, 5.2))
++    p.gcode('D5X_RUNOUT HEAD=2')
++    p.reactor.advance(1.0)
++    assert p.is_paused and p.macros['_D5X_PAUSE_VARS']['variables']['reason'] == 'runout'

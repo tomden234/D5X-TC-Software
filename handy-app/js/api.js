@@ -1,0 +1,146 @@
+// DTC Control – Moonraker-Anbindung (HTTP + WebSocket JSON-RPC). Nur Moonraker-Standard-API,
+// damit dieselbe App am Phantom-Drucker (Twin) und am echten Drucker läuft.
+const LS = 'dtc_control_verbindung';
+
+export function loadConn() {
+  try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; }
+}
+export function saveConn(c) { localStorage.setItem(LS, JSON.stringify(c)); }
+
+export class Moonraker extends EventTarget {
+  constructor(conn) {
+    super();
+    this.conn = conn;                       // {base, refresh, user}
+    this.base = (conn.base || location.origin).replace(/\/+$/, '');
+    this.token = null;                      // JWT (nur wenn Moonraker Anmeldung verlangt)
+    this.ws = null; this.id = 0; this.wait = new Map();
+    this.status = {}; this.online = false; this.retry = 1000; this.subs = null;
+  }
+
+  url(p) { return this.base + p; }
+  headers(json) {
+    const h = json ? {'Content-Type': 'application/json'} : {};
+    if (this.token) h.Authorization = 'Bearer ' + this.token;
+    return h;
+  }
+
+  async http(method, path, body) {
+    let r = await fetch(this.url(path), {method, headers: this.headers(body !== undefined), body: body !== undefined ? JSON.stringify(body) : undefined});
+    if (r.status === 401 && this.conn.refresh && await this.refresh()) {
+      r = await fetch(this.url(path), {method, headers: this.headers(body !== undefined), body: body !== undefined ? JSON.stringify(body) : undefined});
+    }
+    if (r.status === 401) { this.dispatchEvent(new Event('login')); throw new Error('login'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || j.detail || ('HTTP ' + r.status));
+    return j.result !== undefined ? j.result : j;
+  }
+  get(p) { return this.http('GET', p); }
+  post(p, b) { return this.http('POST', p, b); }
+
+  // Anmeldung: einmal Benutzer/Passwort, danach nur noch das gemerkte Refresh-Token (kein PIN).
+  async login(user, pass) {
+    const r = await fetch(this.url('/access/login'), {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username: user, password: pass, source: 'moonraker'})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || 'Anmeldung fehlgeschlagen');
+    this.token = j.result.token; this.conn.refresh = j.result.refresh_token; this.conn.user = user;
+    saveConn(this.conn);
+  }
+  async refresh() {
+    try {
+      const r = await fetch(this.url('/access/refresh_jwt'), {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({refresh_token: this.conn.refresh})});
+      if (!r.ok) return false;
+      this.token = (await r.json()).result.token; return true;
+    } catch (e) { return false; }
+  }
+
+  // WebSocket: Status-Abo, automatisch neu verbinden
+  async connect() {
+    let q = '';
+    if (this.conn.refresh) {
+      if (!this.token) await this.refresh();
+      try { q = '?token=' + encodeURIComponent(await this.get('/access/oneshot_token')); } catch (e) { q = ''; }
+    }
+    const ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/websocket' + q);
+    this.ws = ws;
+    ws.onopen = async () => {
+      this.retry = 1000;
+      try {
+        await this.rpc('server.connection.identify', {client_name: 'DTC Control', version: '1.0', type: 'mobile', url: 'https://dtc.local'}).catch(() => null);
+        const list = (await this.rpc('printer.objects.list')).objects || [];
+        this.subs = pickObjects(list);
+        const r = await this.rpc('printer.objects.subscribe', {objects: this.subs});
+        this.status = r.status || {};
+        this.setOnline(true);
+        this.emit('status', this.status);
+      } catch (e) { this.setOnline(false); ws.close(); }
+    };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.id !== undefined && this.wait.has(m.id)) {
+        const w = this.wait.get(m.id); this.wait.delete(m.id);
+        m.error ? w.rej(new Error(m.error.message)) : w.res(m.result);
+      } else if (m.method === 'notify_status_update') {
+        const d = m.params[0];
+        for (const k in d) this.status[k] = Object.assign(this.status[k] || {}, d[k]);
+        this.emit('status', this.status);
+      } else if (m.method === 'notify_gcode_response') {
+        this.emit('gcode', m.params[0]);
+      } else if (m.method === 'notify_klippy_disconnected' || m.method === 'notify_klippy_shutdown') {
+        this.emit('klippy', m.method);
+      } else if (m.method === 'notify_history_changed') {
+        this.emit('history', m.params[0]);
+      }
+    };
+    ws.onclose = () => {
+      this.setOnline(false);
+      for (const w of this.wait.values()) w.rej(new Error('Verbindung getrennt'));
+      this.wait.clear();
+      setTimeout(() => this.connect(), this.retry);
+      this.retry = Math.min(this.retry * 2, 15000);
+    };
+  }
+  rpc(method, params) {
+    return new Promise((res, rej) => {
+      if (!this.ws || this.ws.readyState !== 1) return rej(new Error('nicht verbunden'));
+      const id = ++this.id; this.wait.set(id, {res, rej});
+      this.ws.send(JSON.stringify({jsonrpc: '2.0', method, params: params || {}, id}));
+      setTimeout(() => { if (this.wait.has(id)) { this.wait.delete(id); rej(new Error('keine Antwort')); } }, 15000);
+    });
+  }
+  setOnline(v) { if (this.online !== v) { this.online = v; this.emit('online', v); } }
+  emit(type, detail) { this.dispatchEvent(new CustomEvent(type, {detail})); }
+
+  // Befehle: HTTP-Endpunkte von Moonraker (gehen auch, wenn das Abo gerade neu verbindet)
+  gcode(script) { return this.post('/printer/gcode/script?script=' + encodeURIComponent(script)); }
+  pause() { return this.post('/printer/print/pause'); }
+  resume() { return this.post('/printer/print/resume'); }
+  cancel() { return this.post('/printer/print/cancel'); }
+  emergencyStop() { return this.post('/printer/emergency_stop'); }
+  start(filename) { return this.post('/printer/print/start?filename=' + encodeURIComponent(filename)); }
+  files() { return this.get('/server/files/list?root=gcodes'); }
+  metadata(filename) { return this.get('/server/files/metadata?filename=' + encodeURIComponent(filename)); }
+  history(limit = 50) { return this.get('/server/history/list?limit=' + limit + '&order=desc'); }
+  webcams() { return this.get('/server/webcams/list'); }
+  fileUrl(rel) { return this.url('/server/files/gcodes/' + rel.split('/').map(encodeURIComponent).join('/')); }
+  abs(u) { return !u ? '' : /^https?:/.test(u) ? u : this.url(u.startsWith('/') ? u : '/' + u); }
+}
+
+// Nur Objekte abonnieren, die der Drucker hat (Phantom und echter Drucker unterscheiden sich).
+export function pickObjects(list) {
+  const want = {
+    print_stats: null, virtual_sdcard: ['progress', 'is_active', 'file_position'], display_status: null,
+    toolhead: ['extruder', 'homed_axes', 'position'], heater_bed: ['temperature', 'target', 'power'],
+    pause_resume: null, webhooks: null, idle_timeout: ['state'], d5x_ace: null,
+    'gcode_macro LICHT': null, 'gcode_macro _D5X_PAUSE_VARS': null, d5x_fehlererkennung: null,
+  };
+  const out = {};
+  for (const n of list) {
+    if (n in want) out[n] = want[n];
+    else if (/^extruder\d?$/.test(n)) out[n] = ['temperature', 'target', 'power'];
+    else if (/^heater_generic /.test(n) || /^temperature_sensor /.test(n)) out[n] = ['temperature', 'target'];
+    else if (/^output_pin (licht|light)/.test(n)) out[n] = ['value'];
+  }
+  return out;
+}

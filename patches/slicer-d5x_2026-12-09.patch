@@ -1,0 +1,1331 @@
+diff --git a/docs/d5x/ZWECK_DUESEN.md b/docs/d5x/ZWECK_DUESEN.md
+new file mode 100644
+index 0000000..2ec6bb2
+--- /dev/null
++++ b/docs/d5x/ZWECK_DUESEN.md
+@@ -0,0 +1,43 @@
++# DTC (5X): Düsenwahl je Zweck, Support-Interface, Werkzeug-Ereignisse (Aufgaben 1.3 bis 1.5)
++
++Stand 09.12.2026. Kern als reines C++17-Modul `src/d5x/purpose/` (ohne wx/Orca, mit g++ getestet: 47 Prüfungen grün).
++Die GUI- und Orca-Anbindung ist unten beschrieben und **am Laptop im Slicer-Build** einzubauen: hier gab es keinen
++Orca-Abhängigkeits-Build und keine Installation.
++
++## 1.3 Düse/Farbe je Zweck (A1–A6)
++- Zwecke: Außenwand, Innenwand, Füllung, Kleine Details, Stütze, Stütz-Interface (`Kind`).
++- Orca-Optionen je Zweck (1-basiert): `outer_wall_filament_id`, `inner_wall_filament_id`, `sparse_infill_filament_id`,
++  `support_filament`, `support_interface_filament`; „Kleine Details“ nutzt die Außenwand-Option für Bereiche, die
++  die Detailerkennung meldet (`option_key`).
++- Standardbestückung A3 aus `default_heads()`: T0 1,0 · T1–T6 0,5 · T7 0,25 (nur Vorgabe im Profil).
++- Vorschlag `propose(heads, needs)`: unter 80 % Sicherheit der Detailerkennung (`kShowFrom`) bleibt der Zweck neutral.
++  Fehlt die gewünschte Düse, nimmt `nearest_head` die nächste (gleicher Abstand: Wand/Füllung die größere, Details die
++  kleinere) und setzt eine Warnung (A6).
++- Klick bestätigt oder ändert: `apply_click(list, kind, heads, tool)` → Zustand `Confirmed`/`Changed`.
++- In den G-Code: `to_options(list)` liefert die Orca-Optionen (Paare Schlüssel → 1-basierte Nummer).
++- Wechsel in der Schicht nur bei Zeitgewinn oder Zwang: `change_in_layer(gespart_s, zwang)` mit 13 s pro Wechsel.
++
++**GUI-Einbau (Laptop):** im Reiter „Werkzeugköpfe“ (`d5x_tab_toolheads`) je Zweck eine Zeile mit Farbtupfer, Düse,
++Zustand (Vorschlag gestrichelt, bestätigt voll) und Warnsymbol; Klick öffnet die Kopfliste. Beim Slicen
++`to_options()` in die Objekt-Konfiguration schreiben (`DynamicPrintConfig::set_key_value`).
++Gegenprobe: G-Code-Kommentare `; outer_wall_filament_id = …` und die `T`-Befehle vor `;TYPE:Outer wall`.
++
++## 1.4 Support-Interface mit anderem Material (B1–B4)
++- Eigener Kopf über `support_interface_filament`; Standard-Material `default_interface_material()`: PETG, bei PETG-Teil PLA.
++- Paar-Tabelle `pair_rule(teil, interface)`: Gut / Warnung / Schlecht / Unbekannt mit deutschem Grund (z. B. PLA↔PETG gut,
++  gleiches Material schlecht, ABS↔PLA Warnung). **Tabelle ist eine Annahme**, an Testdrucken prüfen.
++- Bündeln je Schicht: `layer_order(tools, kopf_vorher, stütze, interface)` legt Stütze und Interface zusammen und beginnt
++  mit dem Werkzeug, das schon am Kopf ist; `changes_in()` zählt die Wechsel für die Anzeige.
++- Löslich (PVA/BVOH): später, Tabelle hat dafür schon Einträge „Unbekannt“.
++
++## 1.5 Werkzeug-Ereignisse (C1–C3)
++- `parse_events(gcode)`: Werkzeugwechsel, Selbsttest, Wipe/Purge, Kalibrierung, Einziehen/Zurückziehen, Düsen-XY-Prüfung,
++  Pause/Park mit Zeile, Schicht, Zeit (M73 R), Dauer und Position (3D-Marker). Was die Firmware von selbst macht
++  (XY-Prüfung alle 10 Wechsel, Prüfung je Werkzeug beim Start), steht als `predicted`.
++- `summarize()` → Anzahl und Zeitanteil je Typ; `to_json()` (Schema `d5x.tool_events`) für Twin und Druckerzentrale.
++- Werkzeug `d5x_tool_events <datei.gcode>` gibt die Liste als JSON aus.
++- **Twin:** zeigt die echte Bewegung: Wechsel, Wipe, XY-Prüfung am Pin (alle 10 Wechsel + `NOZZLE_XY_CHECK`), Pause/M600
++  (Twin-Patch `d5x_soak/timeline.py`).
++
++**GUI-Einbau (Laptop):** in der Vorschau (`GCodeViewer`) unter der Schichtleiste eine Zeitleiste mit farbigen Strichen
++(`event_colour`), 3D-Marker an `x/y/z`, Zusammenfassung „Werkzeugzeit 14 % (32 Wechsel, 4 XY-Prüfungen …)“.
+diff --git a/resources/d5x/machine/d5x_machine.json b/resources/d5x/machine/d5x_machine.json
+index 230bb56..3adc412 100644
+--- a/resources/d5x/machine/d5x_machine.json
++++ b/resources/d5x/machine/d5x_machine.json
+@@ -326,7 +326,7 @@
+     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
+     "planner": {
+       "max_velocity": 1000.0,
+-      "max_accel": 18000.0,
++      "max_accel": 12000.0,
+       "square_corner_velocity": 8.0,
+       "minimum_cruise_ratio": 0.5,
+       "tilt_rate_max": 8.0,
+@@ -337,7 +337,7 @@
+       "carriage_speed_max": 1000.0,
+       "slider_speed_max": 50.0,
+       "assumed": true,
+-      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 18000 mm/s2 (Tom 2026-12-05: travel 15000 with the v15 motors) until measured with input shaping. conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
++      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 12000 mm/s2 in the twin until measured with input shaping (Tom 2026-12-09, D5; before: 18000, Tom 2026-12-05); the slicer profile plans with 20000 (D5, CAD_AUSWAHL: 20000 within the NEMA 23, 30000 not). conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+     },
+     "safety_factor": 2.0,
+     "motor_model": {
+@@ -540,6 +540,23 @@
+       "lens": "Arducam B0201, 120 deg",
+       "role": "overview bed and docks"
+     },
++    {
++      "name": "K2",
++      "position": [
++        350.0,
++        -153.0,
++        880.0
++      ],
++      "target": [
++        0.0,
++        0.0,
++        60.0
++      ],
++      "hfov_deg": 75.0,
++      "lens": "Arducam B0200 + LN003 6 mm",
++      "role": "bed obliquely from the front right (error detection with K1)",
++      "source": "Hendrik/Tom 2026-12-09 (Bild 1): fixed to the frame beside the rail of tower B (front right), 60 mm sideways of the rail so the carriage passes; height at the carriage of the CAD reference pose. Assumption, confirm in CAD. Before: (-120, 304, 300) looking at the docks."
++    },
+     {
+       "name": "K3",
+       "position": [
+@@ -554,6 +571,23 @@
+       ],
+       "lens": "Arducam B0201",
+       "role": "first layer, level 12 mm above the bed"
++    },
++    {
++      "name": "K4",
++      "position": [
++        -265.0,
++        -200.0,
++        600.0
++      ],
++      "target": [
++        -60.0,
++        -285.0,
++        500.0
++      ],
++      "hfov_deg": 100.0,
++      "lens": "Arducam B0201, 120 deg",
++      "role": "tool station: all 8 heads in their docks, nozzle tips, cleaning station",
++      "source": "Hendrik/Tom 2026-12-09 (Bild 2): at the left end of the dock row (T0), looking along the row and slightly down (aimed at T2/T3 so that all 8 heads are in the picture, twin preview 09.12.). Below the lowest carriage (z 680), 90 mm left of T0. Assumption, confirm in CAD."
+     }
+   ]
+ }
+diff --git a/resources/profiles/D5X/machine/fdm_machine_d5x_common.json b/resources/profiles/D5X/machine/fdm_machine_d5x_common.json
+index 65577c9..a342363 100644
+--- a/resources/profiles/D5X/machine/fdm_machine_d5x_common.json
++++ b/resources/profiles/D5X/machine/fdm_machine_d5x_common.json
+@@ -180,22 +180,22 @@
+ 		"5000"
+ 	],
+ 	"machine_max_acceleration_extruding": [
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000"
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000"
+ 	],
+ 	"machine_max_acceleration_retracting": [
+ 		"5000",
+@@ -216,58 +216,58 @@
+ 		"5000"
+ 	],
+ 	"machine_max_acceleration_travel": [
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000"
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000"
+ 	],
+ 	"machine_max_acceleration_x": [
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000"
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000"
+ 	],
+ 	"machine_max_acceleration_y": [
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000",
+-		"18000"
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000",
++		"20000"
+ 	],
+ 	"machine_max_acceleration_z": [
+ 		"1000",
+diff --git a/src/d5x/CMakeLists.txt b/src/d5x/CMakeLists.txt
+index 7484964..e3c8b2d 100644
+--- a/src/d5x/CMakeLists.txt
++++ b/src/d5x/CMakeLists.txt
+@@ -23,6 +23,8 @@ add_subdirectory(fiveaxis)
+ add_subdirectory(theme)
+ # Speed modes of the sidebar (scaling maths, GUI bar, tests in tests/d5x/speed).
+ add_subdirectory(speed)
++# 1.3-1.5 (12-09): nozzle and colour per purpose, support interface pairs, tool change events.
++add_subdirectory(purpose)
+ 
+ # AP0 only provides the scaffold: d5x_core is not linked into the OrcaSlicer executable yet.
+ # The first work package that calls into it links it with one marked line, listed in docs/d5x/UPSTREAM.md.
+diff --git a/src/d5x/color/gui/ColorToolsDialog.cpp b/src/d5x/color/gui/ColorToolsDialog.cpp
+index 3cda212..74364f3 100644
+--- a/src/d5x/color/gui/ColorToolsDialog.cpp
++++ b/src/d5x/color/gui/ColorToolsDialog.cpp
+@@ -142,6 +142,7 @@ ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
+     fill_tools();
+     fill_sources();
+     recompute();
++    GUI::wxGetApp().UpdateDlgDarkUI(this); // 1.1 (12-09): buttons and lists follow the theme as well
+ }
+ 
+ ColorToolsDialog::~ColorToolsDialog()
+diff --git a/src/d5x/printer_hub/gui/AnteachDialog.cpp b/src/d5x/printer_hub/gui/AnteachDialog.cpp
+index 0869472..f41a66f 100644
+--- a/src/d5x/printer_hub/gui/AnteachDialog.cpp
++++ b/src/d5x/printer_hub/gui/AnteachDialog.cpp
+@@ -4,6 +4,7 @@
+ #include "HubText.hpp"
+ 
+ #include "libslic3r/Utils.hpp"
++#include "slic3r/GUI/GUI_App.hpp"
+ 
+ #include <boost/filesystem.hpp>
+ 
+@@ -142,6 +143,7 @@ AnteachDialog::AnteachDialog(wxWindow *parent, std::shared_ptr<HubConnection> co
+     });
+     SetSize(FromDIP(wxSize(1320, 820)));
+     SetMinSize(FromDIP(wxSize(1000, 640)));
++    GUI::wxGetApp().UpdateDlgDarkUI(this); // 1.1 (12-09): no white dialog in dark mode
+     CentreOnParent();
+     show_step(std::max(0, std::min(int(S_COUNT) - 1, start_step)));
+ }
+diff --git a/src/d5x/printer_hub/gui/ServiceDialog.cpp b/src/d5x/printer_hub/gui/ServiceDialog.cpp
+index ce12fed..2e74c61 100644
+--- a/src/d5x/printer_hub/gui/ServiceDialog.cpp
++++ b/src/d5x/printer_hub/gui/ServiceDialog.cpp
+@@ -34,11 +34,25 @@ ServiceDialog::ServiceDialog(wxWindow *parent, const wxString &title, const wxSt
+     bar->Add(ext, 0, wxRIGHT, 12);
+     bar->Add(new wxStaticText(this, wxID_ANY, m_url), 0, wxALIGN_CENTER_VERTICAL);
+     root->Add(bar, 0, wxALL, 8);
+-    m_web = WebView::CreateWebView(this, m_url);
+-    if (m_web != nullptr)
++    // 1.1 (12-09) "weißer Dialog": the web view used to start on a white page while the service was still coming up,
++    // and the dialog itself was never given Orca's dark colours. Now: themed placeholder page first, then the service.
++    m_web = WebView::CreateWebView(this, wxString());
++    if (m_web != nullptr) {
++        const bool dark = GUI::wxGetApp().dark_mode();
++        m_web->SetBackgroundColour(dark ? wxColour(0x2D, 0x2D, 0x31) : wxColour(0xFA, 0xFB, 0xFA));
++        m_web->SetPage(placeholder_page(dark, tr("Waiting for the service ..."), m_url), wxString());
+         root->Add(m_web, 1, wxEXPAND);
++        CallAfter([this]() { if (m_web) m_web->LoadURL(m_url); });
++        // A service that is not running yet: the error page of the web view would be white again.
++        m_web->Bind(wxEVT_WEBVIEW_ERROR, [this](wxWebViewEvent &) {
++            if (m_web)
++                m_web->SetPage(placeholder_page(GUI::wxGetApp().dark_mode(), tr("The service is not running. Start it with \"Start service\"."), m_url),
++                               wxString());
++        });
++    }
+     SetSizer(root);
+     SetSize(FromDIP(wxSize(1280, 860)));
++    GUI::wxGetApp().UpdateDlgDarkUI(this);
+     CentreOnParent();
+     start->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { start_service(); });
+     load->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { if (m_web) m_web->LoadURL(m_url); });
+@@ -46,6 +60,15 @@ ServiceDialog::ServiceDialog(wxWindow *parent, const wxString &title, const wxSt
+     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &) { Destroy(); });
+ }
+ 
++wxString ServiceDialog::placeholder_page(bool dark, const wxString &text, const wxString &url)
++{
++    const char *bg = dark ? "#2D2D31" : "#FAFBFA", *fg = dark ? "#E6E8E8" : "#1D2122", *ac = "#0F6E78";
++    return wxString::Format("<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%%;background:%s;color:%s;"
++                            "font:15px 'Segoe UI',sans-serif}div{display:flex;height:100%%;align-items:center;justify-content:center;"
++                            "flex-direction:column;gap:8px}small{color:%s}</style></head><body><div><b>%s</b><small>%s</small></div></body></html>",
++                            bg, fg, ac, text, url);
++}
++
+ void ServiceDialog::start_service()
+ {
+     wxString py;
+diff --git a/src/d5x/printer_hub/gui/ServiceDialog.hpp b/src/d5x/printer_hub/gui/ServiceDialog.hpp
+index 0017295..cb31959 100644
+--- a/src/d5x/printer_hub/gui/ServiceDialog.hpp
++++ b/src/d5x/printer_hub/gui/ServiceDialog.hpp
+@@ -26,6 +26,8 @@ public:
+ 
+ private:
+     void       start_service();
++    // Themed page while the service starts or is not running (no white web view in dark mode).
++    static wxString placeholder_page(bool dark, const wxString &text, const wxString &url);
+     wxString   m_module, m_url;
+     int        m_port;
+     wxWebView *m_web{nullptr};
+diff --git a/src/d5x/purpose/CMakeLists.txt b/src/d5x/purpose/CMakeLists.txt
+new file mode 100644
+index 0000000..7395a07
+--- /dev/null
++++ b/src/d5x/purpose/CMakeLists.txt
+@@ -0,0 +1,20 @@
++# D5X 1.3-1.5 (Übergabe JETZT 2026-12-09): nozzle/colour per purpose, support interface pairs, tool change events.
++# Pure C++17 (no libslic3r, no wx). Linked into the GUI by the Toolheads tab and the preview time line (see
++# docs/d5x/ZWECK_DUESEN.md). License: AGPL-3.0, same as OrcaSlicer.
++add_library(d5x_purpose STATIC
++    Purpose.hpp
++    Purpose.cpp
++    ToolEvents.hpp
++    ToolEvents.cpp
++)
++target_include_directories(d5x_purpose PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
++set_target_properties(d5x_purpose PROPERTIES FOLDER "d5x")
++
++add_executable(d5x_tool_events tools/d5x_tool_events.cpp)
++target_link_libraries(d5x_tool_events PRIVATE d5x_purpose)
++set_target_properties(d5x_tool_events PROPERTIES FOLDER "d5x")
++
++add_executable(d5x_purpose_test tests/test_purpose.cpp)
++target_link_libraries(d5x_purpose_test PRIVATE d5x_purpose)
++set_target_properties(d5x_purpose_test PROPERTIES FOLDER "d5x")
++add_test(NAME d5x_purpose COMMAND d5x_purpose_test)
+diff --git a/src/d5x/purpose/Purpose.cpp b/src/d5x/purpose/Purpose.cpp
+new file mode 100644
+index 0000000..9580a9f
+--- /dev/null
++++ b/src/d5x/purpose/Purpose.cpp
+@@ -0,0 +1,268 @@
++// D5XSlicer (DTC) - 1.3/1.4 nozzle and colour per purpose. License: AGPL-3.0, see LICENSE.txt.
++#include "Purpose.hpp"
++
++#include <algorithm>
++#include <cctype>
++#include <cstdio>
++#include <cmath>
++#include <map>
++
++namespace Slic3r { namespace D5X { namespace Purpose {
++
++namespace {
++
++std::string upper(std::string s)
++{
++    for (char &c : s)
++        c = char(std::toupper((unsigned char) c));
++    return s;
++}
++
++// "PLA-CF", "PLA Basic", "PLA+" -> "PLA"; "PA6-CF" -> "PA"; "PETG-HF" -> "PETG"
++std::string family(const std::string &material)
++{
++    const std::string m = upper(material);
++    for (const char *f : {"PETG", "PCTG", "PLA", "ABS", "ASA", "TPU", "PVA", "BVOH", "HIPS", "PC", "PA", "PET"})
++        if (m.rfind(f, 0) == 0)
++            return f;
++    return m;
++}
++
++bool same_text(const std::string &a, const std::string &b) { return upper(a) == upper(b); }
++
++bool is_detail(Kind k) { return k == Kind::SmallDetail; }
++
++} // namespace
++
++const char *kind_name(Kind k)
++{
++    switch (k) {
++    case Kind::OuterWall: return "outer_wall";
++    case Kind::InnerWall: return "inner_wall";
++    case Kind::Infill: return "infill";
++    case Kind::SmallDetail: return "small_detail";
++    case Kind::Support: return "support";
++    case Kind::SupportInterface: return "support_interface";
++    default: return "?";
++    }
++}
++
++const char *kind_label_de(Kind k)
++{
++    switch (k) {
++    case Kind::OuterWall: return "Außenwand";
++    case Kind::InnerWall: return "Innenwand";
++    case Kind::Infill: return "Füllung";
++    case Kind::SmallDetail: return "Kleine Details/Text";
++    case Kind::Support: return "Support";
++    case Kind::SupportInterface: return "Support-Interface";
++    default: return "?";
++    }
++}
++
++const char *option_key(Kind k)
++{
++    switch (k) {
++    case Kind::OuterWall: return "outer_wall_filament_id";
++    case Kind::InnerWall: return "inner_wall_filament_id";
++    case Kind::Infill: return "sparse_infill_filament_id";
++    case Kind::Support: return "support_filament";
++    case Kind::SupportInterface: return "support_interface_filament";
++    default: return ""; // SmallDetail: tool of the detail part / modifier (Toolheads proposals)
++    }
++}
++
++std::vector<Head> default_heads()
++{
++    std::vector<Head> h;
++    h.push_back({0, 1.0, "PLA", "#FFFFFF", true});
++    for (int t = 1; t <= 6; ++t)
++        h.push_back({t, 0.5, "PLA", "#FFFFFF", true});
++    h.push_back({7, 0.25, "PLA", "#FFFFFF", true});
++    return h;
++}
++
++std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, const std::string &material, const std::string &colour,
++                                bool prefer_small)
++{
++    std::optional<int> best;
++    double best_d = 1e9, best_n = 0.0;
++    for (const Head &h : heads) {
++        if (!h.fitted)
++            continue;
++        if (!material.empty() && family(h.material) != family(material))
++            continue;
++        if (!colour.empty() && !same_text(h.colour, colour))
++            continue;
++        const double d = std::abs(h.nozzle - nozzle);
++        const bool tie = std::abs(d - best_d) < 1e-9;
++        if (d < best_d - 1e-9 || (tie && (prefer_small ? h.nozzle < best_n : h.nozzle > best_n))) {
++            best   = h.tool;
++            best_d = d;
++            best_n = h.nozzle;
++        }
++    }
++    return best;
++}
++
++std::vector<Assignment> propose(const std::vector<Head> &heads, const std::vector<Need> &needs, double show_from)
++{
++    std::vector<Assignment> out;
++    for (const Need &n : needs) {
++        Assignment a;
++        a.kind          = n.kind;
++        a.confidence    = n.confidence;
++        a.wanted_nozzle = n.nozzle;
++        if (n.confidence < show_from) { // A5: unsure -> neutral, nothing proposed
++            out.push_back(a);
++            continue;
++        }
++        auto t = nearest_head(heads, n.nozzle, n.material, n.colour, is_detail(n.kind));
++        if (!t && !n.colour.empty()) // colour not loaded: same material, other colour, with a warning
++            t = nearest_head(heads, n.nozzle, n.material, {}, is_detail(n.kind));
++        if (!t) {
++            a.warning = std::string(kind_label_de(n.kind)) + ": kein bestückter Kopf mit " + (n.material.empty() ? "passendem Material" : n.material) +
++                        " gefunden, bitte Kopf bestücken.";
++            out.push_back(a);
++            continue;
++        }
++        a.tool  = *t;
++        a.state = State::Proposed;
++        const Head &h = *std::find_if(heads.begin(), heads.end(), [&](const Head &x) { return x.tool == *t; });
++        a.exact = std::abs(h.nozzle - n.nozzle) < 1e-6;
++        char buf[200];
++        if (!a.exact) { // A6
++            std::snprintf(buf, sizeof buf, "%s: %.2f-mm-Düse ist nicht bestückt, nächstpassend T%d mit %.2f mm.", kind_label_de(n.kind), n.nozzle,
++                          h.tool, h.nozzle);
++            a.warning = buf;
++        }
++        if (!n.colour.empty() && !same_text(h.colour, n.colour)) {
++            std::snprintf(buf, sizeof buf, "%sFarbe %s ist nicht geladen, T%d hat %s.", a.warning.empty() ? "" : " ", n.colour.c_str(), h.tool,
++                          h.colour.c_str());
++            a.warning += buf;
++        }
++        out.push_back(a);
++    }
++    return out;
++}
++
++bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Head> &heads, int tool)
++{
++    for (Assignment &a : list) {
++        if (a.kind != kind)
++            continue;
++        if (tool < 0) {
++            if (a.tool < 0)
++                return false;
++            a.state = State::Confirmed;
++            return true;
++        }
++        auto it = std::find_if(heads.begin(), heads.end(), [&](const Head &h) { return h.tool == tool; });
++        if (it == heads.end())
++            return false;
++        a.tool    = tool;
++        a.state   = State::Changed;
++        a.exact   = a.wanted_nozzle <= 0.0 || std::abs(it->nozzle - a.wanted_nozzle) < 1e-6;
++        a.warning = it->fitted ? std::string() : "T" + std::to_string(tool) + " ist nicht bestückt.";
++        return true;
++    }
++    return false;
++}
++
++std::vector<std::pair<std::string, std::string>> to_options(const std::vector<Assignment> &list)
++{
++    std::vector<std::pair<std::string, std::string>> o;
++    for (const Assignment &a : list)
++        if (a.tool >= 0 && a.state != State::Neutral && *option_key(a.kind))
++            o.emplace_back(option_key(a.kind), std::to_string(a.tool + 1)); // Orca: 1-based filament id
++    return o;
++}
++
++bool change_in_layer(double seconds_saved, bool forced, double change_s) { return forced || seconds_saved > change_s; }
++
++std::string default_interface_material(const std::string &model_material)
++{
++    return family(model_material) == "PETG" ? "PLA" : "PETG"; // B1 (Tom: normally PETG); PETG part: PLA releases best
++}
++
++PairRule pair_rule(const std::string &model_material, const std::string &interface_material)
++{
++    const std::string m = family(model_material), i = family(interface_material);
++    if (i == "PVA" || i == "BVOH")
++        return {Pair::Warn, "Lösliches Interface ist erst später vorgesehen (B4)."};
++    if (i == "TPU" || m == "TPU")
++        return {Pair::Bad, "TPU als Support/Interface: zäh, löst sich schlecht, Düse verklebt."};
++    static const std::map<std::pair<std::string, std::string>, PairRule> table = {
++        {{"PLA", "PETG"}, {Pair::Good, "Gute Paarung: haftet kaum aneinander, glatte Unterseite."}},
++        {{"PETG", "PLA"}, {Pair::Good, "Gute Paarung: haftet kaum aneinander, glatte Unterseite."}},
++        {{"PLA", "PLA"}, {Pair::Warn, "Gleiches Material verschweißt: nur mit Z-Abstand, schwer zu lösen."}},
++        {{"PETG", "PETG"}, {Pair::Bad, "PETG auf PETG verschweißt fest, Support kaum lösbar."}},
++        {{"ABS", "ABS"}, {Pair::Warn, "Gleiches Material verschweißt: nur mit Z-Abstand."}},
++        {{"ASA", "ASA"}, {Pair::Warn, "Gleiches Material verschweißt: nur mit Z-Abstand."}},
++        {{"ABS", "ASA"}, {Pair::Bad, "ABS und ASA verbinden sich fest."}},
++        {{"ASA", "ABS"}, {Pair::Bad, "ABS und ASA verbinden sich fest."}},
++        {{"ABS", "PLA"}, {Pair::Warn, "PLA wird in der warmen Kammer (über 45 °C) weich."}},
++        {{"ASA", "PLA"}, {Pair::Warn, "PLA wird in der warmen Kammer (über 45 °C) weich."}},
++        {{"ABS", "PETG"}, {Pair::Warn, "Haftet teilweise, vorher an einem Probeteil prüfen."}},
++        {{"ASA", "PETG"}, {Pair::Warn, "Haftet teilweise, vorher an einem Probeteil prüfen."}},
++        {{"ABS", "HIPS"}, {Pair::Good, "Bewährte Paarung."}},
++        {{"PA", "PLA"}, {Pair::Good, "PLA löst sich gut von PA."}},
++        {{"PA", "PA"}, {Pair::Bad, "PA verschweißt mit sich selbst."}},
++        {{"PC", "PC"}, {Pair::Bad, "PC verschweißt mit sich selbst."}},
++    };
++    auto it = table.find({m, i});
++    if (it != table.end())
++        return it->second;
++    if (m == i)
++        return {Pair::Warn, "Gleiches Material verschweißt: nur mit Z-Abstand."};
++    return {Pair::Unknown, "Paarung nicht in der Tabelle: an einem Probeteil prüfen."};
++}
++
++std::vector<int> layer_order(const std::vector<int> &tools, int on_head, int support_tool, int interface_tool)
++{
++    std::vector<int> rest;
++    for (int t : tools)
++        if (std::find(rest.begin(), rest.end(), t) == rest.end())
++            rest.push_back(t);
++    auto has = [&](int t) { return t >= 0 && std::find(rest.begin(), rest.end(), t) != rest.end(); };
++    std::vector<int> group, model; // B3: support then interface, always back to back
++    if (has(support_tool))
++        group.push_back(support_tool);
++    if (has(interface_tool) && interface_tool != support_tool)
++        group.push_back(interface_tool);
++    for (int t : rest)
++        if (std::find(group.begin(), group.end(), t) == group.end())
++            model.push_back(t);
++    std::sort(model.begin(), model.end());
++    std::vector<int> out;
++    auto first = [&](std::vector<int> &v) { // the tool on the head starts its block: no change at the layer start
++        auto it = std::find(v.begin(), v.end(), on_head);
++        if (it != v.end())
++            std::rotate(v.begin(), it, it + 1);
++    };
++    const bool head_in_group = std::find(group.begin(), group.end(), on_head) != group.end();
++    first(group);
++    first(model);
++    if (head_in_group) {
++        out = group;
++        out.insert(out.end(), model.begin(), model.end());
++    } else {
++        out = model;
++        out.insert(out.end(), group.begin(), group.end());
++    }
++    return out;
++}
++
++int changes_in(const std::vector<std::vector<int>> &layers, int on_head)
++{
++    int n = 0, cur = on_head;
++    for (const auto &l : layers)
++        for (int t : l) {
++            if (t != cur)
++                ++n;
++            cur = t;
++        }
++    return n;
++}
++
++}}} // namespace Slic3r::D5X::Purpose
+diff --git a/src/d5x/purpose/Purpose.hpp b/src/d5x/purpose/Purpose.hpp
+new file mode 100644
+index 0000000..bfb62c7
+--- /dev/null
++++ b/src/d5x/purpose/Purpose.hpp
+@@ -0,0 +1,98 @@
++// D5XSlicer (DTC) - 1.3/1.4: nozzle and colour per purpose (A1-A6), support interface with another material (B1-B4).
++// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
++//
++// Pure C++17, no libslic3r or wx types: the Toolheads tab and the hooks in Print.cpp use it through the
++// Orca option keys named in option_key(). Decisions of Tom (Übergabe JETZT, 2026-12-09):
++//   A1 the slicer proposes, Tom confirms or changes it with a click   A2 the six purposes below
++//   A3 default heads 1 x 1.0 / 6 x 0.5 / 1 x 0.25 (profile only)        A4 change inside a layer only for time or when forced
++//   A5 proposal from 80 % certainty, unsure areas stay neutral          A6 nozzle not fitted: warning + nearest fitting nozzle
++//   B1 interface head freely chosen, default PETG                       B2 warning for bad material pairs
++//   B3 support and interface bundled per layer                          B4 soluble (PVA/BVOH) later
++#pragma once
++
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace Slic3r { namespace D5X { namespace Purpose {
++
++enum class Kind { OuterWall = 0, InnerWall, Infill, SmallDetail, Support, SupportInterface, Count };
++
++const char *kind_name(Kind k);      // stable code, e.g. "outer_wall"
++const char *kind_label_de(Kind k);  // "Außenwand", ...
++// Orca option that selects the filament (1-based) for this purpose; SmallDetail has none (it is a part/modifier tool).
++const char *option_key(Kind k);
++
++struct Head
++{
++    int         tool     = 0;     // 0-based T number
++    double      nozzle   = 0.5;   // mm
++    std::string material = "PLA"; // filament type
++    std::string colour   = "#FFFFFF";
++    bool        fitted   = true;  // a nozzle is fitted and the head is in its dock
++};
++
++// A3: 1 x 1.0 (T0, infill), 6 x 0.5 (T1..T6), 1 x 0.25 (T7, details). Brass nozzles (AP1-F4). Profile default only.
++std::vector<Head> default_heads();
++
++// What a purpose would like to print with. material/colour empty = any.
++struct Need
++{
++    Kind        kind       = Kind::OuterWall;
++    double      nozzle     = 0.5;
++    std::string material;
++    std::string colour;
++    double      confidence = 1.0;  // 0..1, from the detail detection (rule based purposes: 1)
++};
++
++// A6: nearest fitted head for a wanted nozzle; same material/colour when given (colour compared case-insensitively).
++// Tie on the nozzle: the larger nozzle wins for walls/infill (faster), the smaller one for details.
++std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, const std::string &material = {},
++                                const std::string &colour = {}, bool prefer_small = false);
++
++enum class State { Proposed, Neutral, Confirmed, Changed };
++
++struct Assignment
++{
++    Kind        kind       = Kind::OuterWall;
++    int         tool       = -1;   // proposed or chosen head, -1 = none (neutral, Orca keeps its default)
++    double      confidence = 0.0;
++    State       state      = State::Neutral;
++    bool        exact      = true; // the wanted nozzle is fitted
++    double      wanted_nozzle = 0.0;
++    std::string warning;           // A6 / B2 text (German), empty = none
++};
++
++constexpr double kShowFrom = 0.80; // A5
++
++// A1/A5/A6: one assignment per need. Below kShowFrom the assignment is Neutral (no proposal, grey in the GUI).
++std::vector<Assignment> propose(const std::vector<Head> &heads, const std::vector<Need> &needs, double show_from = kShowFrom);
++
++// A1: Tom's click. tool < 0 confirms the proposal, otherwise it changes it. Returns false for an unknown head.
++bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Head> &heads, int tool = -1);
++
++// The Orca options to write, 1-based filament ids ("outer_wall_filament_id" = "3" for T2). Neutral ones are left out.
++std::vector<std::pair<std::string, std::string>> to_options(const std::vector<Assignment> &list);
++
++// A4: is a tool change inside a layer worth it? forced = colour or material demands it (always yes).
++constexpr double kChangeSeconds = 13.0; // INDX change incl. wipe, measured on the twin (~12-14 s)
++bool change_in_layer(double seconds_saved, bool forced, double change_s = kChangeSeconds);
++
++// ---------------------------------------------------------------- 1.4 support interface
++std::string default_interface_material(const std::string &model_material); // B1: PETG (PLA for a PETG part)
++
++enum class Pair { Good, Warn, Bad, Unknown };
++struct PairRule
++{
++    Pair        verdict = Pair::Unknown;
++    std::string reason; // German, shown in the warning
++};
++// B2: interface material on support/model material. Small table, see Purpose.cpp.
++PairRule pair_rule(const std::string &model_material, const std::string &interface_material);
++
++// B3: order of the tools inside one layer so that support + interface stay together and the layer starts with the
++// tool already on the head. tools = tools the layer needs (any order), interface/support = their tools (-1 = none).
++std::vector<int> layer_order(const std::vector<int> &tools, int on_head, int support_tool, int interface_tool);
++int changes_in(const std::vector<std::vector<int>> &layers, int on_head);
++
++}}} // namespace Slic3r::D5X::Purpose
+diff --git a/src/d5x/purpose/ToolEvents.cpp b/src/d5x/purpose/ToolEvents.cpp
+new file mode 100644
+index 0000000..8e2b6c7
+--- /dev/null
++++ b/src/d5x/purpose/ToolEvents.cpp
+@@ -0,0 +1,259 @@
++// D5XSlicer (DTC) - 1.5 tool change display: events of a G-code file. License: AGPL-3.0, see LICENSE.txt.
++#include "ToolEvents.hpp"
++
++#include <algorithm>
++#include <cctype>
++#include <cstdio>
++#include <cstdlib>
++#include <regex>
++#include <sstream>
++
++namespace Slic3r { namespace D5X { namespace Purpose {
++
++const char *event_name(EventKind k)
++{
++    static const char *n[] = {"tool_change", "self_test", "wipe_purge", "calibration", "filament_load", "filament_unload", "nozzle_xy", "pause_park"};
++    return k < EventKind::Count ? n[int(k)] : "?";
++}
++const char *event_label_de(EventKind k)
++{
++    static const char *n[] = {"Werkzeugwechsel", "Selbsttest", "Wischen/Spülen", "Kalibrierung", "Filament einziehen", "Filament zurückziehen",
++                              "Düsen-XY-Prüfung", "Pause/Parken"};
++    return k < EventKind::Count ? n[int(k)] : "?";
++}
++const char *event_colour(EventKind k)
++{   // DTC petrol/orange palette plus distinct hues; the same colours are used by the twin
++    static const char *n[] = {"#E8772E", "#5B6B73", "#3FA7D6", "#0F6E78", "#59A14F", "#8CD17D", "#B07AA1", "#D62728"};
++    return k < EventKind::Count ? n[int(k)] : "#888888";
++}
++
++double EventSummary::tool_time_share() const
++{
++    double s = 0;
++    for (double v : seconds)
++        s += v;
++    return print_s > 0 ? s / print_s : 0.0;
++}
++
++namespace {
++
++std::string upper_code(const std::string &raw)
++{
++    std::string s = raw.substr(0, raw.find(';'));
++    const auto a = s.find_first_not_of(" \t\r");
++    if (a == std::string::npos)
++        return {};
++    s = s.substr(a);
++    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r'))
++        s.pop_back();
++    for (char &c : s)
++        c = char(std::toupper((unsigned char) c));
++    return s;
++}
++
++bool starts(const std::string &s, const char *w)
++{
++    const std::size_t n = std::char_traits<char>::length(w);
++    return s.compare(0, n, w) == 0 && (s.size() == n || s[n] == ' ');
++}
++
++bool word(const std::string &s, char c, double &v)
++{
++    for (std::size_t i = 1; i < s.size(); ++i)
++        if (s[i] == c && s[i - 1] == ' ') {
++            char *end = nullptr;
++            v         = std::strtod(s.c_str() + i + 1, &end);
++            return end != s.c_str() + i + 1;
++        }
++    return false;
++}
++
++int param_int(const std::string &s, const char *key, int fallback)
++{
++    const std::string k = std::string(key) + "=";
++    const auto p = s.find(k);
++    return p == std::string::npos ? fallback : std::atoi(s.c_str() + p + k.size());
++}
++
++std::vector<int> param_list(const std::string &s, const char *key)
++{
++    std::vector<int> out;
++    const std::string k = std::string(key) + "=";
++    auto p = s.find(k);
++    if (p == std::string::npos)
++        return out;
++    p += k.size();
++    while (p < s.size() && (std::isdigit((unsigned char) s[p]) || s[p] == ',')) {
++        if (std::isdigit((unsigned char) s[p])) {
++            out.push_back(std::atoi(s.c_str() + p));
++            while (p < s.size() && std::isdigit((unsigned char) s[p]))
++                ++p;
++        } else
++            ++p;
++    }
++    return out;
++}
++
++} // namespace
++
++double print_time_s(const std::string &gcode)
++{
++    // "; estimated printing time (normal mode) = 1h 2m 3s"
++    static const std::regex est(R"(estimated printing time[^=\n]*=\s*(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?)");
++    std::smatch m;
++    if (std::regex_search(gcode, m, est)) {
++        double s = 0;
++        const double f[] = {86400, 3600, 60, 1};
++        for (int i = 0; i < 4; ++i)
++            if (m[i + 1].matched)
++                s += f[i] * std::atof(m[i + 1].str().c_str());
++        if (s > 0)
++            return s;
++    }
++    static const std::regex m73(R"(M73 P0 R(\d+))");
++    if (std::regex_search(gcode, m, m73))
++        return 60.0 * std::atof(m[1].str().c_str());
++    return 0.0;
++}
++
++std::vector<ToolEvent> parse_events(const std::string &gcode, const EventDurations &d)
++{
++    std::vector<ToolEvent> ev;
++    const double total = print_time_s(gcode);
++    std::istringstream in(gcode);
++    std::string raw;
++    std::size_t line = 0;
++    int layer = 0, tool = -1, changes = 0;
++    bool started = false, abs_pos = true;
++    double x = 0, y = 0, z = 0, t_now = 0.0;
++    auto add = [&](EventKind k, double dur, int from, int to, bool predicted = false) {
++        ToolEvent e;
++        e.kind = k, e.line = line, e.layer = layer, e.t_s = t_now, e.dur_s = dur, e.from = from, e.to = to, e.x = x, e.y = y, e.z = z;
++        e.predicted = predicted;
++        ev.push_back(e);
++    };
++    while (std::getline(in, raw)) {
++        ++line;
++        if (raw.rfind(";LAYER_CHANGE", 0) == 0 || raw.rfind("; CHANGE_LAYER", 0) == 0) {
++            ++layer;
++            continue;
++        }
++        const std::string s = upper_code(raw);
++        if (s.empty())
++            continue;
++        if (starts(s, "M73")) { // M73 P<percent> R<minutes left>
++            double r;
++            if (total > 0 && word(s, 'R', r))
++                t_now = std::max(t_now, total - 60.0 * r);
++            continue;
++        }
++        if (s[0] == 'G' && (starts(s, "G0") || starts(s, "G1") || starts(s, "G2") || starts(s, "G3"))) {
++            double v;
++            if (word(s, 'X', v)) x = abs_pos ? v : x + v;
++            if (word(s, 'Y', v)) y = abs_pos ? v : y + v;
++            if (word(s, 'Z', v)) z = abs_pos ? v : z + v;
++            continue;
++        }
++        if (s == "G90") { abs_pos = true; continue; }
++        if (s == "G91") { abs_pos = false; continue; }
++        if (starts(s, "PRINT_START") || starts(s, "START_PRINT")) {
++            started = true;
++            const int t0 = param_int(s, "TOOL", 0);
++            add(EventKind::SelfTest, d.self_test, -1, -1);
++            std::vector<int> used = param_list(s, "TOOLS");
++            if (used.empty())
++                used.push_back(t0);
++            for (int t : used) // filament is fed when the print starts (Übergabe §8)
++                add(EventKind::FilamentLoad, d.load, -1, t);
++            add(EventKind::Calibration, d.calibration, -1, -1);
++            for (int t : used) // F2: check at the start, for the tools of the file
++                add(EventKind::NozzleXY, d.nozzle_xy, -1, t, true);
++            tool = t0;
++            continue;
++        }
++        if (starts(s, "PRINT_END") || starts(s, "END_PRINT")) {
++            add(EventKind::FilamentUnload, d.unload, tool, -1); // pulled back when the print ends
++            continue;
++        }
++        int to = -1;
++        if (s.size() >= 2 && s[0] == 'T' && std::all_of(s.begin() + 1, s.end(), [](char c) { return std::isdigit((unsigned char) c); }))
++            to = std::atoi(s.c_str() + 1);
++        else if (starts(s, "D5X_TOOL"))
++            to = param_int(s, "T", -1);
++        if (to >= 0) {
++            if (to != tool && to <= 7) {
++                add(EventKind::ToolChange, d.tool_change, tool, to);
++                if (started && tool >= 0 && ++changes % d.xy_every == 0) // F2: firmware checks the fetched tool
++                    add(EventKind::NozzleXY, d.nozzle_xy, -1, to, true);
++                tool = to;
++            }
++            continue;
++        }
++        if (starts(s, "D5X_PRIME_STATION") || starts(s, "_D5X_PURGE") || raw.rfind(";TYPE:Prime tower", 0) == 0) {
++            add(EventKind::WipePurge, d.wipe_purge, -1, param_int(s, "TOOL", tool));
++            continue;
++        }
++        if (starts(s, "NOZZLE_XY_CHECK") || starts(s, "D5X_EDDY_CHECK")) {
++            add(EventKind::NozzleXY, d.nozzle_xy, -1, tool);
++            continue;
++        }
++        if (starts(s, "PAUSE") || starts(s, "M600") || starts(s, "M601") || starts(s, "D5X_PAUSE_PARK")) {
++            add(EventKind::PausePark, d.pause_park, tool, tool);
++            continue;
++        }
++        if (starts(s, "D5X_FILAMENT_LOAD") || starts(s, "D5X_ACE_FEED")) {
++            add(EventKind::FilamentLoad, d.load, -1, param_int(s, "TOOL", tool));
++            continue;
++        }
++        if (starts(s, "D5X_FILAMENT_UNLOAD") || starts(s, "D5X_ACE_RETRACT")) {
++            add(EventKind::FilamentUnload, d.unload, param_int(s, "TOOL", tool), -1);
++            continue;
++        }
++    }
++    // the prime tower comments repeat on every layer with a change: keep one wipe per change
++    std::vector<ToolEvent> out;
++    for (const ToolEvent &e : ev) {
++        if (e.kind == EventKind::WipePurge && !out.empty() && out.back().kind == EventKind::WipePurge && out.back().layer == e.layer)
++            continue;
++        out.push_back(e);
++    }
++    return out;
++}
++
++EventSummary summarize(const std::vector<ToolEvent> &events, double print_s)
++{
++    EventSummary s;
++    s.print_s = print_s;
++    for (const ToolEvent &e : events) {
++        s.count[std::size_t(e.kind)]++;
++        s.seconds[std::size_t(e.kind)] += e.dur_s;
++    }
++    return s;
++}
++
++std::string to_json(const std::vector<ToolEvent> &events, const EventSummary &s)
++{
++    std::ostringstream o;
++    char buf[256];
++    o << "{\"schema\":\"d5x.tool_events\",\"version\":\"1.0.0\",\"summary\":{\"print_s\":" << s.print_s << ",\"share\":";
++    std::snprintf(buf, sizeof buf, "%.4f", s.tool_time_share());
++    o << buf << ",\"kinds\":[";
++    for (int k = 0; k < int(EventKind::Count); ++k) {
++        std::snprintf(buf, sizeof buf, "%s{\"kind\":\"%s\",\"label\":\"%s\",\"colour\":\"%s\",\"count\":%d,\"seconds\":%.1f,\"share\":%.4f}",
++                      k ? "," : "", event_name(EventKind(k)), event_label_de(EventKind(k)), event_colour(EventKind(k)), s.count[k], s.seconds[k],
++                      s.share(EventKind(k)));
++        o << buf;
++    }
++    o << "]},\"events\":[";
++    for (std::size_t i = 0; i < events.size(); ++i) {
++        const ToolEvent &e = events[i];
++        std::snprintf(buf, sizeof buf,
++                      "%s{\"kind\":\"%s\",\"line\":%zu,\"layer\":%d,\"t\":%.1f,\"dur\":%.1f,\"from\":%d,\"to\":%d,\"pos\":[%.3f,%.3f,%.3f],\"predicted\":%s}",
++                      i ? "," : "", event_name(e.kind), e.line, e.layer, e.t_s, e.dur_s, e.from, e.to, e.x, e.y, e.z, e.predicted ? "true" : "false");
++        o << buf;
++    }
++    o << "]}";
++    return o.str();
++}
++
++}}} // namespace Slic3r::D5X::Purpose
+diff --git a/src/d5x/purpose/ToolEvents.hpp b/src/d5x/purpose/ToolEvents.hpp
+new file mode 100644
+index 0000000..6fadf33
+--- /dev/null
++++ b/src/d5x/purpose/ToolEvents.hpp
+@@ -0,0 +1,57 @@
++// D5XSlicer (DTC) - 1.5: tool change display (C1-C3). Events of a sliced G-code file for the time line under the
++// preview, the markers in the 3D view and the summary (count + share of the print time).
++// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
++//
++// Pure C++17. Reads the G-code text (Orca output with M73 and the D5X macros of klipper-konzept), so the same
++// list feeds the slicer preview, the CLI d5x_tool_events and the digital twin (JSON, same names as the twin's steps).
++#pragma once
++
++#include <array>
++#include <string>
++#include <vector>
++
++namespace Slic3r { namespace D5X { namespace Purpose {
++
++// C2: all kinds Tom ticked
++enum class EventKind { ToolChange = 0, SelfTest, WipePurge, Calibration, FilamentLoad, FilamentUnload, NozzleXY, PausePark, Count };
++
++const char *event_name(EventKind k);     // "tool_change", ... (JSON, twin)
++const char *event_label_de(EventKind k); // "Werkzeugwechsel", ...
++const char *event_colour(EventKind k);   // marker colour in preview and twin, "#RRGGBB"
++
++struct ToolEvent
++{
++    EventKind   kind = EventKind::ToolChange;
++    std::size_t line = 0;   // 1-based line in the G-code
++    int         layer = 0;  // Orca layer number (0 before the first layer)
++    double      t_s = 0.0;  // time from print start (s), from M73 R where present
++    double      dur_s = 0.0;// assumed duration of the event (s)
++    int         from = -1, to = -1; // tools for a change, tool of load/unload/check
++    double      x = 0, y = 0, z = 0; // head position before the event (3D marker)
++    bool        predicted = false;   // not written in the file, the firmware does it (e.g. XY check after 10 changes)
++};
++
++struct EventDurations
++{
++    double tool_change = 13.0, self_test = 45.0, wipe_purge = 8.0, calibration = 120.0, load = 25.0, unload = 20.0, nozzle_xy = 15.0,
++           pause_park = 10.0;
++    int    xy_every = 10; // F2: check after 10 changes (firmware, predicted)
++};
++
++struct EventSummary
++{
++    std::array<int, std::size_t(EventKind::Count)>    count{};
++    std::array<double, std::size_t(EventKind::Count)> seconds{};
++    double print_s = 0.0;           // total print time (M73 / "estimated printing time"), 0 = unknown
++    double share(EventKind k) const { return print_s > 0 ? seconds[std::size_t(k)] / print_s : 0.0; }
++    double tool_time_share() const; // all events together
++};
++
++std::vector<ToolEvent> parse_events(const std::string &gcode, const EventDurations &d = {});
++EventSummary           summarize(const std::vector<ToolEvent> &events, double print_s);
++double                 print_time_s(const std::string &gcode); // from "; estimated printing time" or the first M73 R
++
++// One JSON document {summary, events}, for the CLI, the preview time line and the twin.
++std::string to_json(const std::vector<ToolEvent> &events, const EventSummary &s);
++
++}}} // namespace Slic3r::D5X::Purpose
+diff --git a/src/d5x/purpose/tests/test_purpose.cpp b/src/d5x/purpose/tests/test_purpose.cpp
+new file mode 100644
+index 0000000..79d5e2f
+--- /dev/null
++++ b/src/d5x/purpose/tests/test_purpose.cpp
+@@ -0,0 +1,178 @@
++// D5XSlicer (DTC) - tests of 1.3/1.4/1.5 (purpose, support interface, tool events). No Catch2 needed.
++// License: AGPL-3.0, see LICENSE.txt.
++#include "d5x/purpose/Purpose.hpp"
++#include "d5x/purpose/ToolEvents.hpp"
++
++#include <cmath>
++#include <cstdio>
++#include <string>
++
++using namespace Slic3r::D5X::Purpose;
++
++static int g_fail = 0, g_ok = 0;
++#define CHECK(c)                                                                                                                                     \
++    do {                                                                                                                                             \
++        if (c)                                                                                                                                       \
++            ++g_ok;                                                                                                                                  \
++        else {                                                                                                                                       \
++            ++g_fail;                                                                                                                                \
++            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);                                                                                \
++        }                                                                                                                                            \
++    } while (0)
++
++static void test_default_heads()
++{
++    auto h = default_heads(); // A3
++    CHECK(h.size() == 8);
++    CHECK(h[0].nozzle == 1.0 && h[7].nozzle == 0.25);
++    int half = 0;
++    for (auto &x : h)
++        half += x.nozzle == 0.5;
++    CHECK(half == 6);
++}
++
++static void test_propose_threshold_and_nearest()
++{
++    auto h = default_heads();
++    std::vector<Need> n = {{Kind::OuterWall, 0.5, "PLA", "", 1.0},
++                           {Kind::Infill, 1.0, "PLA", "", 1.0},
++                           {Kind::SmallDetail, 0.25, "PLA", "", 0.92},
++                           {Kind::SmallDetail, 0.25, "PLA", "", 0.79}, // A5: below 80 % -> neutral
++                           {Kind::InnerWall, 0.4, "PLA", "", 1.0}};    // A6: 0.4 not fitted -> nearest 0.5 + warning
++    auto a = propose(h, n);
++    CHECK(a[0].tool >= 1 && a[0].tool <= 6 && a[0].state == State::Proposed && a[0].exact);
++    CHECK(a[1].tool == 0);
++    CHECK(a[2].tool == 7);
++    CHECK(a[3].tool == -1 && a[3].state == State::Neutral);
++    CHECK(a[4].tool >= 1 && a[4].tool <= 6 && !a[4].exact && a[4].warning.find("0.40") != std::string::npos);
++    // nozzle 0.75: between 0.5 and 1.0, equally far -> walls take the bigger one, details the smaller one
++    CHECK(nearest_head(h, 0.75) == 0);
++    CHECK(nearest_head(h, 0.75, {}, {}, true).value() >= 1);
++    // removed nozzle is never proposed
++    h[7].fitted = false;
++    CHECK(nearest_head(h, 0.25).value() != 7);
++}
++
++static void test_click_and_options()
++{
++    auto h = default_heads();
++    h[3].material = "PETG";
++    auto a = propose(h, {{Kind::OuterWall, 0.5, "PLA", "", 1.0}, {Kind::SupportInterface, 0.5, "PETG", "", 1.0}, {Kind::Support, 0.5, "", "", 0.5}});
++    CHECK(a[1].tool == 3);
++    CHECK(apply_click(a, Kind::OuterWall, h));            // confirm
++    CHECK(a[0].state == State::Confirmed);
++    CHECK(apply_click(a, Kind::OuterWall, h, 5));         // Tom changes it to T5
++    CHECK(a[0].tool == 5 && a[0].state == State::Changed);
++    CHECK(!apply_click(a, Kind::OuterWall, h, 12));       // no such head
++    auto o = to_options(a);
++    CHECK(o.size() == 2); // support was neutral (50 %)
++    CHECK(o[0].first == "outer_wall_filament_id" && o[0].second == "6");
++    CHECK(o[1].first == "support_interface_filament" && o[1].second == "4");
++}
++
++static void test_change_rule()
++{
++    CHECK(!change_in_layer(5.0, false));   // A4: 5 s saved < 13 s change
++    CHECK(change_in_layer(40.0, false));
++    CHECK(change_in_layer(0.0, true));     // colour/material demands it
++}
++
++static void test_interface_pairs()
++{
++    CHECK(default_interface_material("PLA") == "PETG"); // B1
++    CHECK(default_interface_material("PETG-HF") == "PLA");
++    CHECK(pair_rule("PLA", "PETG").verdict == Pair::Good);
++    CHECK(pair_rule("PETG", "PETG").verdict == Pair::Bad);   // B2 warning appears
++    CHECK(pair_rule("PLA Basic", "PLA+").verdict == Pair::Warn);
++    CHECK(pair_rule("ABS", "TPU").verdict == Pair::Bad);
++    CHECK(pair_rule("PLA", "PVA").verdict == Pair::Warn);   // B4 later
++    CHECK(pair_rule("XYZ", "QQQ").verdict == Pair::Unknown);
++}
++
++static void test_bundling()
++{
++    // B3: support T4 + interface T6 stay together, the layer starts with the tool on the head
++    auto o = layer_order({6, 1, 4, 2}, 1, 4, 6);
++    CHECK((o == std::vector<int>{1, 2, 4, 6}));
++    o = layer_order({6, 1, 4, 2}, 6, 4, 6);
++    CHECK(o.front() == 6 && o[1] == 4);
++    // across layers: bundled order needs fewer changes than a naive one
++    std::vector<std::vector<int>> naive = {{4, 1, 6}, {4, 1, 6}, {4, 1, 6}}, bundled;
++    int head = 1;
++    for (auto &l : naive) {
++        bundled.push_back(layer_order(l, head, 4, 6));
++        head = bundled.back().back();
++    }
++    CHECK(changes_in(bundled, 1) < changes_in(naive, 1));
++}
++
++static const char *GCODE = R"(; generated by OrcaSlicer (D5X)
++; estimated printing time (normal mode) = 1h 0m 0s
++M73 P0 R60
++G90
++M83
++PRINT_START BED=60 EXTRUDER=220 TOOL=0 TOOLS=0,3
++;LAYER_CHANGE
++G1 X10 Y10 Z0.2
++G1 X20 Y10 E1
++M73 P10 R54
++T3
++D5X_PRIME_STATION TOOL=3 MM3=10
++G1 X20 Y20 E1
++;LAYER_CHANGE
++G1 Z0.4
++M600
++T0
++T3
++T0
++T3
++T0
++T3
++T0
++T3
++T0
++NOZZLE_XY_CHECK T=cur
++M73 P90 R6
++PRINT_END
++)";
++
++static void test_events()
++{
++    auto ev = parse_events(GCODE);
++    auto s  = summarize(ev, print_time_s(GCODE));
++    CHECK(std::abs(s.print_s - 3600.0) < 1e-6);
++    CHECK(s.count[int(EventKind::ToolChange)] == 10);
++    CHECK(s.count[int(EventKind::SelfTest)] == 1);
++    CHECK(s.count[int(EventKind::Calibration)] == 1);
++    CHECK(s.count[int(EventKind::FilamentLoad)] == 2);   // T0 and T3 fed at the start
++    CHECK(s.count[int(EventKind::FilamentUnload)] == 1);
++    CHECK(s.count[int(EventKind::WipePurge)] == 1);
++    CHECK(s.count[int(EventKind::PausePark)] == 1);
++    // XY: 2 at the start (predicted), 1 after the 10th change (predicted), 1 written in the file
++    CHECK(s.count[int(EventKind::NozzleXY)] == 4);
++    bool all_kinds = true; // C2: every kind appears
++    for (int k = 0; k < int(EventKind::Count); ++k)
++        all_kinds = all_kinds && s.count[k] > 0;
++    CHECK(all_kinds);
++    // time and position of the first change
++    const ToolEvent *first = nullptr;
++    for (auto &e : ev)
++        if (e.kind == EventKind::ToolChange) { first = &e; break; }
++    CHECK(first && first->from == 0 && first->to == 3 && first->layer == 1 && std::abs(first->t_s - 360.0) < 1e-6 && first->x == 20.0);
++    CHECK(std::abs(s.seconds[int(EventKind::ToolChange)] - 130.0) < 1e-6);
++    const std::string j = to_json(ev, s);
++    CHECK(j.find("\"kind\":\"tool_change\"") != std::string::npos && j.find("Werkzeugwechsel") != std::string::npos);
++}
++
++int main()
++{
++    test_default_heads();
++    test_propose_threshold_and_nearest();
++    test_click_and_options();
++    test_change_rule();
++    test_interface_pairs();
++    test_bundling();
++    test_events();
++    std::printf("d5x_purpose: %d ok, %d failed\n", g_ok, g_fail);
++    return g_fail ? 1 : 0;
++}
+diff --git a/src/d5x/purpose/tools/d5x_tool_events.cpp b/src/d5x/purpose/tools/d5x_tool_events.cpp
+new file mode 100644
+index 0000000..6e16aed
+--- /dev/null
++++ b/src/d5x/purpose/tools/d5x_tool_events.cpp
+@@ -0,0 +1,34 @@
++// D5XSlicer (DTC) - CLI: events of a G-code file as JSON (1.5, for the twin and for checks without the GUI).
++// Usage: d5x_tool_events <file.gcode> [out.json]     License: AGPL-3.0, see LICENSE.txt.
++#include "d5x/purpose/ToolEvents.hpp"
++
++#include <cstdio>
++#include <fstream>
++#include <iostream>
++#include <sstream>
++
++int main(int argc, char **argv)
++{
++    using namespace Slic3r::D5X::Purpose;
++    if (argc < 2) {
++        std::fprintf(stderr, "usage: d5x_tool_events <file.gcode> [out.json]\n");
++        return 2;
++    }
++    std::ifstream in(argv[1], std::ios::binary);
++    if (!in) {
++        std::fprintf(stderr, "cannot read %s\n", argv[1]);
++        return 1;
++    }
++    std::stringstream ss;
++    ss << in.rdbuf();
++    const std::string g = ss.str();
++    const auto ev = parse_events(g);
++    const auto s  = summarize(ev, print_time_s(g));
++    const std::string j = to_json(ev, s);
++    if (argc > 2) {
++        std::ofstream(argv[2], std::ios::binary) << j;
++    } else
++        std::cout << j << "\n";
++    std::fprintf(stderr, "%zu events, tool changes %d, share of print time %.1f %%\n", ev.size(), s.count[0], 100.0 * s.tool_time_share());
++    return 0;
++}

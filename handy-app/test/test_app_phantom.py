@@ -1,0 +1,193 @@
+# DTC Control (Handy-App DTC (5X)) gegen den Phantom-Drucker des Twins.
+# Start: im Twin-Ordner  ->  python -m pytest -q <pfad>/handy-app/test/test_app_phantom.py
+# Braucht: Twin (d5x_soak), playwright (Python-Paket) und ein installiertes Edge oder Chrome; lädt nichts herunter.
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[1]
+TWIN = Path(os.environ.get("D5X_TWIN", Path.cwd()))
+sys.path.insert(0, str(TWIN / "tools"))
+
+
+def free_port():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+def http(url, data=None, method=None):
+    req = urllib.request.Request(url, data=data, method=method)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+@pytest.fixture(scope="module")
+def phantom(tmp_path_factory):
+    port, work = free_port(), tmp_path_factory.mktemp("phantom")
+    env = dict(os.environ, D5X_APP_DIR=str(APP), PYTHONPATH=os.pathsep.join([str(TWIN), os.environ.get("PYTHONPATH", "")]))
+    p = subprocess.Popen([sys.executable, "-m", "d5x_soak", "phantom", "--port", str(port), "--time-scale", "40",
+                          "--workdir", str(work / "soak"), "--dir", str(work / "ph")], cwd=TWIN, env=env,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(240):
+        try:
+            http(base + "/server/info"); break
+        except Exception:
+            time.sleep(0.5)
+    else:
+        p.kill(); pytest.fail("Phantom startet nicht")
+    from make_phantom_demo import demo
+    body, bnd = demo(6).encode(), "----dtc"
+    form = (f"--{bnd}\r\nContent-Disposition: form-data; name=\"root\"\r\n\r\ngcodes\r\n"
+            f"--{bnd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"demo_app.gcode\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + body + f"\r\n--{bnd}--\r\n".encode()
+    req = urllib.request.Request(base + "/server/files/upload", data=form, headers={"Content-Type": f"multipart/form-data; boundary={bnd}"})
+    urllib.request.urlopen(req, timeout=30).read()
+    yield base
+    p.terminate()
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+
+
+@pytest.fixture(scope="module")
+def page(phantom):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        from d5x_soak.camrender import browser_exe          # installiertes Edge oder Chrome, nichts herunterladen
+        b = pw.chromium.launch(executable_path=browser_exe(), headless=True)
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, locale="de-DE", color_scheme="dark")
+        ctx.grant_permissions(["notifications"], origin=phantom)
+        pg = ctx.new_page()
+        pg.errors = []
+        pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+        pg.add_init_script("window.__meldungen = []; window.addEventListener('dtc-meldung', e => window.__meldungen.push(e.detail));")
+        pg.goto(phantom + "/dtc/")
+        pg.wait_for_selector("#verb.an", timeout=30000)
+        yield pg
+        b.close()
+
+
+def shot(pg, name):
+    out = APP / "test" / "bilder"; out.mkdir(exist_ok=True)
+    pg.screenshot(path=str(out / name))
+
+
+def test_verbindet_ohne_eingabe_und_zeigt_bereit(page):
+    assert page.locator("header h1").inner_text() == "DTC (5X)"
+    assert "Bereit" in page.locator("#zst").inner_text() or "Fertig" in page.locator("#zst").inner_text()
+    assert page.locator("#temps .kachel").count() >= 2
+    assert not page.errors
+
+
+def test_datei_starten_fortschritt_pause_weiter(page, phantom):
+    page.click("nav.unten button[data-id=dateien]")
+    page.wait_for_selector("text=demo_app.gcode")
+    page.click("li:has-text('demo_app.gcode') button.k-pe")
+    page.click("dialog button[value=ja]")
+    page.wait_for_selector("#zst.printing", timeout=30000)
+    page.wait_for_function("parseInt(document.querySelector('#pz').textContent) >= 1", timeout=120000)
+    assert "demo_app.gcode" in page.locator("#datei").inner_text()
+    assert "Noch" in page.locator("#rest").inner_text()
+    assert page.locator("#wz").inner_text().startswith("Werkzeug T")
+    page.wait_for_timeout(1500)
+    shot(page, "01_uebersicht_druck.png")
+    page.click("#pause")
+    page.wait_for_selector("#zst.paused", timeout=30000)
+    page.wait_for_function("window.__meldungen.some(m => m.titel.includes('pausiert'))", timeout=10000)
+    assert page.locator("#pause").inner_text() == "Fortsetzen"
+    page.click("#pause")
+    page.wait_for_selector("#zst.printing", timeout=30000)
+
+
+def test_kamera_livestream_und_umschalter(page, phantom):
+    page.click("nav.unten button[data-id=kamera]")
+    page.wait_for_selector(".kamwahl button:has-text('K4')", timeout=20000)
+    names = page.locator(".kamwahl button").all_inner_texts()
+    assert names == ["K1", "K2", "K3", "K4"]
+    page.click(".kamwahl button:has-text('K4')")
+    src = page.locator(".kam img").get_attribute("src")
+    assert "/webcam/K4/stream" in src
+    page.wait_for_function("document.querySelector('.kam img').naturalWidth > 0", timeout=60000)
+    shot(page, "02_kamera_K4.png")
+    page.click(".kamwahl button:has-text('K2')")
+    page.wait_for_function("document.querySelector('.kam img').naturalWidth > 0 && document.querySelector('.kam img').src.includes('/K2/')", timeout=60000)
+    page.wait_for_timeout(2500)
+    assert page.locator(".kam .leer").is_hidden()
+    shot(page, "03_kamera_K2.png")
+    out = APP / "test" / "bilder"                          # Vorschaubilder der neuen Kamerastellen (Kamera-Paket)
+    for k in ("K1", "K2", "K3", "K4"):
+        (out / f"vorschau_{k}.jpg").write_bytes(http(phantom + f"/webcam/{k}/snapshot"))
+
+
+def test_werkzeuge_und_temperatur(page, phantom):
+    page.click("nav.unten button[data-id=werkzeuge]")
+    page.wait_for_selector(".wz >> nth=7")
+    assert page.locator(".wz").count() == 8 and page.locator(".wz.an").count() == 1
+    shot(page, "04_werkzeuge.png")
+    page.click(".wz >> nth=5")
+    page.fill("dialog input", "190")
+    page.click("dialog button[value=ja]")
+    import json
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        st = json.loads(http(phantom + "/printer/objects/query?extruder5=target"))
+        if st["result"]["status"]["extruder5"]["target"] == 190:
+            break
+        time.sleep(0.3)
+    assert st["result"]["status"]["extruder5"]["target"] == 190
+
+
+def test_licht_hell_dunkel_und_testmeldung(page):
+    page.click("nav.unten button[data-id=mehr]")
+    t0 = page.locator("#licht").inner_text()
+    page.click("#licht")
+    page.wait_for_function(f"document.querySelector('#licht').innerText !== {t0!r}", timeout=10000)
+    page.click("#thw button:has-text('Hell')")
+    assert page.evaluate("document.documentElement.dataset.theme") == "hell"
+    shot(page, "05_mehr_hell.png")
+    page.click("#thw button:has-text('Dunkel')")
+    page.click("#test")
+    page.wait_for_function("window.__meldungen.some(m => m.text.includes('Testmeldung'))", timeout=5000)
+    shot(page, "06_mehr_dunkel.png")
+
+
+def test_stopp_mit_rueckfrage_und_verlauf(page):
+    page.click("nav.unten button[data-id=uebersicht]")
+    page.wait_for_selector("#zst.printing", timeout=30000)
+    page.click("#stopp")
+    page.click("dialog button[value=nein]")
+    page.wait_for_timeout(1000)
+    assert page.locator("#zst").get_attribute("class").endswith("printing")
+    page.click("#stopp")
+    page.click("dialog button[value=ja]")
+    page.wait_for_selector("#zst.cancelled, #zst.standby", timeout=30000)
+    page.wait_for_function("window.__meldungen.some(m => m.titel.includes('abgebrochen'))", timeout=10000)
+    page.click("nav.unten button[data-id=verlauf]")
+    page.wait_for_selector("li:has-text('demo_app.gcode')", timeout=10000)
+    shot(page, "07_verlauf.png")
+
+
+def test_notaus_doppelt_bestaetigt(page, phantom):
+    page.click("nav.unten button[data-id=mehr]")
+    page.click("#notaus")
+    page.click("dialog button[value=ja]")                      # erste Bestätigung
+    page.click("dialog button[value=nein]")                    # zweite abgelehnt -> nichts passiert
+    page.wait_for_timeout(800)
+    import json
+    assert json.loads(http(phantom + "/printer/objects/query?webhooks"))["result"]["status"]["webhooks"]["state"] == "ready"
+    page.click("#notaus")
+    page.click("dialog button[value=ja]")
+    page.click("dialog button[value=ja]")
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        if json.loads(http(phantom + "/printer/objects/query?webhooks"))["result"]["status"]["webhooks"]["state"] != "ready":
+            break
+        time.sleep(0.3)
+    assert json.loads(http(phantom + "/printer/objects/query?webhooks"))["result"]["status"]["webhooks"]["state"] == "shutdown"
+    assert not page.errors, page.errors

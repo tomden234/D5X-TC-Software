@@ -1,0 +1,632 @@
+# DTC (5X) - Anbindung von 2 x Anycubic ACE 2 Pro an 8 INDX-Werkzeuge (Kalico/Klipper)
+#
+# Abschnitt in printer.cfg: [d5x_ace]   (siehe klipper/d5x_ace.cfg)
+#
+# Aufbau
+#   - Geraeteprotokoll: unveraenderter ACE-2-Codec aus multiACE+ 1.99
+#     (d5x_multiace/, GPL-3.0). Das D5X-Modul spricht nur dessen
+#     "Host-Vokabular" (get_status, feed_filament, start_feed_assist ...).
+#   - Transport: echte Schnittstelle (pyserial, nicht blockierend) oder die
+#     virtuelle ACE aus d5x_ace_mock.py (backend: mock).
+#   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug T0..T7.
+#   - Runout: Ersatzkopf (gleiches Material, gleiche Farbe, gleiche Duese)
+#     -> sofort wechseln und weiterdrucken; sonst Pause + Park (Makro
+#     D5X_PAUSE_PARK), nach 2 min Heizungen runter (Makro, delayed_gcode),
+#     Meldung (Druckerzentrale "!" ueber den Status, Handy ueber ntfy).
+#
+# Die Entscheidungslogik steht in reinen Funktionen (find_spare, apply_swap,
+# lane_events) und ist mit pytest geprueft (tests/test_d5x_ace.py).
+#
+# Lizenz: GNU GPL v3 (wie Klipper/Kalico und multiACE+).
+import json
+import logging
+import os
+
+try:
+    from .d5x_multiace import ace_protocol_v2 as PV2
+    from . import d5x_ace_mock as MOCK
+except ImportError:  # pytest ausserhalb des Klipper-Pakets
+    from d5x_multiace import ace_protocol_v2 as PV2
+    import d5x_ace_mock as MOCK
+
+N_HEADS = 8
+ERROR_STATES = ('feed_error', 'rollback_error', 'assist_error',
+                'preload_error', 'stuck_error', 'tangled_error', 'motor_error')
+
+
+# ====================================================================
+# Reine Logik (ohne Klipper, mit pytest geprueft)
+# ====================================================================
+def norm_color(c):
+    """'#ff0000', 'FF0000', (255,0,0) -> 'FF0000'; leer -> ''"""
+    if c is None:
+        return ''
+    if isinstance(c, (list, tuple)):
+        return '%02X%02X%02X' % tuple(int(x) & 0xFF for x in c[:3])
+    c = str(c).strip().lstrip('#').upper()
+    return c[:6] if len(c) >= 6 else c
+
+
+def same_filament(a, b, nozzle_tol=0.01):
+    """a, b: dict(material, color, nozzle). Alles muss bekannt und gleich sein."""
+    ma, mb = (a.get('material') or '').strip().upper(), (b.get('material') or '').strip().upper()
+    ca, cb = norm_color(a.get('color')), norm_color(b.get('color'))
+    if not ma or not ca or ma != mb or ca != cb:
+        return False
+    try:
+        return abs(float(a.get('nozzle')) - float(b.get('nozzle'))) <= nozzle_tol
+    except (TypeError, ValueError):
+        return False
+
+
+def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None):
+    """Ersatzkopf fuer 'head' suchen.
+
+    heads:     Liste dict(material, color, nozzle, enabled, spare) je Kopf
+    empty:     Liste bool je Kopf (Fach leer)
+    blocked:   Koepfe, die nicht in Frage kommen (z. B. schon Runout)
+    explicit:  Liste fester Ersatzkoepfe (aus Config/Slicer) oder None = auto
+    remaining_g: optionale Restmenge je Kopf (Spoolman); groesste zuerst
+    Rueckgabe: Kopfnummer oder None.
+    """
+    h = heads[head]
+    if h.get('spare') == 'none':
+        return None
+    cands = []
+    order = explicit if explicit else [i for i in range(len(heads)) if i != head]
+    for i in order:
+        if i == head or i < 0 or i >= len(heads) or empty[i] or i in blocked:
+            continue
+        if not heads[i].get('enabled', True):
+            continue
+        if not same_filament(h, heads[i]):
+            continue
+        cands.append(i)
+    if not cands:
+        return None
+    if explicit or not remaining_g:
+        return cands[0]
+    return max(cands, key=lambda i: (remaining_g[i] if remaining_g[i] is not None else -1, -i))
+
+
+def apply_swap(remap, from_p, to_p):
+    """Alle logischen Werkzeuge, die auf den physischen Kopf from_p zeigen,
+    auf to_p umlegen. Gibt die neue Liste und die betroffenen Werkzeuge zurueck."""
+    new = list(remap)
+    moved = [l for l, p in enumerate(remap) if p == from_p]
+    for l in moved:
+        new[l] = to_p
+    return new, moved
+
+
+def lane_events(prev, now):
+    """prev/now: dict(present, state) je Kopf. Ereignisse: ('empty', h),
+    ('refill', h), ('error', h, state)."""
+    ev = []
+    for h in range(len(now)):
+        p, n = prev[h], now[h]
+        if p is None or n is None:
+            continue
+        if p['present'] and not n['present']:
+            ev.append(('empty', h))
+        elif not p['present'] and n['present']:
+            ev.append(('refill', h))
+        if n['state'] in ERROR_STATES and p['state'] != n['state']:
+            ev.append(('error', h, n['state']))
+    return ev
+
+
+def parse_lane_map(text):
+    """'0:0, 0:1, ..., 1:3' -> [(unit, slot), ...]"""
+    out = []
+    for part in text.replace('\n', ',').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        u, s = part.split(':')
+        out.append((int(u), int(s)))
+    return out
+
+
+# ====================================================================
+# Verbindung zu einem Geraet (Codec aus multiACE+)
+# ====================================================================
+class Ace2Link(object):
+    def __init__(self, transport, name='ace0'):
+        self.t = transport
+        self.name = name
+        self.codec = PV2.AceProtocolV2()
+        self.buf = bytearray()
+        self.seq = 0
+        self.status = None          # letzte get_status-Antwort (result)
+        self.info = None
+        self.pending = {}           # seq -> method
+        self.last_reply = None
+        self.errors = []            # Antworten mit code != 0
+
+    def request(self, method, params=None):
+        self.seq = (self.seq + 1) & 0xFFFF or 1
+        req = {'id': self.seq, 'method': method, 'params': params or {}}
+        self.t.write(self.codec.encode_request(req))
+        self.pending[self.seq] = method
+        return self.seq
+
+    def poll(self):
+        n = self.t.in_waiting
+        if n:
+            self.buf.extend(self.t.read(n))
+        for r in self.codec.decode_frames(self.buf):
+            method = self.pending.pop(r.get('id'), None)
+            self.last_reply = r
+            if method == 'get_status' and r.get('code', 0) == 0:
+                self.status = r.get('result') or {}
+            elif method == 'get_info':
+                self.info = r.get('result')
+            if r.get('code', 0) != 0:
+                self.errors.append((method, r.get('code'), r.get('msg')))
+        return self.status
+
+    def slot(self, i):
+        if not self.status:
+            return None
+        s = self.status['slots'][i]
+        return {'present': s.get('status') != 'empty',
+                'state': s.get('slot_status', 'unknown')}
+
+    # Host-Vokabular (wie multiACE+)
+    def get_status(self):
+        return self.request('get_status')
+
+    def feed(self, slot, length, speed):
+        return self.request('feed_filament', {'index': slot, 'length': int(length), 'speed': int(speed)})
+
+    def retract(self, slot, length, speed):
+        return self.request('unwind_filament', {'index': slot, 'length': int(length), 'speed': int(speed)})
+
+    def stop(self, slot):
+        return self.request('stop_feed_filament', {'index': slot})
+
+    def assist_on(self, slot, speed):
+        return self.request('start_feed_assist', {'index': slot, 'speed': int(speed)})
+
+    def assist_off(self, slot):
+        return self.request('stop_feed_assist', {'index': slot})
+
+    def dry(self, temp, minutes):
+        return self.request('drying', {'temp': int(temp), 'duration': int(minutes)})
+
+    def dry_stop(self):
+        return self.request('drying_stop')
+
+
+def open_serial(path):
+    import serial
+    return serial.Serial(port=path, baudrate=PV2.AceProtocolV2.DEFAULT_BAUD,
+                         timeout=0, write_timeout=0.05)
+
+
+# ====================================================================
+# Klipper-Objekt [d5x_ace]
+# ====================================================================
+class D5xAce(object):
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.reactor = self.printer.get_reactor()
+        self.gcode = self.printer.lookup_object('gcode')
+        self.backend = config.getchoice('backend', {'mock': 'mock', 'ace2': 'ace2'}, 'mock')
+        self.units = config.getint('units', 2, minval=1, maxval=4)
+        self.lanes = parse_lane_map(config.get(
+            'head_lanes', '0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3'))
+        if len(self.lanes) != N_HEADS:
+            raise config.error('head_lanes braucht genau 8 Eintraege')
+        nozzles = [float(x) for x in config.get(
+            'head_nozzles', '1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25').split(',')]
+        if len(nozzles) != N_HEADS:
+            raise config.error('head_nozzles braucht genau 8 Werte')
+        self.serials = [s.strip() for s in config.get('serials', '').split(',') if s.strip()]
+        self.spare_enable = config.getboolean('spare_enable', True)
+        self.runout_extra_mm = config.getfloat('runout_extra_mm', 0.0, minval=0.0)
+        self.poll_interval = config.getfloat('poll_interval', 0.5, above=0.05)
+        self.assist_speed = config.getint('assist_speed', 50, minval=1)
+        self.feed_speed = config.getint('feed_speed', 50, minval=1)
+        self.park_retract_mm = config.getfloat('park_retract_mm', 0.0, minval=0.0)
+        self.pause_macro = config.get('pause_macro', 'D5X_PAUSE_PARK')
+        self.swap_macro = config.get('swap_macro', '_D5X_RUNOUT_SWAP')
+        self.notify_macro = config.get('notify_macro', '_D5X_NOTIFY')
+        self.state_file = os.path.expanduser(config.get(
+            'state_file', '~/printer_data/config/d5x_heads.json'))
+        # Zustand
+        self.heads = [dict(material='', color='', nozzle=nozzles[i], spool_id=None,
+                           enabled=True, spare='auto') for i in range(N_HEADS)]
+        self.explicit_spares = {}       # Kopf -> [Ersatzkoepfe]
+        for i in range(N_HEADS):
+            v = config.get('spare_T%d' % i, '')
+            if v.strip():
+                self.explicit_spares[i] = [int(x.strip().lstrip('Tt')) for x in v.split(',') if x.strip()]
+        self._load_state()
+        self.remap = list(range(N_HEADS))
+        self.runout = [False] * N_HEADS
+        self.lane_now = [None] * N_HEADS
+        self.active_head = -1
+        self.active_logical = -1
+        self.pending_tool = -1
+        self.alert = None
+        self.extra_wait = None          # (Kopf, E-Start) bei runout_extra_mm > 0
+        self.last_e = None
+        self.links = []
+        self.mock_devices = []
+        self.connected = [False] * self.units
+        self.timer = None
+        self.printer.register_event_handler('klippy:ready', self._ready)
+        for name, fn, desc in (
+                ('D5X_ACE_STATUS', self.cmd_STATUS, 'Zustand der ACE-Faecher und Koepfe'),
+                ('D5X_ACE_SELECT', self.cmd_SELECT, 'Kopf aktiv: Nachfoerderung auf sein Fach'),
+                ('D5X_ACE_PARK', self.cmd_PARK, 'Kopf geparkt: Nachfoerderung aus'),
+                ('D5X_ACE_FEED', self.cmd_FEED, 'Filament vorschieben HEAD= LENGTH= [SPEED=]'),
+                ('D5X_ACE_RETRACT', self.cmd_RETRACT, 'Filament zurueckziehen HEAD= LENGTH= [SPEED=]'),
+                ('D5X_ACE_REMAP', self.cmd_REMAP, 'Werkzeug umlegen T= HEAD= oder RESET=1'),
+                ('D5X_ACE_PRINT_START', self.cmd_PRINT_START, 'Runout-Zustand fuer neuen Druck loeschen'),
+                ('D5X_ACE_PENDING', self.cmd_PENDING, 'Offener Werkzeugwechsel nach Pause T= / CLEAR=1'),
+                ('D5X_ACE_ALERT_CLEAR', self.cmd_ALERT_CLEAR, 'Meldung quittieren'),
+                ('D5X_HEAD_SET', self.cmd_HEAD_SET, 'Kopfdaten: HEAD= MATERIAL= COLOR= NOZZLE= SPOOL= SPARE=auto|none ENABLED='),
+                ('D5X_ACE_DRY', self.cmd_DRY, 'Trocknen UNIT= TEMP= DURATION= (min)'),
+                ('D5X_ACE_DRY_STOP', self.cmd_DRY_STOP, 'Trocknen aus UNIT='),
+                ('D5X_ACE_MOCK', self.cmd_MOCK, 'Nur Mock: HEAD= REMAIN=mm | ERROR=name | REFILL=1'),
+                ('D5X_RUNOUT', self.cmd_RUNOUT, 'Filament-Ende vom Kopfsensor: HEAD= (oder TOOL=) [CLEAR=1]'),
+        ):
+            self.gcode.register_command(name, fn, desc=desc)
+
+    # ------------------------------------------------ Zustand speichern
+    def _load_state(self):
+        try:
+            with open(self.state_file) as f:
+                d = json.load(f)
+            for i, h in enumerate(d.get('heads', [])[:N_HEADS]):
+                self.heads[i].update({k: h[k] for k in ('material', 'color', 'nozzle', 'spool_id', 'enabled', 'spare') if k in h})
+        except (IOError, OSError, ValueError):
+            pass
+
+    def _save_state(self):
+        try:
+            tmp = self.state_file + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump({'heads': self.heads}, f, indent=1)
+            os.replace(tmp, self.state_file)
+        except (IOError, OSError):
+            logging.exception('d5x_ace: Zustand nicht gespeichert')
+
+    # ------------------------------------------------ Verbindung
+    def _ready(self):
+        self._connect()
+        self.timer = self.reactor.register_timer(self._poll, self.reactor.NOW)
+
+    def _connect(self):
+        self.links = []
+        self.mock_devices = []
+        for u in range(self.units):
+            if self.backend == 'mock':
+                dev = MOCK.VirtualAce2(uid=(0x10 + u, 0x20, 0x30), clock=self.reactor.monotonic)
+                self.mock_devices.append(dev)
+                link = Ace2Link(MOCK.MockSerial(dev), 'ace%d' % u)
+            else:
+                path = self.serials[u] if u < len(self.serials) else None
+                if path is None:
+                    found = PV2.AceProtocolV2.discover()
+                    path = found[u] if u < len(found) else None
+                if path is None:
+                    self.links.append(None)
+                    continue
+                try:
+                    link = Ace2Link(open_serial(path), 'ace%d' % u)
+                except Exception:
+                    logging.exception('d5x_ace: %s nicht zu oeffnen', path)
+                    self.links.append(None)
+                    continue
+            link.request('get_info')
+            self.links.append(link)
+
+    def _poll(self, eventtime):
+        now_lanes = [None] * N_HEADS
+        self._mock_consume(eventtime)
+        for u, link in enumerate(self.links):
+            if link is None:
+                self.connected[u] = False
+                continue
+            try:
+                link.poll()
+                link.get_status()
+                self.connected[u] = link.status is not None
+            except (IOError, OSError):
+                logging.exception('d5x_ace: Verbindung %d verloren', u)
+                self.links[u] = None
+                self.connected[u] = False
+                self._unit_lost(u)
+        for h, (u, s) in enumerate(self.lanes):
+            link = self.links[u] if u < len(self.links) else None
+            now_lanes[h] = link.slot(s) if link is not None else None
+        prev = self.lane_now
+        self.lane_now = now_lanes
+        if all(p is not None for p in prev):
+            for ev in lane_events(prev, now_lanes):
+                self._on_event(ev)
+        self._check_extra()
+        if not any(self.connected) and self.backend != 'mock':
+            # alle 5 s neu verbinden
+            if int(eventtime) % 5 == 0:
+                self._connect()
+        return eventtime + self.poll_interval
+
+    def _unit_lost(self, u):
+        if self._printing() and self.active_head >= 0 and self.lanes[self.active_head][0] == u:
+            self._pause('ace_offline', self.active_head,
+                        'ACE %d antwortet nicht (USB/Strom pruefen)' % (u + 1))
+
+    # ------------------------------------------------ Druckzustand
+    def _printing(self):
+        ps = self.printer.lookup_object('print_stats', None)
+        if ps is None:
+            return False
+        st = ps.get_status(self.reactor.monotonic())
+        return st.get('state') == 'printing'
+
+    def _e_pos(self):
+        th = self.printer.lookup_object('toolhead', None)
+        if th is None:
+            return None
+        try:
+            return th.get_status(self.reactor.monotonic())['position'][3]
+        except Exception:
+            return None
+
+    def _mock_consume(self, eventtime):
+        """Mock: das Filament, das der Extruder verbraucht, kommt aus dem aktiven Fach."""
+        if self.backend != 'mock':
+            return
+        e = self._e_pos()
+        if e is None:
+            return
+        if self.last_e is not None and self.active_head >= 0 and e > self.last_e:
+            u, s = self.lanes[self.active_head]
+            self.mock_devices[u].consume(s, e - self.last_e)
+        self.last_e = e
+
+    def empty_list(self):
+        return [bool(l is not None and not l['present']) for l in self.lane_now]
+
+    # ------------------------------------------------ Ereignisse
+    def _on_event(self, ev):
+        kind, h = ev[0], ev[1]
+        if kind == 'refill':
+            self.runout[h] = False
+            self._notify('info', 'T%d: Fach wieder gefuellt' % h)
+            return
+        if kind == 'error':
+            if self._printing() and h == self.active_head:
+                self._pause('ace_error', h, 'T%d: ACE meldet %s' % (h, ev[2]))
+            else:
+                self._notify('warn', 'T%d: ACE meldet %s' % (h, ev[2]))
+            return
+        # Fach leer
+        self.runout[h] = True
+        if not self._printing():
+            self._set_alert('runout', h, 'T%d: Spule leer (kein Druck aktiv)' % h, pause=False)
+            return
+        if h == self.active_head and self.runout_extra_mm > 0.0 and self._e_pos() is not None:
+            self.extra_wait = (h, self._e_pos())
+            return
+        self._handle_runout(h)
+
+    def _check_extra(self):
+        if self.extra_wait is None:
+            return
+        h, e0 = self.extra_wait
+        e = self._e_pos()
+        if e is not None and e - e0 >= self.runout_extra_mm:
+            self.extra_wait = None
+            self._handle_runout(h)
+
+    def _spare_for(self, h):
+        if not self.spare_enable:
+            return None
+        blocked = [i for i in range(N_HEADS) if self.runout[i]]
+        return find_spare(h, self.heads, self.empty_list(), blocked,
+                          self.explicit_spares.get(h))
+
+    def _handle_runout(self, h):
+        spare = self._spare_for(h)
+        if spare is not None:
+            self.remap, moved = apply_swap(self.remap, h, spare)
+            msg = 'T%d: Spule leer -> Ersatzkopf T%d (gleiches Material/Farbe/Duese), Druck laeuft weiter' % (h, spare)
+            self._set_alert('swap', h, msg, pause=False, spare=spare)
+            if h == self.active_head and self._printing():
+                logical = self.active_logical if self.active_logical >= 0 else h
+                self._run('%s FROM=%d TO=%d T=%d' % (self.swap_macro, h, spare, logical))
+            return
+        if h == self.active_head:
+            self._pause('runout', h, 'T%d: Spule leer, kein Ersatzkopf -> Pause + Park' % h)
+        else:
+            self._set_alert('runout', h, 'T%d: Spule leer, kein Ersatzkopf. Pause, sobald T%d gebraucht wird' % (h, h), pause=False)
+
+    def _pause(self, reason, h, msg):
+        self._set_alert(reason, h, msg, pause=True)
+        self._run('%s REASON=%s HEAD=%d' % (self.pause_macro, reason, h))
+
+    def _set_alert(self, reason, h, msg, pause, spare=None):
+        self.alert = {'reason': reason, 'head': h, 'message': msg, 'pause': pause,
+                      'spare': -1 if spare is None else spare,
+                      'time': self.reactor.monotonic()}
+        self.gcode.respond_info('D5X ACE: ' + msg)
+        self._notify('error' if pause else 'warn', msg)
+
+    def _notify(self, level, msg):
+        self._run('%s LEVEL=%s MSG="%s"' % (self.notify_macro, level, msg.replace('"', "'")), quiet=True)
+
+    def _run(self, script, quiet=False):
+        def cb(e):
+            try:
+                self.gcode.run_script(script)
+            except Exception:
+                if not quiet:
+                    logging.exception('d5x_ace: Skript fehlgeschlagen: %s', script)
+        self.reactor.register_callback(cb)
+
+    # ------------------------------------------------ G-Code-Befehle
+    def _link_for(self, h):
+        u, s = self.lanes[h]
+        link = self.links[u] if u < len(self.links) else None
+        if link is None:
+            raise self.gcode.error('ACE %d nicht verbunden' % (u + 1))
+        return link, s
+
+    def _head(self, gcmd, name='HEAD'):
+        return gcmd.get_int(name, minval=0, maxval=N_HEADS - 1)
+
+    def cmd_SELECT(self, gcmd):
+        h = self._head(gcmd)
+        l = gcmd.get_int('LOGICAL', h, minval=0, maxval=N_HEADS - 1)
+        if self.active_head >= 0 and self.active_head != h:
+            try:
+                link, s = self._link_for(self.active_head)
+                link.assist_off(s)
+            except self.gcode.error:
+                pass
+        self.active_head, self.active_logical = h, l
+        self.last_e = self._e_pos()
+        if self.lane_now[h] is not None and not self.lane_now[h]['present']:
+            gcmd.respond_info('D5X ACE: T%d hat kein Filament am ACE-Sensor' % h)
+            return
+        link, s = self._link_for(h)
+        link.assist_on(s, self.assist_speed)
+
+    def cmd_PARK(self, gcmd):
+        h = self._head(gcmd)
+        link, s = self._link_for(h)
+        link.assist_off(s)
+        mm = gcmd.get_float('RETRACT', self.park_retract_mm, minval=0.0)
+        if mm > 0.0:
+            link.retract(s, mm, self.feed_speed)
+        if h == self.active_head:
+            self.active_head = -1
+
+    def cmd_FEED(self, gcmd):
+        h = self._head(gcmd)
+        link, s = self._link_for(h)
+        link.feed(s, gcmd.get_float('LENGTH', above=0.0), gcmd.get_int('SPEED', self.feed_speed, minval=1))
+
+    def cmd_RETRACT(self, gcmd):
+        h = self._head(gcmd)
+        link, s = self._link_for(h)
+        link.retract(s, gcmd.get_float('LENGTH', above=0.0), gcmd.get_int('SPEED', self.feed_speed, minval=1))
+
+    def cmd_REMAP(self, gcmd):
+        if gcmd.get_int('RESET', 0):
+            self.remap = list(range(N_HEADS))
+        else:
+            t = gcmd.get_int('T', minval=0, maxval=N_HEADS - 1)
+            self.remap[t] = self._head(gcmd)
+        gcmd.respond_info('D5X ACE: Zuordnung ' + ' '.join('T%d->T%d' % (l, p) for l, p in enumerate(self.remap)))
+
+    def cmd_PRINT_START(self, gcmd):
+        self.remap = list(range(N_HEADS))
+        self.runout = [bool(x) for x in self.empty_list()]
+        self.pending_tool = -1
+        self.alert = None
+        self.extra_wait = None
+
+    def cmd_PENDING(self, gcmd):
+        if gcmd.get_int('CLEAR', 0):
+            self.pending_tool = -1
+        else:
+            self.pending_tool = gcmd.get_int('T', minval=0, maxval=N_HEADS - 1)
+
+    def cmd_ALERT_CLEAR(self, gcmd):
+        self.alert = None
+
+    def cmd_HEAD_SET(self, gcmd):
+        h = self._head(gcmd)
+        d = self.heads[h]
+        for key, name in (('material', 'MATERIAL'), ('color', 'COLOR'), ('spare', 'SPARE')):
+            v = gcmd.get(name, None)
+            if v is not None:
+                d[key] = norm_color(v) if key == 'color' else v.strip()
+        if gcmd.get('NOZZLE', None) is not None:
+            d['nozzle'] = gcmd.get_float('NOZZLE', above=0.0)
+        if gcmd.get('SPOOL', None) is not None:
+            d['spool_id'] = gcmd.get_int('SPOOL', minval=0) or None
+        if gcmd.get('ENABLED', None) is not None:
+            d['enabled'] = bool(gcmd.get_int('ENABLED'))
+        self._save_state()
+        gcmd.respond_info('D5X ACE: T%d = %s' % (h, json.dumps(d)))
+
+    def cmd_DRY(self, gcmd):
+        u = gcmd.get_int('UNIT', 0, minval=0, maxval=self.units - 1)
+        link = self.links[u]
+        if link is None:
+            raise gcmd.error('ACE %d nicht verbunden' % (u + 1))
+        link.dry(gcmd.get_int('TEMP', 50, minval=35, maxval=65), gcmd.get_int('DURATION', 240, minval=1))
+
+    def cmd_DRY_STOP(self, gcmd):
+        u = gcmd.get_int('UNIT', 0, minval=0, maxval=self.units - 1)
+        if self.links[u] is not None:
+            self.links[u].dry_stop()
+
+    def cmd_RUNOUT(self, gcmd):
+        # STAND 12-05 (ACE_ANBINDUNG "Hart (Kopf)"): der Sensor am Kopfeinlauf meldet das Ende, auch wenn die ACE
+        # nichts merkt (Riss, Verheddern). Gleicher Weg wie "Fach leer": Ersatzkopf, sonst Pause + Park.
+        name = 'HEAD' if gcmd.get('HEAD', None) is not None else 'TOOL'
+        h = self._head(gcmd, name)
+        if gcmd.get_int('CLEAR', 0):
+            self.runout[h] = False
+            self._notify('info', 'T%d: Kopfsensor meldet wieder Filament' % h)
+            return
+        if self.runout[h]:
+            return
+        self._on_event(('empty', h))
+
+    def cmd_MOCK(self, gcmd):
+        if self.backend != 'mock':
+            raise gcmd.error('D5X_ACE_MOCK nur mit backend: mock')
+        h = self._head(gcmd)
+        u, s = self.lanes[h]
+        dev = self.mock_devices[u]
+        if gcmd.get('REMAIN', None) is not None:
+            dev.set_remaining(s, gcmd.get_float('REMAIN', minval=0.0))
+        if gcmd.get('ERROR', None) is not None:
+            e = gcmd.get('ERROR')
+            dev.set_error(s, None if e in ('', 'none') else e)
+        if gcmd.get_int('REFILL', 0):
+            dev.refill(s)
+
+    def cmd_STATUS(self, gcmd):
+        lines = ['D5X ACE (%s): verbunden %s' % (self.backend, self.connected)]
+        for h in range(N_HEADS):
+            u, s = self.lanes[h]
+            ln = self.lane_now[h]
+            d = self.heads[h]
+            lines.append('T%d  ACE%d/Fach%d  %s  %s %s D%.2f  Ersatz:%s  ->T%d%s' % (
+                h, u + 1, s + 1, ('leer' if ln and not ln['present'] else (ln['state'] if ln else '?')),
+                d['material'] or '-', d['color'] or '-', d['nozzle'], d['spare'], self.remap[h],
+                '  AKTIV' if h == self.active_head else ''))
+        if self.alert:
+            lines.append('Meldung: ' + self.alert['message'])
+        gcmd.respond_info('\n'.join(lines))
+
+    def get_status(self, eventtime):
+        return {
+            'backend': self.backend,
+            'connected': list(self.connected),
+            'active_head': self.active_head,
+            'active_logical': self.active_logical,
+            'remap': list(self.remap),
+            'empty': self.empty_list(),
+            'runout': list(self.runout),
+            'lane_state': [l['state'] if l else 'unknown' for l in self.lane_now],
+            'heads': [dict(h) for h in self.heads],
+            'pending_tool': self.pending_tool,
+            'alert': dict(self.alert) if self.alert else {},
+            'has_alert': self.alert is not None,
+        }
+
+
+def load_config(config):
+    return D5xAce(config)

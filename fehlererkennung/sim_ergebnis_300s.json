@@ -1,0 +1,867 @@
+{
+ "quelle": "simulation",
+ "drucke": 400,
+ "max_latenz_s": 300.0,
+ "einzelbild_K1": {
+  "treffer": 0.6296827451117563,
+  "fehlalarm": 0.029456365249723185
+ },
+ "heute_1bild_1cam": {
+  "treffer": 0.005154639175257732,
+  "fehlalarm": 0.9975,
+  "klassen": {
+   "spaghetti": {
+    "n": 38,
+    "treffer": 0.0,
+    "latenz_s": null
+   },
+   "abloesung": {
+    "n": 48,
+    "treffer": 0.0,
+    "latenz_s": null
+   },
+   "layer_shift": {
+    "n": 37,
+    "treffer": 0.0,
+    "latenz_s": null
+   },
+   "unterextrusion": {
+    "n": 33,
+    "treffer": 0.030303030303030304,
+    "latenz_s": 65.71537287659123
+   },
+   "klumpen": {
+    "n": 38,
+    "treffer": 0.0,
+    "latenz_s": null
+   }
+  }
+ },
+ "modi": {
+  "warn": {
+   "art": "meldung",
+   "beste": {
+    "schwelle": 0.6,
+    "votes": 18,
+    "window": 24,
+    "treffer": 0.6649484536082474,
+    "fehlalarm": 0.0275,
+    "klassen": {
+     "spaghetti": {
+      "n": 38,
+      "treffer": 0.8157894736842105,
+      "latenz_s": 168.67144148781608
+     },
+     "abloesung": {
+      "n": 48,
+      "treffer": 0.8125,
+      "latenz_s": 190.8536524810297
+     },
+     "layer_shift": {
+      "n": 37,
+      "treffer": 0.5945945945945946,
+      "latenz_s": 188.2886829217117
+     },
+     "unterextrusion": {
+      "n": 33,
+      "treffer": 0.2727272727272727,
+      "latenz_s": 211.7867536442218
+     },
+     "klumpen": {
+      "n": 38,
+      "treffer": 0.7368421052631579,
+      "latenz_s": 175.12437948608385
+     }
+    }
+   },
+   "raster": [
+    {
+     "schwelle": 0.5,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.005154639175257732,
+     "fehlalarm": 0.9975
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.015463917525773196,
+     "fehlalarm": 0.9925
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.11855670103092783,
+     "fehlalarm": 0.93
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.33505154639175255,
+     "fehlalarm": 0.735
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.5025
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.6907216494845361,
+     "fehlalarm": 0.215
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.7525773195876289,
+     "fehlalarm": 0.1125
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.6494845360824743,
+     "fehlalarm": 0.015
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.005154639175257732,
+     "fehlalarm": 0.9975
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.06701030927835051,
+     "fehlalarm": 0.9675
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.24742268041237114,
+     "fehlalarm": 0.7975
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.5567010309278351,
+     "fehlalarm": 0.4625
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.6907216494845361,
+     "fehlalarm": 0.2425
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.7061855670103093,
+     "fehlalarm": 0.07
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.6649484536082474,
+     "fehlalarm": 0.0275
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.4948453608247423,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.015463917525773196,
+     "fehlalarm": 0.9925
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.17010309278350516,
+     "fehlalarm": 0.8975
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.4690721649484536,
+     "fehlalarm": 0.575
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.6958762886597938,
+     "fehlalarm": 0.16
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.7010309278350515,
+     "fehlalarm": 0.06
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.015
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.32989690721649484,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.061855670103092786,
+     "fehlalarm": 0.9675
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.4020618556701031,
+     "fehlalarm": 0.655
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.6752577319587629,
+     "fehlalarm": 0.215
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.6649484536082474,
+     "fehlalarm": 0.045
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.5618556701030928,
+     "fehlalarm": 0.0075
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.3711340206185567,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.32989690721649484,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.13917525773195877,
+     "fehlalarm": 0.0
+    }
+   ]
+  },
+  "pause_1cam": {
+   "art": "pause",
+   "beste": {
+    "schwelle": 0.6,
+    "votes": 18,
+    "window": 24,
+    "treffer": 0.6649484536082474,
+    "fehlalarm": 0.0275,
+    "klassen": {
+     "spaghetti": {
+      "n": 38,
+      "treffer": 0.8157894736842105,
+      "latenz_s": 168.67144148781608
+     },
+     "abloesung": {
+      "n": 48,
+      "treffer": 0.8125,
+      "latenz_s": 190.8536524810297
+     },
+     "layer_shift": {
+      "n": 37,
+      "treffer": 0.5945945945945946,
+      "latenz_s": 188.2886829217117
+     },
+     "unterextrusion": {
+      "n": 33,
+      "treffer": 0.2727272727272727,
+      "latenz_s": 211.7867536442218
+     },
+     "klumpen": {
+      "n": 38,
+      "treffer": 0.7368421052631579,
+      "latenz_s": 175.12437948608385
+     }
+    }
+   },
+   "raster": [
+    {
+     "schwelle": 0.5,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.005154639175257732,
+     "fehlalarm": 0.9975
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.015463917525773196,
+     "fehlalarm": 0.9925
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.11855670103092783,
+     "fehlalarm": 0.93
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.33505154639175255,
+     "fehlalarm": 0.735
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.5025
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.6907216494845361,
+     "fehlalarm": 0.215
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.7525773195876289,
+     "fehlalarm": 0.1125
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.6494845360824743,
+     "fehlalarm": 0.015
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.005154639175257732,
+     "fehlalarm": 0.9975
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.06701030927835051,
+     "fehlalarm": 0.9675
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.24742268041237114,
+     "fehlalarm": 0.7975
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.5567010309278351,
+     "fehlalarm": 0.4625
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.6907216494845361,
+     "fehlalarm": 0.2425
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.7061855670103093,
+     "fehlalarm": 0.07
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.6649484536082474,
+     "fehlalarm": 0.0275
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.4948453608247423,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.015463917525773196,
+     "fehlalarm": 0.9925
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.17010309278350516,
+     "fehlalarm": 0.8975
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.4690721649484536,
+     "fehlalarm": 0.575
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.6958762886597938,
+     "fehlalarm": 0.16
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.7010309278350515,
+     "fehlalarm": 0.06
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.015
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.5463917525773195,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.32989690721649484,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.061855670103092786,
+     "fehlalarm": 0.9675
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.4020618556701031,
+     "fehlalarm": 0.655
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.6752577319587629,
+     "fehlalarm": 0.215
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.6649484536082474,
+     "fehlalarm": 0.045
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.5618556701030928,
+     "fehlalarm": 0.0075
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.3711340206185567,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.32989690721649484,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.13917525773195877,
+     "fehlalarm": 0.0
+    }
+   ]
+  },
+  "pause_2cam": {
+   "art": "pause",
+   "beste": {
+    "schwelle": 0.7,
+    "votes": 3,
+    "window": 5,
+    "treffer": 0.7835051546391752,
+    "fehlalarm": 0.0175,
+    "klassen": {
+     "spaghetti": {
+      "n": 38,
+      "treffer": 0.9473684210526315,
+      "latenz_s": 38.472243925672956
+     },
+     "abloesung": {
+      "n": 48,
+      "treffer": 0.8541666666666666,
+      "latenz_s": 59.44632191000255
+     },
+     "layer_shift": {
+      "n": 37,
+      "treffer": 0.7297297297297297,
+      "latenz_s": 110.97026997413377
+     },
+     "unterextrusion": {
+      "n": 33,
+      "treffer": 0.3939393939393939,
+      "latenz_s": 39.48037885215672
+     },
+     "klumpen": {
+      "n": 38,
+      "treffer": 0.9210526315789473,
+      "latenz_s": 95.96467146421855
+     }
+    },
+    "meldungen": {
+     "treffer": 0.8041237113402062,
+     "fehlalarm": 0.045,
+     "klassen": {
+      "spaghetti": {
+       "n": 38,
+       "treffer": 0.868421052631579,
+       "latenz_s": 49.5745757232462
+      },
+      "abloesung": {
+       "n": 48,
+       "treffer": 0.9375,
+       "latenz_s": 75.24650555007429
+      },
+      "layer_shift": {
+       "n": 37,
+       "treffer": 0.7297297297297297,
+       "latenz_s": 110.97026997413377
+      },
+      "unterextrusion": {
+       "n": 33,
+       "treffer": 0.45454545454545453,
+       "latenz_s": 59.529058886734674
+      },
+      "klumpen": {
+       "n": 38,
+       "treffer": 0.9473684210526315,
+       "latenz_s": 101.34604257489445
+      }
+     }
+    }
+   },
+   "raster": [
+    {
+     "schwelle": 0.5,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.20618556701030927,
+     "fehlalarm": 0.77
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.711340206185567,
+     "fehlalarm": 0.3025
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.8144329896907216,
+     "fehlalarm": 0.08
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.7216494845360825,
+     "fehlalarm": 0.005
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.6907216494845361,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.4329896907216495,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.4020618556701031,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.5,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.2268041237113402,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.36597938144329895,
+     "fehlalarm": 0.515
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.8247422680412371,
+     "fehlalarm": 0.1175
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.7422680412371134,
+     "fehlalarm": 0.0275
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.5515463917525774,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.5103092783505154,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.23195876288659795,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.2422680412371134,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.6,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.14432989690721648,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.5360824742268041,
+     "fehlalarm": 0.2725
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.7835051546391752,
+     "fehlalarm": 0.0175
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.5773195876288659,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.34536082474226804,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.30412371134020616,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.1134020618556701,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.11855670103092783,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.7,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.05670103092783505,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 1,
+     "window": 1,
+     "treffer": 0.6030927835051546,
+     "fehlalarm": 0.11
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 3,
+     "window": 5,
+     "treffer": 0.5567010309278351,
+     "fehlalarm": 0.0025
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 6,
+     "window": 10,
+     "treffer": 0.34536082474226804,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 9,
+     "window": 12,
+     "treffer": 0.18556701030927836,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 12,
+     "window": 18,
+     "treffer": 0.12886597938144329,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 15,
+     "window": 18,
+     "treffer": 0.05154639175257732,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 18,
+     "window": 24,
+     "treffer": 0.03608247422680412,
+     "fehlalarm": 0.0
+    },
+    {
+     "schwelle": 0.8,
+     "votes": 24,
+     "window": 30,
+     "treffer": 0.010309278350515464,
+     "fehlalarm": 0.0
+    }
+   ]
+  }
+ },
+ "einzel_standard": [
+  0.6,
+  18,
+  24
+ ]
+}

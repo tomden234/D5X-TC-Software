@@ -1,0 +1,91 @@
+// DTC Control – gemeinsame Helfer für Kern und Module.
+import {t, lang} from './i18n.js';
+export {t};
+
+export const VERSION = '1.0.0';
+export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
+
+// ------------------------------------------------------------------ kleine Helfer für die Module
+export const $ = (s, r = document) => r.querySelector(s);
+export function h(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; }
+export function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+export function dauer(s) {
+  if (!isFinite(s) || s < 0) return '–';
+  s = Math.round(s); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60);
+  return hh ? `${hh}:${String(mm).padStart(2, '0')} h` : `${mm} min`;
+}
+export function uhr(d) { return d.toLocaleTimeString(lang, {hour: '2-digit', minute: '2-digit'}); }
+export function toast(msg) {
+  const d = h(`<div class="toast">${esc(msg)}</div>`); document.body.append(d); setTimeout(() => d.remove(), 3200);
+}
+export function frage(text, {ja = t('knopf.ok'), klasse = 'k-pe', eingabe = null} = {}) {
+  return new Promise(res => {
+    const d = h(`<dialog><p>${esc(text)}</p>${eingabe !== null ? `<input type="number" inputmode="decimal" value="${esc(eingabe)}">` : ''}
+      <div class="zeile"><button class="knopf k-grau" value="nein">${t('knopf.abbrechen')}</button><button class="knopf ${klasse}" value="ja">${esc(ja)}</button></div></dialog>`);
+    document.body.append(d);
+    d.querySelectorAll('button').forEach(b => b.onclick = () => { d.close(b.value); });
+    d.onclose = () => { const v = d.returnValue === 'ja' ? (eingabe !== null ? d.querySelector('input').value : true) : null; d.remove(); res(v); };
+    d.showModal();
+  });
+}
+export async function befehl(fn) {
+  try { return await fn(); } catch (e) { if (e.message !== 'login') toast(t('fehler.befehl', {e: e.message})); return null; }
+}
+
+// Kennzahlen aus dem Status (Phantom und echter Drucker liefern dieselben Moonraker-Objekte)
+export function lage(st = app.status) {
+  const ps = st.print_stats || {}, vs = st.virtual_sdcard || {}, wh = st.webhooks || {};
+  let zustand = ps.state || 'standby';
+  if (wh.state && wh.state !== 'ready') zustand = wh.state === 'startup' ? 'startup' : 'shutdown';
+  const p = Math.max(0, Math.min(1, (st.display_status || {}).progress ?? vs.progress ?? 0));
+  const dur = ps.print_duration || ps.total_duration || 0;     // in der Startsequenz ist print_duration noch 0
+  let rest = NaN;
+  if (app.meta && app.meta.datei === ps.filename && app.meta.estimated_time) rest = Math.max(app.meta.estimated_time * (1 - p), 0);
+  else if (p > 0.01 && dur > 0) rest = dur / p - dur;
+  const info = ps.info || {};
+  const kopf = (st.toolhead || {}).extruder || 'extruder';
+  const ace = st.d5x_ace || {};
+  const werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
+  return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
+          meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing', pause: zustand === 'paused'};
+}
+export function heizer(st = app.status) {
+  const l = lage(st), e = st[l.kopf] || st.extruder || {};
+  const kam = st['heater_generic chamber'] || st['temperature_sensor kammer_unten'] || st['temperature_sensor kammer'] || null;
+  return [{id: l.kopf, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: e.temperature, soll: e.target},
+          {id: 'heater_bed', name: t('status.bett'), ist: (st.heater_bed || {}).temperature, soll: (st.heater_bed || {}).target},
+          kam ? {id: st['heater_generic chamber'] ? 'chamber' : null, name: t('status.kammer'), ist: kam.temperature, soll: kam.target} : null].filter(Boolean);
+}
+export function lichtAn(st = app.status) {
+  const m = st['gcode_macro LICHT'];
+  if (m && m.an !== undefined) return Number(m.an) > 0;
+  return Object.keys(st).some(k => /^output_pin (licht|light)/.test(k) && (st[k].value || 0) > 0);
+}
+export async function setTemp(hz) {
+  const v = await frage(t('frage.temp', {name: hz.name}), {eingabe: Math.round(hz.soll || 0), ja: t('knopf.speichern')});
+  if (v === null || v === '') return;
+  const n = Math.max(0, Math.min(Number(v), hz.id === 'heater_bed' ? 120 : hz.id === 'chamber' ? 55 : 300));
+  const g = hz.id === 'heater_bed' ? `M140 S${n}` : hz.id === 'chamber' ? `M141 S${n}` : `SET_HEATER_TEMPERATURE HEATER=${hz.id} TARGET=${n}`;
+  await befehl(() => app.mr.gcode(g));
+}
+
+// ------------------------------------------------------------------ Darstellung
+export function setTheme(v) {
+  if (v) localStorage.setItem('dtc_control_theme', v);
+  v = localStorage.getItem('dtc_control_theme') || 'auto';
+  if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v;
+  const dark = v === 'dunkel' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  $('meta[name=theme-color]').content = dark ? '#121718' : '#F4F7F7';
+}
+
+// Meldung über die App selbst (Benachrichtigung, sonst Hinweis unten)
+export async function melden(titel, text, tag) {
+  if (localStorage.getItem('dtc_control_meldungen') === 'aus') return;
+  window.dispatchEvent(new CustomEvent('dtc-meldung', {detail: {titel, text, tag}}));   // für Tests und die APK-Brücke
+  if (!('Notification' in window) || Notification.permission !== 'granted') { toast(`${titel}: ${text}`); return; }
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const opt = {body: text, tag: tag || titel, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true};
+  if (reg) reg.showNotification(titel, opt); else new Notification(titel, opt);
+}
+// Seitenwechsel aus einem Modul heraus
+export function gehe(id) { window.dispatchEvent(new CustomEvent('dtc-gehe', {detail: id})); }
