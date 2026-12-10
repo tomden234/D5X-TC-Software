@@ -1,4 +1,4 @@
-// DTC (5x): commissioning assistant for the real printer ("Inbetriebnahme"), step by step.
+// DTC (5X): commissioning assistant for the real printer ("Inbetriebnahme"), step by step.
 // Every step can be ticked; ticks are kept in the Moonraker database (namespace dtc, key inbetrieb).
 // Checks that the page can see itself (Klipper ready, end stops pressed, heater warming) tick on their own.
 "use strict";

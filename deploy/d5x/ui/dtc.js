@@ -1,4 +1,4 @@
-// DTC (5x) web interface for Klipper. Talks only to Moonraker on the same address. No libraries, no build step.
+// DTC (5X) web interface for Klipper. Talks only to Moonraker on the same address. No libraries, no build step.
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -92,7 +92,7 @@ async function poll() {
 }
 function notify(text, bad) {
   toast(text, bad);
-  if (window.Notification && Notification.permission === 'granted') new Notification('DTC (5x)', {body: text, icon: 'logo.svg'});
+  if (window.Notification && Notification.permission === 'granted') new Notification('DTC (5X)', {body: text, icon: 'logo.svg'});
 }
 function watchState(ps) {
   const before = lastState; lastState = ps.state;

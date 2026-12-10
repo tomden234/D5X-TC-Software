@@ -1,4 +1,4 @@
-/* DTC (5x) web interface, colours of the DTC Slicer */
+/* DTC (5X) web interface, colours of the DTC Slicer */
 :root{--bg:#eff1f0;--pn:#fafbfa;--p2:#f1f3f2;--ln:#dce1e0;--tx:#1d2223;--mu:#5d6867;--ac:#0a7a80;--acin:#fff;--bad:#b3261e;--ok:#12813f;--rad:12px;--brad:8px;color-scheme:light}
 :root[data-mode=dark]{--bg:#141718;--pn:#1d2122;--p2:#242a2b;--ln:#2f3637;--tx:#e2e7e6;--mu:#98a3a2;--bad:#ef6a60;--ok:#2ec866;color-scheme:dark}
 :root[data-form=eckig]{--rad:0px;--brad:0px}

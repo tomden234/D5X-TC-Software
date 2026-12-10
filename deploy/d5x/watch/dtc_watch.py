@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DTC (5x) watcher on the printer PC: camera fault detection, phone messages, time-lapse.
+"""DTC (5X) watcher on the printer PC: camera fault detection, phone messages, time-lapse.
 
 Talks only to Moonraker (settings and status in its database, namespace "dtc") and to the cameras
 listed there. The detection model is the open Obico "spaghetti" model (obico-server, AGPL-3.0);
@@ -246,7 +246,7 @@ class Watch:
             # runs after the current command: a tool change in progress is finished first
             call("/printer/print/pause", method="POST", timeout=900)
         if cfg["nFault"]:
-            notify(cfg, "DTC (5x): Fehler erkannt",
+            notify(cfg, "DTC (5X): Fehler erkannt",
                    "Kamera %s sieht einen Fehldruck. %s" % (cid, "Druck ist pausiert." if paused else "Bitte nachsehen."), True)
 
     def tick(self):
@@ -261,15 +261,15 @@ class Watch:
             if state == "printing" and old != "paused":
                 self.scores, self.alarm, self.quiet_until = {}, None, 0.0
             if state == "complete" and cfg["nDone"]:
-                notify(cfg, "DTC (5x): Druck fertig", name)
+                notify(cfg, "DTC (5X): Druck fertig", name)
             if state == "error" and cfg["nError"]:
-                notify(cfg, "DTC (5x): Druckfehler", ps.get("message") or name, True)
+                notify(cfg, "DTC (5X): Druckfehler", ps.get("message") or name, True)
             if state == "paused" and cfg["nError"] and time.time() > self.quiet_until:
-                notify(cfg, "DTC (5x): Druck pausiert", name)
+                notify(cfg, "DTC (5X): Druck pausiert", name)
             if state == "complete" and cfg["nService"]:
                 due = service_due()
                 if due:
-                    notify(cfg, "DTC (5x): Wartung fällig", ", ".join(due))
+                    notify(cfg, "DTC (5X): Wartung fällig", ", ".join(due))
         urls = cameras()
         if state == "printing" and cfg["lapse"] and cfg["lapseCam"] in urls:
             if not self.lapse.job:
@@ -285,7 +285,7 @@ class Watch:
         forced = self.checked_at is not None and (check or 0) != self.checked_at
         self.checked_at = check or 0
         if self.tested_at is not None and (test or 0) != self.tested_at:
-            notify(cfg, "DTC (5x)", "Testmeldung: Das Handy ist verbunden.")
+            notify(cfg, "DTC (5X)", "Testmeldung: Das Handy ist verbunden.")
         self.tested_at = test or 0
         printing = state == "printing" and ps.get("print_duration", 0) > 20
         due = time.time() - self.last_check >= max(5, float(cfg["interval"]))
