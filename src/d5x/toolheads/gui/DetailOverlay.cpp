@@ -237,7 +237,7 @@ int apply_purposes(const std::vector<Tool> &tools, double finest_stroke)
     Model     &model  = plater->model();
     PartPlate *plate  = plater->get_partplate_list().get_curr_plate();
     int        painted = 0;
-    Plater::TakeSnapshot snapshot(plater, "D5X: Zwecke einfärben");
+    Plater::TakeSnapshot snapshot(plater, "DTC (5X): Zwecke einfärben");
     for (size_t oi = 0; oi < model.objects.size(); ++oi) {
         ModelObject &o  = *model.objects[oi];
         int          ii = -1;

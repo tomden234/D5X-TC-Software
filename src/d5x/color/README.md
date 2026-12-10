@@ -17,7 +17,7 @@ Werkzeugzuordnung für den Drucker (G9). Lizenz AGPL-3.0, Code und Kommentare En
 | `ColorJson.*` | JSON `d5x.mix_recipes` (I4-Entwurf) und `d5x.tool_map` (G9) | nein (nlohmann/json aus `deps_src`) |
 | `schema/*.schema.json` | JSON-Schemas der beiden Formate | – |
 | `PaintingBridge.*` | Orca-Bemalung ↔ beschriftetes Netz, Farbzuordnung und Inselzusammenfassung zurückschreiben, Rezepte im 3MF, Orca-Mischplätze lesen | libslic3r |
-| `gui/ColorToolsDialog.*` | Dialog „D5X colour tools“ (Menü Bearbeiten) | libslic3r_gui |
+| `gui/ColorToolsDialog.*` | Dialog „DTC (5X) colour tools“ (Menü Bearbeiten) | libslic3r_gui |
 | `testmodels/*` | prozedurale Testmodelle: Minifigur (8 Hauptfarben + Schattierungen + Sprenkel), Farbverlauf-Vase, Würfel mit Fleck | nein |
 | `tests/test_color.cpp` | Unit-Tests der Bibliothek (`ctest -R "^d5x_color$"`) | nein |
 | `tests/test_painting_bridge.cpp` | Selbsttest gegen echte Orca-Objekte und 3MF (`ctest -R "^d5x_color_bridge$"`) | libslic3r |

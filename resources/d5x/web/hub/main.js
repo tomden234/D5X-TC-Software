@@ -245,7 +245,7 @@
     var tries = 0;
     var wait = setInterval(function () {          // the bridge may appear a moment after the page
       if (window.wx && window.wx.postMessage) { clearInterval(wait); H.send("ready"); var r = setInterval(function () { if (D.hello) clearInterval(r); else H.send("ready"); }, 500); }
-      else if (++tries === 6) document.getElementById("pagehost").firstChild.textContent = "Diese Seite läuft nur innerhalb des D5XSlicer (keine Verbindung zum Slicer).";
+      else if (++tries === 6) document.getElementById("pagehost").firstChild.textContent = "Diese Seite läuft nur im DTC (5X) Slicer (keine Verbindung zum Slicer).";
     }, 500);
   }
 }());

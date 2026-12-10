@@ -1,3 +1,9 @@
+#ifdef D5X_ENABLE
+#include "d5x/AppIdentity.hpp" // D5X: AP3 printer name in the dialog title
+#define D5X_ABOUT_APP_NAME Slic3r::D5X::DISPLAY_NAME
+#else
+#define D5X_ABOUT_APP_NAME SLIC3R_APP_FULL_NAME
+#endif
 #include "AboutDialog.hpp"
 #include "I18N.hpp"
 
@@ -228,7 +234,7 @@ void CopyrightsDialog::onCloseDialog(wxEvent &)
 }
 
 AboutDialog::AboutDialog()
-    : DPIDialog(static_cast<wxWindow *>(wxGetApp().mainframe),wxID_ANY,from_u8((boost::format(_utf8(L("About %s"))) % (wxGetApp().is_editor() ? SLIC3R_APP_FULL_NAME : GCODEVIEWER_APP_NAME)).str()),wxDefaultPosition,
+    : DPIDialog(static_cast<wxWindow *>(wxGetApp().mainframe),wxID_ANY,from_u8((boost::format(_utf8(L("About %s"))) % (wxGetApp().is_editor() ? D5X_ABOUT_APP_NAME : GCODEVIEWER_APP_NAME)).str()),wxDefaultPosition,
         wxDefaultSize, /*wxCAPTION*/wxDEFAULT_DIALOG_STYLE)
 {
     SetFont(wxGetApp().normal_font());

@@ -90,8 +90,8 @@ Jeder Eingriff ist mit `// D5X:` bzw. `# D5X:` markiert. Mit `D5X_ENABLE=OFF` is
 Verlinkung: `d5x_cmyk` wird aus `src/d5x/cmyk/CMakeLists.txt` mit
 `target_link_libraries(libslic3r PRIVATE d5x_cmyk)` an libslic3r gehängt (keine Änderung an Orcas
 CMake-Dateien, nur mit `D5X_ENABLE=ON`).
-| `src/slic3r/GUI/MainFrame.cpp` | Include-Block (nach `NetworkTestDialog.hpp`) | `#include "d5x/color/gui/ColorToolsDialog.hpp"` nur wenn ON | Dialog „D5X colour tools“ | AP4 |
-| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_menubar_as_editor()`, Menü „Bearbeiten“ nach „Deselect All“ | Trenner + Eintrag „D5X colour tools…“ → `D5X::Color::ColorToolsDialog::show_dialog(this)`, dazu `schedule_screenshot(this)` (wirkt nur mit Umgebungsvariable `D5X_COLOR_TOOLS_SCREENSHOT`, Doku-/Testaufnahmen) nur wenn ON | Farbwerkzeuge (Farbreduktion, Regler Farbtreue ↔ Wechsel, Mischfarben, Werkzeugzuordnung G9); Platzhalter-Ort bis AP3 (D2: im Mal-Gizmo) | AP4 |
+| `src/slic3r/GUI/MainFrame.cpp` | Include-Block (nach `NetworkTestDialog.hpp`) | `#include "d5x/color/gui/ColorToolsDialog.hpp"` nur wenn ON | Dialog „DTC (5X) colour tools“ | AP4 |
+| `src/slic3r/GUI/MainFrame.cpp` | `MainFrame::init_menubar_as_editor()`, Menü „Bearbeiten“ nach „Deselect All“ | Trenner + Eintrag „DTC (5X) colour tools…“ → `D5X::Color::ColorToolsDialog::show_dialog(this)`, dazu `schedule_screenshot(this)` (wirkt nur mit Umgebungsvariable `D5X_COLOR_TOOLS_SCREENSHOT`, Doku-/Testaufnahmen) nur wenn ON | Farbwerkzeuge (Farbreduktion, Regler Farbtreue ↔ Wechsel, Mischfarben, Werkzeugzuordnung G9); Platzhalter-Ort bis AP3 (D2: im Mal-Gizmo) | AP4 |
 | `src/libslic3r/CMakeLists.txt` | nach `if(SLIC3R_PROFILE) … endif()` | `target_link_libraries(libslic3r PUBLIC d5x_multinozzle)` nur wenn ON | die Mehrdüsen-Einhängepunkte rufen das reine D5X-Modul `src/d5x/multinozzle` auf (keine Rückabhängigkeit auf libslic3r) | AP11 |
 | `src/libslic3r/PrintObject.cpp` | Include-Block | `#include "d5x/multinozzle/OrcaAdapter.hpp"` nur wenn ON | Mehrdüsen-Slicing (`docs/d5x/MEHRDUESEN.md`) | AP11 |
 | `src/libslic3r/PrintObject.cpp` | `PrintObject::update_slicing_parameters()` | Werkzeugliste für `SlicingParameters::create_from_config()` aus `layer_height_tools_of_object()` statt `object_extruders()` | ein Werkzeug, das nur kombinierte Füllung druckt (z. B. 1,0-mm-Düse), begrenzt die Schichthöhe nicht mehr (Orca: Schnittmenge aller Düsen) | AP11 |
@@ -138,6 +138,7 @@ GUI-Bibliothek; das passiert nur bei `D5X_ENABLE=ON`. Bei Orca-Updates prüfen: 
 | `src/slic3r/GUI/Widgets/Label.cpp` | `sysFont()`, `initSysFont()` | Schrift Source Sans statt HarmonyOS Sans | D2-F6 | AP3 |
 | `src/slic3r/GUI/ImGuiWrapper.cpp` | `init_font()` | Source Sans mit Orcas Schrift als Ersatz für fehlende Zeichen | D2-F6 | AP3 |
 | `src/slic3r/GUI/Plater.cpp` | Include-Block, Ende von `Sidebar::Sidebar()`, Titelleisten, `set_project_name()`, `update_title_dirty_status()` | `D5X::Theme::setup_sidebar()`, Kartenfarbe, Fenstertitel | V3-Layout (D2-F1), Name | AP3 |
+| `src/slic3r/GUI/MainFrame.cpp`, `src/slic3r/GUI/AboutDialog.cpp` | Include-Block, Hilfe-Menü „Über“, Datei-Menü „Beenden“, `SettingsDialog`, `AboutDialog::AboutDialog()` | `D5X_MENU_APP_NAME` / `D5X_ABOUT_APP_NAME` = `D5X::DISPLAY_NAME` nur wenn ON, sonst wie Orca | Name „DTC (5X)“ in Menüs und Dialogtiteln | AP3 |
 | `src/slic3r/GUI/AuiMgr.cpp` | `sidebar_pane_info()` | Seitenleiste 47 statt 39 em breit | Platz für die Symbolleiste | AP3 |
 | `src/slic3r/GUI/ParamsPanel.cpp` | `m_top_panel` | Titelleiste in Kartenfarbe | V3-Layout | AP3 |
 | `src/slic3r/GUI/OG_CustomCtrl.cpp` | `m_v_gap` (2 Stellen) | 1,6 statt 1,2 em | größere Zeilen (D2-F1) | AP3 |

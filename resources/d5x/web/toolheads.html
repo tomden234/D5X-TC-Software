@@ -655,7 +655,7 @@ td:first-child{overflow-wrap:anywhere}
     cards.appendChild(before);
     cards.appendChild(after);
     fill("colour", el("h2", { text: "Farbverteilung und Werkzeugwechsel" }),
-      el("p", { class: "lead", text: "Wie sich die Farben auf die acht Werkzeuge verteilen. Farben zusammenlegen, um Wechsel zu sparen: Menü Bearbeiten, „D5X-Farbwerkzeuge“." }),
+      el("p", { class: "lead", text: "Wie sich die Farben auf die acht Werkzeuge verteilen. Farben zusammenlegen, um Wechsel zu sparen: Menü Bearbeiten, „DTC (5X) Farbwerkzeuge“." }),
       cards);
   }
 
@@ -693,7 +693,7 @@ td:first-child{overflow-wrap:anywhere}
     if (e) feas.appendChild(e.valid ? note("Wickelradius " + fmt(e.radius, 1) + " mm, Rest etwa " + fmt(e.remaining, 0) + " g (± " + fmt(e.uncertainty, 0) + " g durch den Winkelfehler).", "ok")
                                     : note("Bitte alle Werte größer als 0 eingeben; außen größer als der Kern.", "warn"));
     fill("spools", el("h2", { text: "Spulen" }),
-      el("p", { class: "lead", text: "Rest je Spule oben an der Werkzeugkarte eintragen. D5XSlicer zieht den vom Slicer berechneten Verbrauch ab. Später kann eine Wägezelle oder ein Drehgeber an der Spule den Rest messen; beides ist noch nicht gebaut." }),
+      el("p", { class: "lead", text: "Rest je Spule oben an der Werkzeugkarte eintragen. Der Slicer zieht den vom Slicer berechneten Verbrauch ab. Später kann eine Wägezelle oder ein Drehgeber an der Spule den Rest messen; beides ist noch nicht gebaut." }),
       el("div", { class: "two" }, book, feas));
   }
 
@@ -769,7 +769,7 @@ td:first-child{overflow-wrap:anywhere}
     if (state) return;
     send("ready");
     if (++tries < 40) setTimeout(hello, 500);
-    else document.getElementById("waiting").textContent = "Keine Verbindung zum Slicer. Bitte den Reiter neu öffnen oder D5XSlicer neu starten.";
+    else document.getElementById("waiting").textContent = "Keine Verbindung zum Slicer. Bitte den Reiter neu öffnen oder den Slicer neu starten.";
   })();
 })();
 </script>

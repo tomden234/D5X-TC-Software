@@ -85,6 +85,11 @@
 // D5X: AP2 printer hub tab "Druckerzentrale" (src/d5x/printer_hub/gui)
 #include "d5x/printer_hub/gui/PrinterHubPanel.hpp"
 #include "d5x/printer_hub/gui/DrawPanel.hpp"
+#include "d5x/AppIdentity.hpp"
+// D5X: AP3 the name in menus and dialog titles is the printer name
+#define D5X_MENU_APP_NAME Slic3r::D5X::DISPLAY_NAME
+#else
+#define D5X_MENU_APP_NAME SLIC3R_APP_FULL_NAME
 #endif
 #include "ProgressStatusBar.hpp"
 #include "3DScene.hpp"
@@ -3052,7 +3057,7 @@ wxMenu* MainFrame::generate_help_menu()
 
     // About
 #ifndef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), D5X_MENU_APP_NAME);
     append_menu_item(helpMenu, wxID_ANY, about_title, about_title,
             [](wxCommandEvent&) { Slic3r::GUI::about(); });
 #endif
@@ -3503,7 +3508,7 @@ void MainFrame::init_menubar_as_editor()
         // D5X: AP4 colour tools: colour reduction to the tools, slider colour fidelity <-> tool changes,
         // mixed colours, tool map for the printer.
         editMenu->AppendSeparator();
-        append_menu_item(editMenu, wxID_ANY, _L("D5X colour tools") + dots, _L("Reduce model colours to the tools, merge colour islands, mixed colours"),
+        append_menu_item(editMenu, wxID_ANY, _L("DTC (5X) colour tools") + dots, _L("Reduce model colours to the tools, merge colour islands, mixed colours"),
             [this](wxCommandEvent&) { D5X::Color::ColorToolsDialog::show_dialog(this); },
             "", nullptr, [this]() { return m_plater != nullptr && !m_plater->model().objects.empty(); }, this);
         D5X::Color::ColorToolsDialog::schedule_screenshot(this); // only with D5X_COLOR_TOOLS_SCREENSHOT set
@@ -3703,7 +3708,7 @@ void MainFrame::init_menubar_as_editor()
 #endif
 
 #ifdef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), D5X_MENU_APP_NAME);
     append_menu_item(
         parent_menu, wxID_ANY, _L(about_title), "",
         [](wxCommandEvent &) { Slic3r::GUI::about();},
@@ -4042,7 +4047,7 @@ void MainFrame::init_menubar_as_gcodeviewer()
             [](wxCommandEvent&) { start_new_slicer(); }, "", nullptr,
             []() {return true; }, this);
         fileMenu->AppendSeparator();
-        append_menu_item(fileMenu, wxID_EXIT, _L("&Quit"), wxString::Format(_L("Quit %s"), SLIC3R_APP_NAME),
+        append_menu_item(fileMenu, wxID_EXIT, _L("&Quit"), wxString::Format(_L("Quit %s"), D5X_MENU_APP_NAME),
             [this](wxCommandEvent&) { Close(false); });
     }
 
@@ -4961,7 +4966,7 @@ std::string MainFrame::get_dir_name(const wxString &full_name) const
 // ----------------------------------------------------------------------------
 
 SettingsDialog::SettingsDialog(MainFrame* mainframe)
-:DPIDialog(NULL, wxID_ANY, wxString(SLIC3R_APP_NAME) + " - " + _L("Settings"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_FRAME_STYLE, "settings_dialog")
+:DPIDialog(NULL, wxID_ANY, wxString::FromUTF8(D5X_MENU_APP_NAME) + " - " + _L("Settings"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_FRAME_STYLE, "settings_dialog")
 //: DPIDialog(mainframe, wxID_ANY, wxString(SLIC3R_APP_NAME) + " - " + _L("Settings"), wxDefaultPosition, wxDefaultSize,
 //        wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER | wxMINIMIZE_BOX | wxMAXIMIZE_BOX, "settings_dialog"),
 {

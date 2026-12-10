@@ -93,7 +93,7 @@
     var hello = document.createElement("div");
     hello.id = "d5xHello";
     hello.innerHTML = "<h1></h1><p></p>";
-    hello.firstChild.textContent = t("Willkommen bei D5XSlicer", "Welcome to D5XSlicer");
+    hello.firstChild.textContent = t("Willkommen bei DTC (5X)", "Welcome to DTC (5X)");
     hello.lastChild.textContent = t("Datei laden, Farben zuweisen, slicen.", "Load a file, assign colours, slice.");
     area.parentNode.insertBefore(hello, area);
     var icons = area.querySelectorAll(".MenuIcon");

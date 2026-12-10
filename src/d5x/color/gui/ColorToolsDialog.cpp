@@ -133,7 +133,7 @@ private:
 };
 
 ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
-    : wxDialog(parent, wxID_ANY, _L("D5X colour tools"), wxDefaultPosition, wxSize(1180, 720),
+    : wxDialog(parent, wxID_ANY, _L("DTC (5X) colour tools"), wxDefaultPosition, wxSize(1180, 720),
                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
     SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
@@ -155,7 +155,7 @@ void ColorToolsDialog::show_dialog(wxWindow *parent)
 {
     GUI::Plater *plater = GUI::wxGetApp().plater();
     if (!plater || plater->model().objects.empty()) {
-        wxMessageBox(_L("Load a model first."), _L("D5X colour tools"), wxOK | wxICON_INFORMATION, parent);
+        wxMessageBox(_L("Load a model first."), _L("DTC (5X) colour tools"), wxOK | wxICON_INFORMATION, parent);
         return;
     }
     ColorToolsDialog dlg(parent);
@@ -649,7 +649,7 @@ void ColorToolsDialog::on_apply()
     if (GUI::GLCanvas3D *canvas = plater->canvas3D()) canvas->get_gizmos_manager().reset_all_states();
     MergeResult merged;
     {
-        GUI::Plater::TakeSnapshot snapshot(plater, "D5X colour tools");
+        GUI::Plater::TakeSnapshot snapshot(plater, "DTC (5X) colour tools");
         std::vector<int> map(m_colors.size(), 0);
         for (const Source &s : m_sources)
             if (s.target > 0 && s.target != s.filament && size_t(s.filament) < map.size()) map[size_t(s.filament)] = s.target;
@@ -685,13 +685,13 @@ void ColorToolsDialog::on_apply()
     fill_sources();
     recompute();
     wxMessageBox(wxString::Format(_L("Applied: %d colour islands merged. Undo with Ctrl+Z."), int(merged.steps.size())),
-                 _L("D5X colour tools"), wxOK | wxICON_INFORMATION, this);
+                 _L("DTC (5X) colour tools"), wxOK | wxICON_INFORMATION, this);
 }
 
 void ColorToolsDialog::on_add_mix()
 {
     if (m_tool_count < 2) {
-        wxMessageBox(_L("Mixed colours need at least two tools."), _L("D5X colour tools"), wxOK | wxICON_WARNING, this);
+        wxMessageBox(_L("Mixed colours need at least two tools."), _L("DTC (5X) colour tools"), wxOK | wxICON_WARNING, this);
         return;
     }
     wxColourData data;
@@ -730,7 +730,7 @@ void ColorToolsDialog::on_add_mix()
     for (const MixComponent &c : r.components) comps.push_back(unsigned(c.tool + 1));
     const int idx = GUI::wxGetApp().plater()->sidebar().ensure_mixed_filament(comps, orca_percentages(r));
     if (idx < 0) {
-        wxMessageBox(_L("The mixed filament could not be created (too many filaments?)."), _L("D5X colour tools"), wxOK | wxICON_WARNING, this);
+        wxMessageBox(_L("The mixed filament could not be created (too many filaments?)."), _L("DTC (5X) colour tools"), wxOK | wxICON_WARNING, this);
         return;
     }
     r.orca_filament_id = idx + 1;
@@ -792,7 +792,7 @@ void ColorToolsDialog::on_export_tool_map()
     if (fdlg.ShowModal() != wxID_OK) return;
     boost::nowide::ofstream f(fdlg.GetPath().ToUTF8().data(), std::ios::binary);
     f << tool_map_to_json(map) << "\n";
-    if (!f) wxMessageBox(_L("Writing the file failed."), _L("D5X colour tools"), wxOK | wxICON_ERROR, this);
+    if (!f) wxMessageBox(_L("Writing the file failed."), _L("DTC (5X) colour tools"), wxOK | wxICON_ERROR, this);
 }
 
 }}} // namespace Slic3r::D5X::Color

@@ -804,7 +804,7 @@ void ToolheadsBridge::set_part(size_t object_id, size_t volume_id, const std::st
 
     close_gizmos();
     {
-        Plater::TakeSnapshot snapshot(&plater(), "D5X tool assignment");
+        Plater::TakeSnapshot snapshot(&plater(), "DTC (5X) tool assignment");
         ModelConfig &config = volume != nullptr ? static_cast<ModelConfig &>(volume->config) : static_cast<ModelConfig &>(object.config);
         if (tool == 0 && !(volume == nullptr && key == "extruder"))
             config.erase(key);
@@ -904,7 +904,7 @@ void ToolheadsBridge::apply_proposals(int index)
     double              layer = 0.;
     close_gizmos();
     {
-        Plater::TakeSnapshot snapshot(&plater(), "D5X detail proposals");
+        Plater::TakeSnapshot snapshot(&plater(), "DTC (5X) detail proposals");
         for (size_t i = 0; i < m_proposals.size(); ++i) {
             const Proposal &p = m_proposals[i];
             if ((index >= 0 && size_t(index) != i) || m_applied[i] || !p.applicable())
