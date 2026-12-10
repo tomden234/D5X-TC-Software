@@ -68,21 +68,28 @@ bool word(const std::string &s, char c, double &v)
     return false;
 }
 
-int param_int(const std::string &s, const char *key, int fallback)
+// position after "KEY=" where KEY is a whole word (HEAT=1 is not T=1), npos if missing
+std::size_t find_param(const std::string &s, const char *key)
 {
     const std::string k = std::string(key) + "=";
-    const auto p = s.find(k);
-    return p == std::string::npos ? fallback : std::atoi(s.c_str() + p + k.size());
+    for (auto p = s.find(k); p != std::string::npos; p = s.find(k, p + 1))
+        if (p == 0 || s[p - 1] == ' ' || s[p - 1] == '\t')
+            return p + k.size();
+    return std::string::npos;
+}
+
+int param_int(const std::string &s, const char *key, int fallback)
+{
+    const auto p = find_param(s, key);
+    return p == std::string::npos ? fallback : std::atoi(s.c_str() + p);
 }
 
 std::vector<int> param_list(const std::string &s, const char *key)
 {
     std::vector<int> out;
-    const std::string k = std::string(key) + "=";
-    auto p = s.find(k);
+    auto p = find_param(s, key);
     if (p == std::string::npos)
         return out;
-    p += k.size();
     while (p < s.size() && (std::isdigit((unsigned char) s[p]) || s[p] == ',')) {
         if (std::isdigit((unsigned char) s[p])) {
             out.push_back(std::atoi(s.c_str() + p));
@@ -138,6 +145,11 @@ std::vector<ToolEvent> parse_events(const std::string &gcode, const EventDuratio
             ++layer;
             continue;
         }
+        if (raw.rfind(";TYPE:Prime tower", 0) == 0) { // a comment line: must be checked before the empty-code skip below
+            if (!ev.empty() && ev.back().kind == EventKind::ToolChange) // the tower wipes the new tool; sparse tower layers are no event
+                add(EventKind::WipePurge, d.wipe_purge, -1, tool);
+            continue;
+        }
         const std::string s = upper_code(raw);
         if (s.empty())
             continue;
@@ -181,7 +193,11 @@ std::vector<ToolEvent> parse_events(const std::string &gcode, const EventDuratio
         else if (starts(s, "D5X_TOOL"))
             to = param_int(s, "T", -1);
         if (to >= 0) {
-            if (to != tool && to <= 7) {
+            if (!started && tool < 0 && to < kMaxTools) { // first tool before PRINT_START: picked in the start sequence, no change
+                tool = to;
+                continue;
+            }
+            if (to != tool && to < kMaxTools) {
                 add(EventKind::ToolChange, d.tool_change, tool, to);
                 if (started && tool >= 0 && ++changes % d.xy_every == 0) // F2: firmware checks the fetched tool
                     add(EventKind::NozzleXY, d.nozzle_xy, -1, to, true);
@@ -189,7 +205,7 @@ std::vector<ToolEvent> parse_events(const std::string &gcode, const EventDuratio
             }
             continue;
         }
-        if (starts(s, "D5X_PRIME_STATION") || starts(s, "_D5X_PURGE") || raw.rfind(";TYPE:Prime tower", 0) == 0) {
+        if (starts(s, "D5X_PRIME_STATION") || starts(s, "_D5X_PURGE")) {
             add(EventKind::WipePurge, d.wipe_purge, -1, param_int(s, "TOOL", tool));
             continue;
         }

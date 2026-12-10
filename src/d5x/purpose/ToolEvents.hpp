@@ -12,6 +12,9 @@
 
 namespace Slic3r { namespace D5X { namespace Purpose {
 
+// Tools T0..T9 (10 docks, Tom 2026-12-09). T10 and higher are ignored.
+constexpr int kMaxTools = 10;
+
 // C2: all kinds Tom ticked
 enum class EventKind { ToolChange = 0, SelfTest, WipePurge, Calibration, FilamentLoad, FilamentUnload, NozzleXY, PausePark, Count };
 

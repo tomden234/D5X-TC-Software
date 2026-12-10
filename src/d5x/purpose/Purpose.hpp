@@ -34,6 +34,8 @@ struct Head
 
 // A3: 1 x 1.0 (T0, infill), 6 x 0.5 (T1..T6), 1 x 0.25 (T7, details). Brass nozzles (AP1-F4). Profile default only.
 std::vector<Head> default_heads();
+// 10 docks (JETZT2 assumption 2026-12-10): T0 pen (not fitted for filament), T1 1.0, T2..T7 0.5, T8 0.25, T9 0.5 reserve.
+std::vector<Head> default_heads_10();
 
 // What a purpose would like to print with. material/colour empty = any.
 struct Need

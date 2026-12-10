@@ -82,6 +82,18 @@ std::vector<Head> default_heads()
     return h;
 }
 
+std::vector<Head> default_heads_10()
+{
+    std::vector<Head> h;
+    h.push_back({0, 0.0, "PEN", "#000000", false}); // pen tool, never proposed for filament
+    h.push_back({1, 1.0, "PLA", "#FFFFFF", true});
+    for (int t = 2; t <= 7; ++t)
+        h.push_back({t, 0.5, "PLA", "#FFFFFF", true});
+    h.push_back({8, 0.25, "PLA", "#FFFFFF", true});
+    h.push_back({9, 0.5, "PLA", "#FFFFFF", true}); // reserve / runout spare
+    return h;
+}
+
 std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, const std::string &material, const std::string &colour,
                                 bool prefer_small)
 {
@@ -113,7 +125,7 @@ std::vector<Assignment> propose(const std::vector<Head> &heads, const std::vecto
         a.kind          = n.kind;
         a.confidence    = n.confidence;
         a.wanted_nozzle = n.nozzle;
-        if (n.confidence < show_from) { // A5: unsure -> neutral, nothing proposed
+        if (!(n.confidence >= show_from)) { // A5: unsure -> neutral, nothing proposed (also NaN from the detection)
             out.push_back(a);
             continue;
         }
@@ -164,6 +176,11 @@ bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Hea
         a.state   = State::Changed;
         a.exact   = a.wanted_nozzle <= 0.0 || std::abs(it->nozzle - a.wanted_nozzle) < 1e-6;
         a.warning = it->fitted ? std::string() : "T" + std::to_string(tool) + " ist nicht bestückt.";
+        if (it->fitted && !a.exact) { // A6 stays visible after a click on a head with another nozzle
+            char buf[200];
+            std::snprintf(buf, sizeof buf, "%s: T%d hat %.2f mm statt %.2f mm.", kind_label_de(kind), tool, it->nozzle, a.wanted_nozzle);
+            a.warning = buf;
+        }
         return true;
     }
     return false;
