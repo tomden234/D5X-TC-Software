@@ -24,7 +24,8 @@
     theme: function (dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; zeichnen(); },
     toast: function (text) { toast(text); },
     kameras: function (a) { kameraAntwort(a || {}); },
-    pause: function () { kam.warten = false; }
+    pause: function () { kam.warten = false; },
+    bild: function (name, src) { bildAusQuelle(src, name); }
   };
   var q = /[?&]theme=(dark|light)/.exec(location.search);
   document.documentElement.dataset.theme = q ? q[1] : "light";
@@ -239,7 +240,10 @@
     var bett = $("bett");
     ["dragenter", "dragover"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); bett.classList.add("drop"); }); });
     ["dragleave", "drop"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); bett.classList.remove("drop"); }); });
-    document.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) bildAusDatei(e.dataTransfer.files[0]); });
+    document.addEventListener("keydown", function (e) { // Ctrl+I: import a picture, as in the other tabs
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "i" || e.key === "I")) { e.preventDefault(); if (!post({ cmd: "import" })) $("datei").click(); }
+  });
+  document.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) bildAusDatei(e.dataTransfer.files[0]); });
 
     cv.tabIndex = 0;
     cv.addEventListener("pointerdown", druck);

@@ -34,13 +34,15 @@ public:
     explicit DrawPanel(wxWindow *parent);
     ~DrawPanel() override;
 
+    // Ctrl+I: choose a picture (native dialog) and put it on the bed
+    void import_image();
+
 private:
     void create_view();
     void on_script_message(wxWebViewEvent &event);
     void handle(const std::string &text);
     void save(const std::string &name, const std::string &gcode);
     void send(const std::string &name, const std::string &gcode);
-    void clear_plate();
     void fetch_cameras();
     void run(const std::string &script);
     void push_theme();
@@ -58,6 +60,9 @@ bool is_draw_page_url(const std::string &url);
 
 // D5X hook (MainFrame::init_tabpanel): adds the tab "Zeichnen" after the printer hub.
 void add_draw_tab(::Notebook *book);
+
+// D5X hook (MainFrame, Ctrl+I): when the drawing tab is open, imports a picture there and returns true
+bool draw_tab_import(::Notebook *book);
 
 } // namespace gui
 } // namespace hub

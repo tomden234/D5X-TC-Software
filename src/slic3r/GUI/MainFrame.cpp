@@ -977,6 +977,10 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
         plater()->get_current_canvas3D()->force_set_focus();
         break;
     case Shortcut::ImportModel:
+#ifdef D5X_ENABLE
+        if (Slic3r::D5X::hub::gui::draw_tab_import(m_tabpanel))
+            break;
+#endif
         if (can_add_models() && m_plater)
             m_plater->add_file();
         break;

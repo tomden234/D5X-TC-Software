@@ -22,7 +22,9 @@
 #include <wx/weakref.h>
 #include <wx/webview.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <iterator>
 #include <sstream>
 
 namespace Slic3r {
@@ -121,6 +123,8 @@ void DrawPanel::handle(const std::string &text)
         push_theme();
     else if (cmd == "kameras")
         fetch_cameras();
+    else if (cmd == "import")
+        import_image();
     else if (cmd == "save" && msg.contains("gcode") && msg["gcode"].is_string())
         save(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
     else if (cmd == "send" && msg.contains("gcode") && msg["gcode"].is_string())
@@ -328,6 +332,42 @@ nlohmann::json camera_answer(std::string host, const std::string &api_key)
 }
 
 } // namespace
+
+void DrawPanel::import_image()
+{
+    wxFileDialog dlg(this, tr("Import a picture"), wxEmptyString, wxEmptyString,
+                     "Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    if (dlg.ShowModal() != wxID_OK)
+        return;
+    const boost::filesystem::path path(dlg.GetPath().utf8_string());
+    boost::system::error_code     ec;
+    const auto                    size = boost::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > 40u * 1024u * 1024u) {
+        toast(tr("The picture could not be read."));
+        return;
+    }
+    boost::nowide::ifstream in(path.string(), std::ios::binary);
+    const std::string       bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    const std::string mime = ext == ".png" ? "image/png" : ext == ".bmp" ? "image/bmp" : ext == ".gif" ? "image/gif" : ext == ".webp" ? "image/webp" : "image/jpeg";
+    namespace b64 = boost::beast::detail::base64;
+    std::string text(b64::encoded_size(bytes.size()), '\0');
+    text.resize(b64::encode(text.data(), bytes.data(), bytes.size()));
+    const std::string url = "data:" + mime + ";base64," + text;
+    run("window.D5XDraw && D5XDraw.bild(" + nlohmann::json(path.stem().string()).dump() + "," + nlohmann::json(url).dump() + ");");
+}
+
+bool draw_tab_import(::Notebook *book)
+{
+    if (book == nullptr || book->GetSelectedPageName() != DrawPanel::TAB_ID)
+        return false;
+    if (auto *panel = dynamic_cast<DrawPanel *>(book->GetPageByName(DrawPanel::TAB_ID))) {
+        panel->import_image();
+        return true;
+    }
+    return false;
+}
 
 void DrawPanel::fetch_cameras()
 {
