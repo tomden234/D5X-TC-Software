@@ -143,7 +143,9 @@ def test_pause_from_a_fault_parks_the_head(tmp_path, fault):
 def test_pause_while_waiting_over_the_bed_parks_at_once(app):
     kin = app.state.hub.pr.kin
     tl = timeline.build(LONG, kin)
-    heat = next(s["t"] for s in tl.steps if s["label"].startswith("Aufheizen: Bett"))
+    # seit v15 laeuft waehrend "Aufheizen: Bett" die Kalibrierung oben an den Tuermen (wird zu Ende gefahren);
+    # ueber dem Bett wartet der Kopf erst in "Warten auf Bett und Platte" (JETZT2 Aufgabe 4)
+    heat = next(s["t"] for s in tl.steps if s["label"].startswith("Warten auf Bett"))
     ride = pause.Parked(tl, kin, heat + 10.0)
     assert ride.cut_t == pytest.approx(heat + 10.0)
     assert ride.resumed()[0].duration > tl.duration

@@ -81,8 +81,8 @@ def machine_shapes(tcp=(0.0, 0.0, 60.0)) -> list[dict]:
     def box(c, s):
         return np.array([[c[0] + i * s[0] / 2, c[1] + j * s[1] / 2, c[2] + k * s[2] / 2] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)])
     out = [{"name": "Bett", "line": ring(220), "color": (190, 130, 20)}, {"name": "", "line": ring(210), "color": (80, 170, 60)},
-           {"name": "Kopf", "hull": _hull + np.array(tcp), "color": (40, 90, 220)}, {"name": "Station", "hull": box((212.1, -212.1, 387.0), (70, 70, 60)), "color": (150, 60, 170)}]
-    out += [{"name": f"T{k}" if k in (0, 7) else "", "hull": box((-175.0 + 50 * k, -311.5, 560.0), (30, 40, 80)), "color": (110, 110, 110)} for k in range(8)]
+           {"name": "Kopf", "hull": _hull + np.array(tcp), "color": (40, 90, 220)}, {"name": "Station", "hull": box((199.5, -143.9, 7.0), (70, 70, 32)), "color": (150, 60, 170)}]
+    out += [{"name": f"T{k}" if k in (0, 9) else "", "hull": box(((k - 4.5) * 42.0, -311.5, 560.0), (30, 40, 80)), "color": (110, 110, 110)} for k in range(10)]   # CAD v18: 10 Docks, Teilung 42
     return out
 
 

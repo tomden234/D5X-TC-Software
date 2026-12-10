@@ -116,7 +116,7 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(t => { con
 
 def test_display_model_without_cad(kin):
     h = viewmesh.header(viewmesh.build_stick(kin))
-    assert h["cad"] == "stick" and len(h["kin"]["docks"]) == 8 and h["kin"]["station"]
+    assert h["cad"] == "stick" and len(h["kin"]["docks"]) == 10 and h["kin"]["station"]
     assert {b["layer"] for b in h["bodies"]} >= {"head", "bed", "arm", "carriage", "docks", "tool"}
 
 

@@ -132,6 +132,7 @@ def test_print_history_metadata_pause_cancel(client):
     c.post("/printer/print/resume")
     assert objects(c, "print_stats")["print_stats"]["state"] == "printing"
     assert c.get("/server/history/list").json()["result"]["jobs"][0]["status"] == "in_progress"
+    ph.pr.set_time_scale(50.0)   # Stopp faehrt wie Pause erst den Start-Ablauf (ca. 119 s) zu Ende; bei 0,5x dauert das > 60 s (JETZT2 Aufgabe 4)
     c.post("/printer/print/cancel")
     until(lambda: ph.current is None)
     assert c.get("/server/history/list?limit=50&order=desc").json()["result"]["jobs"][0]["status"] == "cancelled"
