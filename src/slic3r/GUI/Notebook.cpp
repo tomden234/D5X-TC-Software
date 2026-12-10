@@ -208,6 +208,10 @@ bool ButtonsListCtrl::InsertPage(size_t n, const wxString &text, bool bSelect /*
         }
     });
     Slic3r::GUI::wxGetApp().UpdateDarkUI(btn);
+    // D5X: a page inserted before the selected one shifts it (RemovePage() does the same); without this the highlight
+    // stayed on the old index and showed another tab than the page below
+    if (m_selection >= static_cast<int>(n))
+        ++m_selection;
     m_pageButtons.insert(m_pageButtons.begin() + n, btn);
     m_pageLabels.insert(m_pageLabels.begin() + n, text); // ORCA
     m_pageIcons.insert(m_pageIcons.begin() + n, bmp_name);

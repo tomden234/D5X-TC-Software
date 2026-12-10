@@ -8,7 +8,7 @@ Usage:  python src/d5x/tools/make_profile_assets.py            write all files
 
 Input:  resources/d5x/machine/d5x_machine.json (copy of interface I1, see its README).
 Output (all in resources/profiles/D5X/):
-  * machine/DTC 0.4 nozzle.json: "printable_area" (circle as a 72-point polygon, exactly the
+  * machine/DTC (5X) 0.4 nozzle.json: "printable_area" (circle as a 72-point polygon, exactly the
     points Orca's BedShapePanel::update_shape() writes, so BuildVolume detects a circle) and
     "printable_height". All other keys of that file are left untouched.
   * d5x_tc_buildplate_model.stl: bed plate as a flat disc (plate diameter from I1), top face at z=0.
@@ -30,7 +30,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 I1_PATH = REPO / "resources" / "d5x" / "machine" / "d5x_machine.json"
 VENDOR_DIR = REPO / "resources" / "profiles" / "D5X"
-MACHINE_JSON = VENDOR_DIR / "machine" / "DTC 0.4 nozzle.json"
+MACHINE_JSON = VENDOR_DIR / "machine" / "DTC (5X) 0.4 nozzle.json"
 BED_STL = VENDOR_DIR / "d5x_tc_buildplate_model.stl"
 BED_SVG = VENDOR_DIR / "d5x_tc_buildplate_texture.svg"
 COVER_PNG = VENDOR_DIR / "DTC_cover.png"
@@ -172,6 +172,9 @@ GLYPHS = {
     "T": [[(0, 6), (4, 6)], [(2, 6), (2, 0)]],
     "X": [[(0, 0), (4, 6)], [(0, 6), (4, 0)]],
     "-": [[(1, 3), (3, 3)]],
+    "(": [[(3, 6), (1, 4), (1, 2), (3, 0)]],
+    ")": [[(1, 6), (3, 4), (3, 2), (1, 0)]],
+    " ": [],
 }
 GLYPH_ADVANCE = 6.0
 GLYPH_HEIGHT = 6.0
@@ -209,7 +212,7 @@ def texture_primitives(bed):
         lx, ly = (r_print - 24) * c, (r_print - 24) * s - 4.0
         for pts in text_strokes(name, lx, ly, 8.0, "middle"):
             prims.append(("line", pts, 1.2))
-    for pts in text_strokes("DTC", 0.0, -0.83 * r_print, 16.0, "middle"):  # front label (-Y = door)
+    for pts in text_strokes("DTC (5X)", 0.0, -0.83 * r_print, 16.0, "middle"):  # front label (-Y = door)
         prims.append(("line", pts, 2.0))
     return prims
 

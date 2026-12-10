@@ -497,6 +497,8 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 #ifdef D5X_ENABLE
     // D5X: the calibration of the hub replaces the Orca calibration button of the top bar
     CallAfter([this]() { if (m_topbar) m_topbar->ShowCalibrationButton(false); });
+    // the program starts on Prepare, the tab bar and the page below always agree
+    CallAfter([this]() { if (m_tabpanel) m_tabpanel->SelectPageByName(TAB_ID_PREPARE); });
 #endif
 #else
     auto panel_topbar = new wxPanel(this, wxID_ANY);
