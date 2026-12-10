@@ -1,9 +1,9 @@
 // D5XSlicer (DTC) - tab "Zeichnen": bed view, picture placement with the mouse, settings and saving. License: AGPL-3.0.
 // The picture is turned into lines by png2plot.js (pixel space, once per picture/setting); placing it only moves those lines.
-// Later the bed shows the live picture of the cameras K1 + K2 (bird's eye view, +-2 mm); until then a grid placeholder.
+// The bed shows the live top view of the cameras K1 + K2 (vogel.js, 0.5 mm per pixel); without a printer a computed test picture.
 (function () {
   "use strict";
-  var P = window.Png2Plot, $ = function (id) { return document.getElementById(id); };
+  var P = window.Png2Plot, V = window.Vogel, $ = function (id) { return document.getElementById(id); };
   var R_BETT = 220, R_MAX = P.R_MAX, MAX_SEITE = 400;
   var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
     mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
@@ -22,7 +22,8 @@
   }
   window.D5XDraw = {
     theme: function (dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; zeichnen(); },
-    toast: function (text) { toast(text); }
+    toast: function (text) { toast(text); },
+    kameras: function (a) { kameraAntwort(a || {}); }
   };
   var q = /[?&]theme=(dark|light)/.exec(location.search);
   document.documentElement.dataset.theme = q ? q[1] : "light";
@@ -91,6 +92,70 @@
     st.breite = Math.floor((R_MAX - 5) / halbDiag);
   }
 
+  // ---------- camera top view ----------
+  var VOGEL_R = 220, VOGEL_MMPX = 0.5;
+  var kam = { canvas: null, karten: {}, warten: false, letzte: 0, test: false, quelle: "", nummer: 0 };
+  function kameraStand(text, kurz) { $("kamerastand").textContent = text; $("kamera").textContent = kurz || text; }
+  function bildDaten(src) {
+    return new Promise(function (ok, fehler) {
+      var im = new Image();
+      im.onload = function () {
+        var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+        var x = c.getContext("2d"); x.drawImage(im, 0, 0);
+        ok({ rgba: x.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
+      };
+      im.onerror = fehler; im.src = src;
+    });
+  }
+  function karteFuer(cam) { // the look-up table only changes with the camera model and the picture size
+    var key = JSON.stringify([cam.id, cam.size, cam.K, cam.R, cam.t, cam.linse]);
+    if (!kam.karten[key]) kam.karten[key] = V.karte(cam, VOGEL_R, VOGEL_MMPX);
+    return kam.karten[key];
+  }
+  function zeigeVogel(quellen) {
+    var n = Math.round(2 * VOGEL_R / VOGEL_MMPX), px = V.vogelbild(quellen, n);
+    if (!kam.canvas) { kam.canvas = document.createElement("canvas"); kam.canvas.width = n; kam.canvas.height = n; }
+    kam.canvas.getContext("2d").putImageData(new ImageData(px, n, n), 0, 0);
+    zeichnen();
+  }
+  function uhr() { var d = new Date(); return d.toLocaleTimeString("de-DE"); }
+  function kameraAntwort(a) {
+    kam.warten = false;
+    var ids = Object.keys(a.bilder || {});
+    if (!ids.length) { testbildKameras(a.fehler || "Keine Kamerabilder."); return; }
+    var modelle = {};
+    (a.kameras || []).forEach(function (c) { modelle[c.id] = c; });
+    Promise.all(ids.map(function (id) { return bildDaten(a.bilder[id]).then(function (b) { b.id = id; return b; }); })).then(function (bilder) {
+      var quellen = bilder.filter(function (b) { return modelle[b.id]; }).map(function (b) {
+        var cam = V.phantomKamera(modelle[b.id], [b.w, b.h]);
+        return { rgba: b.rgba, w: b.w, h: b.h, karte: karteFuer(cam) };
+      });
+      if (!quellen.length) { testbildKameras("Zu den Bildern fehlt das Kameramodell."); return; }
+      kam.test = false;
+      zeigeVogel(quellen);
+      var namen = bilder.map(function (b) { return b.id; }).join(" + ");
+      kameraStand("Live " + namen + (a.quelle === "phantom" ? " vom Phantom-Drucker (Simulation)" : "") + " · " + uhr() + ". Genauigkeit der Draufsicht etwa ± 0,5 mm in der Rechnung, am echten Drucker so gut wie die Kalibrierung.",
+        "Kamerabild " + namen + " (Draufsicht) · " + uhr());
+    }, function () { testbildKameras("Die Kamerabilder ließen sich nicht lesen."); });
+  }
+  // no picture from the printer: what K1 + K2 of the phantom printer would see of the empty bed (computed once)
+  function testbildKameras(grund) {
+    if (!kam.test) {
+      kam.test = true;
+      var quellen = V.PHANTOM_KAMERAS.map(function (c) {
+        var cam = V.phantomKamera(c, [640, 360]);
+        return { rgba: V.testKamerabild(cam, V.bettMuster), w: 640, h: 360, karte: karteFuer(cam) };
+      });
+      zeigeVogel(quellen);
+    }
+    kameraStand("Testbild (berechnet aus K1 + K2 des Phantom-Druckers): " + grund, "Testbild K1 + K2 (kein Kamerabild) · " + grund);
+  }
+  function frageKameras() {
+    if (document.hidden || kam.warten && Date.now() - kam.letzte < 15000) return;
+    kam.warten = true; kam.letzte = Date.now();
+    if (!post({ cmd: "kameras" })) { kam.warten = false; testbildKameras("Seite läuft ohne Slicer."); }
+  }
+
   // ---------- result ----------
   function werte() {
     var dl = $("werte"), punkte = 0, weg = 0;
@@ -143,6 +208,8 @@
     $("datei").onchange = function () { bildAusDatei(this.files[0]); this.value = ""; };
     $("testbild").onclick = testbild;
     $("bildzeigen").onchange = zeichnen;
+    $("kamerazeigen").onchange = zeichnen;
+    $("rasterzeigen").onchange = zeichnen;
     $("speichern").onclick = speichern;
     document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { st.modus = b.dataset.modus; felder(); neuRechnen(0); }; });
     $("schwelleauto").onchange = function () { st.schwelle = this.checked ? null : +$("schwelle").value; felder(); neuRechnen(); };
@@ -204,8 +271,14 @@
     var c0 = zuBild(0, 0), rb = R_BETT * view.k;
     ctx.save();
     ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.fillStyle = farbe("--cam"); ctx.fill(); ctx.clip();
-    for (var g = -R_BETT; g <= R_BETT; g += 10) {
-      ctx.strokeStyle = g % 50 === 0 ? farbe("--camgrid2") : farbe("--camgrid"); ctx.lineWidth = g === 0 ? 1.5 : 1;
+    var mitBild = kam.canvas && $("kamerazeigen").checked;
+    if (mitBild) {
+      var e = zuBild(-VOGEL_R, VOGEL_R);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(kam.canvas, e[0], e[1], 2 * VOGEL_R * view.k, 2 * VOGEL_R * view.k);
+    }
+    if (!mitBild || $("rasterzeigen").checked) for (var g = -R_BETT; g <= R_BETT; g += 10) {
+      ctx.strokeStyle = mitBild ? (g % 50 === 0 ? "rgba(255,255,255,.28)" : "rgba(255,255,255,.12)") : g % 50 === 0 ? farbe("--camgrid2") : farbe("--camgrid");
+      ctx.lineWidth = g === 0 ? 1.5 : 1;
       var a = zuBild(g, -R_BETT), b = zuBild(g, R_BETT), c = zuBild(-R_BETT, g), d = zuBild(R_BETT, g);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
     }
@@ -295,6 +368,7 @@
 
   bind(); felder(); werte(); groesse();
   post({ cmd: "ready" });
+  frageKameras(); setInterval(frageKameras, 2500);
   var mq = /[?&]modus=(kontur|mittellinie|schraffur)/.exec(location.search);
   if (mq) { st.modus = mq[1]; felder(); }
   if (/[?&]demo=1/.test(location.search)) testbild();

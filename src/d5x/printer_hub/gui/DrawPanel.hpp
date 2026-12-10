@@ -4,11 +4,16 @@
 // The tab shows resources/d5x/web/zeichnen/index.html in a web view. The page does all the work (picture ->
 // lines -> G-code, png2plot.js); it sends {d5x: "zeichnen", cmd: "ready"} and {cmd: "save", name, gcode},
 // the panel answers with the light/dark theme and saves the G-code through a native file dialog.
+// {cmd: "kameras"} asks for the pictures of K1 + K2 and their camera models; they are fetched off the UI thread from the
+// selected printer (the phantom printer of the twin gives its nominal camera poses at /phantom/cameras) and handed to
+// the page as data URLs, so the page needs no network access of its own.
 #pragma once
 
 #include <wx/panel.h>
 
+#include <atomic>
 #include <string>
+#include <thread>
 
 class wxStaticText;
 class wxWebView;
@@ -26,12 +31,14 @@ public:
     static constexpr const char *TAB_ID = "d5x_draw";
 
     explicit DrawPanel(wxWindow *parent);
+    ~DrawPanel() override;
 
 private:
     void create_view();
     void on_script_message(wxWebViewEvent &event);
     void handle(const std::string &text);
     void save(const std::string &name, const std::string &gcode);
+    void fetch_cameras();
     void run(const std::string &script);
     void push_theme();
     void toast(const wxString &text);
@@ -39,6 +46,8 @@ private:
     wxWebView    *m_view{nullptr};
     wxStaticText *m_notice{nullptr};
     bool          m_tried{false};
+    std::thread       m_job;
+    std::atomic<bool> m_busy{false};
 };
 
 // true for the drawing page itself (file:// .../d5x/web/zeichnen/index.html, query and anchor ignored)

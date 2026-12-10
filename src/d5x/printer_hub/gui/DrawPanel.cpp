@@ -1,11 +1,15 @@
 // D5XSlicer (DTC) - tab "Zeichnen" (see DrawPanel.hpp). License: AGPL-3.0.
 #include "DrawPanel.hpp"
+#include "HubConnection.hpp"
 #include "HubText.hpp"
+#include "d5x/printer_hub/HttpTransport.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/Notebook.hpp"
 #include "slic3r/GUI/Widgets/WebView.hpp"
+#include "slic3r/Utils/Http.hpp"
+#include <boost/beast/core/detail/base64.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -46,6 +50,12 @@ DrawPanel::DrawPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY)
             CallAfter([this] { create_view(); });
         }
     });
+}
+
+DrawPanel::~DrawPanel()
+{
+    if (m_job.joinable())
+        m_job.join();
 }
 
 void DrawPanel::create_view()
@@ -105,6 +115,8 @@ void DrawPanel::handle(const std::string &text)
     const std::string cmd = msg.value("cmd", "");
     if (cmd == "ready")
         push_theme();
+    else if (cmd == "kameras")
+        fetch_cameras();
     else if (cmd == "save" && msg.contains("gcode") && msg["gcode"].is_string())
         save(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
 }
@@ -127,6 +139,102 @@ void DrawPanel::save(const std::string &name, const std::string &gcode)
         return;
     }
     toast(tr("G-code saved") + ": " + wxString::FromUTF8(boost::filesystem::path(path).filename().string()));
+}
+
+namespace {
+
+// GET with short timeouts; body and HTTP status (0 = no answer)
+std::pair<std::string, unsigned> http_get(const std::string &url, const std::string &api_key)
+{
+    std::pair<std::string, unsigned> out{"", 0};
+    auto http = Slic3r::Http::get(url);
+    if (!api_key.empty())
+        http.header("X-Api-Key", api_key);
+    http.timeout_connect(2)
+        .timeout_max(5)
+        .on_complete([&out](std::string body, unsigned status) { out = {std::move(body), status}; })
+        .on_error([&out](std::string body, std::string, unsigned status) { out = {std::move(body), status}; })
+        .perform_sync();
+    return out;
+}
+
+std::string data_url(const std::string &jpeg)
+{
+    namespace b64 = boost::beast::detail::base64;
+    std::string text(b64::encoded_size(jpeg.size()), '\0');
+    text.resize(b64::encode(text.data(), jpeg.data(), jpeg.size()));
+    return "data:image/jpeg;base64," + text;
+}
+
+// pictures and camera models of K1 + K2 (runs off the UI thread)
+nlohmann::json camera_answer(std::string host, const std::string &api_key)
+{
+    nlohmann::json out = {{"quelle", ""}, {"kameras", nlohmann::json::array()}, {"bilder", nlohmann::json::object()}};
+    if (host.empty()) {
+        out["fehler"] = "Keine Druckeradresse eingetragen.";
+        return out;
+    }
+    if (host.find("://") == std::string::npos)
+        host = "http://" + host;
+    const std::string base = Slic3r::D5X::hub::url_origin(host);
+    if (base.empty()) {
+        out["fehler"] = "Die Druckeradresse ist ungültig.";
+        return out;
+    }
+    // phantom printer (digital twin): nominal camera poses, the pictures are rendered from exactly these poses
+    const auto cams = http_get(base + "/phantom/cameras", api_key);
+    if (cams.second == 0) {
+        out["fehler"] = "Der Drucker antwortet nicht.";
+        return out;
+    }
+    const nlohmann::json list = nlohmann::json::parse(cams.first, nullptr, false);
+    if (cams.second != 200 || !list.is_array()) {
+        // a real printer: the bird's eye view needs the camera calibration (d5x_camera), not reachable from here yet
+        out["quelle"] = "drucker";
+        out["fehler"] = "Für die Draufsicht fehlt die Kamera-Kalibrierung des Druckers.";
+        return out;
+    }
+    out["quelle"] = "phantom";
+    for (const auto &c : list) {
+        const std::string id = c.value("id", "");
+        if (id != "K1" && id != "K2")
+            continue;
+        out["kameras"].push_back(c);
+        const auto pic = http_get(base + "/webcam/" + id + "/snapshot?wait=3", api_key);
+        if (pic.second == 200 && pic.first.size() > 100)
+            out["bilder"][id] = data_url(pic.first);
+    }
+    if (out["bilder"].empty())
+        out["fehler"] = "Der Phantom-Drucker liefert noch keine Kamerabilder (die Geräte-Seite des Twin muss offen sein).";
+    return out;
+}
+
+} // namespace
+
+void DrawPanel::fetch_cameras()
+{
+    if (m_busy.exchange(true))
+        return;
+    if (m_job.joinable())
+        m_job.join();
+    std::string url, key, twin;
+    HubConnection::address_from_app(url, key, twin);
+    wxWeakRef<wxWindow> self(this);
+    m_job = std::thread([self, this, url, key]() {
+        nlohmann::json answer;
+        try {
+            answer = camera_answer(url, key);
+        } catch (const std::exception &e) {
+            answer = {{"fehler", e.what()}};
+        }
+        const std::string script = "window.D5XDraw && D5XDraw.kameras(" + answer.dump() + ");";
+        GUI::wxGetApp().CallAfter([self, this, script] {
+            if (!self)
+                return;
+            run(script);
+            m_busy = false;
+        });
+    });
 }
 
 void DrawPanel::run(const std::string &script)

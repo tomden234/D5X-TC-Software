@@ -13,7 +13,7 @@
 <div id="app">
   <section id="bett" aria-label="Bett">
     <canvas id="leinwand"></canvas>
-    <div id="kamera">Kamerabild K1 + K2 (Vogelperspektive) folgt · jetzt Bettraster 10 mm</div>
+    <div id="kamera">Kamerabild K1 + K2: verbinde …</div>
     <div id="hinweis">Bild hierher ziehen oder rechts „Bild laden“</div>
     <div id="mauslage" aria-live="off"></div>
   </section>
@@ -27,6 +27,12 @@
       <input id="datei" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp" hidden>
       <div class="klein" id="dateiname">Kein Bild geladen.</div>
       <label class="check"><input type="checkbox" id="bildzeigen" checked> Bild unter den Linien zeigen</label>
+    </div>
+    <div class="karte">
+      <div class="kopf">Kamerabild <span class="klein">Draufsicht aus K1 + K2</span></div>
+      <div class="klein" id="kamerastand">Verbinde mit dem Drucker …</div>
+      <label class="check"><input type="checkbox" id="kamerazeigen" checked> Kamerabild auf dem Bett zeigen</label>
+      <label class="check"><input type="checkbox" id="rasterzeigen" checked> Raster 10 mm darüber</label>
     </div>
     <div class="karte">
       <div class="kopf">Linienart</div>
@@ -68,6 +74,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="png2plot.js"></script>
+<script src="vogel.js"></script>
 <script src="zeichnen.js"></script>
 </body>
 </html>
