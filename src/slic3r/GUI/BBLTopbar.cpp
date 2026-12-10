@@ -476,6 +476,8 @@ void BBLTopbar::SaveNormalRect()
 
 void BBLTopbar::ShowCalibrationButton(bool show)
 {
+    if (m_calib_item == nullptr || m_calib_item->GetSizerItem() == nullptr)
+        return;
     m_calib_item->GetSizerItem()->Show(show);
     m_sizer->Layout();
     if (!show)

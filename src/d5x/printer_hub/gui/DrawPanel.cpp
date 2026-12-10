@@ -125,8 +125,6 @@ void DrawPanel::handle(const std::string &text)
         save(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
     else if (cmd == "send" && msg.contains("gcode") && msg["gcode"].is_string())
         send(msg.value("name", "zeichnung.gcode"), msg["gcode"].get<std::string>());
-    else if (cmd == "clear")
-        clear_plate();
 }
 
 void DrawPanel::save(const std::string &name, const std::string &gcode)
@@ -261,52 +259,6 @@ void DrawPanel::send(const std::string &name, const std::string &gcode)
     });
 }
 
-// "Platte leeren": the twin takes the finished drawing (with its sheet of paper) or print off the plate
-void DrawPanel::clear_plate()
-{
-    std::string url, key, twin;
-    HubConnection::address_from_app(url, key, twin);
-    std::string base = Slic3r::D5X::hub::url_origin(twin.empty() ? (url.find("://") == std::string::npos ? "http://" + url : url) : twin);
-    if (base.empty()) {
-        toast(tr("The printer address is invalid."));
-        return;
-    }
-    if (m_busy.exchange(true)) {
-        toast(tr("Please wait, the printer is still busy."));
-        return;
-    }
-    if (m_job.joinable())
-        m_job.join();
-    wxWeakRef<wxWindow> self(this);
-    m_job = std::thread([self, this, base, key]() {
-        unsigned    status = 0;
-        std::string body;
-        try {
-            auto http = Slic3r::Http::post(base + "/phantom/platte_leeren");
-            if (!key.empty())
-                http.header("X-Api-Key", key);
-            http.timeout_connect(3)
-                .timeout_max(10)
-                .on_complete([&](std::string b, unsigned s) { body = std::move(b); status = s; })
-                .on_error([&](std::string b, std::string e, unsigned s) { body = e.empty() ? std::move(b) : std::move(e); status = s; })
-                .perform_sync();
-        } catch (const std::exception &e) {
-            body = e.what();
-        }
-        GUI::wxGetApp().CallAfter([self, this, status, body] {
-            if (!self)
-                return;
-            if (status >= 200 && status < 300)
-                toast(tr("The plate is empty."));
-            else if (status == 409)
-                toast(tr("Stop the running job first."));
-            else
-                toast(tr("The plate could not be emptied.") + (status ? " (" + wxString::Format("%u", status) + ")" : wxString()));
-            m_busy = false;
-        });
-    });
-}
-
 namespace {
 
 // GET with short timeouts; body and HTTP status (0 = no answer)
@@ -379,6 +331,11 @@ nlohmann::json camera_answer(std::string host, const std::string &api_key)
 
 void DrawPanel::fetch_cameras()
 {
+    // another tab is open: no snapshots (each one is rendered by the twin and sent as megabytes through the web view)
+    if (!IsShownOnScreen()) {
+        run("window.D5XDraw && D5XDraw.pause();");
+        return;
+    }
     if (m_busy.exchange(true))
         return;
     if (m_job.joinable())

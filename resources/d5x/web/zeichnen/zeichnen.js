@@ -23,7 +23,8 @@
   window.D5XDraw = {
     theme: function (dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; zeichnen(); },
     toast: function (text) { toast(text); },
-    kameras: function (a) { kameraAntwort(a || {}); }
+    kameras: function (a) { kameraAntwort(a || {}); },
+    pause: function () { kam.warten = false; }
   };
   var q = /[?&]theme=(dark|light)/.exec(location.search);
   document.documentElement.dataset.theme = q ? q[1] : "light";
@@ -219,7 +220,6 @@
     $("rasterzeigen").onchange = zeichnen;
     $("speichern").onclick = speichern;
   $("senden").onclick = senden;
-  $("leeren").onclick = function () { if (!post({ cmd: "clear" })) toast("Das geht nur im Slicer. Im Twin gibt es den Knopf auch."); };
     document.querySelectorAll("#reiter button").forEach(function (b) { b.onclick = function () { $("seite").dataset.tab = b.dataset.tab; document.querySelectorAll("#reiter button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); }); }; });
     document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { st.modus = b.dataset.modus; felder(); neuRechnen(0); }; });
     $("schwelleauto").onchange = function () { st.schwelle = this.checked ? null : +$("schwelle").value; felder(); neuRechnen(); };
@@ -386,7 +386,7 @@
 
   bind(); felder(); werte(); groesse();
   post({ cmd: "ready" });
-  frageKameras(); setInterval(frageKameras, 2500);
+  frageKameras(); setInterval(frageKameras, 6000);
   var mq = /[?&]modus=(kontur|mittellinie|schraffur)/.exec(location.search);
   if (mq) { st.modus = mq[1]; felder(); }
   if (/[?&]demo=1/.test(location.search)) testbild();

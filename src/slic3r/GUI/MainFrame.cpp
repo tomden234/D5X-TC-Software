@@ -494,6 +494,10 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
 
 #ifndef __APPLE__
     m_topbar         = new BBLTopbar(this);
+#ifdef D5X_ENABLE
+    // D5X: the calibration of the hub replaces the Orca calibration button of the top bar
+    CallAfter([this]() { if (m_topbar) m_topbar->ShowCalibrationButton(false); });
+#endif
 #else
     auto panel_topbar = new wxPanel(this, wxID_ANY);
     panel_topbar->SetBackgroundColour(wxColour(38, 46, 48));
