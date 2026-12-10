@@ -19,7 +19,8 @@ html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A
   --orange:#F08C3A;--orange-soft:#3A2817;--orange-text:#F5A262;--on-orange:#1A1410;--warn:#E5B04F;--warn-soft:#352B16;
   --danger:#F07A6E;--danger-soft:#3B1F1C;--ok:#66C28C;--ok-soft:#173025;color-scheme:dark}
 
-.dock{border-radius:16px;padding:12px 10px 10px;background:radial-gradient(ellipse at 50% 100%,#3a4244 0,#1e2325 60%,#171b1c 100%);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.dock{border-radius:16px;padding:12px 10px 10px;background:radial-gradient(ellipse at 50% 100%,#3a4244 0,#1e2325 60%,#171b1c 100%);display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.dock .slot.fixed{cursor:default;border-style:dashed;border-color:#3a4547;opacity:.7}
 .dock .slot{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 8px;border-radius:14px;cursor:pointer;border:2px solid transparent;min-width:0;color:#f2f5f5}
 .dock .slot.used{border-color:var(--orange)}
 .dock .slot.free{border-color:#3a4547;opacity:.8}
@@ -456,6 +457,11 @@ td:first-child{overflow-wrap:anywhere}
       slot.addEventListener("dragend", function () { ui.drag = undefined; });
       box.appendChild(slot);
     });
+    if (state.tools.length === 8) [[8, "leer", "Platz bleibt frei"], [9, "Stift", "Plotter-Stift (Zeichnen)"]].forEach(function (f) {
+      box.appendChild(el("div", { class: "slot fixed", title: "T" + f[0] + ": fest belegt, kein Druckkopf" },
+        el("div", { class: "plate", text: "PLATZ " + (f[0] + 1) }), el("div", { class: "lab", text: "T" + f[0] + " – " + f[1] }),
+        el("div", { class: "fil", text: f[2] }), el("span", { class: "dbadge", text: f[0] === 9 ? "Stift" : "leer" })));
+    });
     box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen." }));
     return box;
   }
@@ -464,7 +470,7 @@ td:first-child{overflow-wrap:anywhere}
     var p = state.printer;
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
-      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle 8 Werkzeuge zu sehen.", "warn"),
+      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (T0 bis T7, dazu T8 leer und T9 Stift) zu sehen.", "warn"),
       warnBar(), dock(),
       el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
   }
