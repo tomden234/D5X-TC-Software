@@ -1,6 +1,6 @@
-# d5x_twin – Digital Twin des D5X-TC (Pakete DT1 und DT2)
+# d5x_twin – Digital Twin des DTC (Pakete DT1 und DT2)
 
-Python-Paket, das den D5X-TC mathematisch und geometrisch abbildet: Kinematik von Kopf (Hexapod-Delta mit 6 Wagen) und Bett (3-PRS, bis 30°), Umrechnung Bett ↔ Welt mit Werkzeugversatz (RTCP), Erreichbarkeit mit Begründung, Kollision mit der echten CAD-Geometrie, Auswertung der Stückliste, Bewegungssimulation und ein lokaler HTTP-Dienst für den Slicer. DT2 ergänzt Zeitplanung wie Klipper, inverse Starrkörperdynamik (Wagen-, Schlitten-, Arm- und Strebenkräfte, Motormomente gegen die Motorkennlinie), eine interaktive 3D-Vorschau als einzelne HTML-Datei und die Live-Anbindung an Moonraker (nur lesend, Schreiben nur als geprüfter Trockenlauf). Lizenz: AGPL-3.0-or-later.
+Python-Paket, das den DTC mathematisch und geometrisch abbildet: Kinematik von Kopf (Hexapod-Delta mit 6 Wagen) und Bett (3-PRS, bis 30°), Umrechnung Bett ↔ Welt mit Werkzeugversatz (RTCP), Erreichbarkeit mit Begründung, Kollision mit der echten CAD-Geometrie, Auswertung der Stückliste, Bewegungssimulation und ein lokaler HTTP-Dienst für den Slicer. DT2 ergänzt Zeitplanung wie Klipper, inverse Starrkörperdynamik (Wagen-, Schlitten-, Arm- und Strebenkräfte, Motormomente gegen die Motorkennlinie), eine interaktive 3D-Vorschau als einzelne HTML-Datei und die Live-Anbindung an Moonraker (nur lesend, Schreiben nur als geprüfter Trockenlauf). Lizenz: AGPL-3.0-or-later.
 
 ## Installation (Windows, Python ≥ 3.10)
 

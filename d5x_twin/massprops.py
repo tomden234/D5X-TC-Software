@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - mass properties of the moving bodies from the CAD meshes and the BOM materials.
+# DTC digital twin - mass properties of the moving bodies from the CAD meshes and the BOM materials.
 """Mass properties per moving body (DT2).
 
 Source: parts.json of `d5x-twin convert-cad` (volume, centre of mass and inertia per part for density 1,

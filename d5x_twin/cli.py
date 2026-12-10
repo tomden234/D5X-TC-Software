@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - command line: d5x-twin <command>
+# DTC digital twin - command line: d5x-twin <command>
 from __future__ import annotations
 
 import argparse
@@ -215,7 +215,7 @@ def cmd_dry_run(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="d5x-twin", description="D5X-TC digital twin")
+    p = argparse.ArgumentParser(prog="d5x-twin", description="DTC digital twin")
     p.add_argument("--machine", default=None, help="machine JSON (default: packaged d5x_machine.json)")
     p.add_argument("--cache", default=None, help="geometry cache folder (default: %%LOCALAPPDATA%%/d5x_twin/geometry/v12)")
     p.add_argument("--project", default=None, help="Nextcloud project folder (default C:\\Users\\tomde\\Nextcloud\\Projektarbeit)")
@@ -240,7 +240,7 @@ def main(argv=None):
     x.add_argument("--summary", action="store_true", help="no time series in the output"); x.set_defaults(f=cmd_dynamics)
     x = s.add_parser("preview", help="interactive 3D preview as one HTML file (no installation needed to open)")
     x.add_argument("input"); x.add_argument("--out", default="vorschau.html"); x.add_argument("--dt", type=float, default=0.05)
-    x.add_argument("--frames", type=int, default=300); x.add_argument("--title", default="D5X-TC Vorschau")
+    x.add_argument("--frames", type=int, default=300); x.add_argument("--title", default="DTC (5X) Vorschau")
     x.add_argument("--collision", action="store_true"); x.add_argument("--no-dynamics", action="store_true"); x.set_defaults(f=cmd_preview)
     x = s.add_parser("moonraker-mock", help="local Moonraker test server (mock printer) on 127.0.0.1")
     x.add_argument("--port", type=int, default=7125); x.add_argument("--time-scale", type=float, default=1.0); x.set_defaults(f=cmd_mock)

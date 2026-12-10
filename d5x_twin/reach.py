@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - reachability of points/paths and the head tilt map.
+# DTC digital twin - reachability of points/paths and the head tilt map.
 from __future__ import annotations
 
 import math

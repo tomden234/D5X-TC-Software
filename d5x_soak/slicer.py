@@ -50,11 +50,11 @@ def slice_job(cfg: dict, j: dict, out: Path) -> dict:
     else:
         lst, vol = write_models(j, out)
         nf = max(8, j["tools"])
-    fil = prof / "filament" / f"Generic {j['material']} @D5X-TC.json"
+    fil = prof / "filament" / f"Generic {j['material']} @DTC.json"
     dd = out / "datadir"
     dd.mkdir(exist_ok=True)
     cmd = [s["orca"], "--datadir", dd, "--load-settings",
-           f"{prof / 'machine' / 'D5X-TC 0.4 nozzle.json'};{prof / 'process' / '0.20mm Standard @D5X-TC.json'}",
+           f"{prof / 'machine' / 'DTC 0.4 nozzle.json'};{prof / 'process' / '0.20mm Standard @DTC.json'}",
            "--load-filaments", ";".join([str(fil)] * nf), "--load-assemble-list", lst]
     cmd += [f"--{k}={v}" for k, v in opts.items()] + ["--slice", "0", "--outputdir", out]
     r = _run(cmd, out, s["timeout_s"])

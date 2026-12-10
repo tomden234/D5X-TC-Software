@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - motion simulation of a G-code excerpt or a path list (time, positions, limits).
+# DTC digital twin - motion simulation of a G-code excerpt or a path list (time, positions, limits).
 """Simulation.
 
 Input A - path list (JSON): [{"p": [x, y, z] (bed frame), "n": [nx, ny, nz] (tool axis, bed frame, optional),

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - local HTTP service for the slicer (FastAPI). Binds to 127.0.0.1 only.
+# DTC digital twin - local HTTP service for the slicer (FastAPI). Binds to 127.0.0.1 only.
 from __future__ import annotations
 
 import os
@@ -83,8 +83,8 @@ class DryRunRequest(BaseModel):
 
 
 def create_app(machine_path: str | None = None, cache: str | None = None, allow_dry_run_send: bool = False) -> FastAPI:
-    app = FastAPI(title="D5X-TC Digital Twin", version=__version__,
-                  description="Reachability, collision, motion simulation, dynamics and live state of the D5X-TC (interface for the D5XSlicer). "
+    app = FastAPI(title="DTC (5X) Digital Twin", version=__version__,
+                  description="Reachability, collision, motion simulation, dynamics and live state of the DTC (interface for the D5XSlicer). "
                               "Units mm and deg (dynamics: N, Nm). Bed coordinates: origin at the bed centre on the print surface, z normal to the bed.")
     m = load_machine(machine_path or os.environ.get("D5X_MACHINE"))
     kin = Kinematics(m)
@@ -230,7 +230,7 @@ def create_app(machine_path: str | None = None, cache: str | None = None, allow_
         if state["live_html"] is None:
             sample = {"t": 0.0, "point_bed": [0.0, 0.0, 50.0], "bed": [0.0, 0.0], "ok": True, "reasons": [], "tool": 3}
             data = build_data(kin, {"samples": [sample], "duration_s": 0.0}, None,
-                              cache or os.environ.get("D5X_TWIN_CACHE_GEOMETRY"), 1, "D5X-TC Live", "/live/state?transforms=true")
+                              cache or os.environ.get("D5X_TWIN_CACHE_GEOMETRY"), 1, "DTC (5X) Live", "/live/state?transforms=true")
             state["live_html"] = render(data)
         return HTMLResponse(state["live_html"])
 

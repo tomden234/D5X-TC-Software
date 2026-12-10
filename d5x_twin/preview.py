@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - interactive 3D print preview as one self-contained HTML file (DT2).
+# DTC digital twin - interactive 3D print preview as one self-contained HTML file (DT2).
 """Print preview.
 
 One HTML file that opens in any current browser without installation or internet: plotly.js (MIT) is
@@ -171,7 +171,7 @@ def _status(reasons) -> int:
 
 
 def build_data(kin, sim: dict, dyn: dict | None = None, cache: str | Path | None = None, max_frames: int = 300,
-               title: str = "D5X-TC Vorschau", live_url: str | None = None, budget: dict | None = None,
+               title: str = "DTC (5X) Vorschau", live_url: str | None = None, budget: dict | None = None,
                indx: bool = True) -> dict:
     from .cad_import import default_cache_dir
 
@@ -244,7 +244,7 @@ def _view_box(kin) -> list:
 
 
 def build_html(kin, sim: dict, out_path: str | Path, dyn: dict | None = None, cache=None, max_frames: int = 300,
-               title: str = "D5X-TC Vorschau", live_url: str | None = None, budget: dict | None = None) -> Path:
+               title: str = "DTC (5X) Vorschau", live_url: str | None = None, budget: dict | None = None) -> Path:
     data = build_data(kin, sim, dyn, cache, max_frames, title, live_url, budget)
     html = render(data)
     out = Path(out_path)
@@ -301,6 +301,10 @@ label { color:var(--muted); font-size:13px; user-select:none; }
 .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:middle; }
 footer { color:var(--muted); font-size:12px; padding:4px 16px 14px; }
 @media (max-width:900px) { main { grid-template-columns:1fr; } #view { height:56vh; } }
+body.embed header, body.embed .controls, body.embed aside, body.embed footer, body.embed #chart { display:none !important; }
+body.embed { margin:0; overflow:hidden; }
+body.embed main { display:block; padding:0; }
+body.embed #view { height:100vh; min-height:0; border:0; border-radius:0; }
 </style>
 </head>
 <body>
@@ -325,7 +329,7 @@ footer { color:var(--muted); font-size:12px; padding:4px 16px 14px; }
     <table id="summary"></table>
   </aside>
 </main>
-<footer>D5X-TC Digital Twin (DT2), AGPL-3.0. Bahn in Bettkoordinaten, bewegt sich mit dem Bett. Maße in mm.</footer>
+<footer>DTC (5X) Digital Twin (DT2), AGPL-3.0. Bahn in Bettkoordinaten, bewegt sich mit dem Bett. Maße in mm.</footer>
 <script>
 const D = %%DATA%%;
 function dec(b64, T) { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); }
@@ -455,6 +459,9 @@ if (D.live_url) {
       } catch (e) { document.getElementById('sub').textContent = 'Live: Fehler ' + e; }
     }, 250);
   });
+  btn.click();   // follow the printer without a click
+  // inside the web interface of the printer (camera box): only the 3D view
+  if (window.self !== window.top) document.body.classList.add('embed');
 }
 show(0);
 // keep the WebGL canvas in step with its box (first layout pass, panel resizes, display scaling changes)

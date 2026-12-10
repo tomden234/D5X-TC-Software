@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "d5x-twin"
 version = "0.2.0"
-description = "Digital twin of the D5X-TC delta toolchanger (kinematics, reachability, collision, BOM, Klipper-like planning, dynamics, preview, live connection, service)"
+description = "Digital twin of the DTC delta toolchanger (kinematics, reachability, collision, BOM, Klipper-like planning, dynamics, preview, live connection, service)"
 license = {text = "AGPL-3.0-or-later"}
 requires-python = ">=3.10"
 dependencies = [

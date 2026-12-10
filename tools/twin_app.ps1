@@ -7,6 +7,15 @@ $twin = Split-Path -Parent $PSScriptRoot
 $py = if ($env:D5X_PYTHON) { $env:D5X_PYTHON -replace 'python\.exe$', 'pythonw.exe' } else { "C:\dev\venvs\d5x\Scripts\pythonw.exe" }
 $url = "http://127.0.0.1:7125/"
 function Test-Phantom { try { (Invoke-WebRequest "$($url)server/info" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+# Klipper-Modus: statt des Phantom-Druckers die Klipper-VM und die Live-Ansicht starten (nur wenn der Slicer fragt,
+# nicht bei der Anmeldung: die VM belegt 4 GB Speicher).
+if (Test-Path "$PSScriptRoot\klipper_modus") {
+    $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+    if ($NurDienst -and (Get-Process -Id $parent).Name -ne "orca-slicer") { exit 0 }
+    & "$PSScriptRoot\klipper_start.ps1"
+    if (-not $NurDienst) { Start-Process "http://127.0.0.1:7125/" }
+    exit 0
+}
 if (-not (Test-Phantom)) {
     Start-Process -FilePath $py -ArgumentList "-m", "d5x_soak", "phantom" -WorkingDirectory $twin -WindowStyle Hidden
     for ($i = 0; $i -lt 60 -and -not (Test-Phantom); $i++) { Start-Sleep -Milliseconds 500 }

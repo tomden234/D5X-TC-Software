@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - prime/wipe station (AP13): reachability, collision and time of one change cycle.
+# DTC digital twin - prime/wipe station (AP13): reachability, collision and time of one change cycle.
 """Study of the fixed prime station. All station data is a placeholder (data/station_v12_assumed.json);
 I1 has no prime_station section yet. Bed parked at 0 deg and heave 0, so bed = world coordinates."""
 from __future__ import annotations

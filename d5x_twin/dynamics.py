@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - rigid-body inverse dynamics of head (hexapod) and bed (3-PRS) (DT2).
+# DTC digital twin - rigid-body inverse dynamics of head (hexapod) and bed (3-PRS) (DT2).
 """Inverse dynamics.
 
 Model (all bodies rigid, mass properties from the CAD, see massprops.py):

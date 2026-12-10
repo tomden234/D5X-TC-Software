@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - reproducible conversion of the CAD (STEP) into meshes per moving body.
+# DTC digital twin - reproducible conversion of the CAD (STEP) into meshes per moving body.
 """STEP -> meshes, grouped by kinematic body.
 
 Every leaf part of the STEP assemblies is tessellated (OpenCascade via cadquery-ocp), assigned to a

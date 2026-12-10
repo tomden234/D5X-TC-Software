@@ -1,4 +1,4 @@
-# D5X-TC Dauerlauf (DT3): Vorgaben. Nur Simulation.
+# DTC Dauerlauf (DT3): Vorgaben. Nur Simulation.
 mode = "twin"                 # jeder andere Wert bricht den Lauf ab
 hours = 12.0
 seed = 1
