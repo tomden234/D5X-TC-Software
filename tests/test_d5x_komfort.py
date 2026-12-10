@@ -251,3 +251,14 @@ def test_spool_to_head_args(K):
     s = {'id': 12, 'filament': {'material': 'PETG', 'color_hex': '#00ff00'}}
     assert K.spool_to_head_args(2, s) == 'SPOOL=12 MATERIAL=PETG COLOR=00FF00'
     assert K.spool_to_head_args(2, {'id': 3, 'filament': {}}) == 'SPOOL=3 MATERIAL=UNBEKANNT'
+
+
+def test_spool_args_no_gcode_injection(K):
+    """Aufgabe 15, B1: Spoolman-Text darf keinen zweiten Befehl anhaengen."""
+    s = {'id': 7, 'filament': {'material': 'PLA\nM112', 'color_hex': '\nM11'}}
+    out = K.spool_to_head_args(1, s)
+    assert '\n' not in out and out == 'SPOOL=7 MATERIAL=PLAM112'
+    s = {'id': 8, 'filament': {'material': 'PLA Silk; G28', 'color_hex': 'zz00ff'}}
+    assert K.spool_to_head_args(1, s) == 'SPOOL=8 MATERIAL=PLA_Silk_G28'
+    s = {'id': 9, 'filament': {'material': 'PA-CF+', 'color_hex': 'a1b2c3'}}
+    assert K.spool_to_head_args(1, s) == 'SPOOL=9 MATERIAL=PA-CF+ COLOR=A1B2C3'

@@ -32,7 +32,7 @@ class FilamentWechsel(object):
         self.printer = config.get_printer()
         self.gcode = self.printer.lookup_object('gcode')
         self.path_len = [float(x) for x in config.get(
-            'path_lengths', '1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000').split(',')]
+            'path_lengths', '0, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 0').split(',')]
         self.temp_default = config.getfloat('temp_default', 230.0)
         self.tip_macro = config.get('tip_macro', '_D5X_TIP_FORM')
         self.test_mm = config.getfloat('test_mm', 30.0)
@@ -59,11 +59,20 @@ class FilamentWechsel(object):
     def _run(self, script):
         self.gcode.run_script_from_command(script)
 
+    def _pfad(self, h):
+        # Aufgabe 5 (10 Docks): ein Wert je Werkzeug T0..T9. Alte Fassung mit einem Wert je ACE-Fach
+        # (8 Werte) wird auf die Werkzeuge mit Fach verteilt; ohne Fach (T0 Stift, T9 Reserve) = 0.
+        lanes = self._ace().lanes
+        if len(self.path_len) != len(lanes):
+            werte = iter(self.path_len)
+            self.path_len = [next(werte, 1000.0) if l is not None else 0.0 for l in lanes]
+        return self.path_len[h]
+
     def _text(self):
         ace = self._ace()
-        u, s = ace.lanes[self.head] if self.head >= 0 else (0, 0)
+        u, s = ace.lanes[self.head] if self.head >= 0 and ace.lanes[self.head] else (0, 0)
         return TEXT[self.state].format(h=self.head, temp=int(self.temp), u=u + 1, s=s + 1,
-                                       path=int(self.path_len[self.head] if self.head >= 0 else 0),
+                                       path=int(self._pfad(self.head) if self.head >= 0 else 0),
                                        test=int(self.test_mm))
 
     def _buttons(self):
@@ -98,11 +107,11 @@ class FilamentWechsel(object):
             return self._go('ENTLADEN' if self.do_unload else 'SPULE')
         if state == 'ENTLADEN':
             self._run('%s HEAD=%d' % (self.tip_macro, self.head))
-            self._run('D5X_ACE_RETRACT HEAD=%d LENGTH=%.0f SPEED=%d' % (self.head, self.path_len[self.head], self.feed_speed))
+            self._run('D5X_ACE_RETRACT HEAD=%d LENGTH=%.0f SPEED=%d' % (self.head, self._pfad(self.head), self.feed_speed))
             return self._go('SPULE')
         if state == 'LADEN':
             self._run('D5X_ACE_FEED HEAD=%d LENGTH=%.0f SPEED=%d' % (
-                self.head, self.path_len[self.head] - self.load_rest_mm, self.feed_speed))
+                self.head, self._pfad(self.head) - self.load_rest_mm, self.feed_speed))
             self._run('M83\nG1 E%.1f F300' % (self.load_rest_mm + 10.0))
             return self._go('TEST')
         if state == 'TEST':
@@ -118,7 +127,11 @@ class FilamentWechsel(object):
         ps = self.printer.lookup_object('print_stats', None)
         if ps is not None and ps.get_status(0).get('state') == 'printing':
             raise gcmd.error('Waehrend des Drucks erst pausieren')
-        self.head = gcmd.get_int('HEAD', minval=0, maxval=7)
+        lanes = self._ace().lanes
+        head = gcmd.get_int('HEAD', minval=0, maxval=len(lanes) - 1)
+        if lanes[head] is None:
+            raise gcmd.error('T%d hat kein ACE-Fach (Stift/Reserve): Filament dort von Hand wechseln' % head)
+        self.head = head
         self.temp = gcmd.get_float('TEMP', self.temp_default, minval=150.0, maxval=320.0)
         self.do_unload = bool(gcmd.get_int('ENTLADEN', 1))
         self.do_load = bool(gcmd.get_int('LADEN', 1))

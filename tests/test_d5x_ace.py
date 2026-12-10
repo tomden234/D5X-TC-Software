@@ -87,6 +87,12 @@ def test_lane_events():
     assert A.lane_events(b, a) == [('refill', 0)]
 
 
+def mock_fach(ace, h, was, *args):
+    """Aufgabe 5 (10 Docks): Fach des Werkzeugs h ueber head_lanes finden (T1 = ACE 1 Fach 1 ...)."""
+    u, s = ace.lanes[h]
+    return getattr(ace.mock_devices[u], was)(s, *args)
+
+
 # ------------------------------------------------------------------ Klipper-Pruefstand
 @pytest.fixture
 def sim(tmp_path):
@@ -98,7 +104,7 @@ def sim(tmp_path):
         p.gcode('D5X_HEAD_SET HEAD=3 MATERIAL=PLA COLOR=FF0000\n'
                 'D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=ff0000\n'
                 'D5X_HEAD_SET HEAD=2 MATERIAL=PETG COLOR=000000\n'
-                'D5X_HEAD_SET HEAD=0 MATERIAL=PLA COLOR=FF0000')   # T0: gleiche Farbe, aber Duese 1,0
+                'D5X_HEAD_SET HEAD=1 MATERIAL=PLA COLOR=FF0000')   # T1: gleiche Farbe, aber Duese 1,0
         p.save_vars['d5x_offset_t5'] = {'x': 0.12, 'y': -0.08, 'z': 0.02}
         p.save_vars['d5x_offset_t2'] = {'x': -0.05, 'y': 0.03, 'z': 0.0}
         p.reactor.advance(1.0)
@@ -118,7 +124,7 @@ def test_runout_spare_head_continues(sim):
     p.gcode('T3')
     assert ace.active_head == 3
     p.gcode('G1 X10 Y20 Z0.4')
-    ace.mock_devices[0].set_remaining(3, 50.0)
+    mock_fach(ace, 3, 'set_remaining', 50.0)
     extrude(p, 60.0)
     assert ace.remap[3] == 5
     assert ace.active_head == 5 and ace.active_logical == 3
@@ -139,10 +145,10 @@ def test_runout_spare_chain(sim):
     p, ace = sim()
     p.gcode('D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=FF0000')
     p.gcode('T3')
-    ace.mock_devices[0].set_remaining(3, 10.0)
+    mock_fach(ace, 3, 'set_remaining', 10.0)
     extrude(p, 20.0)
     assert ace.active_head == 5
-    ace.mock_devices[1].set_remaining(1, 10.0)       # T5 = ACE 2 / Fach 2
+    mock_fach(ace, 5, 'set_remaining', 10.0)       # Werkzeug 5
     extrude(p, 20.0)
     assert ace.active_head == 6 and ace.remap[3] == 6 and ace.remap[5] == 6
     assert not p.is_paused
@@ -152,7 +158,7 @@ def test_runout_no_spare_pause_park_cooldown_resume(sim):
     p, ace = sim()
     p.gcode('T2')
     p.gcode('G1 X30 Y-40 Z5.2')
-    ace.mock_devices[0].set_remaining(2, 5.0)
+    mock_fach(ace, 2, 'set_remaining', 5.0)
     extrude(p, 10.0, at=(31.0, -40.0, 5.2))
     assert p.is_paused and p.print_state == 'paused'
     v = p.macros['_D5X_PAUSE_VARS']['variables']
@@ -201,7 +207,7 @@ def test_short_pause_no_cooldown(sim):
 def test_runout_spare_disabled(sim):
     p, ace = sim(spare_enable='False')
     p.gcode('T3')
-    ace.mock_devices[0].set_remaining(3, 1.0)
+    mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 5.0)
     assert p.is_paused and ace.remap[3] == 3
 
@@ -210,7 +216,7 @@ def test_runout_other_nozzle_is_no_spare(sim):
     p, ace = sim()
     p.gcode('D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=00FF00')   # T5 nicht mehr passend; T0 hat Duese 1,0
     p.gcode('T3')
-    ace.mock_devices[0].set_remaining(3, 1.0)
+    mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 5.0)
     assert p.is_paused
 
@@ -218,7 +224,7 @@ def test_runout_other_nozzle_is_no_spare(sim):
 def test_inactive_head_empty_then_needed(sim):
     p, ace = sim()
     p.gcode('T3')
-    ace.mock_devices[0].set_remaining(2, 0.0)    # T2 (PETG, ohne Ersatz) wird leer, waehrend T3 druckt
+    mock_fach(ace, 2, 'set_remaining', 0.0)    # T2 (PETG, ohne Ersatz) wird leer, waehrend T3 druckt
     p.reactor.advance(1.0)
     assert not p.is_paused and ace.alert['reason'] == 'runout'
     p.gcode('T2')                                # Slicer will T2 -> Pause, Wechsel offen
@@ -233,7 +239,7 @@ def test_inactive_head_empty_then_needed(sim):
 def test_ace_error_pauses(sim):
     p, ace = sim()
     p.gcode('T3')
-    ace.mock_devices[0].set_error(3, 'tangled_error')
+    mock_fach(ace, 3, 'set_error', 'tangled_error')
     p.reactor.advance(1.0)
     assert p.is_paused and p.macros['_D5X_PAUSE_VARS']['variables']['reason'] == 'ace_error'
 
@@ -241,7 +247,7 @@ def test_ace_error_pauses(sim):
 def test_runout_extra_mm(sim):
     p, ace = sim(runout_extra_mm='300', spare_enable='False')
     p.gcode('T3')
-    ace.mock_devices[0].set_remaining(3, 1.0)
+    mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 5.0)
     assert not p.is_paused                      # Rest im Filamentweg wird noch verdruckt
     extrude(p, 200.0)
@@ -254,7 +260,7 @@ def test_not_printing_only_alert(sim):
     p, ace = sim()
     p.gcode('T3')
     p.print_state = 'standby'
-    ace.mock_devices[0].set_remaining(3, 0.0)
+    mock_fach(ace, 3, 'set_remaining', 0.0)
     p.reactor.advance(1.0)
     assert not p.is_paused and ace.alert['reason'] == 'runout' and ace.remap[3] == 3
 
@@ -305,3 +311,99 @@ def test_head_sensor_runout_without_spare_pauses(sim):
     p.gcode('D5X_RUNOUT HEAD=2')
     p.reactor.advance(1.0)
     assert p.is_paused and p.macros['_D5X_PAUSE_VARS']['variables']['reason'] == 'runout'
+
+
+def test_reconnect_single_unit(sim, monkeypatch):
+    """Aufgabe 15, B4: faellt nur ACE 2 aus, wird nur sie neu verbunden (vorher erst, wenn ALLE weg waren)."""
+    p, ace = sim()
+    keep = ace.links[0]
+    opened = []
+
+    def fake_open(path):
+        opened.append(path)
+        return M.MockSerial(M.VirtualAce2(uid=(0x11, 0x20, 0x30), clock=p.reactor.monotonic))
+    monkeypatch.setattr(A, 'open_serial', fake_open)
+    ace.backend = 'ace2'
+    ace.serials = ['/dev/serial/by-id/ace1', '/dev/serial/by-id/ace2']
+    ace.links[1] = None
+    ace.connected[1] = False
+    ace._poll(10.0)                                    # 10 s: Neuverbindungs-Takt (alle 5 s)
+    assert opened == ['/dev/serial/by-id/ace2']        # nur die fehlende Einheit
+    assert ace.links[0] is keep and ace.links[1] is not None
+
+
+def test_reconnect_without_serials_needs_unique_order(sim, monkeypatch):
+    p, ace = sim()
+    monkeypatch.setattr(A, 'open_serial', lambda path: (_ for _ in ()).throw(AssertionError(path)))
+    monkeypatch.setattr(A.PV2.AceProtocolV2, 'discover', classmethod(lambda cls: ['/dev/serial/by-path/x']))
+    ace.backend = 'ace2'
+    ace.serials = []
+    ace.links[1] = None
+    ace.connected[1] = False
+    ace._poll(10.0)                                    # nur 1 von 2 gefunden -> Zuordnung unklar -> nichts oeffnen
+    assert ace.links[1] is None
+
+
+def test_stumme_ace_gilt_nach_zeitueberschreitung_als_getrennt(sim):
+    """Aufgabe 5 (VM): ACE haengt (USB da, keine Antworten) -> nach reply_timeout getrennt, nicht ewig 'verbunden'."""
+    p, ace = sim()
+    p.reactor.advance(1.0)
+    assert ace.connected[:2] == [True, True]
+    ace.links[1].t.drop_replies = True
+    p.reactor.advance(2.0)
+    assert ace.connected[1] is True                    # kurze Luecke: noch verbunden
+    p.reactor.advance(3.0)
+    assert ace.connected[1] is False and ace.links[1] is None
+    assert ace.connected[0] is True
+
+
+# ------------------------------------------------------------------ Aufgabe 5: 10 Docks
+def test_zehn_docks_zuordnung():
+    lanes = A.parse_lane_map(A.DEFAULT_LANES)
+    assert len(lanes) == 10 and lanes[0] is None and lanes[9] is None      # T0 Stift, T9 Reserve
+    assert lanes[1] == (0, 0) and lanes[4] == (0, 3) and lanes[5] == (1, 0) and lanes[8] == (1, 3)
+    assert [float(x) for x in A.DEFAULT_NOZZLES.split(',')] == [0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0.5]
+
+
+def test_alte_zustandsdatei_wird_umgezaehlt():
+    alt = {'heads': [dict(material='M%d' % i) for i in range(8)]}       # alte Zaehlung: Kopf 0 = 1,0-Duese
+    neu = A.migrate_heads(alt, 10)
+    assert neu[0] is None and neu[9] is None
+    assert neu[1]['material'] == 'M0' and neu[8]['material'] == 'M7'
+    assert A.migrate_heads({'version': 2, 'heads': [{'material': 'X'}] * 10}, 10)[0] == {'material': 'X'}
+
+
+def test_reserve_und_stift_ohne_fach(sim):
+    p, ace = sim()
+    st = p.status()['d5x_ace']
+    assert st['lanes'][0] is None and st['lanes'][9] is None and st['lanes'][1] == [0, 0]
+    assert st['lane_state'][0] == 'none' and st['empty'][9] is False
+    p.gcode('T9')                                    # Reserve: Wechsel geht, keine Foerderhilfe
+    assert ace.active_head == 9 and '_INDX_GRAB T=9' in p.log
+    with pytest.raises(Exception, match='kein ACE-Fach'):
+        p.gcode('D5X_ACE_FEED HEAD=9 LENGTH=10')
+    p.gcode('T3')
+    assert ace.active_head == 3
+    assert not any('nicht abgeschaltet' in r for r in p.responses)
+    with pytest.raises(Exception, match='Stift'):
+        p.gcode('T0')
+
+
+def test_kein_ersatz_auf_getrennter_ace(sim):
+    p, ace = sim()                                   # T3 und T5 PLA rot; T5 haengt an ACE 2
+    p.gcode('T3')
+    ace.links[1] = None                              # ACE 2 getrennt
+    p.reactor.advance(1.0)
+    mock_fach(ace, 3, 'set_remaining', 1.0)
+    extrude(p, 10.0)
+    assert ace.remap[3] == 3 and p.is_paused         # vorher: Ersatz T5 trotz getrennter ACE
+    assert ace.alert['reason'] == 'runout'
+
+
+def test_reserve_t9_als_fester_ersatz(sim):
+    p, ace = sim(spare_T3='T9')
+    p.gcode('D5X_HEAD_SET HEAD=9 MATERIAL=PLA COLOR=FF0000')
+    p.gcode('T3')
+    mock_fach(ace, 3, 'set_remaining', 1.0)
+    extrude(p, 10.0)
+    assert ace.remap[3] == 9 and ace.active_head == 9 and not p.is_paused

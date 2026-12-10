@@ -13,7 +13,7 @@
 # Lizenz: GNU GPL v3.
 import math
 
-N_TOOLS = 8
+N_TOOLS = 10          # 10 Docks (CAD v18); T0 = Stift ohne Duese, wird nicht gemessen
 
 
 def classify(dev, ok_limit=0.05, fix_limit=0.15):
@@ -47,7 +47,7 @@ class D5xDuesenXY(object):
         self.ok_limit = config.getfloat('ok_limit', 0.05, above=0.0)
         self.fix_limit = config.getfloat('fix_limit', 0.15, above=0.0)
         self.check_every = config.getint('check_every', 10, minval=1)
-        self.reference_tool = config.getint('reference_tool', 0, minval=0, maxval=N_TOOLS - 1)
+        self.reference_tool = config.getint('reference_tool', 1, minval=0, maxval=N_TOOLS - 1)
         self.pause_macro = config.get('pause_macro', 'D5X_PAUSE_PARK')
         self.notify_macro = config.get('notify_macro', '_D5X_NOTIFY')
         self.results = [None] * N_TOOLS
@@ -162,7 +162,8 @@ class D5xDuesenXY(object):
             res.append({} if r is None else {'status': r['status'], 'dx': round(r['dx'], 4), 'dy': round(r['dy'], 4),
                                              'dz': round(r['dz'], 4), 'dev': round(r['dev'], 4), 'source': r['source']})
         return {'results': res, 'need_check': self.need_check, 'need_home': self.need_home,
-                'ok_limit': self.ok_limit, 'fix_limit': self.fix_limit, 'check_every': self.check_every}
+                'ok_limit': self.ok_limit, 'fix_limit': self.fix_limit, 'check_every': self.check_every,
+                'reference_tool': self.reference_tool}
 
 
 def load_config(config):

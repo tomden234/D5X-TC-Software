@@ -41,14 +41,14 @@ export default {
     q('#zst').textContent = t('zustand.' + l.zustand) || l.zustand;
     q('#zst').className = 'zustand ' + l.zustand;
     const laeuft = l.drucken || l.pause;
-    q('#rest').textContent = laeuft && isFinite(l.rest) ? t('status.noch', {zeit: dauer(l.rest)}) : '';
+    q('#rest').textContent = laeuft ? (isFinite(l.rest) ? t('status.noch', {zeit: dauer(l.rest)}) : t('status.rest_offen')) : '';
     q('#um').textContent = laeuft && isFinite(l.rest) ? '· ' + t('status.fertig_um', {uhr: uhr(new Date(Date.now() + l.rest * 1000))}) : '';
     q('#schicht').textContent = l.schicht ? t('status.schicht', {a: l.schicht, b: l.schichten || '?'}) : '';
     q('#bal').style.width = (l.p * 100).toFixed(1) + '%';
     q('#msg').hidden = !l.meldung; q('#msg').textContent = l.meldung;
     const temps = q('#temps');
     temps.replaceChildren(...heizer(st).map(hz => {
-      const b = h(`<button class="kachel"><small>${esc(hz.name)}</small><b>${hz.ist !== undefined ? Math.round(hz.ist) + ' °C' : '–'}</b><br><em>→ ${hz.soll ? Math.round(hz.soll) + ' °C' : 'aus'}</em></button>`);
+      const b = h(`<button class="kachel"><small>${esc(hz.name)}</small><b>${hz.ist !== undefined ? Math.round(hz.ist) + ' °C' : '–'}</b><br><em>→ ${hz.soll ? Math.round(hz.soll) + ' °C' : t('werkzeuge.aus')}</em></button>`);
       if (hz.id) b.onclick = () => setTemp(hz); else b.disabled = true;
       return b;
     }));

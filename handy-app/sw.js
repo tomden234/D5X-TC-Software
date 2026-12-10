@@ -1,5 +1,5 @@
 // DTC Control – Service Worker: App-Hülle offline aus dem Speicher, Drucker-Daten immer frisch.
-const CACHE = 'dtc-control-1.0.0';
+const CACHE = 'dtc-control-1.1.0';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/api.js', 'js/i18n.js',
   'js/modules/uebersicht.js', 'js/modules/kamera.js', 'js/modules/werkzeuge.js', 'js/modules/dateien.js',
   'js/modules/verlauf.js', 'js/modules/mehr.js', 'lang/de.json', 'lang/en.json', 'icons/logo.svg', 'icons/icon-192.png',

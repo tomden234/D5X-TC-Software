@@ -24,8 +24,8 @@ für den Dateimanager erlauben, antippen (Sideload, kein Play Store).
 - `AndroidManifest.xml`: Rechte `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `INTERNET`.
 - Kleines Benachrichtigungs-Symbol `ic_stat_dtc` (weiß, aus `icons/logo.svg` über *New → Image Asset → Notification Icons*).
 - App-Symbol aus `icons/icon-512.png` / `icon-maskable-512.png` (*Image Asset → Launcher Icons*).
-- `index.html` (in `www/`): Zeile `<script type="module" src="capacitor/native-bruecke.js"></script>` nach `js/app.js`
-  einfügen – oder vor `npm run www` in `handy-app/index.html` (in der PWA schadet sie nicht).
+- `index.html`: die Zeile für `capacitor/native-bruecke.js` setzt `npm run www` (Datei `www.js`) seit 10.12.2026 selbst ein.
+  `www.js` ersetzt den alten Einzeiler, der unter Windows den Ordner `capacitor/` in sich selbst kopieren wollte (**nicht getestet**, kein Node auf Hendriks PC).
 
 ## Erster Start am Handy
 Adresse des Druckers eingeben (z. B. `http://dtc.local` oder die IP des Mini-PCs), bei Bedarf Benutzer/Passwort.

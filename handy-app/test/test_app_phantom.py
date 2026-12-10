@@ -93,7 +93,8 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
     page.wait_for_selector("#zst.printing", timeout=30000)
     page.wait_for_function("parseInt(document.querySelector('#pz').textContent) >= 1", timeout=120000)
     assert "demo_app.gcode" in page.locator("#datei").inner_text()
-    assert "Noch" in page.locator("#rest").inner_text()
+    # Restzeit braucht Dauer > 0 oder die Schätzung aus der Datei: kurz warten statt sofort prüfen (wackelte bei genau 1 %)
+    page.wait_for_function("document.querySelector('#rest').textContent.includes('Noch')", timeout=20000)
     assert page.locator("#wz").inner_text().startswith("Werkzeug T")
     page.wait_for_timeout(1500)
     shot(page, "01_uebersicht_druck.png")
@@ -127,8 +128,8 @@ def test_kamera_livestream_und_umschalter(page, phantom):
 
 def test_werkzeuge_und_temperatur(page, phantom):
     page.click("nav.unten button[data-id=werkzeuge]")
-    page.wait_for_selector(".wz >> nth=7")
-    assert page.locator(".wz").count() == 8 and page.locator(".wz.an").count() == 1
+    page.wait_for_selector(".wz >> nth=9")
+    assert page.locator(".wz").count() == 10 and page.locator(".wz.an").count() == 1
     shot(page, "04_werkzeuge.png")
     page.click(".wz >> nth=5")
     page.fill("dialog input", "190")

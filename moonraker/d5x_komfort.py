@@ -165,9 +165,13 @@ def spool_messages(rows):
 
 def spool_to_head_args(head, spool):
     """Spoolman-Spule (JSON) -> Klipper-Argumente fuer D5X_HEAD_SET / D5X_FW_WEITER"""
+    # Aufgabe 15 (B1): Spoolman-Felder kommen von einem anderen Dienst im Netz. Nur sichere Zeichen
+    # durchlassen, sonst koennte ein Zeilenumbruch im Materialnamen einen zweiten G-Code-Befehl anhaengen.
     fil = spool.get('filament') or {}
-    mat = (fil.get('material') or '').strip().replace(' ', '_') or 'UNBEKANNT'
+    mat = re.sub(r'[^A-Za-z0-9_+.\-]', '', (fil.get('material') or '').strip().replace(' ', '_'))[:20] or 'UNBEKANNT'
     col = (fil.get('color_hex') or '').strip().lstrip('#')[:6].upper()
+    if not re.fullmatch(r'[0-9A-F]{6}', col):
+        col = ''
     out = 'SPOOL=%d MATERIAL=%s' % (int(spool['id']), mat)
     if col:
         out += ' COLOR=%s' % col

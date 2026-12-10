@@ -4,7 +4,7 @@
   "private": true,
   "description": "DTC Control - Android-Huelle (Capacitor) fuer die PWA von DTC (5X)",
   "scripts": {
-    "www": "node -e \"const fs=require('fs');fs.rmSync('www',{recursive:true,force:true});fs.cpSync('..',  'www',{recursive:true,filter:s=>!/[\\/](capacitor|test|deploy)([\\/]|$)/.test(s.slice(2))})\"",
+    "www": "node www.js",
     "sync": "npm run www && npx cap sync android",
     "apk": "npm run sync && cd android && gradlew assembleDebug"
   },

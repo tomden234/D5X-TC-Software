@@ -125,7 +125,7 @@ def test_print_start_flow(p):
 
 
 def test_print_end_keeps_motors_and_heaters_off(p):
-    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=0')
+    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1')   # 10 Docks: T0 = Stift
     p.gcode('PRINT_END')
     assert p.targets['extruder'] == 0 and p.targets['heater_bed'] == 0
     assert p.targets['heater_generic bed_zone2'] == 0

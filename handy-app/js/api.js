@@ -1,5 +1,6 @@
 // DTC Control – Moonraker-Anbindung (HTTP + WebSocket JSON-RPC). Nur Moonraker-Standard-API,
 // damit dieselbe App am Phantom-Drucker (Twin) und am echten Drucker läuft.
+import {t} from './i18n.js';
 const LS = 'dtc_control_verbindung';
 
 export function loadConn() {
@@ -42,7 +43,7 @@ export class Moonraker extends EventTarget {
     const r = await fetch(this.url('/access/login'), {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({username: user, password: pass, source: 'moonraker'})});
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((j.error && j.error.message) || 'Anmeldung fehlgeschlagen');
+    if (!r.ok) throw new Error((j.error && j.error.message) || t('fehler.anmeldung'));
     this.token = j.result.token; this.conn.refresh = j.result.refresh_token; this.conn.user = user;
     saveConn(this.conn);
   }
@@ -95,7 +96,7 @@ export class Moonraker extends EventTarget {
     };
     ws.onclose = () => {
       this.setOnline(false);
-      for (const w of this.wait.values()) w.rej(new Error('Verbindung getrennt'));
+      for (const w of this.wait.values()) w.rej(new Error(t('fehler.getrennt')));
       this.wait.clear();
       setTimeout(() => this.connect(), this.retry);
       this.retry = Math.min(this.retry * 2, 15000);
@@ -103,10 +104,10 @@ export class Moonraker extends EventTarget {
   }
   rpc(method, params) {
     return new Promise((res, rej) => {
-      if (!this.ws || this.ws.readyState !== 1) return rej(new Error('nicht verbunden'));
+      if (!this.ws || this.ws.readyState !== 1) return rej(new Error(t('fehler.nicht_verbunden')));
       const id = ++this.id; this.wait.set(id, {res, rej});
       this.ws.send(JSON.stringify({jsonrpc: '2.0', method, params: params || {}, id}));
-      setTimeout(() => { if (this.wait.has(id)) { this.wait.delete(id); rej(new Error('keine Antwort')); } }, 15000);
+      setTimeout(() => { if (this.wait.has(id)) { this.wait.delete(id); rej(new Error(t('fehler.keine_antwort'))); } }, 15000);
     });
   }
   setOnline(v) { if (this.online !== v) { this.online = v; this.emit('online', v); } }
@@ -140,7 +141,7 @@ export function pickObjects(list) {
     if (n in want) out[n] = want[n];
     else if (/^extruder\d?$/.test(n)) out[n] = ['temperature', 'target', 'power'];
     else if (/^heater_generic /.test(n) || /^temperature_sensor /.test(n)) out[n] = ['temperature', 'target'];
-    else if (/^output_pin (licht|light)/.test(n)) out[n] = ['value'];
+    else if (/^output_pin (licht|light)/.test(n)) out[n] = ['value'];          // auch licht_dock / licht_ring / licht_decke
   }
   return out;
 }

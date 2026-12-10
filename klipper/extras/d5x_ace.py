@@ -1,4 +1,4 @@
-# DTC (5X) - Anbindung von 2 x Anycubic ACE 2 Pro an 8 INDX-Werkzeuge (Kalico/Klipper)
+# DTC (5X) - Anbindung von 2 x Anycubic ACE 2 Pro an 10 Werkzeug-Docks T0..T9 (Kalico/Klipper)
 #
 # Abschnitt in printer.cfg: [d5x_ace]   (siehe klipper/d5x_ace.cfg)
 #
@@ -8,7 +8,10 @@
 #     "Host-Vokabular" (get_status, feed_filament, start_feed_assist ...).
 #   - Transport: echte Schnittstelle (pyserial, nicht blockierend) oder die
 #     virtuelle ACE aus d5x_ace_mock.py (backend: mock).
-#   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug T0..T7.
+#   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug (T1..T8).
+#     Aufgabe 5 (10 Docks): Werkzeuge ohne Fach ('-' in head_lanes) gibt es auch:
+#     T0 Stift (Duese 0) und T9 Reserve. Sie melden nie 'Fach leer'; nur der Kopfsensor
+#     (D5X_RUNOUT) wirkt. Anzahl Werkzeuge = Zahl der Eintraege in head_lanes.
 #   - Runout: Ersatzkopf (gleiches Material, gleiche Farbe, gleiche Duese)
 #     -> sofort wechseln und weiterdrucken; sonst Pause + Park (Makro
 #     D5X_PAUSE_PARK), nach 2 min Heizungen runter (Makro, delayed_gcode),
@@ -29,7 +32,10 @@ except ImportError:  # pytest ausserhalb des Klipper-Pakets
     from d5x_multiace import ace_protocol_v2 as PV2
     import d5x_ace_mock as MOCK
 
-N_HEADS = 8
+N_HEADS = 10          # Standard: 10 Docks (CAD v18); tatsaechlich = Eintraege in head_lanes
+DEFAULT_LANES = '-, 0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3, -'
+DEFAULT_NOZZLES = '0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0.5'
+STATE_VERSION = 2     # 2 = Kopfnummer = Dock T0..T9 (1 = alte Zaehlung 0..7 ohne Stift)
 ERROR_STATES = ('feed_error', 'rollback_error', 'assist_error',
                 'preload_error', 'stuck_error', 'tangled_error', 'motor_error')
 
@@ -117,15 +123,27 @@ def lane_events(prev, now):
 
 
 def parse_lane_map(text):
-    """'0:0, 0:1, ..., 1:3' -> [(unit, slot), ...]"""
+    """'-, 0:0, 0:1, ..., 1:3, -' -> [None, (unit, slot), ...]; '-' = Werkzeug ohne ACE-Fach"""
     out = []
     for part in text.replace('\n', ',').split(','):
         part = part.strip()
         if not part:
             continue
+        if part in ('-', 'none', 'kein'):
+            out.append(None)
+            continue
         u, s = part.split(':')
         out.append((int(u), int(s)))
     return out
+
+
+def migrate_heads(d, n):
+    """Zustandsdatei: alte Fassung (8 Koepfe, Kopf 0 = 1,0-Duese) -> Dock-Zaehlung T0..T9.
+    Alt Kopf i war Fach i -> neu Werkzeug i + 1 (T0 Stift und T9 Reserve bleiben leer)."""
+    heads = list(d.get('heads', []))
+    if d.get('version', 1) < 2 and len(heads) == 8 and n == 10:
+        heads = [None] + heads + [None]
+    return heads[:n]
 
 
 # ====================================================================
@@ -143,6 +161,7 @@ class Ace2Link(object):
         self.pending = {}           # seq -> method
         self.last_reply = None
         self.errors = []            # Antworten mit code != 0
+        self.rx_frames = 0          # Aufgabe 5: empfangene Rahmen (Zeitueberschreitung erkennen)
 
     def request(self, method, params=None):
         self.seq = (self.seq + 1) & 0xFFFF or 1
@@ -156,6 +175,7 @@ class Ace2Link(object):
         if n:
             self.buf.extend(self.t.read(n))
         for r in self.codec.decode_frames(self.buf):
+            self.rx_frames += 1
             method = self.pending.pop(r.get('id'), None)
             self.last_reply = r
             if method == 'get_status' and r.get('code', 0) == 0:
@@ -215,18 +235,27 @@ class D5xAce(object):
         self.gcode = self.printer.lookup_object('gcode')
         self.backend = config.getchoice('backend', {'mock': 'mock', 'ace2': 'ace2'}, 'mock')
         self.units = config.getint('units', 2, minval=1, maxval=4)
-        self.lanes = parse_lane_map(config.get(
-            'head_lanes', '0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3'))
-        if len(self.lanes) != N_HEADS:
-            raise config.error('head_lanes braucht genau 8 Eintraege')
-        nozzles = [float(x) for x in config.get(
-            'head_nozzles', '1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25').split(',')]
-        if len(nozzles) != N_HEADS:
-            raise config.error('head_nozzles braucht genau 8 Werte')
+        self.lanes = parse_lane_map(config.get('head_lanes', DEFAULT_LANES))
+        self.n = len(self.lanes)
+        if not 1 <= self.n <= 16:
+            raise config.error('head_lanes: 1 bis 16 Eintraege')
+        belegt = [l for l in self.lanes if l is not None]
+        if len(set(belegt)) != len(belegt):
+            raise config.error('head_lanes: ein ACE-Fach ist zwei Werkzeugen zugeordnet')
+        nozzles = [float(x) for x in config.get('head_nozzles', DEFAULT_NOZZLES).split(',')]
+        if len(nozzles) != self.n:
+            raise config.error('head_nozzles braucht genau %d Werte (wie head_lanes)' % self.n)
         self.serials = [s.strip() for s in config.get('serials', '').split(',') if s.strip()]
+        if self.backend != 'mock' and self.units > 1 and len(self.serials) < self.units:
+            # Aufgabe 15 (B5): ohne feste Pfade entscheidet die USB-Buchse, welche ACE "1" ist.
+            # Steckt man um, bekommen T1-T4 die Spulen von T5-T8.
+            logging.warning('d5x_ace: serials fehlt - Reihenfolge der ACE haengt von den USB-Buchsen ab')
         self.spare_enable = config.getboolean('spare_enable', True)
         self.runout_extra_mm = config.getfloat('runout_extra_mm', 0.0, minval=0.0)
         self.poll_interval = config.getfloat('poll_interval', 0.5, above=0.05)
+        # Aufgabe 5 (VM-Test): antwortet eine ACE so lange nicht (USB da, Geraet haengt), gilt sie als getrennt.
+        # Vorher blieb sie "verbunden" mit altem Zustand, und offene Anfragen sammelten sich an. 0 = aus.
+        self.reply_timeout = config.getfloat('reply_timeout', 3.0, minval=0.0)
         self.assist_speed = config.getint('assist_speed', 50, minval=1)
         self.feed_speed = config.getint('feed_speed', 50, minval=1)
         self.park_retract_mm = config.getfloat('park_retract_mm', 0.0, minval=0.0)
@@ -237,16 +266,16 @@ class D5xAce(object):
             'state_file', '~/printer_data/config/d5x_heads.json'))
         # Zustand
         self.heads = [dict(material='', color='', nozzle=nozzles[i], spool_id=None,
-                           enabled=True, spare='auto') for i in range(N_HEADS)]
+                           enabled=True, spare='auto') for i in range(self.n)]
         self.explicit_spares = {}       # Kopf -> [Ersatzkoepfe]
-        for i in range(N_HEADS):
+        for i in range(self.n):
             v = config.get('spare_T%d' % i, '')
             if v.strip():
                 self.explicit_spares[i] = [int(x.strip().lstrip('Tt')) for x in v.split(',') if x.strip()]
         self._load_state()
-        self.remap = list(range(N_HEADS))
-        self.runout = [False] * N_HEADS
-        self.lane_now = [None] * N_HEADS
+        self.remap = list(range(self.n))
+        self.runout = [False] * self.n
+        self.lane_now = [None] * self.n
         self.active_head = -1
         self.active_logical = -1
         self.pending_tool = -1
@@ -256,6 +285,8 @@ class D5xAce(object):
         self.links = []
         self.mock_devices = []
         self.connected = [False] * self.units
+        self.last_rx = [None] * self.units  # Zeit der letzten Antwort je Einheit
+        self.last_rx_count = [0] * self.units
         self.timer = None
         self.printer.register_event_handler('klippy:ready', self._ready)
         for name, fn, desc in (
@@ -281,7 +312,9 @@ class D5xAce(object):
         try:
             with open(self.state_file) as f:
                 d = json.load(f)
-            for i, h in enumerate(d.get('heads', [])[:N_HEADS]):
+            for i, h in enumerate(migrate_heads(d, self.n)):
+                if not h:
+                    continue
                 self.heads[i].update({k: h[k] for k in ('material', 'color', 'nozzle', 'spool_id', 'enabled', 'spare') if k in h})
         except (IOError, OSError, ValueError):
             pass
@@ -290,7 +323,7 @@ class D5xAce(object):
         try:
             tmp = self.state_file + '.tmp'
             with open(tmp, 'w') as f:
-                json.dump({'heads': self.heads}, f, indent=1)
+                json.dump({'version': STATE_VERSION, 'heads': self.heads}, f, indent=1)
             os.replace(tmp, self.state_file)
         except (IOError, OSError):
             logging.exception('d5x_ace: Zustand nicht gespeichert')
@@ -326,7 +359,7 @@ class D5xAce(object):
             self.links.append(link)
 
     def _poll(self, eventtime):
-        now_lanes = [None] * N_HEADS
+        now_lanes = [None] * self.n
         self._mock_consume(eventtime)
         for u, link in enumerate(self.links):
             if link is None:
@@ -334,30 +367,71 @@ class D5xAce(object):
                 continue
             try:
                 link.poll()
+                if link.rx_frames != self.last_rx_count[u] or self.last_rx[u] is None:
+                    self.last_rx_count[u] = link.rx_frames
+                    self.last_rx[u] = eventtime
+                elif self.reply_timeout and eventtime - self.last_rx[u] > self.reply_timeout:
+                    raise IOError('keine Antwort seit %.1f s' % (eventtime - self.last_rx[u]))
                 link.get_status()
                 self.connected[u] = link.status is not None
             except (IOError, OSError):
                 logging.exception('d5x_ace: Verbindung %d verloren', u)
+                try:
+                    link.t.close()
+                except Exception:
+                    pass
                 self.links[u] = None
                 self.connected[u] = False
+                self.last_rx[u] = None
                 self._unit_lost(u)
-        for h, (u, s) in enumerate(self.lanes):
+        for h, lane in enumerate(self.lanes):
+            if lane is None:
+                continue                      # T0 Stift / T9 Reserve: kein ACE-Fach
+            u, s = lane
             link = self.links[u] if u < len(self.links) else None
             now_lanes[h] = link.slot(s) if link is not None else None
         prev = self.lane_now
         self.lane_now = now_lanes
-        if all(p is not None for p in prev):
-            for ev in lane_events(prev, now_lanes):
-                self._on_event(ev)
+        # lane_events ueberspringt Faecher ohne Wert (erste Abfrage, ACE getrennt). Vorher wurde
+        # nur ausgewertet, wenn ALLE Faecher einen Wert hatten: war eine ACE getrennt, blieb
+        # "Fach leer" der anderen unbemerkt (mit Werkzeugen ohne Fach waere es nie ausgewertet worden).
+        for ev in lane_events(prev, now_lanes):
+            self._on_event(ev)
         self._check_extra()
-        if not any(self.connected) and self.backend != 'mock':
-            # alle 5 s neu verbinden
+        if not all(self.connected[:self.units]) and self.backend != 'mock':
+            # alle 5 s neu verbinden. Aufgabe 15 (B4): je Einheit - vorher nur, wenn ALLE weg
+            # waren; eine einzelne ACE blieb nach einem USB-Aussetzer bis zum Neustart getrennt.
             if int(eventtime) % 5 == 0:
-                self._connect()
+                self._reconnect_missing()
         return eventtime + self.poll_interval
 
+    def _reconnect_missing(self):
+        found = None
+        while len(self.links) < self.units:
+            self.links.append(None)
+        for u in range(self.units):
+            if self.links[u] is not None:
+                continue
+            path = self.serials[u] if u < len(self.serials) else None
+            if path is None:
+                if found is None:
+                    found = PV2.AceProtocolV2.discover()
+                # ohne feste Pfade nur, wenn die Zuordnung eindeutig ist (alle Einheiten gefunden)
+                path = found[u] if len(found) == self.units else None
+            if path is None:
+                continue
+            try:
+                link = Ace2Link(open_serial(path), 'ace%d' % u)
+                link.request('get_info')
+            except Exception as e:
+                logging.warning('d5x_ace: ACE %d (%s) noch nicht erreichbar: %s', u + 1, path, e)
+                continue
+            self.links[u] = link
+            logging.info('d5x_ace: ACE %d wieder verbunden (%s)', u + 1, path)
+
     def _unit_lost(self, u):
-        if self._printing() and self.active_head >= 0 and self.lanes[self.active_head][0] == u:
+        lane = self.lanes[self.active_head] if self.active_head >= 0 else None
+        if self._printing() and lane is not None and lane[0] == u:
             self._pause('ace_offline', self.active_head,
                         'ACE %d antwortet nicht (USB/Strom pruefen)' % (u + 1))
 
@@ -385,8 +459,9 @@ class D5xAce(object):
         e = self._e_pos()
         if e is None:
             return
-        if self.last_e is not None and self.active_head >= 0 and e > self.last_e:
-            u, s = self.lanes[self.active_head]
+        lane = self.lanes[self.active_head] if self.active_head >= 0 else None
+        if self.last_e is not None and lane is not None and e > self.last_e:
+            u, s = lane
             self.mock_devices[u].consume(s, e - self.last_e)
         self.last_e = e
 
@@ -428,9 +503,13 @@ class D5xAce(object):
     def _spare_for(self, h):
         if not self.spare_enable:
             return None
-        blocked = [i for i in range(N_HEADS) if self.runout[i]]
-        return find_spare(h, self.heads, self.empty_list(), blocked,
-                          self.explicit_spares.get(h))
+        explicit = self.explicit_spares.get(h)
+        # Aufgabe 5: kein Ersatz auf einer getrennten ACE (Fachzustand unbekannt; vorher galt "unbekannt"
+        # als "nicht leer"). Werkzeuge ohne Fach (T9 Reserve) nur, wenn sie fest eingetragen sind (spare_Tn).
+        blocked = [i for i in range(self.n) if self.runout[i]
+                   or (self.lanes[i] is not None and self.lane_now[i] is None)
+                   or (self.lanes[i] is None and not (explicit and i in explicit))]
+        return find_spare(h, self.heads, self.empty_list(), blocked, explicit)
 
     def _handle_runout(self, h):
         spare = self._spare_for(h)
@@ -472,6 +551,8 @@ class D5xAce(object):
 
     # ------------------------------------------------ G-Code-Befehle
     def _link_for(self, h):
+        if self.lanes[h] is None:
+            raise self.gcode.error('T%d hat kein ACE-Fach' % h)
         u, s = self.lanes[h]
         link = self.links[u] if u < len(self.links) else None
         if link is None:
@@ -479,19 +560,24 @@ class D5xAce(object):
         return link, s
 
     def _head(self, gcmd, name='HEAD'):
-        return gcmd.get_int(name, minval=0, maxval=N_HEADS - 1)
+        return gcmd.get_int(name, minval=0, maxval=self.n - 1)
 
     def cmd_SELECT(self, gcmd):
         h = self._head(gcmd)
-        l = gcmd.get_int('LOGICAL', h, minval=0, maxval=N_HEADS - 1)
-        if self.active_head >= 0 and self.active_head != h:
+        l = gcmd.get_int('LOGICAL', h, minval=0, maxval=self.n - 1)
+        if self.active_head >= 0 and self.active_head != h and self.lanes[self.active_head] is not None:
             try:
                 link, s = self._link_for(self.active_head)
                 link.assist_off(s)
-            except self.gcode.error:
-                pass
+            except self.gcode.error as e:
+                # Aufgabe 15 (B6): nicht still schlucken - die Foerderhilfe des alten Kopfs
+                # koennte weiterlaufen und Filament in den geparkten Kopf schieben.
+                logging.warning('d5x_ace: Foerderhilfe T%d nicht abgeschaltet: %s', self.active_head, e)
+                self.gcode.respond_info('ACE: Foerderhilfe T%d nicht abgeschaltet (%s)' % (self.active_head, e))
         self.active_head, self.active_logical = h, l
         self.last_e = self._e_pos()
+        if self.lanes[h] is None:
+            return                            # Stift/Reserve: keine Foerderhilfe
         if self.lane_now[h] is not None and not self.lane_now[h]['present']:
             gcmd.respond_info('D5X ACE: T%d hat kein Filament am ACE-Sensor' % h)
             return
@@ -500,6 +586,10 @@ class D5xAce(object):
 
     def cmd_PARK(self, gcmd):
         h = self._head(gcmd)
+        if self.lanes[h] is None:
+            if h == self.active_head:
+                self.active_head = -1
+            return
         link, s = self._link_for(h)
         link.assist_off(s)
         mm = gcmd.get_float('RETRACT', self.park_retract_mm, minval=0.0)
@@ -520,14 +610,14 @@ class D5xAce(object):
 
     def cmd_REMAP(self, gcmd):
         if gcmd.get_int('RESET', 0):
-            self.remap = list(range(N_HEADS))
+            self.remap = list(range(self.n))
         else:
-            t = gcmd.get_int('T', minval=0, maxval=N_HEADS - 1)
+            t = gcmd.get_int('T', minval=0, maxval=self.n - 1)
             self.remap[t] = self._head(gcmd)
         gcmd.respond_info('D5X ACE: Zuordnung ' + ' '.join('T%d->T%d' % (l, p) for l, p in enumerate(self.remap)))
 
     def cmd_PRINT_START(self, gcmd):
-        self.remap = list(range(N_HEADS))
+        self.remap = list(range(self.n))
         self.runout = [bool(x) for x in self.empty_list()]
         self.pending_tool = -1
         self.alert = None
@@ -537,7 +627,7 @@ class D5xAce(object):
         if gcmd.get_int('CLEAR', 0):
             self.pending_tool = -1
         else:
-            self.pending_tool = gcmd.get_int('T', minval=0, maxval=N_HEADS - 1)
+            self.pending_tool = gcmd.get_int('T', minval=0, maxval=self.n - 1)
 
     def cmd_ALERT_CLEAR(self, gcmd):
         self.alert = None
@@ -550,7 +640,7 @@ class D5xAce(object):
             if v is not None:
                 d[key] = norm_color(v) if key == 'color' else v.strip()
         if gcmd.get('NOZZLE', None) is not None:
-            d['nozzle'] = gcmd.get_float('NOZZLE', above=0.0)
+            d['nozzle'] = gcmd.get_float('NOZZLE', minval=0.0)   # 0 = Stift
         if gcmd.get('SPOOL', None) is not None:
             d['spool_id'] = gcmd.get_int('SPOOL', minval=0) or None
         if gcmd.get('ENABLED', None) is not None:
@@ -587,6 +677,8 @@ class D5xAce(object):
         if self.backend != 'mock':
             raise gcmd.error('D5X_ACE_MOCK nur mit backend: mock')
         h = self._head(gcmd)
+        if self.lanes[h] is None:
+            raise gcmd.error('T%d hat kein ACE-Fach' % h)
         u, s = self.lanes[h]
         dev = self.mock_devices[u]
         if gcmd.get('REMAIN', None) is not None:
@@ -599,12 +691,12 @@ class D5xAce(object):
 
     def cmd_STATUS(self, gcmd):
         lines = ['D5X ACE (%s): verbunden %s' % (self.backend, self.connected)]
-        for h in range(N_HEADS):
-            u, s = self.lanes[h]
+        for h in range(self.n):
             ln = self.lane_now[h]
             d = self.heads[h]
-            lines.append('T%d  ACE%d/Fach%d  %s  %s %s D%.2f  Ersatz:%s  ->T%d%s' % (
-                h, u + 1, s + 1, ('leer' if ln and not ln['present'] else (ln['state'] if ln else '?')),
+            wo = 'ACE%d/Fach%d' % (self.lanes[h][0] + 1, self.lanes[h][1] + 1) if self.lanes[h] else 'ohne ACE  '
+            lines.append('T%d  %s  %s  %s %s D%.2f  Ersatz:%s  ->T%d%s' % (
+                h, wo, ('leer' if ln and not ln['present'] else (ln['state'] if ln else ('-' if self.lanes[h] is None else '?'))),
                 d['material'] or '-', d['color'] or '-', d['nozzle'], d['spare'], self.remap[h],
                 '  AKTIV' if h == self.active_head else ''))
         if self.alert:
@@ -620,7 +712,9 @@ class D5xAce(object):
             'remap': list(self.remap),
             'empty': self.empty_list(),
             'runout': list(self.runout),
-            'lane_state': [l['state'] if l else 'unknown' for l in self.lane_now],
+            'lane_state': [l['state'] if l else ('none' if self.lanes[i] is None else 'unknown')
+                           for i, l in enumerate(self.lane_now)],
+            'lanes': [list(l) if l else None for l in self.lanes],
             'heads': [dict(h) for h in self.heads],
             'pending_tool': self.pending_tool,
             'alert': dict(self.alert) if self.alert else {},

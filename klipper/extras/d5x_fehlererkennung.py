@@ -12,10 +12,46 @@
 # Kamera allein gelten strengere Werte (threshold/votes/window) als fuer die
 # Einigkeit von zwei Kameras (*_2cam), siehe fehlererkennung/BERICHT_2.4.md.
 #
+# Aufgabe 6 (JETZT2): Totzeit und Ausblendzonen gegen Fehlalarme.
+#   Totzeit: nach Werkzeugwechsel, Wischen/Spuelen, Duesen-XY-Pruefung und Fortsetzen
+#   sieht das Bild fuer kurze Zeit "falsch" aus (Kopf faehrt zur Dockreihe, Spuelstrang
+#   faellt). Bewertungen in dieser Zeit werden verworfen (D5X_ERROR_DEADTIME, von den
+#   Makros aufgerufen). Ausblendzonen: Bildbereiche je Kamera (Dock, Station, geparkter
+#   Kopf), die die Bewertung (Moonraker-Komponente d5x_fehler) vor dem Modell schwaerzt;
+#   hier nur geprueft und ueber get_status bereitgestellt.
+#
 # Copyright (C) 2026  DTC (5X) - GPL-3.0 wie Klipper/Kalico
 import collections
+import logging
+import re
 
 MODES = ('off', 'warn', 'pause_2cam', 'pause_1cam')
+
+
+def clean_class(text):
+    """Klassenname nur aus a-z, 0-9, _ (Aufgabe 15, B2): ein Anfuehrungszeichen im Namen
+    braeche sonst MSG="..." im Melde-Makro."""
+    c = re.sub(r'[^a-z0-9_]', '', str(text or '').lower())[:24]
+    return c or 'fehler'
+
+
+def parse_masks(text):
+    """'x0,y0,x1,y1; x0,y0,x1,y1' (Anteile 0..1 der Bildbreite/-hoehe) -> Liste von Rechtecken."""
+    out = []
+    for part in (text or '').split(';'):
+        part = part.strip()
+        if not part:
+            continue
+        v = [float(x) for x in part.split(',')]
+        if len(v) != 4 or not all(0.0 <= x <= 1.0 for x in v) or v[0] >= v[2] or v[1] >= v[3]:
+            raise ValueError('Ausblendzone %r: vier Werte 0..1, x0<x1, y0<y1' % part)
+        out.append(tuple(v))
+    return out
+
+
+def masked_share(masks):
+    """Anteil der Bildflaeche, der ausgeblendet wird (Ueberlappungen nur grob: Summe, hoechstens 1)."""
+    return min(1.0, sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in masks))
 
 
 def cam_alarm(scores, threshold, k, n):
@@ -59,6 +95,19 @@ class D5xFehlererkennung:
         self.offline_s = config.getfloat('offline_s', 30.0, above=0.0)
         self.start_delay_s = config.getfloat('start_delay_s', 120.0, minval=0.0)
         self.cooldown_s = config.getfloat('cooldown_s', 300.0, minval=0.0)
+        self.deadtime_s = config.getfloat('deadtime_s', 45.0, minval=0.0)
+        self.deadtime_resume_s = config.getfloat('deadtime_resume_s', 60.0, minval=0.0)
+        self.masks = {}
+        for c in self.cameras:
+            try:
+                self.masks[c] = parse_masks(config.get('mask_' + c.lower(), ''))
+            except ValueError as e:
+                raise config.error('mask_%s: %s' % (c.lower(), e))
+            if masked_share(self.masks[c]) > 0.5:
+                raise config.error('mask_%s blendet mehr als die Haelfte des Bildes aus' % c.lower())
+        self.dead_until = 0.0
+        self.dead_reason = ''
+        self.ignored = 0
         self.pause_macro = config.get('pause_macro', 'PAUSE REASON=fehlererkennung')
         self.notify_macro = config.get('notify_macro', '_D5X_NOTIFY')
         self.scores = {c: collections.deque(maxlen=max(self.n, self.n2)) for c in self.cameras}
@@ -75,7 +124,8 @@ class D5xFehlererkennung:
                 ('D5X_ERROR_DETECT_STOP', self.cmd_STOP, 'Fehlererkennung ausschalten'),
                 ('D5X_ERROR_DETECT_MODE', self.cmd_MODE, 'MODE=off|warn|pause_2cam|pause_1cam'),
                 ('D5X_ERROR_DETECT_STATUS', self.cmd_STATUS, 'Zustand der Fehlererkennung'),
-                ('D5X_ERROR_ACK', self.cmd_ACK, 'Meldung quittieren, Fenster leeren')):
+                ('D5X_ERROR_ACK', self.cmd_ACK, 'Meldung quittieren, Fenster leeren'),
+                ('D5X_ERROR_DEADTIME', self.cmd_DEADTIME, 'Bewertungen kurz verwerfen: S=Sekunden REASON=wechsel|wischen|xy|fortsetzen')):
             self.gcode.register_command(name, fn, desc=desc)
 
     # ------------------------------------------------------------ Logik
@@ -100,6 +150,8 @@ class D5xFehlererkennung:
     def evaluate(self, now):
         if not self.active or self.started is None or now - self.started < self.start_delay_s:
             return None
+        if now < self.dead_until:
+            return None
         if not self._printing():
             return None
         act = decide(self.mode, self._alarms(), self._online(now), self._alarms2())
@@ -117,12 +169,20 @@ class D5xFehlererkennung:
         top = cls.most_common(1)[0][0] if cls else 'fehler'
         self.events.append({'t': now, 'action': act, 'cams': cams, 'class': top})
         msg = 'Fehlererkennung: %s (%s)' % (top, '+'.join(cams))
+        # Aufgabe 15 (B3): erst pausieren, dann melden. Fehlt das Melde-Makro oder scheitert es,
+        # darf das die Pause nicht verhindern.
         if act == 'pause':
-            self.gcode.run_script_from_command('%s LEVEL=error MSG="%s - Pause"' % (self.notify_macro, msg))
             self.gcode.run_script_from_command(self.pause_macro)
-        else:
-            self.gcode.run_script_from_command('%s LEVEL=warn MSG="%s - bitte pruefen"' % (self.notify_macro, msg))
+        self._notify('error' if act == 'pause' else 'warn',
+                     '%s - %s' % (msg, 'Pause' if act == 'pause' else 'bitte pruefen'))
         return act
+
+    def _notify(self, level, msg):
+        try:
+            self.gcode.run_script_from_command('%s LEVEL=%s MSG="%s"' % (self.notify_macro, level, msg))
+        except Exception as e:                                  # Meldung ist zweitrangig
+            logging.warning('d5x_fehlererkennung: Meldung fehlgeschlagen (%s): %s', e, msg)
+            self.gcode.respond_info('Fehlererkennung: %s' % msg)
 
     # ------------------------------------------------------------ Befehle
     def cmd_SCORE(self, gcmd):
@@ -130,9 +190,12 @@ class D5xFehlererkennung:
         if cam not in self.scores:
             raise gcmd.error('Unbekannte Kamera %s (cameras: %s)' % (cam, ', '.join(self.cameras)))
         score = gcmd.get_float('SCORE', minval=0.0, maxval=1.0)
-        cls = gcmd.get('CLASS', 'fehler').lower()
+        cls = clean_class(gcmd.get('CLASS', 'fehler'))
         now = self._now()
         self.last_seen[cam] = now
+        if now < self.dead_until:          # Totzeit: Kamera gilt als online, das Bild zaehlt nicht
+            self.ignored += 1
+            return
         self.scores[cam].append(score)
         if score >= min(self.threshold, self.threshold2):
             self.classes[cam][cls] += 1
@@ -149,6 +212,16 @@ class D5xFehlererkennung:
         self.last_action = self.last_action_time = None
         self._clear()
         gcmd.respond_info('Fehlererkennung an (%s, Start nach %.0f s)' % (self.mode, self.start_delay_s))
+
+    def cmd_DEADTIME(self, gcmd):
+        reason = gcmd.get('REASON', 'wechsel').lower()
+        default = self.deadtime_resume_s if reason == 'fortsetzen' else self.deadtime_s
+        s = gcmd.get_float('S', default, minval=0.0, maxval=600.0)
+        self.dead_until = max(self.dead_until, self._now() + s)
+        self.dead_reason = reason
+        # Fenster leeren: Bilder kurz vor dem Ereignis (Kopf faehrt schon los) sollen nach der Totzeit nicht mitzaehlen
+        for c in self.cameras:
+            self.scores[c].clear()
 
     def cmd_STOP(self, gcmd):
         self.active = False
@@ -178,7 +251,9 @@ class D5xFehlererkennung:
         on, al = self._online(eventtime), self._alarms()
         return {'mode': self.mode, 'active': self.active, 'online': on, 'alarm': al,
                 'last_action': self.last_action or '', 'events': len(self.events),
-                'threshold': self.threshold, 'votes': self.k, 'window': self.n}
+                'threshold': self.threshold, 'votes': self.k, 'window': self.n,
+                'deadtime': max(0.0, self.dead_until - eventtime), 'deadtime_reason': self.dead_reason,
+                'ignored': self.ignored, 'masks': {c: [list(m) for m in v] for c, v in self.masks.items()}}
 
 
 def load_config(config):

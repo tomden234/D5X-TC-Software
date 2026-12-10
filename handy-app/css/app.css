@@ -1,18 +1,19 @@
 /* DTC Control – Petrol/Orange wie der Slicer (Design D2 V3 "Luftig"), Layout "Bambu-Karte". */
 :root {
-  --petrol: #0A7A80; --petrol-2: #3BB2B0; --petrol-3: #5CC6C3; --orange: #F08C3A; --orange-2: #DE6A14; --rot: #D64545;
+  --petrol: #0A7A80; --petrol-2: #3BB2B0; --petrol-3: #5CC6C3; --orange: #F08C3A; --orange-2: #DE6A14; --rot: #C53030;
+  --auf-petrol: #FFFFFF;   /* Schrift auf Petrol: hell 5,3:1; dunkel (Petrol #3BB2B0) dunkle Schrift 7,9:1 statt weiß 2,6:1 */
   --bg: #F4F7F7; --karte: #FFFFFF; --linie: #DCE4E4; --text: #1D2223; --leise: #5E6B6A; --balken: #E3EBEB;
   --schatten: 0 2px 10px rgba(10, 60, 64, .08); --r: 18px;
   color-scheme: light;
 }
 :root[data-theme="dunkel"] {
   --bg: #121718; --karte: #1D2223; --linie: #2C3536; --text: #E9EFEF; --leise: #9DA8A6; --balken: #2C3536;
-  --schatten: 0 2px 12px rgba(0, 0, 0, .35); --petrol: #3BB2B0; color-scheme: dark;
+  --schatten: 0 2px 12px rgba(0, 0, 0, .35); --petrol: #3BB2B0; --auf-petrol: #0B1F20; color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="hell"]) {
     --bg: #121718; --karte: #1D2223; --linie: #2C3536; --text: #E9EFEF; --leise: #9DA8A6; --balken: #2C3536;
-    --schatten: 0 2px 12px rgba(0, 0, 0, .35); --petrol: #3BB2B0; color-scheme: dark;
+    --schatten: 0 2px 12px rgba(0, 0, 0, .35); --petrol: #3BB2B0; --auf-petrol: #0B1F20; color-scheme: dark;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -38,8 +39,17 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .kam .voll { position: absolute; right: 8px; bottom: 8px; background: #0008; color: #fff; border-radius: 10px; padding: 4px 10px; font-size: 13px; }
 .kam .leer { position: absolute; inset: 0; display: grid; place-items: center; color: #9DA8A6; font-size: 14px; }
 .kamwahl { display: flex; gap: 8px; margin-top: 10px; }
-.kamwahl button { flex: 1; padding: 10px 0; border-radius: 12px; background: var(--balken); font-weight: 600; }
-.kamwahl button.an { background: var(--petrol); color: #fff; }
+.kamwahl button { flex: 1; padding: 10px 0; min-height: 44px; border-radius: 12px; background: var(--balken); font-weight: 600; }
+.kamwahl button.aus { box-shadow: inset 0 0 0 2px var(--orange); }
+.kamwahl button.aus::after { content: " ⚠"; color: var(--orange-2); }
+.kam.offline .leer { color: #F6C343; font-weight: 600; text-align: center; padding: 0 16px; }
+.kam.offline img { visibility: hidden; }          /* kein Symbol "Bild kaputt" */
+.kam.offline .tag::before { color: #F6C343; }
+.anzahl { margin: 0 0 4px; font-size: 13px; color: var(--leise); }
+.wz.stift { background: transparent; box-shadow: inset 0 0 0 2px var(--linie); }
+/* Aufgabe 1: Tippflächen mindestens 44 x 44 px (WCAG 2.5.5 / Material 48 dp) */
+.kam .voll, .wahl button, .liste button, .vollbild button { min-height: 44px; min-width: 44px; }
+.kamwahl button.an { background: var(--petrol); color: var(--auf-petrol); }
 .datei { color: var(--leise); font-size: 14px; margin: 12px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fort { display: flex; align-items: flex-end; gap: 14px; }
 .fort .pz { font-size: 44px; font-weight: 750; line-height: 1; }
@@ -59,8 +69,8 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .farbe { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--linie); flex: none; }
 .daumen { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; gap: 10px; padding: 10px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
 .daumen button, .knopf { flex: 1; min-height: 54px; border-radius: 16px; font-weight: 700; font-size: 17px; }
-.k-or { background: var(--orange); color: #fff; }
-.k-pe { background: var(--petrol); color: #fff; }
+.k-or { background: var(--orange); color: #1D2223; }          /* weiß auf Orange: Kontrast 2,4 (Aufgabe 1) */
+.k-pe { background: var(--petrol); color: var(--auf-petrol); }
 .k-rot { background: var(--rot); color: #fff; }
 .k-grau { background: var(--balken); }
 button:disabled { opacity: .45; }
@@ -90,7 +100,7 @@ nav.unten button.an { color: var(--petrol); font-weight: 650; }
 .feld input, .feld select { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--linie); background: var(--bg); color: var(--text); font: inherit; }
 .wahl { display: flex; gap: 8px; flex-wrap: wrap; }
 .wahl button { padding: 10px 14px; border-radius: 12px; background: var(--balken); }
-.wahl button.an { background: var(--petrol); color: #fff; }
+.wahl button.an { background: var(--petrol); color: var(--auf-petrol); }
 dialog { border: 0; border-radius: 20px; padding: 18px; max-width: 420px; width: calc(100% - 32px); background: var(--karte); color: var(--text); box-shadow: 0 10px 40px #0006; }
 dialog::backdrop { background: #0008; }
 dialog p { margin: 0 0 14px; font-size: 16px; }

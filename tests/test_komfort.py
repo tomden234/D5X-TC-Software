@@ -25,18 +25,19 @@ def prompts(p):
 
 def test_guided_change_happy_path(p):
     fw = p.objects['d5x_filament_wechsel']
-    dev = p.objects['d5x_ace'].mock_devices[0]
+    u, fach = p.objects['d5x_ace'].lanes[2]          # 10 Docks: T2 = ACE 1 Fach 2
+    dev = p.objects['d5x_ace'].mock_devices[u]
     p.gcode('D5X_FILAMENT_WECHSEL HEAD=2 TEMP=240')
     assert fw.state == 'SPULE'
     assert p.objects['d5x_ace'].active_head == 2 and p.targets['extruder'] == 240
     assert any(l.startswith('D5X_ACE_RETRACT HEAD=2 LENGTH=1000') for l in p.log)
     assert any('action:prompt_button Fertig|D5X_FW_WEITER' in r for r in prompts(p))
     p.reactor.advance(21.0)                   # Rueckzug 1000 mm mit 50 mm/s
-    dev.set_remaining(2, 0.0)                 # Spule raus, noch keine neue drin
+    dev.set_remaining(fach, 0.0)                 # Spule raus, noch keine neue drin
     p.reactor.advance(1.0)
     p.gcode('D5X_FW_WEITER')
     assert fw.state == 'SPULE'                # Sensor sieht nichts -> bleibt stehen
-    dev.refill(2)
+    dev.refill(fach)
     p.reactor.advance(1.0)
     p.gcode('D5X_FW_WEITER')
     assert fw.state == 'TEST'
@@ -92,3 +93,11 @@ def test_vorheizen(p):
     assert p.targets['heater_bed'] == 70 and p.targets['extruder'] == 150 and p.targets['heater_generic chamber'] == 45
     p.gcode('D5X_VORHEIZEN FILE=teil.gcode AT=06:30')
     assert p.remote_calls[-1] == ('d5x_preheat', {'filename': 'teil.gcode', 'at': '06:30'})
+
+
+def test_stift_und_reserve_ohne_fach_abgelehnt(p):
+    """Aufgabe 5 (10 Docks): T0 Stift und T9 Reserve haben kein ACE-Fach."""
+    for h in (0, 9):
+        with pytest.raises(Exception, match='kein ACE-Fach'):
+            p.gcode('D5X_FILAMENT_WECHSEL HEAD=%d TEMP=230' % h)
+    assert p.objects['d5x_filament_wechsel'].state == 'BEREIT'

@@ -56,11 +56,11 @@ def test_start_delay_and_warn_mode(p):
     fe = p.objects['d5x_fehlererkennung']
     assert fe.mode == 'warn'
     p.gcode('D5X_ERROR_DETECT_START')
-    feed(p, 'K1', [0.95] * 12)                       # innerhalb der ersten 120 s -> nichts
+    feed(p, 'K1', [0.95] * (fe.k - 2))               # innerhalb der ersten 120 s -> nichts
     assert fe.events == []
     p.reactor.advance(130)
-    feed(p, 'K1', [0.95] * 5)
-    assert fe.events == []                           # 12 + 5 = 17 von 24 reicht nicht (18 noetig)
+    feed(p, 'K1', [0.95])
+    assert fe.events == []                           # k - 1 von n reicht nicht (Bilder der Startzeit zaehlen mit)
     feed(p, 'K1', [0.95])
     assert fe.events and fe.events[-1]['action'] == 'warn'
     assert not p.is_paused
@@ -88,7 +88,7 @@ def test_pause_1cam_and_ack(p):
     p.gcode('D5X_ERROR_DETECT_MODE MODE=pause_1cam')
     p.gcode('D5X_ERROR_DETECT_START')
     p.reactor.advance(130)
-    feed(p, 'K2', [0.9] * 18)
+    feed(p, 'K2', [0.9] * fe.k)
     assert p.is_paused
     p.gcode('D5X_ERROR_ACK')
     assert fe.get_status(p.reactor.t)['alarm'] == {'K1': False, 'K2': False}
@@ -106,6 +106,27 @@ def test_not_printing_no_action(p):
     p.reactor.advance(130)
     feed(p, 'K1', [0.99] * 20)
     assert fe.events == [] and not p.is_paused
+
+
+def test_pause_even_if_notify_fails(p):
+    """Aufgabe 15, B3: fehlt das Melde-Makro, muss trotzdem pausiert werden."""
+    fe = p.objects['d5x_fehlererkennung']
+    fe.notify_macro = '_D5X_GIBT_ES_NICHT'
+    p.gcode('D5X_ERROR_DETECT_MODE MODE=pause_1cam')
+    p.gcode('D5X_ERROR_DETECT_START')
+    p.reactor.advance(130)
+    for _ in range(fe.k):
+        p.gcode('D5X_ERROR_SCORE CAM=K1 SCORE=0.95 CLASS=Spa-ghetti!')
+        p.reactor.advance(5)
+    assert p.is_paused and fe.events[-1]['action'] == 'pause'
+    assert fe.events[-1]['class'] == 'spaghetti'                  # B2: nur a-z, 0-9, _
+    assert any('Fehlererkennung: spaghetti' in r for r in p.responses)
+
+
+def test_clean_class():
+    assert FE.clean_class('Spa"ghetti') == 'spaghetti'
+    assert FE.clean_class('') == 'fehler' and FE.clean_class('"";') == 'fehler'
+    assert FE.clean_class('layer_shift') == 'layer_shift'
 
 
 # ---------------------------------------------------------------- Moonraker d5x_fehler
@@ -130,6 +151,15 @@ def test_parse_detections(M):
     u = M.detector_url('http://127.0.0.1:3333/', 'http://127.0.0.1/webcam/?action=snapshot')
     assert u.startswith('http://127.0.0.1:3333/p/?img=http%3A%2F%2F')
     assert M.parse_cameras('K1=http://a/s1,\n k2=http://b/s2') == {'K1': 'http://a/s1', 'K2': 'http://b/s2'}
+
+
+def test_detections_in_mask_ignored(M):
+    m = M.parse_masks('0.4,0.1,0.75,0.4')
+    dets = {'detections': [['failure', 0.9, [1100, 300, 80, 60]], ['failure', 0.5, [960, 800, 100, 100]]]}
+    assert M.parse_detections(dets, 0.2, m, (1920, 1080)) == (0.5, 'fehler')      # 0.9 liegt in der Dockreihe
+    assert M.parse_detections(dets, 0.2) == (0.9, 'fehler')                         # ohne Zonen wie bisher
+    assert M.parse_detections({'detections': [['spaghetti', 0.8, [0.5, 0.2, 0.1, 0.1]]]}, 0.2, m) == (0.0, 'ok')   # Anteile
+    assert M.parse_detections({'detections': [['spaghetti', 0.8, []]]}, 0.2, m) == (0.8, 'spaghetti')   # d5x-Bewerter: leere Box
 
 
 def test_poll_once_sends_scores(M):
@@ -203,3 +233,52 @@ def test_train_cpu_smoke(tmp_path):
     m, kl = T.lade_modell(str(tmp_path / 'm.npz'))
     s, k = T.bewerte(m, kl, _bild(rng, True))
     assert k == 'spaghetti' and 0.0 <= s <= 1.0
+
+
+# ---------------------------------------------------------------- Aufgabe 6 (JETZT2): Totzeit, Ausblendzonen
+def test_parse_masks():
+    assert FE.parse_masks('') == []
+    m = FE.parse_masks('0.1,0.2,0.3,0.4; 0,0,0.5,0.1')
+    assert m == [(0.1, 0.2, 0.3, 0.4), (0.0, 0.0, 0.5, 0.1)]
+    assert abs(FE.masked_share(m) - (0.04 + 0.05)) < 1e-9
+    for bad in ('0.1,0.2,0.3', '0.5,0.2,0.3,0.4', '0,0,1.2,0.5', 'a,b,c,d'):
+        with pytest.raises(ValueError):
+            FE.parse_masks(bad)
+
+
+def test_masks_from_cfg_in_status(p):
+    fe = p.objects['d5x_fehlererkennung']
+    st = fe.get_status(p.reactor.t)
+    assert len(st['masks']['K1']) == 2 and len(st['masks']['K2']) == 2
+    assert all(FE.masked_share(fe.masks[c]) < 0.5 for c in fe.cameras)      # nie mehr als das halbe Bild
+
+
+def test_deadtime_drops_scores_after_toolchange(p):
+    fe = p.objects['d5x_fehlererkennung']
+    p.gcode('D5X_ERROR_DETECT_MODE MODE=pause_1cam')
+    p.gcode('D5X_ERROR_DETECT_START')
+    p.reactor.advance(130)
+    feed(p, 'K1', [0.95] * 10)                       # 10 Treffer im Fenster
+    p.gcode('D5X_ERROR_DEADTIME REASON=wechsel')      # Wechsel beginnt: Fenster leer, 45 s nichts zaehlen
+    assert list(fe.scores['K1']) == []
+    feed(p, 'K1', [0.99] * 8)                         # 8 x 5 s = 40 s < 45 s: verworfen
+    assert fe.ignored == 8 and list(fe.scores['K1']) == [] and not p.is_paused
+    assert fe.get_status(p.reactor.t)['online']['K1']  # Kamera bleibt online
+    p.reactor.advance(10)
+    feed(p, 'K1', [0.95] * (fe.k - 1))
+    assert not p.is_paused                            # k - 1 nach der Totzeit: noch nichts (alte Treffer geloescht)
+    feed(p, 'K1', [0.95])
+    assert p.is_paused                                # echter Fehler wird nach der Totzeit erkannt
+
+
+def test_deadtime_called_by_macros(p):
+    fe = p.objects['d5x_fehlererkennung']
+    p.gcode('D5X_ERROR_DETECT_START')
+    p.reactor.advance(130)
+    p.gcode('T3')                                     # Werkzeugwechsel ruft D5X_ERROR_DEADTIME REASON=wechsel
+    assert fe.dead_reason == 'wechsel' and fe.get_status(p.reactor.t)['deadtime'] > 0
+    p.reactor.advance(100)
+    p.gcode('D5X_ERROR_DEADTIME REASON=fortsetzen')
+    assert 55 < fe.get_status(p.reactor.t)['deadtime'] <= 60
+    with pytest.raises(CommandError):
+        p.gcode('D5X_ERROR_DEADTIME S=9999')

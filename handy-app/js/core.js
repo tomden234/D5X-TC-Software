@@ -2,7 +2,7 @@
 import {t, lang} from './i18n.js';
 export {t};
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
@@ -28,8 +28,13 @@ export function frage(text, {ja = t('knopf.ok'), klasse = 'k-pe', eingabe = null
     d.showModal();
   });
 }
+// Fehlertexte kurz: erste Zeile, ohne "!! " und Stacktrace, höchstens 90 Zeichen.
+export function kurz(msg, n = 90) {
+  const s = String(msg || '').split('\n')[0].replace(/^!!\s*/, '').trim();
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
 export async function befehl(fn) {
-  try { return await fn(); } catch (e) { if (e.message !== 'login') toast(t('fehler.befehl', {e: e.message})); return null; }
+  try { return await fn(); } catch (e) { if (e.message !== 'login') toast(t('fehler.befehl', {e: kurz(e.message)})); return null; }
 }
 
 // Kennzahlen aus dem Status (Phantom und echter Drucker liefern dieselben Moonraker-Objekte)
@@ -61,10 +66,17 @@ export function lichtAn(st = app.status) {
   if (m && m.an !== undefined) return Number(m.an) > 0;
   return Object.keys(st).some(k => /^output_pin (licht|light)/.test(k) && (st[k].value || 0) > 0);
 }
+// Grenzen wie printer.cfg (max_temp Bett 120, Kammer-Software 55 °C, Düse 300); über 260 °C Düse: zweite Rückfrage.
+export const GRENZE = {heater_bed: 120, chamber: 55, duese: 300, duese_warn: 260};
 export async function setTemp(hz) {
   const v = await frage(t('frage.temp', {name: hz.name}), {eingabe: Math.round(hz.soll || 0), ja: t('knopf.speichern')});
   if (v === null || v === '') return;
-  const n = Math.max(0, Math.min(Number(v), hz.id === 'heater_bed' ? 120 : hz.id === 'chamber' ? 55 : 300));
+  const n = Math.round(Number(String(v).replace(',', '.')));
+  const max = hz.id === 'heater_bed' ? GRENZE.heater_bed : hz.id === 'chamber' ? GRENZE.chamber : GRENZE.duese;
+  if (!isFinite(n) || n < 0) { toast(t('fehler.wert')); return; }
+  if (n > max) { toast(t('fehler.zu_heiss', {name: hz.name, max})); return; }       // nicht still kappen: Tom soll es merken
+  const duese = hz.id !== 'heater_bed' && hz.id !== 'chamber';
+  if (duese && n > GRENZE.duese_warn && !await frage(t('frage.temp_hoch', {name: hz.name, n}), {ja: t('knopf.trotzdem'), klasse: 'k-rot'})) return;
   const g = hz.id === 'heater_bed' ? `M140 S${n}` : hz.id === 'chamber' ? `M141 S${n}` : `SET_HEATER_TEMPERATURE HEATER=${hz.id} TARGET=${n}`;
   await befehl(() => app.mr.gcode(g));
 }

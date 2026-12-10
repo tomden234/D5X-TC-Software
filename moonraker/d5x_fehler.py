@@ -8,8 +8,13 @@
 # Detektor (backend):
 #   obico : Obico-ML-API (selbst gehostet, CPU), GET <url>/p/?img=<snapshot>
 #           Antwort {"detections": [[label, conf, [x, y, w, h]], ...]}
-#   d5x   : eigenes Modell aus fehlererkennung/train_cpu.py (Teil 3), gleiche
-#           Schnittstelle ueber fehlererkennung/server_cpu.py
+#   d5x   : eigenes Modell (JETZT2 fehlererkennung/train.py + export.py), gleiche
+#           Schnittstelle ueber fehlererkennung/bewerten.py --server (schwaerzt die
+#           Ausblendzonen selbst vor dem Modell, liefert leere Boxen)
+# Ausblendzonen (Aufgabe 6): mask_k1 / mask_k2 wie in d5x_fehlererkennung.cfg
+# (x0,y0,x1,y1 als Anteil, ';' getrennt). Obico liefert Boxen [xc, yc, w, h] in
+# Pixeln (image_size) oder als Anteil (alle Werte <= 1): Erkennungen, deren Mitte
+# in einer Zone liegt (Dockreihe, Station, geparkter Kopf), werden verworfen.
 # Installation: moonraker/components/d5x_fehler.py, Abschnitt [d5x_fehler]
 # Copyright (C) 2026  DTC (5X) - GPL-3.0
 import logging
@@ -19,13 +24,37 @@ import urllib.parse
 CLASS_ALIASES = {'failure': 'fehler', 'spaghetti': 'spaghetti'}
 
 
-def parse_detections(data, min_conf=0.0):
-    """-> (score, klasse). Leere Liste -> (0.0, 'ok')."""
+def parse_masks(text):
+    out = []
+    for part in (text or '').split(';'):
+        if part.strip():
+            v = [float(x) for x in part.split(',')]
+            if len(v) != 4:
+                raise ValueError('Ausblendzone %r: vier Werte' % part)
+            out.append(tuple(v))
+    return out
+
+
+def in_mask(box, masks, size):
+    """box [xc, yc, w, h] (Pixel oder Anteil) -> Mitte liegt in einer Zone?"""
+    try:
+        xc, yc = float(box[0]), float(box[1])
+    except (IndexError, TypeError, ValueError):
+        return False
+    if not (xc <= 1.0 and yc <= 1.0 and all(float(b) <= 1.0 for b in box[2:4])):
+        xc, yc = xc / size[0], yc / size[1]
+    return any(x0 <= xc <= x1 and y0 <= yc <= y1 for x0, y0, x1, y1 in masks)
+
+
+def parse_detections(data, min_conf=0.0, masks=(), size=(1920, 1080)):
+    """-> (score, klasse). Leere Liste -> (0.0, 'ok'). Erkennungen in Ausblendzonen zaehlen nicht."""
     best, cls = 0.0, 'ok'
     for det in (data or {}).get('detections', []) or []:
         try:
             label, conf = str(det[0]).lower(), float(det[1])
         except (IndexError, TypeError, ValueError):
+            continue
+        if masks and len(det) > 2 and det[2] and in_mask(det[2], masks, size):
             continue
         if conf >= min_conf and conf > best:
             best, cls = conf, CLASS_ALIASES.get(label, label)
@@ -60,6 +89,8 @@ class D5xFehler:
             'cameras', 'K1=http://127.0.0.1/webcam/?action=snapshot, K2=http://127.0.0.1/webcam2/?action=snapshot'))
         self.interval = config.getfloat('interval_s', 10.0)
         self.min_conf = config.getfloat('min_conf', 0.2)
+        self.size = tuple(int(x) for x in (config.get('image_size', '1920, 1080') or '1920, 1080').split(','))
+        self.masks = {c: parse_masks(config.get('mask_' + c.lower(), '') or '') for c in self.cameras}
         self.running = False
         self.handle = None
         self.last = {}
@@ -95,7 +126,7 @@ class D5xFehler:
         for cam, snap in self.cameras.items():
             try:
                 resp = await client.get(detector_url(self.detector, snap))
-                score, cls = parse_detections(resp.json(), self.min_conf)
+                score, cls = parse_detections(resp.json(), self.min_conf, self.masks.get(cam, ()), self.size)
             except Exception:
                 # Kamera/Detektor weg: nichts senden -> Klipper sieht "offline"
                 logging.info('d5x_fehler: %s keine Bewertung', cam)
