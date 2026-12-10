@@ -40,7 +40,8 @@ def xy_station():
 TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
 WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
-DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373"]
+DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63"]   # T0-T9 (CAD v18: 10 Docks)
+N_TOOLS = len(DEFAULT_COLORS)
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
@@ -63,16 +64,16 @@ FIRST_LAYER = re.compile(r"\bPRINT_(?:MIN|MAX)=\s*([-+]?[0-9.]+),([-+]?[0-9.]+)"
 
 def filament_info(text: str) -> tuple[list[str], list[str]]:
     """Filament colours and types per tool out of the configuration block of the slicer."""
-    col, typ = list(DEFAULT_COLORS), ["PLA"] * 8
+    col, typ = list(DEFAULT_COLORS), ["PLA"] * N_TOOLS
     m = re.search(r"^;\s*filament_colou?r\s*=\s*(.+)$", text, re.M)
     if m:
-        for i, c in enumerate(m.group(1).split(";")[:8]):
+        for i, c in enumerate(m.group(1).split(";")[:N_TOOLS]):
             c = c.strip().strip('"')
             if re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", c):
                 col[i] = c[:7]
     m = re.search(r"^;\s*filament_type\s*=\s*(.+)$", text, re.M)
     if m:
-        for i, c in enumerate(m.group(1).split(";")[:8]):
+        for i, c in enumerate(m.group(1).split(";")[:N_TOOLS]):
             if c.strip():
                 typ[i] = c.strip().strip('"')[:12]
     return col, typ
@@ -160,6 +161,9 @@ class Builder:
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
         self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"]}
+        # CAD v18: T8 (empty) and T9 (pen) are "active": false: driven only when the file names them (T9, swap),
+        # never by "T=ALL" checks or the self test
+        self.active = sorted(int(t["index"]) for t in m.raw["tools"] if t.get("active", True))
         self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
         cs = m.raw.get("cleaning_station") or {}
         self.station = [tuple(float(v) for v in p) for p in cs.get("path", [])]
@@ -256,11 +260,11 @@ class Builder:
             self.move((0.0, 0.0, 150.0), V_TEST)
         self.move((0.0, 0.0, 40.0), 150.0)
         self.move((0.0, 0.0, 420.0), 150.0)
-        self.step("Selbsttest: Dockreihe prüfen (8 Werkzeuge)", "start")
-        xs = [d[0] for d in self.docks.values()]
+        self.step(f"Selbsttest: Dockreihe prüfen ({len(self.active)} Werkzeuge)", "start")
+        xs = [self.docks[i][0] for i in self.active]
         z = self.docks[0][2]
         self.move((min(xs), self.approach_y, z))
-        for i in sorted(self.docks):
+        for i in self.active:
             self.move((self.docks[i][0], self.approach_y, z), 150.0)
             self.dwell(0.25)
         if self.station:
@@ -739,7 +743,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
                 continue
             m = re.search(r"\bT=([0-9,]+|ALL|CUR)", s)
             sel = m.group(1) if m else "CUR"
-            tools = list(range(8)) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
+            tools = list(b.active) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
             b.xy_check(tools, how="eddy" if s.startswith("D5X_EDDY_CHECK") else "pin")
             changes = 0
             away = True

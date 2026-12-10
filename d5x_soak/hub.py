@@ -394,7 +394,7 @@ class Hub:
         ph.timelines.pop(old, None)
         for k in [k for k in ph.timelines if k.startswith("hand@") and k != s.key]:
             ph.timelines.pop(k)
-        ph.timelines[s.key] = (s.tl, s.tl.pack({"colors": list(timeline.DEFAULT_COLORS), "types": ["PLA"] * 8, "key": s.key,
+        ph.timelines[s.key] = (s.tl, s.tl.pack({"colors": list(timeline.DEFAULT_COLORS), "types": ["PLA"] * timeline.N_TOOLS, "key": s.key,
                                                 "notes": ["Handbetrieb aus der Druckerzentrale (Simulation)."]}))
         with pr.lock:
             pr.player, pr.player_key, pr.paused_at = player, s.key, None
@@ -547,7 +547,7 @@ class Hub:
             self.pr._heat()
             h = self.pr.heaters
             parts = [f"B:{h['heater_bed']['temperature']:.1f} /{h['heater_bed']['target']:.1f}"]
-            parts += [f"T{i}:{h[MockPrinter._tool_heater(i)]['temperature']:.1f} /{h[MockPrinter._tool_heater(i)]['target']:.1f}" for i in range(8)]
+            parts += [f"T{i}:{h[MockPrinter._tool_heater(i)]['temperature']:.1f} /{h[MockPrinter._tool_heater(i)]['target']:.1f}" for i in range(MockPrinter.N_TOOLS)]
         self.log("ok " + " ".join(parts))
 
     # fan, light, display

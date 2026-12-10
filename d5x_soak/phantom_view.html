@@ -205,8 +205,10 @@ const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const KINDS = {TRAVEL: 0, PRINT: 1, SEQ: 2, PURGE: 3, PROBE: 4};
 const PHASES = {start: ['Start', '--p-start'], change: ['Werkzeugwechsel', '--p-change'], wipe: ['Reinigen', '--p-wipe'], print: ['Drucken', '--p-print'], end: ['Druckende', '--p-end']};
-let colors = ['#E5731A', '#338CE6', '#D93340', '#40B359', '#8C59CC', '#E6C726', '#1AA6B3', '#737373'], types = Array(8).fill('PLA');
-const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+const PALETTE = ['#E5731A', '#338CE6', '#D93340', '#40B359', '#8C59CC', '#E6C726', '#1AA6B3', '#737373', '#C2185B', '#8D6E63'], NT = PALETTE.length;   // T0-T9 (CAD v18: 10 Docks)
+let colors = PALETTE.slice(), types = Array(NT).fill('PLA');
+const fill10 = (a, d) => d.map((c, i) => (a && a[i]) || c);       // the server may send fewer entries than there are docks
+const hex = h => typeof h === 'string' && /^#[0-9a-fA-F]{6}/.test(h) ? [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255) : [0.55, 0.55, 0.55];   // never throw inside the render loop
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d);
 function dur(s) { s = Math.max(0, Math.round(s)); const h = s / 3600 | 0, m = s % 3600 / 60 | 0; return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + (s % 60) + ' s' : s + ' s'; }
@@ -307,7 +309,7 @@ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); vec3 c = shade(col.
   o = vec4(mix(c, col.rgb*1.15, glow), a); }`;
 // printed lines: one instance per extruded segment, 18 vertices (top, two sides) built in the shader
 const PVS = `#version 300 es
-in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[8];
+in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[10];
 uniform mat4 looseM; uniform float looseSeg; uniform vec3 looseC; uniform vec4 warpA; uniform float warpTop;   // fault simulation: warpA = corner x, y, radius, lift
 out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
 void main(){
@@ -350,6 +352,10 @@ function prog(vs, fs, attrs) { const p = gl.createProgram();
   for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
   return {p, u}; }
 const P = prog(VS, FS, ['p', 'n']), PP = prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
+const PC2 = prog(`#version 300 es
+in vec2 q; void main(){ gl_Position = vec4(q, 0.0, 1.0); }`, `#version 300 es
+precision highp float; uniform sampler2D C, D; out vec4 o;     // copy of the old printed lines: colour and depth
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy); float d = texelFetch(D, p, 0).r; if (d >= 1.0) discard; gl_FragDepth = d; o = texelFetch(C, p, 0); }`, ['q']);
 function meshVAO(pos, nrm, idx) { const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const add = (i, data, size, type, norm, stride) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, stride, 0); return b; };
@@ -406,6 +412,71 @@ async function loadModel() {
     document.body.appendChild(w); }
 }
 // ------------------------------------------------------------------ job data: timeline and printed lines
+// Printed lines are instanced prisms, one per slicer segment. Their cost grows with what is already printed (measured
+// in software rendering: 45 Bilder/s empty, 3 at 23 000 and 1 at 60 000 segments, the picture size does not matter);
+// at 20/50/100x a print gets there within seconds, which is the lag. Lines older than the newest LINE_KEEP are drawn
+// once into a picture with depth (lineCache) and from then on only copied, as long as the camera stands still; new
+// lines are added to that picture in steps of LINE_STEP. While the camera moves, during fault effects that bend or
+// move the part, and in the simulated cameras everything is drawn directly as before. ?cache=0 switches it off.
+const LINE_KEEP = 400, LINE_STEP = 400, CACHE_ON = Q.get('cache') !== '0';
+let linesDrawn = 0, partId = 0;
+const lineCaches = new Map(); let cacheFor = 'main';   // one picture per view: the page and each simulated camera (fixed poses)
+function lineVao(S) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, S, gl.STATIC_DRAW);
+  [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
+  gl.bindVertexArray(null); return {vao, buf};
+}
+function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0}; }
+function dropPart() { if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); } for (const c of lineCaches.values()) c.end = 0; }
+function drawRange(a, b) {         // lines a..b-1; WebGL2 has no base instance, so the attribute pointers are moved
+  if (b <= a) return;
+  gl.bindVertexArray(part.vao);
+  if (part.first !== a) { part.first = a; gl.bindBuffer(gl.ARRAY_BUFFER, part.buf);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off + 32 * a)); }
+  gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, b - a);
+}
+const VIEW_PTS = [[-220, -220, 0], [220, -220, 0], [220, 220, 0], [-220, 220, 0], [0, 0, 300]];
+function sameView(A, B, W, H) {      // the picture would move by less than a third of a pixel (bed corners and a point above the bed)
+  if (!B) return false;
+  const px = (V, p) => { const c = [0, 1, 3].map(r => V[r] * p[0] + V[4 + r] * p[1] + V[8 + r] * p[2] + V[12 + r]); return [c[0] / c[2] * W / 2, c[1] / c[2] * H / 2]; };
+  return VIEW_PTS.every(p => { const a = px(A, p), b = px(B, p); return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.33; });
+}
+function cacheTargets(c, W, H) {
+  if (c.fb && c.w === W && c.h === H) return;
+  if (c.fb) { gl.deleteFramebuffer(c.fb); gl.deleteTexture(c.col); gl.deleteTexture(c.dep); }
+  const tex = (fmt, f, t) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, fmt, W, H, 0, f, t, null);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)); return x; };
+  c.col = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE); c.dep = tex(gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT);
+  c.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, c.fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c.col, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, c.dep, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); c.w = W; c.h = H; c.end = 0;
+}
+function drawLines(lo, VP, cacheOk) {
+  if (!CACHE_ON || !cacheOk) { drawRange(0, lo); linesDrawn = lo; return; }
+  let c = lineCaches.get(cacheFor);
+  if (!c) lineCaches.set(cacheFor, c = {fb: null, col: null, dep: null, w: 0, h: 0, end: 0, key: '', vp: null, prev: null});
+  const box = gl.getParameter(gl.VIEWPORT), W = box[2], H = box[3];
+  if (c.end && !sameView(VP, c.vp, W, H)) c.end = 0;              // the view has moved away from the picture
+  const calm = c.end > 0 || sameView(VP, c.prev, W, H);              // a new picture only once the camera has (nearly) stopped
+  c.prev = Float32Array.from(VP);
+  const want = calm ? Math.floor(Math.max(0, lo - LINE_KEEP) / LINE_STEP) * LINE_STEP : 0;
+  if (!want) { c.end = 0; drawRange(0, lo); linesDrawn = lo; return; }
+  if (!c.end) c.vp = Float32Array.from(VP);
+  const back = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  const key = partId + '|' + colors.join() + '|' + theme;
+  cacheTargets(c, W, H);
+  if (c.key !== key || want < c.end) { c.key = key; c.end = 0; }
+  if (want > c.end) {                // add the lines that became old to the picture (depth test against the ones in it)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.fb); gl.viewport(0, 0, W, H);
+    if (!c.end) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+    drawRange(c.end, want); c.end = want;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, back); gl.viewport(box[0], box[1], W, H);
+  }
+  gl.useProgram(PC2.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, c.col); gl.uniform1i(PC2.u.C, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, c.dep); gl.uniform1i(PC2.u.D, 1); gl.activeTexture(gl.TEXTURE0);
+  gl.bindVertexArray(QUAD); gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.useProgram(PP.p); drawRange(c.end, lo); linesDrawn = lo - c.end;
+}
 let tl = null, part = {vao: null, n: 0, seg: null}, loading = '', retry = 0;
 async function loadJob(key) {
   loading = key;
@@ -415,12 +486,9 @@ async function loadJob(key) {
     const L = unpackTimeline(await a.arrayBuffer()), S = new Float32Array(await b.arrayBuffer());
     const n = S.length / 8, seg = new Float32Array(n);
     for (let i = 0; i < n; i++) seg[i] = S[8 * i + 6];
-    if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); }
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, S, gl.STATIC_DRAW);
-    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
-    gl.bindVertexArray(null);
-    part = {vao, buf: vb, n, seg};
-    tl = L; tl.layers = layerList(L); colors = L.colors; types = L.types; scrubDirty = true; buildLabels(); clock.snap = true;
+    dropPart();
+    part = makePart(S, seg);
+    tl = L; tl.layers = layerList(L); colors = fill10(L.colors, PALETTE); types = fill10(L.types, types.map(() => 'PLA')); scrubDirty = true; buildLabels(); clock.snap = true;
     $('notes').innerHTML = L.notes.map(s => '<li>' + esc(s) + '</li>').join('') + '<li>Im Slicer: Drucker vom Typ Moonraker, Adresse 127.0.0.1:7125.</li>';
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
@@ -431,11 +499,8 @@ async function loadFollow(key) {
     const r = await fetch('/phantom/toolpath?key=' + encodeURIComponent(key)); if (!r.ok) throw new Error('noch nicht fertig');
     const S = new Float32Array(await r.arrayBuffer()), n = S.length / 8, seg = new Float32Array(n);
     for (let i = 0; i < n; i++) seg[i] = S[8 * i + 6];
-    if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); }
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, S, gl.STATIC_DRAW);
-    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
-    gl.bindVertexArray(null);
-    part = {vao, buf: vb, n, seg, S}; tl = {key, kind: [], steps: [], probes: [], layers: [], duration: 0}; fptr = {key, i: -1, f: 0};
+    dropPart();
+    part = makePart(S, seg); part.S = S; tl = {key, kind: [], steps: [], probes: [], layers: [], duration: 0}; fptr = {key, i: -1, f: 0};
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
 }
@@ -561,7 +626,7 @@ async function poll() {
     last = s; camsWanted = !!s.cams_wanted; camSetFull(!!s.cams_full); pruneTubes(faultList());
     const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     document.documentElement.classList.toggle('follow', !!s.follow); document.documentElement.classList.toggle('replay', !!s.replay);
-    if (s.follow) { followHead(); if (s.colors && s.colors.length) colors = colors.map((c, i) => s.colors[i] || c); }
+    if (s.follow) { followHead(); if (s.colors && s.colors.length) colors = fill10(s.colors, colors); }
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await (s.follow ? loadFollow : loadJob)(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
@@ -743,7 +808,10 @@ function scene(VP, e, tcp, carried, s, shell) {
       const at = i === carried ? tcp : K.docks[i];
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
-      for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(colors[i]) : null);
+      const kind = (K.kind && K.kind[i]) || 'nozzle';                      // Tom 10.12.: T8 empty dock, T9 pen (grey)
+      if (kind === 'empty' && i !== carried) continue;
+      const off = kind !== 'nozzle' || !colors[i];
+      for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(off ? '#8a8a8a' : colors[i]) : (off ? [0.45, 0.45, 0.45] : null));
     }
     // purge: the strand grows at the nozzle, then drops into the chute
     if (s && carried >= 0) {
@@ -782,7 +850,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       if (lo) { gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.VP, false, VP); gl.uniform3fv(PP.u.eye, e); gl.uniform1f(PP.u.curSeg, s.seg); gl.uniform1f(PP.u.curFrac, s.frac);
         gl.uniform4f(PP.u.warpA, ...(bend ? [bend.corner[0], bend.corner[1], bend.radius, bend.lift] : [0, 0, 1, 0])); gl.uniform1f(PP.u.warpTop, bend ? bend.top : 1);
         gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
-        gl.uniform3fv(PP.u.TC, colors.flatMap(hex)); gl.bindVertexArray(part.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, lo); }
+        gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
   }
@@ -854,7 +922,7 @@ function camRender(c, tcp, carried, s, tn, fm) {
   const VP = M.mul(M.persp(fy, CW / CH, 30, 5000), M.look(c.pos, c.target, [0, 0, 1]));   // near 30 mm: the camera's own printed housing is not in its picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, camTargets.scene.fb); gl.viewport(0, 0, CW * CSS, CH * CSS); gl.disable(gl.SCISSOR_TEST);
   gl.clearColor(0.50, 0.52, 0.55, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-  scene(VP, c.pos, tcp, carried, s, false);
+  cacheFor = c.id; scene(VP, c.pos, tcp, carried, s, false); cacheFor = 'main';
   gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST);
   // lens and sensor pass into the camera's own picture
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.viewport(0, 0, CW, CH);
@@ -890,7 +958,7 @@ function frame(tn) {
   const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
-  camStep(Math.min(dt, 0.1), tcp, s);
+  camStep(Math.min(dt, 0.25), tcp, s);      // 0.25 like the clock: at few pictures per second the glide must not crawl
   const dpr = Math.min(devicePixelRatio || 1, dprCap), w = Math.max(1, cv.clientWidth * dpr | 0), h = Math.max(1, cv.clientHeight * dpr | 0);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -936,7 +1004,7 @@ function ui(s, tcp, carried) {
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
-window.d5x = {tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+window.d5x = {lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
 setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }

@@ -425,12 +425,12 @@ class Phantom:
         if kind == "bed":
             names, tol = ("heater_bed", "heater_generic bed_outer"), self.BED_TOL
         else:
-            names, tol = (("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, 7)}"),), self.TOOL_TOL
+            names, tol = (("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, MockPrinter.N_TOOLS - 1)}"),), self.TOOL_TOL
         return all(st[n]["target"] <= 0 or st[n]["temperature"] >= st[n]["target"] - tol for n in names if n in st)
 
     def _wait_text(self, kind: str) -> str:
         st = self.pr.status()
-        n = "heater_bed" if kind == "bed" else ("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, 7)}")
+        n = "heater_bed" if kind == "bed" else ("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, MockPrinter.N_TOOLS - 1)}")
         h = st.get(n, {})
         what = "Bett" if kind == "bed" else "Düse"
         return f"Wartet auf {what}: {h.get('temperature', 0):.0f} von {h.get('target', 0):.0f} °C"
@@ -576,7 +576,7 @@ tick();setInterval(tick,1000);
 </script></body></html>"""
 
 
-HEATER_LABELS = [("extruder", "T0"), *[(f"extruder{i}", f"T{i}") for i in range(1, 8)], ("heater_bed", "Bett innen"),
+HEATER_LABELS = [("extruder", "T0"), *[(f"extruder{i}", f"T{i}") for i in range(1, MockPrinter.N_TOOLS)], ("heater_bed", "Bett innen"),
                  ("heater_generic bed_outer", "Bett außen"), ("heater_generic chamber", "Kammer")]
 
 
@@ -993,7 +993,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         prog = 1.0 if state == "complete" and (not pl or manual or t >= dur) else (jt / jd if jd else (job or {}).get("progress", 0.0))
         paused = paused or parked
         faults = hub.faults
-        temps = [{"name": k, "label": lab, "tool": i if i < 8 else None, "active": i == carried,
+        temps = [{"name": k, "label": lab, "tool": i if i < MockPrinter.N_TOOLS else None, "active": i == carried,
                   "temperature": faults.heater_overlay(k, heaters[k]["temperature"], heaters[k]["target"]), "target": heaters[k]["target"]}
                  for i, (k, lab) in enumerate(HEATER_LABELS) if k in heaters]
         key = player_key if pl and player_key in ph.timelines else None
