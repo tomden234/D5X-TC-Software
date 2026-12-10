@@ -1,4 +1,4 @@
-// Test of png2plot.js with testbild.png (circle + line + text "DTC"): node png2plot.test.js
+﻿// Test of png2plot.js with testbild.png (circle + line + text "DTC"): node png2plot.test.js
 // Decodes the PNG with node's zlib (8 bit RGB/RGBA, not interlaced), runs all three modes and the G-code.
 "use strict";
 var fs = require("fs"), zlib = require("zlib"), path = require("path"), assert = require("assert");
@@ -39,7 +39,7 @@ var res = {};
   res[modus] = { linien: l.length, punkte: l.reduce(function (n, q) { return n + q.length; }, 0), aussen: P.pruefen(mm), weg: g.zeichenweg_mm, min: +g.minuten.toFixed(1) };
   assert(l.length > 0, modus + ": no lines");
   assert.strictEqual(P.pruefen(mm), 0, modus + ": 300 mm wide picture must fit into R200");
-  assert(/^D5X_PLOT_START$/m.test(g.text) && /D5X_PLOT_ENDE/.test(g.text) && /T9/.test(g.text), modus + ": G-code frame");
+  assert(/^D5X_PLOT_START( PRINT_MIN=\S+ PRINT_MAX=\S+)?$/m.test(g.text) && /D5X_PLOT_ENDE/.test(g.text) && /T9/.test(g.text), modus + ": G-code frame");
   fs.writeFileSync(path.join(require("os").tmpdir(), "d5x_zeichnen_" + modus + ".gcode"), g.text);
 });
 // circle (r 80 px, stroke 6): the centre line has roughly one ring, the contour two (inside + outside)

@@ -17,7 +17,15 @@
     <div id="hinweis">Bild hierher ziehen oder rechts „Bild laden“</div>
     <div id="mauslage" aria-live="off"></div>
   </section>
-  <aside id="seite" aria-label="Einstellungen">
+  <aside id="seite" aria-label="Einstellungen" data-tab="bild">
+    <div id="reiter" role="tablist">
+      <button type="button" role="tab" data-tab="bild" aria-selected="true">Bild</button>
+      <button type="button" role="tab" data-tab="linien" aria-selected="false">Linien</button>
+      <button type="button" role="tab" data-tab="lage" aria-selected="false">Lage</button>
+      <button type="button" role="tab" data-tab="ergebnis" aria-selected="false">Ergebnis</button>
+    </div>
+    <div id="reiterinhalt">
+    <div class="tab" data-tab="bild">
     <div class="karte">
       <div class="kopf">Bild</div>
       <div class="zeile">
@@ -34,6 +42,8 @@
       <label class="check"><input type="checkbox" id="kamerazeigen" checked> Kamerabild auf dem Bett zeigen</label>
       <label class="check"><input type="checkbox" id="rasterzeigen" checked> Raster 10 mm darüber</label>
     </div>
+    </div>
+    <div class="tab" data-tab="linien">
     <div class="karte">
       <div class="kopf">Linienart</div>
       <div class="seg" role="radiogroup" aria-label="Linienart">
@@ -49,6 +59,8 @@
       <div class="feld nur-schraffur"><label for="stufen">Graustufen</label><input type="range" id="stufen" min="1" max="5" step="1"><span id="stufenwert"></span></div>
       <div class="feld"><label for="glatt">Glättung</label><input type="range" id="glatt" min="0" max="3" step="0.1"><span id="glattwert"></span></div>
     </div>
+    </div>
+    <div class="tab" data-tab="lage">
     <div class="karte">
       <div class="kopf">Lage auf dem Bett <span class="klein">Mitte = 0 / 0</span></div>
       <div class="raster">
@@ -63,11 +75,19 @@
       </div>
       <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm).</div>
     </div>
+    </div>
+    <div class="tab" data-tab="ergebnis">
     <div class="karte">
       <div class="kopf">Ergebnis</div>
       <dl id="werte"></dl>
+    </div>
+    </div>
+    </div>
+    <div id="fuss">
       <div id="meldung" role="status"></div>
       <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
+      <button class="btn breit" id="senden" type="button" disabled>An Drucker senden und zeichnen</button>
+      <button class="btn breit" id="leeren" type="button">Platte leeren (Blatt und Zeichnung weg)</button>
       <div class="klein">Stift = Werkzeug T9 (T0–T7 Düsen, T8 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>
     </div>
   </aside>

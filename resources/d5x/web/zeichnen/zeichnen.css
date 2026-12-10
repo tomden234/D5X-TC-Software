@@ -8,7 +8,7 @@
   --org: #e0701a; --orgbg: #fbe9d9; --onorg: #ffffff;
   --ok: #26753f; --okbg: #e0f1e5; --err: #bd2a24; --errbg: #f9e1df;
   --shadow: 0 1px 2px rgba(20, 40, 40, .05), 0 4px 14px rgba(20, 40, 40, .05);
-  --hover: #eaf0ee; --sel: #fdeedd; --cam: #1b2223; --camgrid: #2c3738; --camgrid2: #3d4b4c;
+  --hover: #eaf0ee; --platte: #0f6870; --rand: #0b4f55; --skala: rgba(255,255,255,.85); --papier: #f3efe9; --papiergrid: rgba(120,105,85,.16); --sel: #fdeedd; --cam: #1b2223; --camgrid: #2c3738; --camgrid2: #3d4b4c;
   color-scheme: light;
 }
 html[data-theme=dark] {
@@ -18,7 +18,7 @@ html[data-theme=dark] {
   --org: #f0883a; --orgbg: #3a2a1b; --onorg: #1a1410;
   --ok: #5cc27b; --okbg: #1b3326; --err: #ef6a63; --errbg: #3a1e1d;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
-  --hover: #243031; --sel: #34281b; --cam: #0d1011; --camgrid: #1f2829; --camgrid2: #2e3a3b;
+  --hover: #243031; --platte: #123f45; --rand: #0a2a2e; --skala: rgba(45,180,187,.9); --papier: #0c1112; --papiergrid: rgba(45,180,187,.07); --sel: #34281b; --cam: #0d1011; --camgrid: #1f2829; --camgrid2: #2e3a3b;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -28,7 +28,7 @@ button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--pet); outline-offset: 1px; }
 
 #app { height: 100%; display: flex; min-width: 0; }
-#bett { flex: 1; min-width: 0; position: relative; background: var(--bg); }
+#bett { flex: 1; min-width: 0; position: relative; background-color: var(--papier); background-image: linear-gradient(var(--papiergrid) 1px, transparent 1px), linear-gradient(90deg, var(--papiergrid) 1px, transparent 1px); background-size: 40px 40px; background-position: center; }
 #leinwand { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: default; touch-action: none; }
 #leinwand:focus-visible { outline-offset: -3px; }
 #kamera { position: absolute; left: 14px; top: 12px; font-size: 11px; color: var(--tx3); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; pointer-events: none; }
@@ -37,7 +37,16 @@ button, input { font: inherit; color: inherit; }
 #mauslage { position: absolute; right: 14px; bottom: 10px; font-size: 11px; color: var(--tx3); font-variant-numeric: tabular-nums; pointer-events: none; }
 #bett.drop #leinwand { outline: 3px dashed var(--org); outline-offset: -8px; }
 
-#seite { width: 308px; flex: none; background: var(--card); border-left: 1px solid var(--line); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+#seite { width: 340px; flex: none; background: var(--card); border-left: 1px solid var(--line); padding: 0; display: flex; flex-direction: column; min-height: 0; }
+#reiter { display: flex; border-bottom: 1px solid var(--line); flex: none; }
+#reiter button { flex: 1; border: 0; background: none; padding: 11px 0; font-weight: 600; color: var(--tx3); cursor: pointer; box-shadow: inset 0 -3px 0 transparent; }
+#reiter button:hover { color: var(--tx); }
+#reiter button[aria-selected=true] { color: var(--tx); box-shadow: inset 0 -3px 0 var(--org); }
+#reiterinhalt { flex: 1; overflow-y: auto; padding: 12px; min-height: 0; }
+.tab { display: none; flex-direction: column; gap: 10px; }
+#seite[data-tab=bild] .tab[data-tab=bild], #seite[data-tab=linien] .tab[data-tab=linien], #seite[data-tab=lage] .tab[data-tab=lage], #seite[data-tab=ergebnis] .tab[data-tab=ergebnis] { display: flex; }
+#fuss { flex: none; border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--card); }
+#fuss .klein { margin-top: 2px; }
 .karte { background: var(--card2); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .kopf { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; }
 .klein { font-size: 11px; color: var(--tx3); line-height: 1.45; }

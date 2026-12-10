@@ -357,6 +357,10 @@
           b.on(function () { H.cls(btn, D.live && Math.round(D.live.time_scale) === x ? "on" : ""); });
           return btn;
         })));
+      }),
+      H.block(v, {}, D.sim, function (b) {
+        if (!D.sim()) return null;
+        return W.setrow("Platte", "Fertigen Druck oder Zeichnung (mit Blatt) im Twin wegnehmen", H.button(v, { label: "Platte leeren", reason: function () { return D.live && D.live.can_clear ? null : "Nichts auf der Platte oder es l\u00e4uft noch"; } }, function () { D.post("/phantom/platte_leeren", undefined, "Platte geleert"); }));
       })));
     var station = W.card("Prime-Station und Köpfe", "drop", null, W.bd(
       W.setrow("Zähler der Prime-Station", "", H.t(v, "span", { "class": "r" }, function () { var s = D.station(); return s.count === null ? "–" : s.count + " / " + s.limit + " Pellets"; })),

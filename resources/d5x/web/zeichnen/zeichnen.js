@@ -176,6 +176,13 @@
       st.aussen ? st.aussen + " Punkte liegen außerhalb des Kreises R " + R_MAX + " mm (rot). Bild verkleinern oder verschieben, dann geht es weiter." :
       "Alles innerhalb des Kreises R " + R_MAX + " mm.";
     $("speichern").disabled = !ok;
+    $("senden").disabled = !ok;
+  }
+  function senden() {
+    if (!st.img || st.aussen || !st.mm.length) return;
+    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + st.modus + ")" });
+    var name = (st.name || "zeichnung") + "_" + st.modus + ".gcode";
+    if (!post({ cmd: "send", name: name, gcode: g.text })) toast("Senden geht nur im Slicer. Hier: G-Code speichern.");
   }
   function speichern() {
     if (!st.img || st.aussen || !st.mm.length) return;
@@ -211,6 +218,9 @@
     $("kamerazeigen").onchange = zeichnen;
     $("rasterzeigen").onchange = zeichnen;
     $("speichern").onclick = speichern;
+  $("senden").onclick = senden;
+  $("leeren").onclick = function () { if (!post({ cmd: "clear" })) toast("Das geht nur im Slicer. Im Twin gibt es den Knopf auch."); };
+    document.querySelectorAll("#reiter button").forEach(function (b) { b.onclick = function () { $("seite").dataset.tab = b.dataset.tab; document.querySelectorAll("#reiter button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); }); }; });
     document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { st.modus = b.dataset.modus; felder(); neuRechnen(0); }; });
     $("schwelleauto").onchange = function () { st.schwelle = this.checked ? null : +$("schwelle").value; felder(); neuRechnen(); };
     $("schwelle").oninput = function () { st.schwelle = +this.value; felder(); neuRechnen(); };
@@ -270,14 +280,22 @@
     // placeholder for the camera picture: dark bed with grid
     var c0 = zuBild(0, 0), rb = R_BETT * view.k;
     ctx.save();
-    ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.fillStyle = farbe("--cam"); ctx.fill(); ctx.clip();
+    // plate look "Blaupause": shadow, rim with degree scale, petrol plate
+    var rr = rb * 1.045;
+    ctx.save(); ctx.shadowColor = "rgba(20,40,40,.28)"; ctx.shadowBlur = 24 * view.k / 1.5; ctx.shadowOffsetY = 8;
+    ctx.beginPath(); ctx.arc(c0[0], c0[1], rr, 0, 2 * Math.PI); ctx.fillStyle = farbe("--rand"); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = farbe("--skala"); for (var gr = 0; gr < 360; gr += 5) {
+      var an = gr * Math.PI / 180, ln = gr % 30 === 0 ? 0.026 : 0.013; ctx.lineWidth = gr % 30 === 0 ? 1.6 : 1;
+      ctx.beginPath(); ctx.moveTo(c0[0] + rr * Math.cos(an), c0[1] + rr * Math.sin(an)); ctx.lineTo(c0[0] + (rr - rb * ln) * Math.cos(an), c0[1] + (rr - rb * ln) * Math.sin(an)); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.fillStyle = farbe("--platte"); ctx.fill(); ctx.clip();
     var mitBild = kam.canvas && $("kamerazeigen").checked;
     if (mitBild) {
       var e = zuBild(-VOGEL_R, VOGEL_R);
       ctx.imageSmoothingEnabled = true; ctx.drawImage(kam.canvas, e[0], e[1], 2 * VOGEL_R * view.k, 2 * VOGEL_R * view.k);
     }
     if (!mitBild || $("rasterzeigen").checked) for (var g = -R_BETT; g <= R_BETT; g += 10) {
-      ctx.strokeStyle = mitBild ? (g % 50 === 0 ? "rgba(255,255,255,.28)" : "rgba(255,255,255,.12)") : g % 50 === 0 ? farbe("--camgrid2") : farbe("--camgrid");
+      ctx.strokeStyle = mitBild ? (g % 50 === 0 ? "rgba(255,255,255,.28)" : "rgba(255,255,255,.12)") : g % 50 === 0 ? "rgba(255,255,255,.30)" : "rgba(255,255,255,.10)";
       ctx.lineWidth = g === 0 ? 1.5 : 1;
       var a = zuBild(g, -R_BETT), b = zuBild(g, R_BETT), c = zuBild(-R_BETT, g), d = zuBild(R_BETT, g);
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
@@ -289,7 +307,7 @@
     ctx.fillStyle = st.aussen ? farbe("--err") : farbe("--org"); ctx.font = "11px Segoe UI, Arial";
     var lab = zuBild(R_MAX * Math.cos(-Math.PI / 4), R_MAX * Math.sin(-Math.PI / 4));
     ctx.fillText("Grenze R " + R_MAX + " mm", lab[0] + 6, lab[1] + 12);
-    ctx.strokeStyle = farbe("--line"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = farbe("--rand"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.stroke();
     if (!st.img) return;
 
     // picture (faint) in its box

@@ -205,7 +205,7 @@ size = q.get('size') || 'riesig';
 if (!SIZES[size]) size = 'riesig';
 setSize = function (n) { size = n; fit(); };
 
-var topbar = h('div', { cls: 'top' }, h('b', { text: 'DTC' }), bind(h('span'), function (e) { e.textContent = ''; e.appendChild(h('span', { cls: 'dot' + (A.conn() ? ' on' : '') })); e.appendChild(document.createTextNode(A.conn() ? 'verbunden' : 'nicht verbunden')); }),
+var topbar = h('div', { cls: 'top' }, h('b', { text: 'DTC (5X)' }), bind(h('span'), function (e) { e.textContent = ''; e.appendChild(h('span', { cls: 'dot' + (A.conn() ? ' on' : '') })); e.appendChild(document.createTextNode(A.conn() ? 'verbunden' : 'nicht verbunden')); }),
   h('span', { cls: 'sp', css: 'flex:1' }), txt('span', '', function () { return A.stateText(); }), txt('span', '', function () { var x = A.heater('noz'); return 'Düse ' + (x.present ? de(x.temp, 0) : '–') + ' °C'; }), txt('span', '', function () { var x = A.heater('bedI'); return 'Bett ' + (x.present ? de(x.temp, 0) : '–') + ' °C'; }),   h('div', { cls: 'th', text: '☀ / 🌙', onclick: function () { this_theme(); } }));
 var sizeBtn = null;
 var shellBs = bs.slice(); bs = [];

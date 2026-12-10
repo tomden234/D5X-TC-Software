@@ -73,9 +73,10 @@
       faultNote("Suche die Fehlersimulation …");
       H.request("GET", "/phantom/faults").then(function (r) {
         if (fault.asked !== base) return;
-        fault.ok = r.ok;
-        if (r.ok) faultUpdate();
-        else faultNote(r.status === 404 ? "Die Fehlersimulation ist noch nicht verfügbar. Es gibt sie nur beim Phantom-Drucker (digitaler Zwilling)."
+        // a real Klipper answers every unknown path with its web page (HTML): only a JSON answer is the fault simulation
+        fault.ok = r.ok && r.body && typeof r.body === "object";
+        if (fault.ok) faultUpdate();
+        else faultNote(r.ok || r.status === 404 ? "Fehler einspielen geht nur im Phantom-Drucker (digitaler Zwilling), nicht an Klipper. Stelle den Drucker auf den Phantom-Drucker um, dann erscheint hier die Fehlersimulation."
           : "Die Fehlersimulation antwortet nicht. Bitte den Bereich noch einmal öffnen.");
       });
       return;

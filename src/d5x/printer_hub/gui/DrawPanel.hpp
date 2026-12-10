@@ -2,8 +2,9 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The tab shows resources/d5x/web/zeichnen/index.html in a web view. The page does all the work (picture ->
-// lines -> G-code, png2plot.js); it sends {d5x: "zeichnen", cmd: "ready"} and {cmd: "save", name, gcode},
-// the panel answers with the light/dark theme and saves the G-code through a native file dialog.
+// lines -> G-code, png2plot.js); it sends {d5x: "zeichnen", cmd: "ready"} and {cmd: "save", name, gcode} and {cmd: "send", name, gcode},
+// the panel answers with the light/dark theme, saves the G-code through a native file dialog, or ("send") uploads it to the
+// selected printer (Moonraker/Klipper, e.g. the phantom printer of the twin) and starts it after a yes/no question.
 // {cmd: "kameras"} asks for the pictures of K1 + K2 and their camera models; they are fetched off the UI thread from the
 // selected printer (the phantom printer of the twin gives its nominal camera poses at /phantom/cameras) and handed to
 // the page as data URLs, so the page needs no network access of its own.
@@ -38,6 +39,8 @@ private:
     void on_script_message(wxWebViewEvent &event);
     void handle(const std::string &text);
     void save(const std::string &name, const std::string &gcode);
+    void send(const std::string &name, const std::string &gcode);
+    void clear_plate();
     void fetch_cameras();
     void run(const std::string &script);
     void push_theme();

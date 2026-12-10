@@ -188,12 +188,19 @@
 
   function dist(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
 
+  // drawing area for the bed mesh of the start sequence: " PRINT_MIN=x,y PRINT_MAX=x,y" (empty without lines)
+  function area(P) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    P.forEach(function (q) { q.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }); });
+    return x0 === Infinity ? "" : " PRINT_MIN=" + x0.toFixed(1) + "," + y0.toFixed(1) + " PRINT_MAX=" + x1.toFixed(1) + "," + y1.toFixed(1);
+  }
+
   // G-code as svg2gcode.py writes it, for the pen tool T9 (macros of d5x_pen.cfg: D5X_PLOT_START fetches T9)
   function gcode(P, opt) {
     opt = opt || {};
     var v = opt.v || 60, vl = opt.v_leer || 150, name = String(opt.name || "plot").replace(/[\r\n;]/g, " ");
     var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
-      "D5X_PLOT_START", "G90", "M204 S1500"];
+      "D5X_PLOT_START" + area(P), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0];
     P.forEach(function (q) {
       sl += dist(cur, q[0]);

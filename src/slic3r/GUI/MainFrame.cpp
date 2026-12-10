@@ -189,7 +189,7 @@ static void d5x_trim_tabs(Notebook *book)
 {
     if (book == nullptr)
         return;
-    for (const char *id : {"monitor_web", "monitor", "multi_device", "project"}) {
+    for (const char *id : {"monitor_web", "monitor", "multi_device", "project", "calibration", "home"}) {
         const int i = book->FindPageByName(id);
         if (i == wxNOT_FOUND)
             continue;

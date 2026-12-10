@@ -38,7 +38,7 @@ html,body{width:100%;height:100%}body{overflow:hidden;display:flex;align-items:c
 const q=new URLSearchParams(location.search),P=q.get('p')||'status',V=+(q.get('v')||1);
 const cols=['#e53935','#1e88e5','#fdd835','#43a047','#fff','#222','#ff8a2a','#8e24aa'];
 const mat=['PLA','PETG','PLA','PLA','PLA+','ABS','PETG','TPU'],noz=['0,4','0,4','0,4','0,4','0,6','0,4','1,0','0,25'];
-const topb=(t)=>`<div class="top"><b>DTC</b><span><span class="dot"></span>verbunden</span><span class="sp"></span><span>${t||'Druckt'}</span><span>Düse 212 °C</span><span>Bett 60 °C</span><span>14:32</span></div>`;
+const topb=(t)=>`<div class="top"><b>DTC (5X)</b><span><span class="dot"></span>verbunden</span><span class="sp"></span><span>${t||'Druckt'}</span><span>Düse 212 °C</span><span>Bett 60 °C</span><span>14:32</span></div>`;
 const navI=[['⌂','Start'],['⛭','Köpfe'],['✥','Bewegung'],['♨','Temp'],['⚠','Meldungen'],['⚙','Mehr']];
 const nav=(a)=>`<div class="nav">${navI.map((n,i)=>`<div class="${i==a?'on':''}"><i>${n[0]}</i>${n[1]}</div>`).join('')}</div>`;
 const side=(a)=>`<div class="side">${navI.map((n,i)=>`<div class="${i==a?'on':''}"><i>${n[0]}</i>${n[1]}</div>`).join('')}</div>`;

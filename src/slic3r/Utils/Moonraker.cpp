@@ -156,6 +156,9 @@ bool Moonraker::get_storage(wxArrayString &storage_path, wxArrayString &storage_
                 const std::string &perms = child.second.get<std::string>("permissions", "");
                 if (root.empty() || perms.find('w') == std::string::npos)
                     continue;
+                // D5X: only G-code files belong on the printer; "config" (printer.cfg etc.) is never offered
+                if (root != "gcodes")
+                    continue;
                 storage_path.Add(wxString::FromUTF8(root));
                 storage_name.Add(wxString::FromUTF8(root));
                 got_any = true;
