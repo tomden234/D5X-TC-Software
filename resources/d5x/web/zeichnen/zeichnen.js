@@ -4,14 +4,86 @@
 (function () {
   "use strict";
   var P = window.Png2Plot, V = window.Vogel, $ = function (id) { return document.getElementById(id); };
-  var R_BETT = 220, R_MAX = P.R_MAX, MAX_SEITE = 400;
+  var R_BETT = 220, R_MAX = P.R_MAX;
   var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
     mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
     schraffur: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen übereinander." };
 
-  var st = { img: null, name: "", bild: null, modus: "kontur", schwelle: null, abstand: 3, winkel: 45, stufen: 3, tol: 0.8,
+  var st = { img: null, name: "", bild: null, o: null, quelle: null,
     x0: 0, y0: 0, breite: 200, dreh: 0, px: [], mm: [], aussen: 0, rechnen: 0 };
   var cv = $("leinwand"), ctx = cv.getContext("2d"), view = { k: 1, cx: 0, cy: 0, dpr: 1 }, zug = null;
+
+
+  // ---------- Linien-Einstellungen (Regler aus einer Tabelle) ----------
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur" };
+  var REGLER = {
+    r_bild: [["detail", "Detailgrad", 200, 800, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
+      ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
+    r_linien: [["fleck", "Flecken entfernen", 0, 60, 1, " px"], ["minlen", "Mindestlänge", 0, 60, 1, " px"], ["verbinden", "Lücken schließen", 0, 8, 0.5, " px"],
+      ["rund", "Rundung Mittellinie", 0, 4, 1, ""], ["tol", "Glättung", 0, 3, 0.1, ""]],
+    r_schraffur: [["abstand", "Abstand", 2, 12, 0.5, " px"], ["winkel", "Winkel", 0, 175, 5, "°"], ["stufen", "Stufen", 1, 6, 1, ""],
+      ["hell", "Hellste Stelle", 0.3, 1, 0.01, ""], ["dunkel", "Dunkelste Stufe", 0.05, 0.8, 0.01, ""], ["luecke", "Lücke überbrücken", 0, 8, 1, " px"]]
+  };
+  var PRESETS = {
+    radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
+      o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
+        verbinden: 2, rund: 1, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 3, kreuz: true, hell: 0.75, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
+    strich: { name: "Strichzeichnung / Schrift", hilfe: "Eine Linie in der Mitte jedes Strichs, ohne Schraffur.",
+      o: { arten: ["mittellinie"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
+    umriss: { name: "Umrisse", hilfe: "Umrisse aller dunklen Flächen.",
+      o: { arten: ["kontur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
+    foto: { name: "Foto als Schraffur", hilfe: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen, dazu Konturen.",
+      o: { arten: ["kontur", "schraffur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1.5, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 4, minlen: 6,
+        verbinden: 0, rund: 0, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 4, kreuz: true, hell: 0.9, dunkel: 0.2, luecke: 2, hweich: 1.5, invert: false } }
+  };
+  function stellOptionen(key) { var p = PRESETS[key]; st.preset = key; st.o = JSON.parse(JSON.stringify(p.o)); }
+  function anzeige(r, v) { return r[5] === "%" ? Math.round(v * 100) + " %" : (Math.round(v * 100) / 100) + r[5]; }
+  function reglerBauen() {
+    Object.keys(REGLER).forEach(function (box) {
+      var el = $(box); el.innerHTML = "";
+      REGLER[box].forEach(function (r) {
+        var d = document.createElement("div"); d.className = "feld";
+        d.innerHTML = '<label for="o_' + r[0] + '">' + r[1] + '</label><input type="range" id="o_' + r[0] + '" min="' + r[2] + '" max="' + r[3] + '" step="' + r[4] + '"><span id="w_' + r[0] + '"></span>';
+        el.appendChild(d);
+        d.querySelector("input").oninput = function () {
+          st.o[r[0]] = +this.value; if (r[0] === "schwelle") st.o.schwauto = false;
+          if (r[0] === "rahmenlaenge") st.o.rahmen = st.o.rahmen ? +this.value : 0;
+          optionenFelder(); st.preset = null; $("preset").value = ""; neuRechnen(r[0] === "detail" ? 250 : null, r[0] === "detail");
+        };
+      });
+    });
+    var pr = $("preset"); pr.innerHTML = '<option value="">Eigene Einstellung</option>' + Object.keys(PRESETS).map(function (k) { return '<option value="' + k + '">' + PRESETS[k].name + '</option>'; }).join("");
+    pr.onchange = function () { if (!this.value) return; stellOptionen(this.value); optionenFelder(); neuRechnen(0, true); };
+    document.querySelectorAll("button[data-art]").forEach(function (b) {
+      b.onclick = function () {
+        var a = st.o.arten, i = a.indexOf(b.dataset.art);
+        if (i >= 0) { if (a.length > 1) a.splice(i, 1); } else a.push(b.dataset.art);
+        optionenFelder(); neuRechnen(0);
+      };
+    });
+    [["o_invert", "invert"], ["o_kreuz", "kreuz"], ["o_lokal", "lokal", function (c) { return c ? 0.04 : 0; }], ["o_rahmen", "rahmen", function (c) { return c ? st.o.rahmenlaenge || 0.4 : 0; }],
+      ["o_schwauto", "schwauto"], ["o_glatt2", "skal", function (c) { return c ? 2 : 1; }]].forEach(function (c) {
+      $(c[0]).onchange = function () { st.o[c[1]] = c[2] ? c[2](this.checked) : this.checked; optionenFelder(); st.preset = null; $("preset").value = ""; neuRechnen(0); };
+    });
+  }
+  function optionenFelder() {
+    var o = st.o;
+    Object.keys(REGLER).forEach(function (box) {
+      REGLER[box].forEach(function (r) {
+        var e = $("o_" + r[0]); if (document.activeElement !== e) e.value = o[r[0]];
+        $("w_" + r[0]).textContent = r[0] === "schwelle" && o.schwauto ? "auto" : anzeige(r, o[r[0]]);
+      });
+    });
+    $("o_invert").checked = !!o.invert; $("o_kreuz").checked = !!o.kreuz; $("o_lokal").checked = !!o.lokal; $("o_rahmen").checked = !!o.rahmen;
+    $("o_schwauto").checked = !!o.schwauto; $("o_glatt2").checked = o.skal > 1;
+    document.querySelectorAll("button[data-art]").forEach(function (b) { b.setAttribute("aria-pressed", String(o.arten.indexOf(b.dataset.art) >= 0)); });
+    $("modushilfe").textContent = o.arten.map(function (a) { return HILFE[a]; }).join(" ");
+    if (st.preset) { $("preset").value = st.preset; $("presethilfe").textContent = PRESETS[st.preset].hilfe; } else $("presethilfe").textContent = "";
+  }
+  stellOptionen("radierung");
+  function artName() { return st.o.arten.join("+"); }
 
   // ---------- slicer bridge ----------
   function post(msg) {
@@ -37,16 +109,20 @@
   }
 
   // ---------- picture ----------
+  function bereiten() {
+    var im = st.quelle; if (!im) return;
+    var s = Math.max(im.naturalWidth, im.naturalHeight) / st.o.detail, w = im.naturalWidth, h = im.naturalHeight;
+    if (s > 1) { w = Math.max(1, Math.round(w / s)); h = Math.max(1, Math.round(h / s)); }
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h);
+    st.img = P.grau(x.getImageData(0, 0, w, h).data, w, h);
+    st.bild = c;
+    $("dateiname").textContent = st.name + " · " + im.naturalWidth + " × " + im.naturalHeight + " px" + (s > 1 ? " (gerechnet mit " + w + " × " + h + ")" : "");
+  }
   function bildAusQuelle(src, name) {
     var im = new Image();
     im.onload = function () {
-      var s = Math.max(im.naturalWidth, im.naturalHeight) / MAX_SEITE, w = im.naturalWidth, h = im.naturalHeight;
-      if (s > 1) { w = Math.max(1, Math.round(w / s)); h = Math.max(1, Math.round(h / s)); }
-      var c = document.createElement("canvas"); c.width = w; c.height = h;
-      var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h);
-      st.img = P.grau(x.getImageData(0, 0, w, h).data, w, h);
-      st.bild = c; st.name = name;
-      $("dateiname").textContent = name + " · " + im.naturalWidth + " × " + im.naturalHeight + " px" + (s > 1 ? " (gerechnet mit " + w + " × " + h + ")" : "");
+      st.quelle = im; st.name = name; bereiten();
       $("hinweis").hidden = true;
       groesstmoeglich(); st.x0 = 0; st.y0 = 0; st.dreh = 0;
       neuRechnen(0);
@@ -72,12 +148,15 @@
     bildAusQuelle(c.toDataURL("image/png"), "testbild");
   }
 
-  function neuRechnen(wait) {
+  function neuRechnen(wait, neuBild) {
     if (!st.img) return;
     clearTimeout(st.rechnen);
     st.rechnen = setTimeout(function () {
-      st.px = P.linien(st.img, { modus: st.modus, schwelle: st.schwelle, abstand: st.abstand, winkel: st.winkel, stufen: st.stufen, tol: st.tol });
-      if (st.schwelle == null && st.modus !== "schraffur") $("schwelle").value = P.otsu(st.img.g).toFixed(2);
+      if (neuBild) { var alt = st.img; bereiten(); if (alt.w / alt.h !== st.img.w / st.img.h) { /* Seitenverhaeltnis rundungsbedingt gleich genug */ } }
+      var o = st.o, opt = { arten: o.arten, invert: o.invert, rand: o.rand, rahmen: o.rahmen ? o.rahmenlaenge : 0, weich: o.weich, hweich: o.hweich,
+        schwelle: o.schwauto ? undefined : o.schwelle, fleck: o.fleck, rund: o.rund, rund2: o.rund2, tol: o.tol, verbinden: o.verbinden, minlen: o.minlen,
+        lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke };
+      st.px = P.linienPlus(st.img, opt);
       platzieren();
     }, wait == null ? 120 : wait);
   }
@@ -182,14 +261,14 @@
   }
   function senden() {
     if (!st.img || st.aussen || !st.mm.length) return;
-    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + st.modus + ")" });
-    var name = (st.name || "zeichnung") + "_" + st.modus + ".gcode";
+    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + artName() + ")" });
+    var name = (st.name || "zeichnung") + "_" + artName() + ".gcode";
     if (!post({ cmd: "send", name: name, gcode: g.text })) toast("Senden geht nur im Slicer. Hier: G-Code speichern.");
   }
   function speichern() {
     if (!st.img || st.aussen || !st.mm.length) return;
-    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + st.modus + ")" });
-    var name = (st.name || "zeichnung") + "_" + st.modus + ".gcode";
+    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + artName() + ")" });
+    var name = (st.name || "zeichnung") + "_" + artName() + ".gcode";
     if (post({ cmd: "save", name: name, gcode: g.text })) return;
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([g.text], { type: "text/plain" })); a.download = name;
@@ -202,15 +281,6 @@
     [["x0", 0], ["y0", 0], ["breite", 0], ["dreh", 0]].forEach(function (f) {
       var e = $(f[0]); if (document.activeElement !== e) e.value = (Math.round(st[f[0]] * 10) / 10).toString();
     });
-    $("schwellewert").textContent = st.schwelle == null ? "auto" : st.schwelle.toFixed(2);
-    $("abstandwert").textContent = st.abstand + " px";
-    $("winkelwert").textContent = st.winkel + "°";
-    $("stufenwert").textContent = String(st.stufen);
-    $("glattwert").textContent = st.tol.toFixed(1);
-    $("schwelle").disabled = st.schwelle == null;
-    $("seite").dataset.modus = st.modus;
-    document.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.modus === st.modus)); });
-    $("modushilfe").textContent = HILFE[st.modus];
   }
   function bind() {
     $("laden").onclick = function () { $("datei").click(); };
@@ -222,20 +292,13 @@
     $("speichern").onclick = speichern;
   $("senden").onclick = senden;
     document.querySelectorAll("#reiter button").forEach(function (b) { b.onclick = function () { $("seite").dataset.tab = b.dataset.tab; document.querySelectorAll("#reiter button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); }); }; });
-    document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { st.modus = b.dataset.modus; felder(); neuRechnen(0); }; });
-    $("schwelleauto").onchange = function () { st.schwelle = this.checked ? null : +$("schwelle").value; felder(); neuRechnen(); };
-    $("schwelle").oninput = function () { st.schwelle = +this.value; felder(); neuRechnen(); };
-    $("abstand").oninput = function () { st.abstand = +this.value; felder(); neuRechnen(); };
-    $("winkel").oninput = function () { st.winkel = +this.value; felder(); neuRechnen(); };
-    $("stufen").oninput = function () { st.stufen = +this.value; felder(); neuRechnen(); };
-    $("glatt").oninput = function () { st.tol = +this.value; felder(); neuRechnen(); };
     ["x0", "y0", "breite", "dreh"].forEach(function (id) {
       $(id).oninput = function () { var v = parseFloat(this.value); if (isFinite(v)) { st[id] = id === "breite" ? Math.max(5, v) : v; platzieren(); } };
       $(id).onblur = felder;
     });
     $("mitte").onclick = function () { st.x0 = 0; st.y0 = 0; platzieren(); };
     $("einpassen").onclick = function () { st.x0 = 0; st.y0 = 0; groesstmoeglich(); platzieren(); };
-    $("abstand").value = st.abstand; $("winkel").value = st.winkel; $("stufen").value = st.stufen; $("glatt").value = st.tol; $("schwelle").value = 0.5;
+    reglerBauen(); optionenFelder();
 
     var bett = $("bett");
     ["dragenter", "dragover"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); bett.classList.add("drop"); }); });
@@ -392,6 +455,6 @@
   post({ cmd: "ready" });
   frageKameras(); setInterval(frageKameras, 6000);
   var mq = /[?&]modus=(kontur|mittellinie|schraffur)/.exec(location.search);
-  if (mq) { st.modus = mq[1]; felder(); }
+  if (mq) { st.o.arten = [mq[1]]; st.preset = null; optionenFelder(); }
   if (/[?&]demo=1/.test(location.search)) testbild();
 })();

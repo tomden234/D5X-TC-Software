@@ -66,13 +66,11 @@ button, input { font: inherit; color: inherit; }
 .seg button { flex: 1; border: 0; background: none; padding: 6px 4px; cursor: pointer; color: var(--tx2); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button:hover { background: var(--hover); }
-.seg button[aria-checked=true] { background: var(--sel); color: var(--tx); font-weight: 600; box-shadow: inset 0 -2px 0 var(--org); }
+.seg button[aria-checked=true], .seg button[aria-pressed=true] { background: var(--sel); color: var(--tx); font-weight: 600; box-shadow: inset 0 -2px 0 var(--org); }
 
 .feld { display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 8px; color: var(--tx2); }
 .feld span { text-align: right; font-variant-numeric: tabular-nums; color: var(--tx); }
 .feld input[type=range] { width: 100%; accent-color: var(--pet); }
-#seite[data-modus=schraffur] .nur-strich { display: none; }
-#seite:not([data-modus=schraffur]) .nur-schraffur { display: none; }
 
 .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .raster label { display: flex; align-items: center; gap: 5px; color: var(--tx2); font-size: 12px; }

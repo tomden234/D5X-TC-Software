@@ -45,20 +45,28 @@
     </div>
     <div class="tab" data-tab="linien">
     <div class="karte">
-      <div class="kopf">Linienart</div>
-      <div class="seg" role="radiogroup" aria-label="Linienart">
-        <button type="button" role="radio" data-modus="kontur">Konturen</button>
-        <button type="button" role="radio" data-modus="mittellinie">Mittellinien</button>
-        <button type="button" role="radio" data-modus="schraffur">Schraffur</button>
+      <div class="kopf">Voreinstellung</div>
+      <select id="preset" aria-label="Voreinstellung"></select>
+      <div class="klein" id="presethilfe"></div>
+    </div>
+    <div class="karte">
+      <div class="kopf">Linienarten <span class="klein">beliebig kombinieren</span></div>
+      <div class="seg" role="group" aria-label="Linienarten">
+        <button type="button" data-art="kontur" aria-pressed="false">Konturen</button>
+        <button type="button" data-art="mittellinie" aria-pressed="false">Mittellinien</button>
+        <button type="button" data-art="schraffur" aria-pressed="false">Schraffur</button>
       </div>
       <div class="klein" id="modushilfe"></div>
-      <div class="feld nur-strich"><label for="schwelle">Schwelle</label><input type="range" id="schwelle" min="0.05" max="0.95" step="0.01"><span id="schwellewert">auto</span></div>
-      <label class="check nur-strich"><input type="checkbox" id="schwelleauto" checked> Schwelle automatisch (Otsu)</label>
-      <div class="feld nur-schraffur"><label for="abstand">Abstand</label><input type="range" id="abstand" min="2" max="12" step="1"><span id="abstandwert"></span></div>
-      <div class="feld nur-schraffur"><label for="winkel">Winkel</label><input type="range" id="winkel" min="0" max="175" step="5"><span id="winkelwert"></span></div>
-      <div class="feld nur-schraffur"><label for="stufen">Graustufen</label><input type="range" id="stufen" min="1" max="5" step="1"><span id="stufenwert"></span></div>
-      <div class="feld"><label for="glatt">Glättung</label><input type="range" id="glatt" min="0" max="3" step="0.1"><span id="glattwert"></span></div>
     </div>
+    <div class="karte"><div class="kopf">Bild vorbereiten</div><div id="r_bild"></div>
+      <label class="check"><input type="checkbox" id="o_invert"> Invertieren (helle Linien auf dunklem Grund)</label>
+      <label class="check"><input type="checkbox" id="o_lokal"> Papierton ausgleichen (Flecken, Vergilbung)</label>
+      <label class="check"><input type="checkbox" id="o_rahmen"> Rahmenlinien entfernen</label>
+      <label class="check"><input type="checkbox" id="o_schwauto"> Schwelle automatisch (Otsu)</label></div>
+    <div class="karte"><div class="kopf">Linien</div><div id="r_linien"></div>
+      <label class="check"><input type="checkbox" id="o_glatt2"> Glatte Linien (rechnet 2&times; genauer, langsamer)</label></div>
+    <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
+      <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
     </div>
     <div class="tab" data-tab="lage">
     <div class="karte">
@@ -87,7 +95,6 @@
       <div id="meldung" role="status"></div>
       <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
       <button class="btn breit" id="senden" type="button" disabled>An Drucker senden und zeichnen</button>
-      <button class="btn breit" id="leeren" type="button">Platte leeren (Blatt und Zeichnung weg)</button>
       <div class="klein">Stift = Werkzeug T9 (T0–T7 Düsen, T8 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>
     </div>
   </aside>
