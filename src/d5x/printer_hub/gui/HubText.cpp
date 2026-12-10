@@ -60,6 +60,14 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"Sending the file failed", "Senden der Datei fehlgeschlagen"},
         {"The Toolheads tab is not available.", "Der Reiter „Toolheads“ ist nicht verfügbar."},
         {"The setting could not be stored.", "Die Einstellung konnte nicht gespeichert werden."},
+        // tab "Zeichnen" (DrawPanel)
+        {"Draw", "Zeichnen"},
+        {"The drawing page is missing", "Die Seite zum Zeichnen fehlt"},
+        {"The drawing page cannot be shown: the web view (Microsoft Edge WebView2) is not available.",
+         "Die Seite zum Zeichnen kann nicht angezeigt werden: Die Webansicht (Microsoft Edge WebView2) ist nicht verfügbar."},
+        {"Save G-code", "G-Code speichern"},
+        {"G-code saved", "G-Code gespeichert"},
+        {"The G-code could not be saved.", "Der G-Code konnte nicht gespeichert werden."},
         // hub tab
         {"Printer hub", "Druckerzentrale"},
         {"Connect", "Verbinden"},

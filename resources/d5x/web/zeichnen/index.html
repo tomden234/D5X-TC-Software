@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<!-- D5XSlicer (DTC) - tab "Zeichnen": a picture becomes pen lines on the bed (pen tool T9). License: AGPL-3.0.
+     Page inside the slicer tab (wxWebView). Saves the G-code through the slicer (window.wx.postMessage), elsewhere as a download.
+     Classic scripts only (loaded from file://), no external resources. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeichnen</title>
+<link rel="stylesheet" href="zeichnen.css">
+</head>
+<body>
+<div id="app">
+  <section id="bett" aria-label="Bett">
+    <canvas id="leinwand"></canvas>
+    <div id="kamera">Kamerabild K1 + K2 (Vogelperspektive) folgt · jetzt Bettraster 10 mm</div>
+    <div id="hinweis">Bild hierher ziehen oder rechts „Bild laden“</div>
+    <div id="mauslage" aria-live="off"></div>
+  </section>
+  <aside id="seite" aria-label="Einstellungen">
+    <div class="karte">
+      <div class="kopf">Bild</div>
+      <div class="zeile">
+        <button class="btn pet" id="laden" type="button">Bild laden …</button>
+        <button class="btn" id="testbild" type="button" title="Kreis, Linie und Text zum Ausprobieren">Testbild</button>
+      </div>
+      <input id="datei" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp" hidden>
+      <div class="klein" id="dateiname">Kein Bild geladen.</div>
+      <label class="check"><input type="checkbox" id="bildzeigen" checked> Bild unter den Linien zeigen</label>
+    </div>
+    <div class="karte">
+      <div class="kopf">Linienart</div>
+      <div class="seg" role="radiogroup" aria-label="Linienart">
+        <button type="button" role="radio" data-modus="kontur">Konturen</button>
+        <button type="button" role="radio" data-modus="mittellinie">Mittellinien</button>
+        <button type="button" role="radio" data-modus="schraffur">Schraffur</button>
+      </div>
+      <div class="klein" id="modushilfe"></div>
+      <div class="feld nur-strich"><label for="schwelle">Schwelle</label><input type="range" id="schwelle" min="0.05" max="0.95" step="0.01"><span id="schwellewert">auto</span></div>
+      <label class="check nur-strich"><input type="checkbox" id="schwelleauto" checked> Schwelle automatisch (Otsu)</label>
+      <div class="feld nur-schraffur"><label for="abstand">Abstand</label><input type="range" id="abstand" min="2" max="12" step="1"><span id="abstandwert"></span></div>
+      <div class="feld nur-schraffur"><label for="winkel">Winkel</label><input type="range" id="winkel" min="0" max="175" step="5"><span id="winkelwert"></span></div>
+      <div class="feld nur-schraffur"><label for="stufen">Graustufen</label><input type="range" id="stufen" min="1" max="5" step="1"><span id="stufenwert"></span></div>
+      <div class="feld"><label for="glatt">Glättung</label><input type="range" id="glatt" min="0" max="3" step="0.1"><span id="glattwert"></span></div>
+    </div>
+    <div class="karte">
+      <div class="kopf">Lage auf dem Bett <span class="klein">Mitte = 0 / 0</span></div>
+      <div class="raster">
+        <label>X <input type="number" id="x0" step="1"> mm</label>
+        <label>Y <input type="number" id="y0" step="1"> mm</label>
+        <label>Breite <input type="number" id="breite" step="1" min="5"> mm</label>
+        <label>Drehung <input type="number" id="dreh" step="1"> °</label>
+      </div>
+      <div class="zeile">
+        <button class="btn" id="mitte" type="button">In die Mitte</button>
+        <button class="btn" id="einpassen" type="button">Größtmöglich</button>
+      </div>
+      <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm).</div>
+    </div>
+    <div class="karte">
+      <div class="kopf">Ergebnis</div>
+      <dl id="werte"></dl>
+      <div id="meldung" role="status"></div>
+      <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
+      <div class="klein">Stift = Werkzeug T9 (T0–T7 Düsen, T8 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>
+    </div>
+  </aside>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="png2plot.js"></script>
+<script src="zeichnen.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+/* D5XSlicer (DTC) - tab "Zeichnen". License: AGPL-3.0. Same colours and controls as the printer hub (hub.css). */
+@font-face { font-family: 'D5X Page'; font-weight: 400; src: local('Source Sans Pro'), url('../fonts/SourceSansPro-Regular.ttf'); }
+@font-face { font-family: 'D5X Page'; font-weight: 600 700; src: local('Source Sans Pro Semibold'), url('../fonts/SourceSansPro-Semibold.ttf'); }
+:root {
+  --bg: #eff2f1; --card: #fbfcfb; --card2: #f4f7f6; --line: #dce2e0; --line2: #e8edeb;
+  --tx: #20282a; --tx2: #566163; --tx3: #6f7a7d;
+  --pet: #0b7f86; --pet2: #0a6b71; --petbg: #dff0f0;
+  --org: #e0701a; --orgbg: #fbe9d9; --onorg: #ffffff;
+  --ok: #26753f; --okbg: #e0f1e5; --err: #bd2a24; --errbg: #f9e1df;
+  --shadow: 0 1px 2px rgba(20, 40, 40, .05), 0 4px 14px rgba(20, 40, 40, .05);
+  --hover: #eaf0ee; --sel: #fdeedd; --cam: #1b2223; --camgrid: #2c3738; --camgrid2: #3d4b4c;
+  color-scheme: light;
+}
+html[data-theme=dark] {
+  --bg: #121819; --card: #1b2324; --card2: #212b2c; --line: #2c3839; --line2: #263031;
+  --tx: #e6eded; --tx2: #a2b0b2; --tx3: #8b9b9e;
+  --pet: #2db4bb; --pet2: #4ccbd1; --petbg: #17393b;
+  --org: #f0883a; --orgbg: #3a2a1b; --onorg: #1a1410;
+  --ok: #5cc27b; --okbg: #1b3326; --err: #ef6a63; --errbg: #3a1e1d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
+  --hover: #243031; --sel: #34281b; --cam: #0d1011; --camgrid: #1f2829; --camgrid2: #2e3a3b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Inter", "Segoe UI", "D5X Page", Arial, sans-serif; font-size: 13px; line-height: 1.4; color: var(--tx); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--pet); outline-offset: 1px; }
+
+#app { height: 100%; display: flex; min-width: 0; }
+#bett { flex: 1; min-width: 0; position: relative; background: var(--bg); }
+#leinwand { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: default; touch-action: none; }
+#leinwand:focus-visible { outline-offset: -3px; }
+#kamera { position: absolute; left: 14px; top: 12px; font-size: 11px; color: var(--tx3); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; pointer-events: none; }
+#hinweis { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--tx2); pointer-events: none; }
+#hinweis[hidden] { display: none; }
+#mauslage { position: absolute; right: 14px; bottom: 10px; font-size: 11px; color: var(--tx3); font-variant-numeric: tabular-nums; pointer-events: none; }
+#bett.drop #leinwand { outline: 3px dashed var(--org); outline-offset: -8px; }
+
+#seite { width: 308px; flex: none; background: var(--card); border-left: 1px solid var(--line); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.karte { background: var(--card2); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.kopf { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; }
+.klein { font-size: 11px; color: var(--tx3); line-height: 1.45; }
+.zeile { display: flex; gap: 8px; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 6px; color: var(--tx2); cursor: pointer; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 3px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn.pri { background: var(--org); border-color: var(--org); color: var(--onorg); font-weight: 600; }
+.btn.pri:hover:not(:disabled) { background: var(--org); filter: brightness(1.07); }
+.btn.pet { background: var(--pet); border-color: var(--pet); color: #fff; font-weight: 600; }
+.btn.pet:hover:not(:disabled) { background: var(--pet2); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.breit { width: 100%; min-height: 38px; }
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.seg button { flex: 1; border: 0; background: none; padding: 6px 4px; cursor: pointer; color: var(--tx2); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button:hover { background: var(--hover); }
+.seg button[aria-checked=true] { background: var(--sel); color: var(--tx); font-weight: 600; box-shadow: inset 0 -2px 0 var(--org); }
+
+.feld { display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 8px; color: var(--tx2); }
+.feld span { text-align: right; font-variant-numeric: tabular-nums; color: var(--tx); }
+.feld input[type=range] { width: 100%; accent-color: var(--pet); }
+#seite[data-modus=schraffur] .nur-strich { display: none; }
+#seite:not([data-modus=schraffur]) .nur-schraffur { display: none; }
+
+.raster { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.raster label { display: flex; align-items: center; gap: 5px; color: var(--tx2); font-size: 12px; }
+.raster input { width: 100%; min-width: 0; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 0 6px; font-variant-numeric: tabular-nums; }
+
+#werte { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0; }
+#werte dt { color: var(--tx2); }
+#werte dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+#werte dd.err { color: var(--err); }
+#meldung:empty { display: none; }
+#meldung { border-radius: 8px; padding: 6px 10px; font-size: 12px; background: var(--okbg); color: var(--ok); }
+#meldung.err { background: var(--errbg); color: var(--err); }
+
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--tx); color: var(--bg); border-radius: 8px; padding: 7px 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80%; }
+#toast.on { opacity: .95; }

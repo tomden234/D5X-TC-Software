@@ -1,0 +1,301 @@
+// D5XSlicer (DTC) - tab "Zeichnen": bed view, picture placement with the mouse, settings and saving. License: AGPL-3.0.
+// The picture is turned into lines by png2plot.js (pixel space, once per picture/setting); placing it only moves those lines.
+// Later the bed shows the live picture of the cameras K1 + K2 (bird's eye view, +-2 mm); until then a grid placeholder.
+(function () {
+  "use strict";
+  var P = window.Png2Plot, $ = function (id) { return document.getElementById(id); };
+  var R_BETT = 220, R_MAX = P.R_MAX, MAX_SEITE = 400;
+  var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
+    mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
+    schraffur: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen übereinander." };
+
+  var st = { img: null, name: "", bild: null, modus: "kontur", schwelle: null, abstand: 3, winkel: 45, stufen: 3, tol: 0.8,
+    x0: 0, y0: 0, breite: 200, dreh: 0, px: [], mm: [], aussen: 0, rechnen: 0 };
+  var cv = $("leinwand"), ctx = cv.getContext("2d"), view = { k: 1, cx: 0, cy: 0, dpr: 1 }, zug = null;
+
+  // ---------- slicer bridge ----------
+  function post(msg) {
+    msg.d5x = "zeichnen";
+    if (window.wx && typeof window.wx.postMessage === "function") { window.wx.postMessage(JSON.stringify(msg)); return true; }
+    if (window.chrome && window.chrome.webview) { window.chrome.webview.postMessage(JSON.stringify(msg)); return true; }
+    return false;
+  }
+  window.D5XDraw = {
+    theme: function (dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; zeichnen(); },
+    toast: function (text) { toast(text); }
+  };
+  var q = /[?&]theme=(dark|light)/.exec(location.search);
+  document.documentElement.dataset.theme = q ? q[1] : "light";
+
+  var toastTimer = 0;
+  function toast(text) {
+    var t = $("toast"); t.textContent = text; t.classList.add("on");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("on"); }, 3200);
+  }
+
+  // ---------- picture ----------
+  function bildAusQuelle(src, name) {
+    var im = new Image();
+    im.onload = function () {
+      var s = Math.max(im.naturalWidth, im.naturalHeight) / MAX_SEITE, w = im.naturalWidth, h = im.naturalHeight;
+      if (s > 1) { w = Math.max(1, Math.round(w / s)); h = Math.max(1, Math.round(h / s)); }
+      var c = document.createElement("canvas"); c.width = w; c.height = h;
+      var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h);
+      st.img = P.grau(x.getImageData(0, 0, w, h).data, w, h);
+      st.bild = c; st.name = name;
+      $("dateiname").textContent = name + " · " + im.naturalWidth + " × " + im.naturalHeight + " px" + (s > 1 ? " (gerechnet mit " + w + " × " + h + ")" : "");
+      $("hinweis").hidden = true;
+      groesstmoeglich(); st.x0 = 0; st.y0 = 0; st.dreh = 0;
+      neuRechnen(0);
+    };
+    im.onerror = function () { toast("Das Bild konnte nicht gelesen werden."); };
+    im.src = src;
+  }
+  function bildAusDatei(f) {
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { toast("Bitte ein Bild wählen (PNG, JPG, BMP, GIF, WebP)."); return; }
+    var r = new FileReader();
+    r.onload = function () { bildAusQuelle(r.result, f.name.replace(/\.[^.]+$/, "")); };
+    r.readAsDataURL(f);
+  }
+  // test picture as in tests/testbild.html: circle, line and the text "DTC"
+  function testbild() {
+    var c = document.createElement("canvas"); c.width = 400; c.height = 300;
+    var x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, 400, 300); x.strokeStyle = "#000"; x.lineWidth = 6;
+    x.beginPath(); x.arc(110, 130, 80, 0, 2 * Math.PI); x.stroke();
+    x.beginPath(); x.moveTo(220, 60); x.lineTo(380, 200); x.stroke();
+    x.fillStyle = "#000"; x.font = "bold 48px Arial"; x.fillText("DTC", 210, 270);
+    bildAusQuelle(c.toDataURL("image/png"), "testbild");
+  }
+
+  function neuRechnen(wait) {
+    if (!st.img) return;
+    clearTimeout(st.rechnen);
+    st.rechnen = setTimeout(function () {
+      st.px = P.linien(st.img, { modus: st.modus, schwelle: st.schwelle, abstand: st.abstand, winkel: st.winkel, stufen: st.stufen, tol: st.tol });
+      if (st.schwelle == null && st.modus !== "schraffur") $("schwelle").value = P.otsu(st.img.g).toFixed(2);
+      platzieren();
+    }, wait == null ? 120 : wait);
+  }
+  function platzieren() {
+    st.mm = st.img ? P.platzieren(st.px, [st.img.h, st.img.w], st.breite, st.x0, st.y0, st.dreh) : [];
+    st.aussen = P.pruefen(st.mm, R_MAX);
+    felder(); werte(); zeichnen();
+  }
+  function hoehe() { return st.img ? st.breite * st.img.h / st.img.w : 0; }
+  // largest width whose turned box still fits into R200 around the current centre ... kept simple: around 0/0 with 5 mm margin
+  function groesstmoeglich() {
+    if (!st.img) return;
+    var halbDiag = Math.hypot(1, st.img.h / st.img.w) / 2;
+    st.breite = Math.floor((R_MAX - 5) / halbDiag);
+  }
+
+  // ---------- result ----------
+  function werte() {
+    var dl = $("werte"), punkte = 0, weg = 0;
+    st.mm.forEach(function (l) { punkte += l.length; for (var i = 1; i < l.length; i++) weg += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); });
+    var min = (weg / 60 + st.mm.length * 0.18) / 60;
+    var rows = [["Linienzüge", st.mm.length], ["Punkte", punkte], ["Zeichenweg", Math.round(weg) + " mm"], ["Zeit (ohne Leerwege)", "ca. " + min.toFixed(1).replace(".", ",") + " min"],
+      ["Größe", st.img ? Math.round(st.breite) + " × " + Math.round(hoehe()) + " mm" : "–"], ["Punkte außerhalb R " + R_MAX, st.aussen]];
+    dl.textContent = "";
+    rows.forEach(function (r, i) {
+      var dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = r[0]; dd.textContent = String(r[1]);
+      if (i === rows.length - 1 && st.aussen) dd.className = "err";
+      dl.appendChild(dt); dl.appendChild(dd);
+    });
+    var m = $("meldung"), ok = st.img && st.mm.length && !st.aussen;
+    m.className = st.aussen ? "err" : "";
+    m.textContent = !st.img ? "" : !st.mm.length ? "Keine Linien gefunden: Schwelle oder Linienart ändern." :
+      st.aussen ? st.aussen + " Punkte liegen außerhalb des Kreises R " + R_MAX + " mm (rot). Bild verkleinern oder verschieben, dann geht es weiter." :
+      "Alles innerhalb des Kreises R " + R_MAX + " mm.";
+    $("speichern").disabled = !ok;
+  }
+  function speichern() {
+    if (!st.img || st.aussen || !st.mm.length) return;
+    var g = P.gcode(P.reihenfolge(st.mm), { name: st.name + " (" + st.modus + ")" });
+    var name = (st.name || "zeichnung") + "_" + st.modus + ".gcode";
+    if (post({ cmd: "save", name: name, gcode: g.text })) return;
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([g.text], { type: "text/plain" })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast("G-Code gespeichert: " + name + " (" + g.linienzuege + " Linienzüge, ca. " + g.minuten.toFixed(1).replace(".", ",") + " min)");
+  }
+
+  // ---------- fields ----------
+  function felder() {
+    [["x0", 0], ["y0", 0], ["breite", 0], ["dreh", 0]].forEach(function (f) {
+      var e = $(f[0]); if (document.activeElement !== e) e.value = (Math.round(st[f[0]] * 10) / 10).toString();
+    });
+    $("schwellewert").textContent = st.schwelle == null ? "auto" : st.schwelle.toFixed(2);
+    $("abstandwert").textContent = st.abstand + " px";
+    $("winkelwert").textContent = st.winkel + "°";
+    $("stufenwert").textContent = String(st.stufen);
+    $("glattwert").textContent = st.tol.toFixed(1);
+    $("schwelle").disabled = st.schwelle == null;
+    $("seite").dataset.modus = st.modus;
+    document.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.modus === st.modus)); });
+    $("modushilfe").textContent = HILFE[st.modus];
+  }
+  function bind() {
+    $("laden").onclick = function () { $("datei").click(); };
+    $("datei").onchange = function () { bildAusDatei(this.files[0]); this.value = ""; };
+    $("testbild").onclick = testbild;
+    $("bildzeigen").onchange = zeichnen;
+    $("speichern").onclick = speichern;
+    document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { st.modus = b.dataset.modus; felder(); neuRechnen(0); }; });
+    $("schwelleauto").onchange = function () { st.schwelle = this.checked ? null : +$("schwelle").value; felder(); neuRechnen(); };
+    $("schwelle").oninput = function () { st.schwelle = +this.value; felder(); neuRechnen(); };
+    $("abstand").oninput = function () { st.abstand = +this.value; felder(); neuRechnen(); };
+    $("winkel").oninput = function () { st.winkel = +this.value; felder(); neuRechnen(); };
+    $("stufen").oninput = function () { st.stufen = +this.value; felder(); neuRechnen(); };
+    $("glatt").oninput = function () { st.tol = +this.value; felder(); neuRechnen(); };
+    ["x0", "y0", "breite", "dreh"].forEach(function (id) {
+      $(id).oninput = function () { var v = parseFloat(this.value); if (isFinite(v)) { st[id] = id === "breite" ? Math.max(5, v) : v; platzieren(); } };
+      $(id).onblur = felder;
+    });
+    $("mitte").onclick = function () { st.x0 = 0; st.y0 = 0; platzieren(); };
+    $("einpassen").onclick = function () { st.x0 = 0; st.y0 = 0; groesstmoeglich(); platzieren(); };
+    $("abstand").value = st.abstand; $("winkel").value = st.winkel; $("stufen").value = st.stufen; $("glatt").value = st.tol; $("schwelle").value = 0.5;
+
+    var bett = $("bett");
+    ["dragenter", "dragover"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); bett.classList.add("drop"); }); });
+    ["dragleave", "drop"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); bett.classList.remove("drop"); }); });
+    document.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) bildAusDatei(e.dataTransfer.files[0]); });
+
+    cv.tabIndex = 0;
+    cv.addEventListener("pointerdown", druck);
+    cv.addEventListener("pointermove", bewegen);
+    cv.addEventListener("pointerup", los);
+    cv.addEventListener("pointercancel", los);
+    cv.addEventListener("wheel", rad, { passive: false });
+    cv.addEventListener("keydown", taste);
+    window.addEventListener("resize", groesse);
+  }
+
+  // ---------- bed view ----------
+  function groesse() {
+    var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+    view.dpr = dpr; view.k = Math.min(r.width, r.height) / (2 * R_BETT + 36); view.cx = r.width / 2; view.cy = r.height / 2;
+    zeichnen();
+  }
+  function zuBild(x, y) { return [view.cx + x * view.k, view.cy - y * view.k]; }
+  function zuMm(px, py) { return [(px - view.cx) / view.k, -(py - view.cy) / view.k]; }
+  function farbe(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  // corners and rotate handle of the picture box in mm
+  function kasten() {
+    var w = st.breite / 2, h = hoehe() / 2, c = Math.cos(st.dreh * Math.PI / 180), s = Math.sin(st.dreh * Math.PI / 180);
+    function t(x, y) { return [x * c - y * s + st.x0, x * s + y * c + st.y0]; }
+    return { ecken: [t(-w, h), t(w, h), t(w, -h), t(-w, -h)], dreh: t(0, h + 14 / view.k), oben: t(0, h) };
+  }
+  function lokal(m) { // mm on the bed -> picture coordinates (unturned, centre 0/0)
+    var c = Math.cos(-st.dreh * Math.PI / 180), s = Math.sin(-st.dreh * Math.PI / 180), x = m[0] - st.x0, y = m[1] - st.y0;
+    return [x * c - y * s, x * s + y * c];
+  }
+
+  function zeichnen() {
+    var dpr = view.dpr, W = cv.width / dpr, H = cv.height / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    // placeholder for the camera picture: dark bed with grid
+    var c0 = zuBild(0, 0), rb = R_BETT * view.k;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.fillStyle = farbe("--cam"); ctx.fill(); ctx.clip();
+    for (var g = -R_BETT; g <= R_BETT; g += 10) {
+      ctx.strokeStyle = g % 50 === 0 ? farbe("--camgrid2") : farbe("--camgrid"); ctx.lineWidth = g === 0 ? 1.5 : 1;
+      var a = zuBild(g, -R_BETT), b = zuBild(g, R_BETT), c = zuBild(-R_BETT, g), d = zuBild(R_BETT, g);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+    }
+    ctx.restore();
+    // drawing limit R200
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = st.aussen ? farbe("--err") : farbe("--org"); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(c0[0], c0[1], R_MAX * view.k, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = st.aussen ? farbe("--err") : farbe("--org"); ctx.font = "11px Segoe UI, Arial";
+    var lab = zuBild(R_MAX * Math.cos(-Math.PI / 4), R_MAX * Math.sin(-Math.PI / 4));
+    ctx.fillText("Grenze R " + R_MAX + " mm", lab[0] + 6, lab[1] + 12);
+    ctx.strokeStyle = farbe("--line"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.stroke();
+    if (!st.img) return;
+
+    // picture (faint) in its box
+    var k = kasten();
+    if ($("bildzeigen").checked) {
+      ctx.save(); ctx.globalAlpha = 0.33;
+      ctx.translate(zuBild(st.x0, st.y0)[0], zuBild(st.x0, st.y0)[1]); ctx.rotate(-st.dreh * Math.PI / 180);
+      ctx.drawImage(st.bild, -st.breite * view.k / 2, -hoehe() * view.k / 2, st.breite * view.k, hoehe() * view.k);
+      ctx.restore();
+    }
+    // pen lines: inside petrol (light in the dark camera area), outside red
+    var innen = "#5fd3d9", rot = "#ff5a4f";
+    ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    st.mm.forEach(function (l) {
+      for (var i = 1; i < l.length; i++) {
+        var a = l[i - 1], b = l[i], raus = Math.hypot(a[0], a[1]) > R_MAX || Math.hypot(b[0], b[1]) > R_MAX;
+        var pa = zuBild(a[0], a[1]), pb = zuBild(b[0], b[1]);
+        ctx.strokeStyle = raus ? rot : innen; ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+      }
+    });
+    // box, corner handles, rotate handle
+    ctx.strokeStyle = farbe("--org"); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); k.ecken.forEach(function (p, i) { var q = zuBild(p[0], p[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.stroke();
+    ctx.setLineDash([]);
+    var o = zuBild(k.oben[0], k.oben[1]), d = zuBild(k.dreh[0], k.dreh[1]);
+    ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = farbe("--org"); ctx.lineWidth = 1.5;
+    k.ecken.forEach(function (p) { var q = zuBild(p[0], p[1]); ctx.fillRect(q[0] - 4, q[1] - 4, 8, 8); ctx.strokeRect(q[0] - 4, q[1] - 4, 8, 8); });
+    ctx.beginPath(); ctx.arc(d[0], d[1], 5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  }
+
+  // ---------- mouse ----------
+  function maus(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function treffer(p) {
+    if (!st.img) return null;
+    var k = kasten(), d = zuBild(k.dreh[0], k.dreh[1]);
+    if (Math.hypot(p[0] - d[0], p[1] - d[1]) < 9) return "dreh";
+    for (var i = 0; i < 4; i++) { var q = zuBild(k.ecken[i][0], k.ecken[i][1]); if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 9) return "ecke"; }
+    var l = lokal(zuMm(p[0], p[1]));
+    return Math.abs(l[0]) <= st.breite / 2 && Math.abs(l[1]) <= hoehe() / 2 ? "ziehen" : null;
+  }
+  function druck(e) {
+    cv.focus();
+    var p = maus(e), art = treffer(p);
+    if (!art) return;
+    var m = zuMm(p[0], p[1]);
+    zug = { art: art, m: m, x0: st.x0, y0: st.y0, breite: st.breite, dreh: st.dreh, r: Math.hypot(m[0] - st.x0, m[1] - st.y0), w: Math.atan2(m[1] - st.y0, m[0] - st.x0) };
+    cv.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function bewegen(e) {
+    var p = maus(e), m = zuMm(p[0], p[1]);
+    $("mauslage").textContent = "X " + m[0].toFixed(1) + "  Y " + m[1].toFixed(1) + " mm";
+    if (!zug) { var t = treffer(p); cv.style.cursor = t === "ziehen" ? "move" : t === "ecke" ? "nwse-resize" : t === "dreh" ? "grab" : "default"; return; }
+    if (zug.art === "ziehen") { st.x0 = zug.x0 + m[0] - zug.m[0]; st.y0 = zug.y0 + m[1] - zug.m[1]; if (!e.altKey) { st.x0 = Math.round(st.x0); st.y0 = Math.round(st.y0); } }
+    else if (zug.art === "ecke") st.breite = Math.max(5, Math.round(zug.breite * Math.hypot(m[0] - st.x0, m[1] - st.y0) / Math.max(zug.r, 1e-6)));
+    else {
+      var w = zug.dreh + (Math.atan2(m[1] - st.y0, m[0] - st.x0) - zug.w) * 180 / Math.PI;
+      w = ((w % 360) + 540) % 360 - 180; st.dreh = e.shiftKey ? w : Math.round(w / (e.ctrlKey ? 1 : 5)) * (e.ctrlKey ? 1 : 5);
+    }
+    platzieren();
+  }
+  function los() { zug = null; }
+  function rad(e) {
+    if (!st.img || treffer(maus(e)) === null) return;
+    e.preventDefault();
+    st.breite = Math.max(5, Math.round(st.breite * (e.deltaY < 0 ? 1.05 : 1 / 1.05)));
+    platzieren();
+  }
+  function taste(e) {
+    if (!st.img) return;
+    var s = e.shiftKey ? 10 : 1, d = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
+    if (!d) return;
+    e.preventDefault(); st.x0 += d[0]; st.y0 += d[1]; platzieren();
+  }
+
+  bind(); felder(); werte(); groesse();
+  post({ cmd: "ready" });
+  var mq = /[?&]modus=(kontur|mittellinie|schraffur)/.exec(location.search);
+  if (mq) { st.modus = mq[1]; felder(); }
+  if (/[?&]demo=1/.test(location.search)) testbild();
+})();

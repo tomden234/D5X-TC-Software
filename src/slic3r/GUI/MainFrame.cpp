@@ -84,6 +84,7 @@
 #ifdef D5X_ENABLE
 // D5X: AP2 printer hub tab "Druckerzentrale" (src/d5x/printer_hub/gui)
 #include "d5x/printer_hub/gui/PrinterHubPanel.hpp"
+#include "d5x/printer_hub/gui/DrawPanel.hpp"
 #endif
 #include "ProgressStatusBar.hpp"
 #include "3DScene.hpp"
@@ -1671,6 +1672,8 @@ void MainFrame::init_tabpanel() {
 #ifdef D5X_ENABLE
     // D5X: AP2 printer hub tab "Druckerzentrale", inserted after the Device tab (docs/d5x/UPSTREAM.md)
     Slic3r::D5X::hub::gui::add_printer_hub_tab(m_tabpanel);
+    // D5X: tab "Zeichnen" (pen tool T9), right after the printer hub
+    Slic3r::D5X::hub::gui::add_draw_tab(m_tabpanel);
 #endif
 
     // show_device() removes this tab for printers without the Bambu device tab, and the page
