@@ -266,10 +266,15 @@ std::vector<ReliefFeature> find_reliefs(const indexed_triangle_set &mesh, const 
         double zlo = 1e30, zhi = -1e30;
         for (double z : zb)
             if (z > -1e29) { zlo = std::min(zlo, z); zhi = std::max(zhi, z); }
+        // image rows go top-down, the z buffer rows go along +y: the first image row is the largest y,
+        // else the preview is upside down (an "M2" reads as "W2")
         f.preview.assign(zb.size(), 0);
-        for (size_t i = 0; i < zb.size(); ++i)
-            if (zb[i] > -1e29)
-                f.preview[i] = (unsigned char) (zhi - zlo < 1e-6 ? 140 : 50 + 205. * (zb[i] - zlo) / (zhi - zlo));
+        for (int iy = 0; iy < f.ph; ++iy)
+            for (int ix = 0; ix < f.pw; ++ix) {
+                const double z = zb[size_t(iy) * size_t(f.pw) + size_t(ix)];
+                if (z > -1e29)
+                    f.preview[size_t(f.ph - 1 - iy) * size_t(f.pw) + size_t(ix)] = (unsigned char) (zhi - zlo < 1e-6 ? 140 : 50 + 205. * (z - zlo) / (zhi - zlo));
+            }
     }
     return out;
 }

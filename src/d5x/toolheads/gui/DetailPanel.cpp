@@ -7,6 +7,10 @@
 #include <wx/dcbuffer.h>
 #include <wx/timer.h>
 #include <wx/sizer.h>
+#include <wx/control.h>
+#include <wx/menu.h>
+
+#include <algorithm>
 
 #include <cstdio>
 
@@ -27,6 +31,9 @@ public:
         m_timer.Start(500);
         Hide();
     }
+
+protected:
+    wxSize DoGetBestSize() const override { return wxSize(FromDIP(200), GetMinSize().y > 0 ? GetMinSize().y : 0); }
 
 private:
     wxTimer m_timer;
@@ -50,7 +57,9 @@ private:
         const bool want = !detail_infos().empty();
         const int  h    = want ? head_h() + int(detail_infos().size()) * row_h() + FromDIP(6) : 0;
         if (want != IsShown() || GetMinSize().y != h) {
-            SetMinSize(wxSize(-1, h));
+            // a fixed small minimum width: without it the sizer takes the panel's current width as its
+            // best width, and once the window was wide the whole sidebar could no longer get narrower
+            SetMinSize(wxSize(FromDIP(200), h));
             Show(want);
             if (GetParent()) {
                 GetParent()->Layout();
@@ -72,7 +81,7 @@ private:
     wxRect button(size_t k) const
     {
         const wxRect c = card(k);
-        const int    w = FromDIP(118), h = FromDIP(32);
+        const int    w = FromDIP(96), h = FromDIP(32);
         return wxRect(c.GetRight() - w - FromDIP(8), c.y + (c.height - h) / 2, w, h);
     }
 
@@ -113,7 +122,10 @@ private:
             dc.SetBrush(wxBrush(rowc(sel)));
             dc.DrawRoundedRectangle(c, FromDIP(8));
             // preview box with a symbol
-            const wxRect pv(c.x + FromDIP(8), c.y + FromDIP(8), FromDIP(84), c.height - FromDIP(16));
+            // preview: as wide as the labels need, at most a third of the card
+            const int    pv_h = c.height - FromDIP(16);
+            const int    pv_w = d.pw > 0 && d.ph > 0 ? std::clamp(pv_h * d.pw / d.ph, FromDIP(60), std::max(FromDIP(60), c.width / 3)) : FromDIP(60);
+            const wxRect pv(c.x + FromDIP(8), c.y + FromDIP(8), pv_w, pv_h);
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(dark() ? wxColour(0x3a, 0x45, 0x49) : wxColour(220, 226, 226)));
             dc.DrawRoundedRectangle(pv, FromDIP(6));
@@ -128,14 +140,18 @@ private:
                 const int    w_ = std::max(1, int(d.pw * sc_)), h_ = std::max(1, int(d.ph * sc_));
                 dc.DrawBitmap(wxBitmap(img.Scale(w_, h_, wxIMAGE_QUALITY_BILINEAR)), pv.x + (pv.width - w_) / 2, pv.y + (pv.height - h_) / 2);
             }
+            // text between the preview and the button, cut with "..." where the sidebar is narrow
+            const int tx = pv.GetRight() + FromDIP(10), tw = button(k).x - FromDIP(8) - tx;
             dc.SetFont(f.Bold());
             dc.SetTextForeground(textc(d.sure));
-            dc.DrawText(wxString::FromUTF8(d.title.c_str()), pv.GetRight() + FromDIP(10), c.y + FromDIP(12));
+            dc.DrawText(wxControl::Ellipsize(wxString::FromUTF8(d.title.c_str()), dc, wxELLIPSIZE_END, std::max(tw, 0)), tx, c.y + FromDIP(12));
             dc.SetFont(f.Smaller());
             dc.SetTextForeground(subc());
-            dc.DrawText(wxString::FromUTF8(d.sub.c_str()), pv.GetRight() + FromDIP(10), c.y + FromDIP(34));
+            dc.DrawText(wxControl::Ellipsize(wxString::FromUTF8(d.sub.c_str()), dc, wxELLIPSIZE_END, std::max(tw, 0)), tx, c.y + FromDIP(34));
             // drop-down button
-            const int cur = d.chosen >= 0 ? d.chosen : d.suggested;
+            // the tool: the chosen one, else the suggestion of a sure finding whose nozzle fits (as the 3D view tints it)
+            const bool fits = d.suggested >= 0 && d.suggested < int(tools.size()) && tools[size_t(d.suggested)].nozzle <= d.detail_mm * 0.5 + 1e-6;
+            const int  cur  = d.chosen >= 0 ? d.chosen : d.sure && fits ? d.suggested : -1;
             const wxRect bt = button(k);
             dc.SetPen(wxPen(wxColour(40, 150, 210), 1));
             dc.SetBrush(wxBrush(dark() ? wxColour(0x16, 0x1c, 0x1e) : wxColour(250, 252, 252)));
@@ -145,6 +161,10 @@ private:
                 dc.SetFont(f);
                 dc.SetTextForeground(textc(true));
                 dc.DrawText(wxString::Format("%.2g mm  ", tools[size_t(cur)].nozzle) + wxString::FromUTF8("\xE2\x96\xBE"), bt.x + FromDIP(32), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
+            } else { // no tool yet (not sure, or no nozzle fine enough): the user picks one
+                dc.SetFont(f);
+                dc.SetTextForeground(subc());
+                dc.DrawText(wxString::FromUTF8("w\xC3\xA4hlen  \xE2\x96\xBE"), bt.x + FromDIP(12), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
             }
         }
     }

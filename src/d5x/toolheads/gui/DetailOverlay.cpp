@@ -229,8 +229,44 @@ int purpose_tool(Purpose p, const std::vector<Tool> &tools, double finest_stroke
     return -1;
 }
 
-// paint the triangles of every purpose that has an own tool on all parts of the current plate
-int apply_purposes(const std::vector<Tool> &tools, double finest_stroke)
+// one detected detail to paint: its rectangle on the part (world coordinates) and the tool
+struct DetailPaint
+{
+    size_t object = 0;
+    Vec3d  origin, e1, e2; // corner (min,min) and the two edges of the rectangle
+    bool   engraved = false;
+    double height   = 0.;
+    int    tool     = -1;
+};
+
+// the triangles of a detail: inside its rectangle, and between its floor (engraved) or foot (raised)
+// and its top, not lying on the surface around it
+bool in_detail(const DetailPaint &d, const Vec3d (&p)[3])
+{
+    const double l1 = d.e1.norm(), l2 = d.e2.norm();
+    if (l1 < 1e-6 || l2 < 1e-6)
+        return false;
+    const Vec3d  u = d.e1 / l1, v = d.e2 / l2, n = d.e1.cross(d.e2).normalized();
+    const Vec3d  c = (p[0] + p[1] + p[2]) / 3.;
+    const double margin = 0.3;
+    const double cu = (c - d.origin).dot(u), cv = (c - d.origin).dot(v);
+    if (cu < -margin || cu > l1 + margin || cv < -margin || cv > l2 + margin)
+        return false;
+    // heights relative to the detail's face: engraved: floor 0, surface +height; raised: top 0, foot -height
+    const double lo = d.engraved ? 0. : -d.height, hi = d.engraved ? d.height : 0., surface = d.engraved ? hi : lo, tol = 0.05;
+    bool off_surface = false;
+    for (const Vec3d &q : p) {
+        const double h = (q - d.origin).dot(n);
+        if (h < lo - tol || h > hi + tol)
+            return false;
+        off_surface |= std::abs(h - surface) > tol;
+    }
+    return off_surface;
+}
+
+// paint the triangles of every purpose that has an own tool on all parts of the current plate,
+// then the detected details with their tool (they win over the purposes)
+int apply_purposes(const std::vector<Tool> &tools, double finest_stroke, const std::vector<DetailPaint> &details = {})
 {
     using namespace GUI;
     Plater    *plater = wxGetApp().plater();
@@ -249,19 +285,34 @@ int apply_purposes(const std::vector<Tool> &tools, double finest_stroke)
         const SegCached &c       = segmentation_of(o, size_t(ii), true);
         bool             changed = false;
         for (size_t vi = 0; vi < o.volumes.size(); ++vi) {
-            const Segmentation &s = c.volumes[vi];
-            if (s.purpose.empty() || s.purpose.size() != o.volumes[vi]->mesh().its.indices.size())
+            if (!o.volumes[vi]->is_model_part())
                 continue;
-            std::vector<int> states(s.purpose.size(), -1); // -1: leave the triangle as it is
+            const indexed_triangle_set &its = o.volumes[vi]->mesh().its;
+            const Segmentation         &s   = c.volumes[vi];
+            std::vector<int> states(its.indices.size(), -1); // -1: leave the triangle as it is
             int              n = 0;
-            for (size_t f = 0; f < s.purpose.size(); ++f) {
-                const Purpose p = s.purpose[f];
-                if (p == Purpose::Flat || p == Purpose::Unknown)
+            if (s.purpose.size() == its.indices.size())
+                for (size_t f = 0; f < s.purpose.size(); ++f) {
+                    const Purpose p = s.purpose[f];
+                    if (p == Purpose::Flat || p == Purpose::Unknown)
+                        continue;
+                    const int t = purpose_tool(p, tools, finest_stroke);
+                    if (t >= 0 && t + 1 <= SEGMENT_MAX_STATE) {
+                        states[f] = t + 1;
+                        ++n;
+                    }
+                }
+            const Transform3d world = o.instances[size_t(ii)]->get_matrix() * o.volumes[vi]->get_matrix();
+            for (const DetailPaint &d : details) {
+                if (d.object != oi || d.tool < 0 || d.tool + 1 > SEGMENT_MAX_STATE)
                     continue;
-                const int t = purpose_tool(p, tools, finest_stroke);
-                if (t >= 0 && t + 1 <= SEGMENT_MAX_STATE) {
-                    states[f] = t + 1;
-                    ++n;
+                for (size_t f = 0; f < its.indices.size(); ++f) {
+                    const Vec3d p[3] = {world * its.vertices[size_t(its.indices[f][0])].cast<double>(), world * its.vertices[size_t(its.indices[f][1])].cast<double>(),
+                                        world * its.vertices[size_t(its.indices[f][2])].cast<double>()};
+                    if (in_detail(d, p)) {
+                        n += states[f] < 0;
+                        states[f] = d.tool + 1;
+                    }
                 }
             }
             if (n == 0)
@@ -411,7 +462,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     static std::map<std::pair<ObjectID, size_t>, Cached> cache;
     PartPlate *plate = wxGetApp().plater()->get_partplate_list().get_curr_plate();
 
-    struct Row { ReliefFeature f; std::string object; };
+    struct Row { ReliefFeature f; std::string object; size_t oi = 0; };
     std::vector<Row> rows;
     for (size_t oi = 0; oi < model->objects.size(); ++oi) {
         const ModelObject &o = *model->objects[oi];
@@ -444,35 +495,113 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                     return r.f.kind == f.kind && d < 1.;
                 };
                 if (std::none_of(rows.begin(), rows.end(), same))
-                    rows.push_back({f, o.name});
+                    rows.push_back({f, o.name, oi});
             }
         }
     }
+    // Findings of the same make on one face (the labels of a Gridfinity bin: "M2", "M2.5", ... in a row)
+    // are one detail: one line, one tool. A row of three or more alike labels is lettering for sure,
+    // even near the edge of the part.
+    struct Group { std::vector<size_t> members; double detail = 1e30, height = 0.; bool sure = false; std::string key; };
+    std::vector<Group> groups;
+    {
+        const auto alike = [](const ReliefFeature &a, const ReliefFeature &b) {
+            return a.kind == b.kind && a.engraved == b.engraved && a.face == b.face && std::abs(a.height - b.height) <= 0.15 &&
+                   std::abs(a.z - b.z) <= 0.3 && std::max(a.detail_mm, b.detail_mm) <= 1.35 * std::min(a.detail_mm, b.detail_mm);
+        };
+        std::vector<int> group_of(rows.size(), -1);
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (group_of[i] >= 0)
+                continue;
+            group_of[i] = int(groups.size());
+            groups.push_back(Group());
+            groups.back().members.push_back(i);
+            for (size_t j = i + 1; j < rows.size(); ++j)
+                if (group_of[j] < 0 && rows[j].oi == rows[i].oi && alike(rows[i].f, rows[j].f)) {
+                    group_of[j] = group_of[i];
+                    groups.back().members.push_back(j);
+                }
+        }
+        for (Group &g : groups) {
+            // left to right along the face (the reading order of a row of labels)
+            const auto along = [&rows](size_t m) { return rows[m].f.corner[0][0] + rows[m].f.corner[0][1] - rows[m].f.corner[0][2]; };
+            std::sort(g.members.begin(), g.members.end(), [&](size_t a, size_t b) { return along(a) < along(b); });
+            for (size_t m : g.members) {
+                g.detail = std::min(g.detail, rows[m].f.detail_mm);
+                g.height += rows[m].f.height / double(g.members.size());
+                g.sure |= rows[m].f.sure;
+            }
+            g.sure |= g.members.size() >= 3;
+            g.key = choice_key(rows[g.members.front()].object, rows[g.members.front()].f);
+        }
+    }
+    // the tool of a group: the user's choice, else the suggestion if the finding is sure and the nozzle fits
+    const auto tool_of = [&tools](const Group &g, bool *mine = nullptr) {
+        const auto it = g_choice.find(g.key);
+        if (mine)
+            *mine = it != g_choice.end() && it->second < int(tools.size());
+        if (it != g_choice.end() && it->second < int(tools.size()))
+            return it->second;
+        bool      fits = false;
+        const int t    = propose(tools, g.detail, fits);
+        return g.sure && fits ? t : -1;
+    };
     {
         std::vector<DetailInfo> info;
-        int                     nn = 0;
-        for (const Row &r : rows) {
-            ++nn;
+        for (const Group &g : groups) {
+            const ReliefFeature &h = rows[g.members.front()].f;
             DetailInfo d;
-            const char *kind = r.f.kind == ReliefKind::Text ? "Schrift" : "Logo";
+            const char *kind = h.kind == ReliefKind::Text ? "Schrift" : "Logo";
+            const int   cnt  = int(g.members.size());
             char        b[200];
-            std::snprintf(b, sizeof b, "%d  %s%s, %.1f mm", nn, kind, r.f.engraved ? " (graviert)" : "", r.f.detail_mm);
-            d.label     = b;
-            d.kind      = r.f.kind == ReliefKind::Text ? 0 : 1;
-            d.pw = r.f.pw; d.ph = r.f.ph; d.preview = r.f.preview;
-            std::snprintf(b, sizeof b, "%s%s %.1f mm", kind, r.f.engraved ? " graviert" : "", r.f.detail_mm);
-            d.title     = b;
-            d.detail_mm = r.f.detail_mm;
-            d.sure      = r.f.sure;
-            bool fits   = false;
-            d.suggested = propose(tools, r.f.detail_mm, fits);
-            d.key       = choice_key(r.object, r.f);
-            const auto it = g_choice.find(d.key);
-            if (d.suggested >= 0) {
-                std::snprintf(b, sizeof b, d.sure ? "Vorschlag: T%d, Düse %.1f mm" : "unsicher, Vorschlag T%d", d.suggested + 1, tools[size_t(d.suggested)].nozzle);
-                d.sub = b;
+            if (cnt > 1)
+                std::snprintf(b, sizeof b, "%s%s, %d Stellen", kind, h.engraved ? " graviert" : " erhaben", cnt);
+            else
+                std::snprintf(b, sizeof b, "%s%s", kind, h.engraved ? " graviert" : " erhaben");
+            d.title = b;
+            d.label = d.title;
+            d.kind  = h.kind == ReliefKind::Text ? 0 : 1;
+            // preview: the labels side by side (at most six), each scaled to the same height
+            {
+                const int    H = 48, gap = 6;
+                const size_t shown = std::min<size_t>(g.members.size(), 6);
+                int          W = 0;
+                for (size_t m = 0; m < shown; ++m) {
+                    const ReliefFeature &f = rows[g.members[m]].f;
+                    if (f.pw > 0 && f.ph > 0)
+                        W += (W ? gap : 0) + std::max(1, f.pw * H / f.ph);
+                }
+                if (W > 0) {
+                    d.pw = W; d.ph = H;
+                    d.preview.assign(size_t(W) * size_t(H), 0);
+                    int x0 = 0;
+                    for (size_t m = 0; m < shown; ++m) {
+                        const ReliefFeature &f = rows[g.members[m]].f;
+                        if (f.pw <= 0 || f.ph <= 0 || f.preview.size() != size_t(f.pw) * size_t(f.ph))
+                            continue;
+                        const int w = std::max(1, f.pw * H / f.ph);
+                        for (int y = 0; y < H; ++y)
+                            for (int x = 0; x < w; ++x)
+                                d.preview[size_t(y) * size_t(W) + size_t(x0 + x)] = f.preview[size_t(y * f.ph / H) * size_t(f.pw) + size_t(x * f.pw / w)];
+                        x0 += w + gap;
+                    }
+                }
             }
-            d.chosen    = it != g_choice.end() && it->second < int(tools.size()) ? it->second : -1;
+            d.detail_mm = g.detail;
+            d.sure      = g.sure;
+            bool fits   = false;
+            d.suggested = propose(tools, g.detail, fits);
+            d.key       = g.key;
+            bool mine   = false;
+            const int cur = tool_of(g, &mine);
+            d.chosen    = mine ? cur : -1;
+            if (cur >= 0)
+                std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 %s T%d", g.detail, mine ? "gew\xC3\xA4hlt" : "Vorschlag", cur + 1);
+            else if (d.suggested >= 0 && !g.sure)
+                std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 unsicher, bitte w\xC3\xA4hlen", g.detail);
+            else
+                std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 keine D\xC3\xBCse fein genug", g.detail);
+            d.sub = b;
             info.push_back(d);
         }
         std::vector<DetailTool> ti;
@@ -480,9 +609,31 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             ti.push_back({t.index, t.nozzle, t.colour});
         bool same = info.size() == g_info.size() && ti.size() == g_tools.size();
         for (size_t i = 0; same && i < info.size(); ++i)
-            same = info[i].key == g_info[i].key && info[i].chosen == g_info[i].chosen && info[i].suggested == g_info[i].suggested;
+            same = info[i].key == g_info[i].key && info[i].chosen == g_info[i].chosen && info[i].suggested == g_info[i].suggested && info[i].sub == g_info[i].sub &&
+                   info[i].preview == g_info[i].preview;
+        for (size_t i = 0; same && i < ti.size(); ++i)
+            same = ti[i].nozzle == g_tools[i].nozzle && ti[i].colour == g_tools[i].colour;
         if (!same) { g_info.swap(info); g_tools.swap(ti); ++g_rev; }
         if (g_selected >= int(g_info.size())) g_selected = -1;
+    }
+    // what "Werkzeuge zuweisen" paints for the details
+    std::vector<DetailPaint> paints;
+    for (const Group &g : groups) {
+        const int t = tool_of(g);
+        if (t < 0)
+            continue;
+        for (size_t m : g.members) {
+            const ReliefFeature &f = rows[m].f;
+            DetailPaint d;
+            d.object   = rows[m].oi;
+            d.origin   = Vec3d(f.corner[0][0], f.corner[0][1], f.corner[0][2]);
+            d.e1       = Vec3d(f.corner[1][0], f.corner[1][1], f.corner[1][2]) - d.origin;
+            d.e2       = Vec3d(f.corner[2][0], f.corner[2][1], f.corner[2][2]) - d.origin;
+            d.engraved = f.engraved;
+            d.height   = f.height;
+            d.tool     = t;
+            paints.push_back(d);
+        }
     }
     // purposes of all parts on the plate
     double area[PURPOSE_COUNT] = {};
@@ -511,7 +662,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     bool any_purpose = false;
     for (Purpose p : PURPOSES)
         any_purpose |= area[int(p)] > 0.;
-    if (rows.empty() && !any_purpose)
+    if (groups.empty() && !any_purpose)
         return;
 
     ImGuiWrapper &imgui = *wxGetApp().imgui();
@@ -527,8 +678,11 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     int         n  = 0;
     const Vec3d fwd = camera.get_dir_forward();
-    for (const Row &r : rows) {
-        ++n;
+    for (const Group &g : groups) {
+      ++n;
+      const int cur = tool_of(g);
+      for (size_t m : g.members) {
+        const Row &r = rows[m];
         // the detail's rectangle in the model (it turns with the model), a little bigger than the detail
         Vec3d wc[4];
         for (int c = 0; c < 4; ++c)
@@ -547,14 +701,6 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         if (!facing)
             continue;
         { // preview: tint the detail with the colour of its tool (the chosen one, else the suggestion of a sure finding)
-            int cur = -1;
-            const auto cit = g_choice.find(choice_key(r.object, r.f));
-            if (cit != g_choice.end() && cit->second < int(tools.size()))
-                cur = cit->second;
-            else if (r.f.sure) {
-                bool fits_ = false;
-                cur        = propose(tools, r.f.detail_mm, fits_);
-            }
             if (cur >= 0) {
                 const ImU32 col = colour_of(tools[size_t(cur)].colour);
                 dl->AddConvexPolyFilled(quad, 4, (col & 0x00FFFFFF) | (150u << 24));
@@ -572,7 +718,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                 g_selected = n - 1;
         }
         const bool  sel  = g_selected == n - 1;
-        const ImU32 gold = sel ? IM_COL32(80, 200, 255, 255) : r.f.sure ? IM_COL32(224, 176, 32, 255) : IM_COL32(150, 150, 150, 255); // not sure: grey
+        const ImU32 gold = sel ? IM_COL32(80, 200, 255, 255) : g.sure ? IM_COL32(224, 176, 32, 255) : IM_COL32(150, 150, 150, 255); // not sure: grey
         const float dash = 7.f * sc;
         for (int i = 0; i < 4; ++i) { // dashed frame along the four edges
             const ImVec2 a_ = quad[i], b_ = quad[(i + 1) % 4];
@@ -589,6 +735,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         dl->AddCircleFilled(c, 10.f * sc, gold);
         const std::string num = std::to_string(n);
         dl->AddText(ImVec2(c.x - 3.5f * sc * float(num.size()), c.y - 7.f * sc), IM_COL32(17, 17, 17, 255), num.c_str());
+      }
     }
 
     // list, bottom right
@@ -626,7 +773,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             if (cur >= 0)
                 std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", cur + 1, tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
             else
-                std::snprintf(preview, sizeof preview, "kein eigenes Werkzeug%s", auto_ ? "  (Vorschlag)" : "");
+                std::snprintf(preview, sizeof preview, "Filament des Teils%s", auto_ ? "  (Vorschlag)" : "");
             ImGui::SameLine(width * 0.47f);
             ImGui::SetNextItemWidth(width * 0.5f);
             char id[32];
@@ -634,7 +781,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             if (ImGui::BeginCombo(id, preview)) {
                 if (ImGui::Selectable("Vorschlag", auto_))
                     g_purpose_tool[k] = -2;
-                if (ImGui::Selectable("kein eigenes Werkzeug", g_purpose_tool[k] == -1))
+                if (ImGui::Selectable("Filament des Teils", g_purpose_tool[k] == -1))
                     g_purpose_tool[k] = -1;
                 for (size_t t = 0; t < tools.size(); ++t) {
                     char item[64];
@@ -652,53 +799,20 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         }
         if (finest > 0.)
             ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "feinste Strichbreite %.2f mm", finest);
-        if (ImGui::Button("Zwecke einfärben (Werkzeuge zuweisen)"))
-            wxGetApp().CallAfter([tools, finest]() { apply_purposes(tools, finest); });
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Bemalt die Dreiecke jedes Zwecks mit seinem Werkzeug.\nZwecke ohne eigenes Werkzeug bleiben, wie sie sind.");
         ImGui::Spacing();
     }
-    if (rows.empty()) {
-        imgui.end();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
-        return;
+    // the details themselves are listed once, in the Filament tab next to the filaments (tool per detail)
+    if (!groups.empty()) {
+        int assigned = 0;
+        for (const Group &g : groups)
+            assigned += tool_of(g) >= 0;
+        ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Details (%d)", int(groups.size()));
+        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "%d mit Werkzeug, Auswahl im Filament-Tab", assigned);
     }
-    ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Details erkannt (%d)", int(rows.size()));
-    ImGui::Separator();
-    n = 0;
-    for (const Row &r : rows) {
-        ++n;
-        bool       fits = false;
-        int        t    = propose(tools, r.f.detail_mm, fits);
-        const auto ch   = g_choice.find(choice_key(r.object, r.f));
-        const bool mine = ch != g_choice.end() && ch->second < int(tools.size());
-        if (mine) { t = ch->second; fits = tools[size_t(t)].nozzle <= r.f.detail_mm * 0.5 + 1e-6; }
-        const char *kind = r.f.kind == ReliefKind::Text ? "Schrift" : "Logo";
-        char label[256];
-        std::snprintf(label, sizeof label, "%d  %s%s auf %s##d%d", n, kind, r.f.engraved ? " (graviert)" : "", r.object.c_str(), n);
-        if (ImGui::Selectable(label, g_selected == n - 1))
-            g_selected = n - 1;
-        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Strichbreite %.1f mm, Höhe %.1f mm", r.f.detail_mm, r.f.height);
-        if (!r.f.sure) {
-            ImGui::TextColored(ImVec4(.62f, .62f, .62f, 1.f), "unsicher, wird keinem Kopf zugewiesen");
-            ImGui::Separator();
-            continue;
-        }
-        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "Vorschlag:");
-        ImGui::SameLine();
-        if (t >= 0) {
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 8.f * sc, p.y + 9.f * sc), 7.f * sc, colour_of(tools[size_t(t)].colour));
-            ImGui::Dummy(ImVec2(18.f * sc, 0.f));
-            ImGui::SameLine();
-            if (fits)
-                ImGui::Text("T%d, Düse %.1f mm%s", t, tools[size_t(t)].nozzle, mine ? " (gewählt)" : "");
-            else
-                ImGui::TextColored(ImVec4(1.f, .75f, .45f, 1.f), "T%d (%.1f mm) ist zu grob für dieses Detail%s", t, tools[size_t(t)].nozzle, mine ? " (gewählt)" : "");
-        }
-        ImGui::Separator();
-    }
+    if (ImGui::Button("Werkzeuge zuweisen (einf\xC3\xA4rben)"))
+        wxGetApp().CallAfter([tools, finest, paints]() { apply_purposes(tools, finest, paints); });
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Bemalt die Dreiecke jedes Zwecks und jedes Details mit seinem Werkzeug.\nOhne eigenes Werkzeug bleibt alles, wie es ist.");
     imgui.end();
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();

@@ -4,6 +4,7 @@
 #include "d5x/toolheads/Holes.hpp"
 #include "d5x/toolheads/Curves.hpp"
 
+#include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 
 #include <cstdio>
@@ -16,7 +17,16 @@ int main(int argc, char **argv)
     std::printf("[");
     for (int i = 1; i < argc; ++i) {
         TriangleMesh mesh;
-        const bool   ok = mesh.ReadSTLFile(argv[i], true);
+        const std::string name = argv[i];
+        bool ok = false;
+        if (name.size() > 4 && (name.substr(name.size() - 4) == ".stl" || name.substr(name.size() - 4) == ".STL"))
+            ok = mesh.ReadSTLFile(argv[i], true);
+        else // STEP, 3MF, OBJ: through the model loader
+            try {
+                const std::string ext = name.size() > 4 ? name.substr(name.size() - 4) : "";
+                Model m = (ext == "step" || ext == "STEP" || ext == ".stp" || ext == ".STP") ? Model::read_from_step(name, LoadStrategy::AddDefaultInstances, nullptr, nullptr, nullptr, 0.003, 0.5, false) : Model::read_from_file(name);
+                mesh = m.mesh(); ok = !mesh.empty();
+            } catch (const std::exception &e) { std::fprintf(stderr, "%s\n", e.what()); ok = false; }
         std::printf("%s\n {\"file\":\"%s\",\"ok\":%s,\"features\":[", i > 1 ? "," : "", argv[i], ok ? "true" : "false");
         if (ok && std::getenv("RELIEF_DEBUG")) {
             size_t up = 0;
@@ -31,6 +41,14 @@ int main(int argc, char **argv)
                             f.kind == D5X::Toolheads::ReliefKind::Text ? "Text" : "Logo", f.engraved ? "true" : "false", f.min_x, f.min_y, f.max_x, f.max_y,
                             f.z, f.height, f.detail_mm, f.patches, f.sure ? "true" : "false", f.face);
                 first = false;
+                if (std::getenv("D5X_PREVIEW")) // the preview as text, first row on top
+                    for (int y = 0; y < f.ph; ++y) {
+                        for (int x = 0; x < f.pw; ++x) {
+                            const unsigned char v = f.preview[size_t(y) * size_t(f.pw) + size_t(x)];
+                            std::fputc(v == 0 ? ' ' : v < 120 ? '#' : '.', stderr);
+                        }
+                        std::fputc('\n', stderr);
+                    }
             }
         }
         std::printf("],\"holes\":[");

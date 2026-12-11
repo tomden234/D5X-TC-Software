@@ -1,4 +1,4 @@
-# D5X: tab "Toolheads" - detail detection, proposals, spool bookkeeping, tool swap; GUI inside
+﻿# D5X: tab "Toolheads" - detail detection, proposals, spool bookkeeping, tool swap; GUI inside
 # libslic3r_gui. Hooked into OrcaSlicer by two marked blocks in MainFrame.cpp (docs/d5x/UPSTREAM.md).
 # License: AGPL-3.0, same as OrcaSlicer (see LICENSE.txt).
 
@@ -39,7 +39,7 @@ if (TARGET libslic3r_gui)
 endif ()
 
 # command line runner of the relief detection (test models)
-add_executable(d5x_relief_cli tools/relief_cli.cpp)
+add_executable(d5x_relief_cli tools/relief_cli.cpp ../tools/nanosvg_impl.cpp)
 target_link_libraries(d5x_relief_cli PRIVATE d5x_toolheads libslic3r)
 set_target_properties(d5x_relief_cli PROPERTIES FOLDER "d5x" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/src)
 # the same for the purpose detection (compared with the test bench d5x-pruefstand)
