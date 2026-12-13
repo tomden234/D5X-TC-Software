@@ -32,6 +32,7 @@
 #include "I18N.hpp"
 #include "IMEXHelpers.hpp"
 #include "GCode.hpp"
+#include <boost/format.hpp>
 #include <cstdio>
 #include "Exception.hpp"
 #include "LifecycleEvents.hpp"
@@ -2416,7 +2417,8 @@ std::vector<GCode::LayerToPrint> GCode::collect_layers_to_print(const PrintObjec
         // Z=0 on the tilted belt surface.
         if (layers_to_print.size() == 1u) {
             if (!has_extrusions && !skip_empty_first_layer)
-                throw Slic3r::SlicingError(_(L("One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.")), object.id().id);
+                throw Slic3r::SlicingError((boost::format(_(L("Object \"%1%\" has an empty first layer and can't be printed. Please cut the bottom, move it onto the plate, or enable supports."))) %
+                                            (object.model_object() != nullptr ? object.model_object()->name : std::string())).str(), object.id().id);
         }
 
         // In case there are extrusions on this layer, check there is a layer to lay it on.

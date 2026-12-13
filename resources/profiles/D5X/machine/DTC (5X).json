@@ -1,0 +1,12 @@
+{
+	"type": "machine_model",
+	"name": "DTC (5X)",
+	"model_id": "D5X_TC",
+	"nozzle_diameter": "0.4",
+	"machine_tech": "FFF",
+	"family": "D5X",
+	"bed_model": "d5x_tc_buildplate_model.stl",
+	"bed_texture": "d5x_tc_buildplate_texture.svg",
+	"hotend_model": "",
+	"default_materials": "Generic PLA @DTC (5X);Generic PETG @DTC (5X);Generic ABS @DTC (5X);Generic ASA @DTC (5X);Generic PA-CF @DTC (5X);Prusament ASA @DTC (5X);Prusament PA11 Carbon Fiber @DTC (5X);Prusament PC Blend @DTC (5X);Prusament PC Blend Carbon Fiber @DTC (5X);Prusament PETG @DTC (5X);Prusament PLA @DTC (5X);Prusament PVB @DTC (5X);Prusament rPLA @DTC (5X)"
+}

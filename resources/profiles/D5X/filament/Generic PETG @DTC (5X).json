@@ -1,0 +1,32 @@
+{
+	"type": "filament",
+	"name": "Generic PETG @DTC (5X)",
+	"renamed_from": "Generic PETG @D5X-TC;Generic PETG @DTC",
+	"inherits": "Generic PETG @System",
+	"from": "system",
+	"setting_id": "5CuDLdX9QF5GIB33",
+	"instantiation": "true",
+	"chamber_temperature": [
+		"0"
+	],
+	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5"
+	],
+	"compatible_printers": [
+		"DTC (5X) 0.4 nozzle",
+		"DTC (5X) Mixed nozzles"
+	],
+	"filament_max_volumetric_speed": [
+		"20",
+		"20",
+		"20",
+		"20",
+		"20",
+		"20"
+	]
+}

@@ -47,7 +47,7 @@ using Slic3r::GUI::wxGetApp;
 
 namespace {
 
-const std::vector<double> NOZZLES = {0.2, 0.25, 0.4, 0.6, 0.8, 1.0};
+const std::vector<double> NOZZLES = {0.2, 0.25, 0.4, 0.5, 0.6, 0.8, 1.0};
 const std::vector<std::string> NOZZLE_TYPES = {"brass", "hardened_steel", "stainless_steel", "tungsten_carbide", "undefine"};
 
 bool ready()
@@ -540,6 +540,8 @@ void ToolheadsBridge::handle(const json &m)
                        m.value("keep", true));
         else if (cmd == "swap_docks")
             swap_printer_docks(m.at("a").get<int>(), m.at("b").get<int>());
+        else if (cmd == "goto_tool")
+            goto_tool(tool);
         else if (cmd == "set_role")
             set_role(m.at("key").get<std::string>(), tool);
         else if (cmd == "set_option")
@@ -672,6 +674,45 @@ void ToolheadsBridge::swap_printer_docks(int a, int b)
         notify("dock_swapped", "info", {{"a", a}, {"b", b}});
     else
         notify("dock_swap_failed", "error", {{"a", a}, {"b", b}, {"detail", r.message}});
+}
+
+// A tool change on request ("T2"), only while the printer is idle.
+void ToolheadsBridge::goto_tool(int tool)
+{
+    if (tool < 0 || tool > 9)
+        return;
+    std::string url;
+    std::string key;
+    if (GUI::wxGetApp().preset_bundle != nullptr) {
+        const DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+        if (cfg.has("print_host"))
+            url = cfg.opt_string("print_host");
+        if (cfg.has("printhost_apikey"))
+            key = cfg.opt_string("printhost_apikey");
+    }
+    if (url.empty())
+        return notify("goto_no_printer", "warn");
+    if (url.find("://") == std::string::npos)
+        url = "http://" + url;
+    hub::Timeouts to;
+    to.connect = std::chrono::seconds(2);
+    to.request = std::chrono::seconds(4);
+    to.gcode   = std::chrono::seconds(60);
+    hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{url, key}, to);
+    const auto           q = client.query({"print_stats"});
+    if (!q.ok)
+        return notify("goto_failed", "error", {{"tool", tool}, {"detail", q.message}});
+    std::string state = "standby";
+    if (q.value.contains("status") && q.value["status"].contains("print_stats") && q.value["status"]["print_stats"].contains("state") &&
+        q.value["status"]["print_stats"]["state"].is_string())
+        state = q.value["status"]["print_stats"]["state"].get<std::string>();
+    if (state == "printing" || state == "paused")
+        return notify("goto_busy", "warn", {{"tool", tool}});
+    const auto r = client.gcode("T" + std::to_string(tool));
+    if (r.ok)
+        notify("goto_done", "info", {{"tool", tool}});
+    else
+        notify("goto_failed", "error", {{"tool", tool}, {"detail", r.message}});
 }
 
 void ToolheadsBridge::swap_tools(int a, int b, bool filament, bool nozzle, bool keep_print)

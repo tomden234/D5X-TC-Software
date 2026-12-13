@@ -1,0 +1,32 @@
+{
+	"type": "filament",
+	"name": "Generic ASA @DTC (5X)",
+	"renamed_from": "Generic ASA @D5X-TC;Generic ASA @DTC",
+	"inherits": "Generic ASA @System",
+	"from": "system",
+	"setting_id": "k5YiJ3NEPQAeEpi5",
+	"instantiation": "true",
+	"chamber_temperature": [
+		"50"
+	],
+	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5"
+	],
+	"compatible_printers": [
+		"DTC (5X) 0.4 nozzle",
+		"DTC (5X) Mixed nozzles"
+	],
+	"filament_max_volumetric_speed": [
+		"22",
+		"22",
+		"22",
+		"22",
+		"22",
+		"22"
+	]
+}

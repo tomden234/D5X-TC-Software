@@ -1,0 +1,32 @@
+{
+	"type": "filament",
+	"name": "Generic ABS @DTC (5X)",
+	"renamed_from": "Generic ABS @D5X-TC;Generic ABS @DTC",
+	"inherits": "Generic ABS @System",
+	"from": "system",
+	"setting_id": "EhxN8LqrZa6aq8sX",
+	"instantiation": "true",
+	"chamber_temperature": [
+		"50"
+	],
+	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5"
+	],
+	"compatible_printers": [
+		"DTC (5X) 0.4 nozzle",
+		"DTC (5X) Mixed nozzles"
+	],
+	"filament_max_volumetric_speed": [
+		"24",
+		"24",
+		"24",
+		"24",
+		"24",
+		"24"
+	]
+}

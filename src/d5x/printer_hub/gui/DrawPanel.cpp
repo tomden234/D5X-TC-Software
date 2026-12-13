@@ -119,8 +119,15 @@ void DrawPanel::handle(const std::string &text)
     if (!msg.is_object() || msg.value("d5x", "") != "zeichnen")
         return;
     const std::string cmd = msg.value("cmd", "");
-    if (cmd == "ready")
+    if (cmd == "ready") {
         push_theme();
+        // the settings of the page are kept between starts of the slicer (saved at every change)
+        const std::string saved = GUI::wxGetApp().app_config->get("d5x_zeichnen_settings");
+        run("window.D5XDraw && D5XDraw.settings(" + nlohmann::json(saved).dump() + ");");
+    } else if (cmd == "settings" && msg.contains("data") && msg["data"].is_string()) {
+        GUI::wxGetApp().app_config->set("d5x_zeichnen_settings", msg["data"].get<std::string>());
+        GUI::wxGetApp().app_config->save();
+    }
     else if (cmd == "kameras")
         fetch_cameras();
     else if (cmd == "import")

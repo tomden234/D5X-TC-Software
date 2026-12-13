@@ -252,10 +252,10 @@ static void test_machine_and_data()
 
     AnteachData d = AnteachData::defaults(m);
     CHECK(d.points.size() == 16);
-    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 175.0);
+    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 105.0);
     CHECK(d.find("purge") && d.find("wiper_start") && d.find("wiper_end") && d.find("cal_ref"));
     CHECK(d.save_variables().empty());
-    CHECK(d.teach("dock_t3", {-24.62, -281.41, 520.30}, 3, "2026-12-02T23:00:00"));
+    CHECK(d.teach("dock_t3", {-62.62, -281.41, 520.30}, 3, "2026-12-02T23:00:00"));
     CHECK(!d.teach("nope", {0, 0, 0}, 3, "x"));
     CHECK(d.find("dock_t3")->taught && std::abs(d.find("dock_t3")->deviation()[0] - 0.38) < 1e-9);
     CHECK(d.set_nominal("purge", {-20, -245, 25}, "typed in"));
@@ -268,7 +268,7 @@ static void test_machine_and_data()
     CHECK(off.has_value() && std::abs((*off)[0] - 0.4) < 1e-9 && std::abs((*off)[2] - 0.3) < 1e-9);
     auto sv = d.save_variables();
     std::map<std::string, double> svm(sv.begin(), sv.end());
-    CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -24.62);
+    CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -62.62);
     CHECK(svm.count("d5x_prime_z") && svm["d5x_prime_z"] == 25.2);
     CHECK(svm.count("d5x_tool_offset_t5_y") && svm["d5x_tool_offset_t5_y"] == -0.2);
     CHECK(svm.count("d5x_tool_offset_t0_x") && svm["d5x_tool_offset_t0_x"] == 0.0);
@@ -306,7 +306,7 @@ static void test_planning()
     CHECK(a3[0] == t3.nominal[0]);
     CHECK(a3[2] == 520.0);
     CHECK(in_dock_zone(t3.nominal, 3, m, lim) && !in_dock_zone(t3.nominal, 2, m, lim) && !in_dock_zone(a3, 3, m, lim));
-    CHECK(dock_zone_of({-28.22, -296.5, 543.3}, m, lim) == 3); // twin contact point of dock T3
+    CHECK(dock_zone_of({-66.22, -296.5, 543.3}, m, lim) == 3); // twin contact point of dock T3
     CHECK(dock_zone_of({0, 0, 100}, m, lim) == -1);
 
     MovePlan p = plan_approach(t3, {0, 0, 50}, m, lim);
@@ -343,7 +343,7 @@ static void test_planning()
     CHECK(norm(samples.back().second - a3) < 1e-9);
     for (size_t i = 1; i < samples.size(); ++i)
         CHECK(norm(samples[i].second - samples[i - 1].second) <= lim.twin_step + 1e-9);
-    CHECK(samples.size() == 1 + 47 + 16); // 470 mm up, 158.5 mm to the approach point (10 mm steps)
+    CHECK(samples.size() == 1 + 47 + 17); // 470 mm up, 168.7 mm to the approach point (10 mm steps, CAD v20 dock T3 at x -63)
 }
 
 static void test_classify()
@@ -358,8 +358,8 @@ static void test_classify()
     CHECK(classify(ok, travel, m, lim) == SampleClass::ok);
     TwinVerdict bv = TwinClient::parse_reachable(twin_fail({{"build_volume", "r=240"}}));
     CHECK(classify(bv, travel, m, lim) == SampleClass::outside_volume);
-    json dock_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {-28.22, -296.5, 543.3}}},
-                                   {{"a", "nozzle"}, {"b", "static"}, {"kind", "collision"}, {"point", {-25.2, -281.8, 520.0}}}});
+    json dock_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {-66.22, -296.5, 543.3}}},
+                                   {{"a", "nozzle"}, {"b", "static"}, {"kind", "collision"}, {"point", {-63.2, -281.8, 520.0}}}});
     TwinVerdict dock = TwinClient::parse_reachable(twin_fail({{"build_volume", ""}, {"collision", "head / static"}}, dock_pairs));
     CHECK(dock.contacts.size() == 2 && dock.contacts[0].has_point);
     CHECK(classify(dock, seat, m, lim) == SampleClass::dock_contact);
@@ -367,7 +367,7 @@ static void test_classify()
     Segment seat_other = seat;
     seat_other.dock_tool = 4; // contacts belong to dock T3, not T4
     CHECK(classify(dock, seat_other, m, lim) == SampleClass::blocked);
-    json        arm = json::array({{{"a", "arm_A1"}, {"b", "static"}, {"kind", "collision"}, {"point", {-25, -290, 540}}}});
+    json        arm = json::array({{{"a", "arm_A1"}, {"b", "static"}, {"kind", "collision"}, {"point", {-63, -290, 540}}}});
     TwinVerdict armv = TwinClient::parse_reachable(twin_fail({{"collision", "arm_A1 / static"}}, arm));
     CHECK(classify(armv, seat, m, lim) == SampleClass::blocked);
     json        far_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {100, -290, 540}}}});
@@ -390,7 +390,7 @@ static void test_scripts()
     MovePlan             p = plan_approach(*d.find("dock_t3"), {0, 0, 50}, m, lim);
     const std::string    s = build_motion_script(p, lim, 300, 3000);
     CHECK(s == "SET_VELOCITY_LIMIT VELOCITY=20.0 ACCEL=200\nG90\nG1 X0.000 Y0.000 Z520.000 F1200\n"
-               "G1 X-25.000 Y-156.500 Z520.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
+               "G1 X-63.000 Y-156.500 Z520.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
     std::string why;
     CHECK(script_allowed(s, lim, &why));
     CHECK(script_allowed(build_motion_script(p, lim, std::nan(""), 3000), lim)); // no restore if unknown
@@ -420,14 +420,14 @@ static void test_safe_motion()
         int             last_total = 0;
         auto rep = sm.move_to_point(*d.find("dock_t3"), SafeMotion::Goal::approach, true, [&](int, int total) { last_total = total; });
         CHECK(rep.allowed && rep.sent && rep.problems.empty());
-        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-25.000 Y-156.500 Z520.000 F1200") != std::string::npos);
-        CHECK(last_total == 1 + 47 + 16 && rep.samples.size() == size_t(last_total) && rep.twin_tool == 3);
+        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-63.000 Y-156.500 Z520.000 F1200") != std::string::npos);
+        CHECK(last_total == 1 + 47 + 17 && rep.samples.size() == size_t(last_total) && rep.twin_tool == 3);
         // check only: nothing sent
         auto chk = sm.jog({0, 0, -5}, false);
         CHECK(chk.allowed && !chk.sent && w->scripts.size() == 1);
         CHECK(sm.enable_dry_run().ok && w->scripts.back() == "D5X_DRY_RUN ENABLE=1");
-        d.teach("dock_t3", {-25, -281.5, 520}, 3, "t");
-        CHECK(sm.send_save_variables(d).ok && w->scripts.back().rfind("SAVE_VARIABLE VARIABLE=d5x_dock_t3_x VALUE=-25.000", 0) == 0);
+        d.teach("dock_t3", {-63, -281.5, 520}, 3, "t");
+        CHECK(sm.send_save_variables(d).ok && w->scripts.back().rfind("SAVE_VARIABLE VARIABLE=d5x_dock_t3_x VALUE=-63.000", 0) == 0);
         auto pc = sm.check_point({0, 0, 100}, 3);
         CHECK(pc.cls == SampleClass::ok);
     }

@@ -226,6 +226,30 @@ enum class ERescaleTarget
     SettingsDialog
 };
 
+#ifdef D5X_ENABLE
+// D5X: the mouse thumb buttons step back and forward through the visited tabs
+class D5XMouseNavFilter : public wxEventFilter
+{
+public:
+    explicit D5XMouseNavFilter(MainFrame *frame) : m_frame(frame) { wxEvtHandler::AddFilter(this); }
+    ~D5XMouseNavFilter() override { wxEvtHandler::RemoveFilter(this); }
+    int FilterEvent(wxEvent &event) override
+    {
+        const wxEventType t = event.GetEventType();
+        if (t != wxEVT_AUX1_DOWN && t != wxEVT_AUX2_DOWN)
+            return Event_Skip;
+        wxWindow *w = wxDynamicCast(event.GetEventObject(), wxWindow);
+        if (w == nullptr || wxGetTopLevelParent(w) != m_frame)
+            return Event_Skip;
+        m_frame->d5x_tab_step(t == wxEVT_AUX1_DOWN ? -1 : 1);
+        return Event_Processed;
+    }
+
+private:
+    MainFrame *m_frame;
+};
+#endif
+
 namespace {
 
 bool focus_is_text_field(wxWindow* focus)
@@ -1721,6 +1745,30 @@ void MainFrame::init_tabpanel() {
     // Plugin pages are appended after the built-in tabs; their ids are namespaced
     // (plugin.<plugin_key>.<name>) so they can't collide with the built-in TAB_ID_* constants.
     m_plugin_pages.initialize(m_tabpanel);
+
+#ifdef D5X_ENABLE
+    m_d5x_mouse_nav.reset(new D5XMouseNavFilter(this));
+    // D5X (Tom 2026-12-13): the Preview tab is greyed out while the plate has no parts.
+    Bind(wxEVT_IDLE, [this](wxIdleEvent &e) {
+        e.Skip();
+        if (m_plater == nullptr || m_tabpanel == nullptr)
+            return;
+        // tab history for the mouse back / forward buttons
+        const wxString current = m_tabpanel->GetSelectedPageName();
+        if (!current.empty() && (m_d5x_tab_history.empty() || m_d5x_tab_history[m_d5x_tab_pos] != current)) {
+            m_d5x_tab_history.resize(m_d5x_tab_history.empty() ? 0 : m_d5x_tab_pos + 1);
+            m_d5x_tab_history.push_back(current);
+            m_d5x_tab_pos = m_d5x_tab_history.size() - 1;
+        }
+        const bool has_parts = !m_plater->model().objects.empty();
+        if (has_parts == m_d5x_preview_enabled)
+            return;
+        m_d5x_preview_enabled = has_parts;
+        if (!has_parts && m_tabpanel->GetSelectedPageName() == TAB_ID_PREVIEW)
+            m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+        m_tabpanel->EnablePageByName(TAB_ID_PREVIEW, has_parts);
+    });
+#endif
 
     if (m_plater) {
         // load initial config
@@ -4314,6 +4362,20 @@ void MainFrame::load_config(const DynamicPrintConfig& config)
 }
 
 //BBS: GUI refactor
+#ifdef D5X_ENABLE
+void MainFrame::d5x_tab_step(int direction)
+{
+    const long target = long(m_d5x_tab_pos) + direction;
+    if (target < 0 || target >= long(m_d5x_tab_history.size()))
+        return;
+    const wxString &id = m_d5x_tab_history[size_t(target)];
+    if (id == TAB_ID_PREVIEW && m_plater->model().objects.empty())
+        return;
+    m_d5x_tab_pos = size_t(target);
+    m_tabpanel->SelectPageByName(id);
+}
+#endif
+
 void MainFrame::select_tab(wxPanel* panel)
 {
     if (!panel)

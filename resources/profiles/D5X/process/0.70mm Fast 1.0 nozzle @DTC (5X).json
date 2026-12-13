@@ -1,0 +1,33 @@
+{
+	"type": "process",
+	"name": "0.70mm Fast 1.0 nozzle @DTC (5X)",
+	"inherits": "fdm_process_d5x_common",
+	"from": "system",
+	"setting_id": "1aCcTlN99mhWp708",
+	"instantiation": "true",
+	"layer_height": "0.70",
+	"initial_layer_print_height": "0.4",
+	"wall_loops": "2",
+	"top_shell_layers": "3",
+	"bottom_shell_layers": "3",
+	"sparse_infill_density": "10%",
+	"outer_wall_speed": "160",
+	"inner_wall_speed": "240",
+	"sparse_infill_speed": "300",
+	"internal_solid_infill_speed": "300",
+	"top_surface_speed": "200",
+	"gap_infill_speed": "200",
+	"initial_layer_speed": "60",
+	"initial_layer_infill_speed": "120",
+	"support_speed": "300",
+	"default_acceleration": "5000",
+	"inner_wall_acceleration": "5000",
+	"outer_wall_acceleration": "2500",
+	"top_surface_acceleration": "2500",
+	"support_top_z_distance": "0.2",
+	"support_bottom_z_distance": "0.2",
+	"notes": "DTC (5X): Fast profile for the 1.0 mm nozzle. Assign the object (or part) to the tool with this nozzle: T8.",
+	"compatible_printers": [
+		"DTC (5X) Mixed nozzles"
+	]
+}

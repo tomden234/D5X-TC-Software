@@ -440,7 +440,7 @@
       if (s !== undefined && s !== null && isFinite(Number(s))) { taught++; return Number(s); }
       return cad[i];
     });
-    var source = !v ? "CAD v15, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v15";
+    var source = !v ? "CAD v20, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v20";
     return { text: p.map(function (n) { return String(Math.round(n * 100) / 100).replace(".", ","); }).join(" / "), source: source, taught: taught === 3, known: !!v };
   }
   function teach(t) {

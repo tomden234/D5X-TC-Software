@@ -153,62 +153,27 @@ void bind_scale_keys(wxWindow *frame)
     });
 }
 
-wxPanel *make_rail(wxWindow *sidebar)
+// The menu behind the gear button of the tab card.
+void popup_main_menu(wxWindow *anchor)
 {
-    auto *rail = new wxPanel(sidebar, wxID_ANY);
-    rail->SetMinSize(wxSize(rail->FromDIP(RAIL_WIDTH), -1));
-    rail->SetBackgroundColour(wxColour(APP_BACKGROUND));
-    GUI::wxGetApp().UpdateDarkUI(rail);
-
-    auto *sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->AddSpacer(rail->FromDIP(EDGE + 10));
-    auto add = [&](const std::string &icon, const wxString &tip, std::function<void()> action) {
-        auto *btn = new ScalableButton(rail, wxID_ANY, icon, wxEmptyString, wxDefaultSize, wxDefaultPosition,
-                                       wxBU_EXACTFIT | wxNO_BORDER, false, 20);
-        btn->SetBackgroundColour(*wxWHITE);
-        GUI::wxGetApp().UpdateDarkUI(btn);
-        btn->SetToolTip(tip);
-        btn->Bind(wxEVT_BUTTON, [action](wxCommandEvent &) { action(); });
-        // 32 px is the row height of the layout, which also makes the targets easy to hit on a touch screen
-        btn->SetMinSize(rail->FromDIP(wxSize(32, 32)));
-        sizer->Add(btn, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, rail->FromDIP(10));
-        return btn;
+    wxMenu menu;
+    auto   add = [&](const wxString &label, std::function<void()> action) {
+        const int id = wxWindow::NewControlId();
+        menu.Append(id, label);
+        menu.Bind(wxEVT_MENU, [action, anchor](wxCommandEvent &) { anchor->CallAfter(action); }, id);
     };
-    add("printer", _L("Printer"), [] { show_sidebar_tab(PRINTER_TAB); });
-    add("filament", _L("Filament"), [] { show_sidebar_tab(FILAMENT_TAB); });
-    add("d5x_rail_objects", _L("Objects"), [] {
-        if (GUI::ParamsPanel *params = GUI::wxGetApp().mainframe->m_param_panel)
-            params->switch_to_object();
-    });
-    add("process", _L("Process"), [] {
-        if (GUI::ParamsPanel *params = GUI::wxGetApp().mainframe->m_param_panel)
-            params->switch_to_global();
-        show_sidebar_tab(PROCESS_TAB);
-    });
+    add(_L("Preferences"), [] { GUI::wxGetApp().open_preferences(); });
+    add(_L("Search"), [] { GUI::wxGetApp().sidebar().search(); });
     if (MachineFeatures::current().tilting())
-    add("d5x_rail_tilt", _L("5 Axes"), [] {
-        // tab of AP7, see src/d5x/gui/FiveAxisPanel.hpp; does nothing in a build without it
-        Notebook *tabs = GUI::wxGetApp().mainframe->m_tabpanel;
-        if (tabs->FindPageByName("d5x_five_axis") != wxNOT_FOUND)
-            GUI::wxGetApp().mainframe->select_tab(wxString("d5x_five_axis"));
-    });
-    add("search", _L("Search"), [] { GUI::wxGetApp().sidebar().search(); });
-    sizer->AddStretchSpacer(1);
-    add("d5x_rail_theme", _L("Light or dark"), [rail] { popup_color_menu(rail); });
-    add("d5x_rail_zoom", _L("Interface size"), [rail] { popup_scale_menu(rail); });
-    add("settings", _L("Preferences"), [] { GUI::wxGetApp().open_preferences(); });
-    sizer->AddSpacer(rail->FromDIP(EDGE));
-    rail->SetSizer(sizer);
-
-    rail->Bind(wxEVT_PAINT, [rail](wxPaintEvent &) {
-        wxPaintDC dc(rail);
-        clear(dc);
-        const int    edge = rail->FromDIP(EDGE);
-        const wxSize size = rail->GetClientSize();
-        draw_card(rail, dc, wxRect(edge, edge, size.x - edge, size.y - 2 * edge));
-    });
-    rail->Bind(wxEVT_SIZE, [rail](wxSizeEvent &e) { rail->Refresh(); e.Skip(); });
-    return rail;
+        add(_L("5 Axes"), [] {
+            Notebook *tabs = GUI::wxGetApp().mainframe->m_tabpanel;
+            if (tabs->FindPageByName("d5x_five_axis") != wxNOT_FOUND)
+                GUI::wxGetApp().mainframe->select_tab(wxString("d5x_five_axis"));
+        });
+    menu.AppendSeparator();
+    add(_L("Light or dark"), [anchor] { popup_color_menu(anchor); });
+    add(_L("Interface size"), [anchor] { popup_scale_menu(anchor); });
+    anchor->PopupMenu(&menu);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -340,7 +305,7 @@ struct Fit
     SegmentedControl *tabs = nullptr;
     // empty space at the end of the printer and of the filament page, so that a page fills the view
     wxSizerItem    *pad[2]      = {nullptr, nullptr};
-    int             tab         = PRINTER_TAB;
+    int             tab         = FILAMENT_TAB;
     wxSize          last_client;
     int             last_height = -1;
     int             last_page   = -1;
@@ -410,10 +375,12 @@ struct Fit
 
     void select(int page)
     {
+        if (page == PRINTER_TAB)
+            page = FILAMENT_TAB; // no printer page: the printer is fixed
         if (page < 0 || page > PROCESS_TAB || !title_of(page))
             return;
         if (tabs)
-            tabs->set_selection(page);
+            tabs->set_selection(page - 1);
         if (page == tab)
             return;
         tab = page;
@@ -636,13 +603,24 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     holder->SetBackgroundColour(wxColour(APP_BACKGROUND));
     GUI::wxGetApp().UpdateDarkUI(holder);
     std::weak_ptr<Fit> weak = fit;
-    auto *tabs = new SegmentedControl(holder, {_L("Printer"), _L("Filament"), _L("Process")}, [weak](int i) {
+    auto *tabs = new SegmentedControl(holder, {_L("Filament"), _L("Parameters")}, [weak](int i) {
         if (auto f = weak.lock())
-            f->select(i);
+            f->select(i + 1); // the printer page stays but has no tab: the printer is fixed
     });
     tabs->SetMinSize(wxSize(tabs->FromDIP(60), std::max(tabs->FromDIP(32), segments_height(tabs) + tabs->FromDIP(4))));
     auto *sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(tabs, 0, wxEXPAND | wxALL, holder->FromDIP(EDGE + INSET));
+    // menu button: what the left rail used to hold
+    auto *gear = new ScalableButton(holder, wxID_ANY, "settings", wxEmptyString, wxDefaultSize, wxDefaultPosition,
+                                    wxBU_EXACTFIT | wxNO_BORDER, false, 20);
+    gear->SetBackgroundColour(*wxWHITE);
+    GUI::wxGetApp().UpdateDarkUI(gear);
+    gear->SetToolTip(_L("Preferences"));
+    gear->SetMinSize(holder->FromDIP(wxSize(32, 32)));
+    gear->Bind(wxEVT_BUTTON, [gear](wxCommandEvent &) { popup_main_menu(gear); });
+    auto *row = new wxBoxSizer(wxHORIZONTAL);
+    row->Add(tabs, 1, wxEXPAND);
+    row->Add(gear, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, holder->FromDIP(6));
+    sizer->Add(row, 0, wxEXPAND | wxALL, holder->FromDIP(EDGE + INSET));
     holder->SetSizer(sizer);
     holder->Bind(wxEVT_PAINT, [holder](wxPaintEvent &) {
         wxPaintDC dc(holder);
@@ -715,13 +693,12 @@ void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled,
     column->Add(make_tabs(sidebar, fit), 0, wxEXPAND);
     column->Add(view, 1, wxEXPAND);
     auto *row = new wxBoxSizer(wxHORIZONTAL);
-    row->Add(make_rail(sidebar), 0, wxEXPAND);
     row->Add(column, 1, wxEXPAND);
     sidebar_sizer->Add(row, 1, wxEXPAND);
 
     const int stored = std::atoi(GUI::wxGetApp().app_config->get("d5x_sidebar_tab").c_str());
-    fit->tab = std::clamp(stored, int(PRINTER_TAB), int(PROCESS_TAB));
-    fit->tabs->set_selection(fit->tab);
+    fit->tab = std::clamp(stored, int(FILAMENT_TAB), int(PROCESS_TAB));
+    fit->tabs->set_selection(fit->tab - 1);
 
     watch_system_color_mode(wxGetTopLevelParent(sidebar));
     bind_scale_keys(wxGetTopLevelParent(sidebar));

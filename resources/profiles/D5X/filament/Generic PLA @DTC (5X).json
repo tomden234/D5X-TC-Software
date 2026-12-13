@@ -1,0 +1,32 @@
+{
+	"type": "filament",
+	"name": "Generic PLA @DTC (5X)",
+	"renamed_from": "Generic PLA @D5X-TC;Generic PLA @DTC",
+	"inherits": "Generic PLA @System",
+	"from": "system",
+	"setting_id": "uRkY3ft7OVjKnMRG",
+	"instantiation": "true",
+	"chamber_temperature": [
+		"0"
+	],
+	"filament_minimal_purge_on_wipe_tower": [
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5",
+		"10.5"
+	],
+	"compatible_printers": [
+		"DTC (5X) 0.4 nozzle",
+		"DTC (5X) Mixed nozzles"
+	],
+	"filament_max_volumetric_speed": [
+		"28",
+		"28",
+		"28",
+		"28",
+		"28",
+		"28"
+	]
+}

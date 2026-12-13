@@ -1,0 +1,17 @@
+{
+	"type": "process",
+	"name": "0.12mm Mixed Detail @DTC (5X)",
+	"renamed_from": "0.12mm Mixed Detail @D5X-TC;0.12mm Mixed Detail @DTC",
+	"inherits": "fdm_process_d5x_common",
+	"from": "system",
+	"setting_id": "Rxq2nf7d1MdegNVV",
+	"instantiation": "true",
+	"layer_height": "0.12",
+	"sparse_infill_filament_id": "8",
+	"infill_combination": "1",
+	"infill_combination_max_layer_height": "60%",
+	"notes": "DTC (5X) mixed nozzles: sparse infill with T8 (1.0 mm), combined over layers (60 % of the infill nozzle); walls, solid infill and surfaces with the object's tool (0.5 mm). For fine lettering with T7 (0.25 mm) use a 0.25 nozzle profile.",
+	"compatible_printers": [
+		"DTC (5X) Mixed nozzles"
+	]
+}

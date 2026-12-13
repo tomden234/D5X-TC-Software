@@ -266,6 +266,12 @@ void ButtonsListCtrl::SetPageText(size_t n, const wxString& strText)
 }
 
 // ORCA
+void ButtonsListCtrl::EnablePage(size_t n, bool enable)
+{
+    if (n < m_pageButtons.size() && m_pageButtons[n]->IsEnabled() != enable)
+        m_pageButtons[n]->Enable(enable);
+}
+
 void ButtonsListCtrl::SetCompact(size_t n, bool compact)
 {
     int em = em_unit(this);

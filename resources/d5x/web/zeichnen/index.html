@@ -55,6 +55,9 @@
         <button type="button" data-art="kontur" aria-pressed="false">Konturen</button>
         <button type="button" data-art="mittellinie" aria-pressed="false">Mittellinien</button>
         <button type="button" data-art="schraffur" aria-pressed="false">Schraffur</button>
+        <button type="button" data-art="xdog" aria-pressed="false">Feine Linien</button>
+        <button type="button" data-art="fluss" aria-pressed="false">Flow-Schraffur</button>
+        <button type="button" data-art="kritzel" aria-pressed="false">Kritzel</button>
       </div>
       <div class="klein" id="modushilfe"></div>
     </div>
@@ -65,6 +68,7 @@
       <label class="check"><input type="checkbox" id="o_schwauto"> Schwelle automatisch (Otsu)</label></div>
     <div class="karte"><div class="kopf">Linien</div><div id="r_linien"></div>
       <label class="check"><input type="checkbox" id="o_glatt2"> Glatte Linien (rechnet 2&times; genauer, langsamer)</label></div>
+    <div class="karte"><div class="kopf">Kritzel</div><div id="r_kritzel"></div></div>
     <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
       <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
     </div>
@@ -93,6 +97,7 @@
     </div>
     <div id="fuss">
       <div id="meldung" role="status"></div>
+      <div id="dauer" role="status" style="font-weight:600;margin-top:6px"></div>
       <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
       <button class="btn breit" id="senden" type="button" disabled>An Drucker senden und zeichnen</button>
       <div class="klein">Stift = Werkzeug T9 (T0–T7 Düsen, T8 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>

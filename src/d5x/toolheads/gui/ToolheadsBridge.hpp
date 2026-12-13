@@ -52,6 +52,8 @@ private:
     void swap_tools(int a, int b, bool filament, bool nozzle, bool keep_print);
     // Tells the printer (DX_SWAP_DOCKS) that the heads of two tools were swapped by hand. Only after the person confirmed it.
     void swap_printer_docks(int a, int b);
+    // Tool change on request (T<n>), refused while the printer prints.
+    void goto_tool(int tool);
     void set_role(const std::string &key, int tool);
     void set_option(const std::string &key, const std::string &value);
     void set_part(size_t object_id, size_t volume_id, const std::string &key, int tool);

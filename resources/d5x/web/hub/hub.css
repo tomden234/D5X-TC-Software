@@ -29,9 +29,9 @@ svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-wid
 :focus-visible { outline: 2px solid var(--pet); outline-offset: 1px; }
 
 #app { height: 100%; display: flex; min-width: 0; }
-#rail { width: 188px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 10px 10px 60px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; }
+#rail { width: 148px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 10px 8px 60px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; }
 #rail .h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--tx3); padding: 4px 10px 6px; display: flex; align-items: center; gap: 6px; }
-#rail .navb { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--tx2); text-align: left; line-height: 1.25; flex: none; }
+#rail .navb { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 4px 9px; font-size: 12.5px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--tx2); text-align: left; line-height: 1.25; flex: none; }
 #rail .navb:hover { background: var(--hover); color: var(--tx); }
 #rail .navb.on { background: var(--sel); color: var(--tx); font-weight: 600; }
 #rail .navb.on svg { color: var(--org); }
@@ -39,7 +39,7 @@ svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-wid
 #rail .foot { margin-top: auto; padding: 10px 10px 4px; font-size: 11px; color: var(--tx3); line-height: 1.55; border-top: 1px solid var(--line2); overflow-wrap: anywhere; flex: none; }
 #rail .foot b { color: var(--tx2); }
 .simbadge { display: inline-block; border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 700; background: var(--warnbg); color: var(--warn); border: 1px solid var(--warn); text-transform: none; letter-spacing: 0; }
-#estop { position: fixed; left: 10px; bottom: 10px; width: 168px; height: 40px; border-radius: 9px; border: 0; background: #c8302a; color: #fff; font-weight: 700; letter-spacing: .08em; cursor: pointer; z-index: 60; box-shadow: 0 2px 8px #0004; }
+#estop { position: fixed; left: 8px; bottom: 10px; width: 132px; height: 38px; border-radius: 9px; border: 0; background: #c8302a; color: #fff; font-weight: 700; letter-spacing: .08em; cursor: pointer; z-index: 60; box-shadow: 0 2px 8px #0004; }
 #estop:hover { background: #a92620; }
 
 #right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -302,4 +302,15 @@ td.name { overflow-wrap: anywhere; min-width: 150px; font-weight: 600; }
   .cols3 { grid-template-columns: minmax(0, 1fr); }
   .page.fit { display: block; }
   .console { height: 320px; }
+}
+
+/* narrow window: the rail shrinks to icons, nothing breaks */
+@media (max-width: 880px) {
+  #rail { width: 52px; padding: 10px 6px 60px; align-items: center; }
+  #rail .h, #rail .foot { display: none; }
+  #rail .navb { justify-content: center; padding: 4px; width: 40px; position: relative; }
+  #rail .navb span:not(.count) { display: none; }
+  #rail .navb .count { position: absolute; top: 0; right: 0; margin: 0; }
+  #estop { width: 40px; left: 6px; font-size: 0; }
+  #estop::before { content: "!"; font-size: 20px; letter-spacing: 0; }
 }

@@ -1,5 +1,6 @@
 #include "Plater.hpp"
 #include "d5x/toolheads/gui/DetailPanel.hpp"
+#include "d5x/toolheads/gui/ObjectStrip.hpp"
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -3445,6 +3446,7 @@ Sidebar::Sidebar(Plater *parent)
     
     update_filaments_area_height(); // ORCA
 
+    wrapper_sizer->Add(D5X::Toolheads::create_object_strip(p->m_filament_area_wrapper), 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(4)); // D5X: objects with picture, colour dragged on
     wrapper_sizer->Add(p->m_panel_filament_content, 0, wxEXPAND);
     wrapper_sizer->Add(D5X::Toolheads::create_detail_panel(p->m_filament_area_wrapper), 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(4)); // D5X: detected details, tool per detail
 

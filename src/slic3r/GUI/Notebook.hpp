@@ -44,6 +44,7 @@ public:
     bool SetPageImage(size_t n, const std::string& bmp_name) const;
     void SetPageText(size_t n, const wxString& strText);
     void SetCompact(size_t n, bool compact); // ORCA
+    void EnablePage(size_t n, bool enable); // D5X: greyed-out tab button
     wxString GetPageText(size_t n) const;
     // ORCA: the full page label, unaffected by SetCompact() blanking the button text.
     wxString GetPageLabel(size_t n) const;
@@ -335,6 +336,14 @@ public:
     {
         const int idx = FindPageByName(id);
         return idx == wxNOT_FOUND ? nullptr : GetPage(static_cast<size_t>(idx));
+    }
+
+    // D5X: grey a tab out (and make it unclickable) by id
+    void EnablePageByName(const wxString& id, bool enable)
+    {
+        const int idx = FindPageByName(id);
+        if (idx != wxNOT_FOUND)
+            GetBtnsListCtrl()->EnablePage(static_cast<size_t>(idx), enable);
     }
 
     bool SelectPageByName(const wxString& id)

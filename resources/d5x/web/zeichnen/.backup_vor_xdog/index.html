@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- D5XSlicer (DTC) - tab "Zeichnen": a picture becomes pen lines on the bed (pen tool T9). License: AGPL-3.0.
+     Page inside the slicer tab (wxWebView). Saves the G-code through the slicer (window.wx.postMessage), elsewhere as a download.
+     Classic scripts only (loaded from file://), no external resources. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeichnen</title>
+<link rel="stylesheet" href="zeichnen.css">
+</head>
+<body>
+<div id="app">
+  <section id="bett" aria-label="Bett">
+    <canvas id="leinwand"></canvas>
+    <div id="kamera">Kamerabild K1 + K2: verbinde …</div>
+    <div id="hinweis">Bild hierher ziehen oder rechts „Bild laden“</div>
+    <div id="mauslage" aria-live="off"></div>
+  </section>
+  <aside id="seite" aria-label="Einstellungen" data-tab="bild">
+    <div id="reiter" role="tablist">
+      <button type="button" role="tab" data-tab="bild" aria-selected="true">Bild</button>
+      <button type="button" role="tab" data-tab="linien" aria-selected="false">Linien</button>
+      <button type="button" role="tab" data-tab="lage" aria-selected="false">Lage</button>
+      <button type="button" role="tab" data-tab="ergebnis" aria-selected="false">Ergebnis</button>
+    </div>
+    <div id="reiterinhalt">
+    <div class="tab" data-tab="bild">
+    <div class="karte">
+      <div class="kopf">Bild</div>
+      <div class="zeile">
+        <button class="btn pet" id="laden" type="button">Bild laden …</button>
+        <button class="btn" id="testbild" type="button" title="Kreis, Linie und Text zum Ausprobieren">Testbild</button>
+      </div>
+      <input id="datei" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp" hidden>
+      <div class="klein" id="dateiname">Kein Bild geladen.</div>
+      <label class="check"><input type="checkbox" id="bildzeigen" checked> Bild unter den Linien zeigen</label>
+    </div>
+    <div class="karte">
+      <div class="kopf">Kamerabild <span class="klein">Draufsicht aus K1 + K2</span></div>
+      <div class="klein" id="kamerastand">Verbinde mit dem Drucker …</div>
+      <label class="check"><input type="checkbox" id="kamerazeigen" checked> Kamerabild auf dem Bett zeigen</label>
+      <label class="check"><input type="checkbox" id="rasterzeigen" checked> Raster 10 mm darüber</label>
+    </div>
+    </div>
+    <div class="tab" data-tab="linien">
+    <div class="karte">
+      <div class="kopf">Voreinstellung</div>
+      <select id="preset" aria-label="Voreinstellung"></select>
+      <div class="klein" id="presethilfe"></div>
+    </div>
+    <div class="karte">
+      <div class="kopf">Linienarten <span class="klein">beliebig kombinieren</span></div>
+      <div class="seg" role="group" aria-label="Linienarten">
+        <button type="button" data-art="kontur" aria-pressed="false">Konturen</button>
+        <button type="button" data-art="mittellinie" aria-pressed="false">Mittellinien</button>
+        <button type="button" data-art="schraffur" aria-pressed="false">Schraffur</button>
+      </div>
+      <div class="klein" id="modushilfe"></div>
+    </div>
+    <div class="karte"><div class="kopf">Bild vorbereiten</div><div id="r_bild"></div>
+      <label class="check"><input type="checkbox" id="o_invert"> Invertieren (helle Linien auf dunklem Grund)</label>
+      <label class="check"><input type="checkbox" id="o_lokal"> Papierton ausgleichen (Flecken, Vergilbung)</label>
+      <label class="check"><input type="checkbox" id="o_rahmen"> Rahmenlinien entfernen</label>
+      <label class="check"><input type="checkbox" id="o_schwauto"> Schwelle automatisch (Otsu)</label></div>
+    <div class="karte"><div class="kopf">Linien</div><div id="r_linien"></div>
+      <label class="check"><input type="checkbox" id="o_glatt2"> Glatte Linien (rechnet 2&times; genauer, langsamer)</label></div>
+    <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
+      <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
+    </div>
+    <div class="tab" data-tab="lage">
+    <div class="karte">
+      <div class="kopf">Lage auf dem Bett <span class="klein">Mitte = 0 / 0</span></div>
+      <div class="raster">
+        <label>X <input type="number" id="x0" step="1"> mm</label>
+        <label>Y <input type="number" id="y0" step="1"> mm</label>
+        <label>Breite <input type="number" id="breite" step="1" min="5"> mm</label>
+        <label>Drehung <input type="number" id="dreh" step="1"> °</label>
+      </div>
+      <div class="zeile">
+        <button class="btn" id="mitte" type="button">In die Mitte</button>
+        <button class="btn" id="einpassen" type="button">Größtmöglich</button>
+      </div>
+      <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm).</div>
+    </div>
+    </div>
+    <div class="tab" data-tab="ergebnis">
+    <div class="karte">
+      <div class="kopf">Ergebnis</div>
+      <dl id="werte"></dl>
+    </div>
+    </div>
+    </div>
+    <div id="fuss">
+      <div id="meldung" role="status"></div>
+      <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
+      <button class="btn breit" id="senden" type="button" disabled>An Drucker senden und zeichnen</button>
+      <div class="klein">Stift = Werkzeug T9 (T0–T7 Düsen, T8 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>
+    </div>
+  </aside>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="png2plot.js"></script>
+<script src="vogel.js"></script>
+<script src="zeichnen.js"></script>
+</body>
+</html>

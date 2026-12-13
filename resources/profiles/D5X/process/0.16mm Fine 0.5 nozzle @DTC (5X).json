@@ -1,0 +1,33 @@
+{
+	"type": "process",
+	"name": "0.16mm Fine 0.5 nozzle @DTC (5X)",
+	"inherits": "fdm_process_d5x_common",
+	"from": "system",
+	"setting_id": "NCiia3anXn9k3ksu",
+	"instantiation": "true",
+	"layer_height": "0.16",
+	"initial_layer_print_height": "0.2",
+	"wall_loops": "4",
+	"top_shell_layers": "7",
+	"bottom_shell_layers": "5",
+	"sparse_infill_density": "20%",
+	"outer_wall_speed": "150",
+	"inner_wall_speed": "250",
+	"sparse_infill_speed": "300",
+	"internal_solid_infill_speed": "300",
+	"top_surface_speed": "180",
+	"gap_infill_speed": "180",
+	"initial_layer_speed": "60",
+	"initial_layer_infill_speed": "120",
+	"support_speed": "300",
+	"default_acceleration": "4000",
+	"inner_wall_acceleration": "4000",
+	"outer_wall_acceleration": "2000",
+	"top_surface_acceleration": "2000",
+	"support_top_z_distance": "0.16",
+	"support_bottom_z_distance": "0.16",
+	"notes": "DTC (5X): Fine profile for the 0.5 mm nozzle. Assign the object (or part) to the tool with this nozzle: T1-T6.",
+	"compatible_printers": [
+		"DTC (5X) Mixed nozzles"
+	]
+}

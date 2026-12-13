@@ -438,6 +438,11 @@ public:
     // Select tab in m_tabpanel
     // When tab == -1, will be selected last selected tab
     //BBS: GUI refactor
+    bool        m_d5x_preview_enabled{true}; // D5X: Preview tab state
+    std::vector<wxString> m_d5x_tab_history; // D5X: visited tabs for the mouse back / forward buttons
+    size_t      m_d5x_tab_pos{0};
+    std::shared_ptr<wxEventFilter> m_d5x_mouse_nav;
+    void        d5x_tab_step(int direction);
     void        select_tab(wxPanel* panel);
     void        select_tab(const wxString& id = wxString());
     void        request_select_tab(const wxString& id);

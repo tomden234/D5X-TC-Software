@@ -28,11 +28,18 @@ html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A
 .dock .slot.over{background:rgba(255,160,60,.18);border-color:var(--orange)}
 .dock .slot:focus-visible{outline:2px solid #fff}
 .dock .plate{font-size:11px;letter-spacing:.08em;color:#8d9a9a}
-.dock svg{width:100%;height:clamp(80px,8vw,130px)}
+.dock svg{width:100%;height:clamp(110px,11vw,170px)}
 .dock .lab{font-weight:700;font-size:15px}
 .dock .fil{font-size:12px;color:#b9c4c4;text-align:center;overflow-wrap:anywhere;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .dbadge{font-size:12px;padding:2px 10px;border-radius:99px;font-weight:600;background:#2c3335;color:#93a0a0}
 .dock .dbadge.used{background:#15494b;color:#8fe3e3}
+.dock .slot:hover{background:rgba(255,255,255,.06)}
+.dock .slot.park{border-style:dashed;border-color:#5a6a6c;opacity:1}
+.dock .slot.pen{border-color:#6b5aa8}
+.dock .slot.park.sel,.dock .slot.pen.sel{background:rgba(255,255,255,.08);border-color:var(--petrol)}
+.dock .slot.cur{box-shadow:0 0 0 2px #52c2bf inset}
+.dock .slot.nozzle-fine svg .tipc{filter:drop-shadow(0 0 3px #7fe)}
+.go{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
 .dock .hint{grid-column:1/-1;text-align:center;color:#8d9a9a;font-size:12.5px;margin-top:4px}
 
 .warnbar{background:var(--orange-soft);color:var(--orange-text);border:1px solid var(--orange);border-radius:12px;padding:10px 14px;margin-bottom:12px}
@@ -118,14 +125,13 @@ td:first-child{overflow-wrap:anywhere}
 </head>
 <body>
 <nav>
-  <a data-go="tools">Werkzeuge</a><a data-go="purpose">Zwecke</a><a data-go="parts">Teile</a><a data-go="detail">Detailerkennung</a><a data-go="colour">Farbverteilung</a><a data-go="spools">Spulen</a>
+  <a data-go="tools">Werkzeuge</a><a data-go="purpose">Zwecke</a><a data-go="detail">Detailerkennung</a><a data-go="colour">Farbverteilung</a><a data-go="spools">Spulen</a>
   <div class="printer" id="printer"></div>
 </nav>
 <main>
   <div id="waiting">Verbinde mit dem Slicer …</div>
   <section id="tools"></section>
   <section id="purpose"></section>
-  <section id="parts"></section>
   <section id="detail"></section>
   <section id="colour"></section>
   <section id="spools"></section>
@@ -308,6 +314,7 @@ td:first-child{overflow-wrap:anywhere}
       el("div", {}, el("div", { class: "name", text: "T" + t.index }), el("div", { class: "sub", text: "Filament " + (t.index + 1) })),
       el("span", { class: "badge" + (t.used ? " petrol" : ""), text: t.used ? "auf dieser Platte" : "nicht benutzt" })));
 
+    card.appendChild(el("div", { class: "go" }, button("T" + t.index + " anfahren …", "primary", function () { gotoTool(t.index); })));
     var filaments = state.filaments.map(function (f) { return [f.name, f.label + (f.type ? "  (" + f.type + ")" : "")]; });
     var fs = select(filaments, t.preset, function (v) { send("set_filament", { tool: t.index, preset: v }); }, !t.editable);
     fs.title = t.preset;
@@ -339,6 +346,17 @@ td:first-child{overflow-wrap:anywhere}
     return card;
   }
 
+  function gotoTool(n) {
+    ask("T" + n + " anfahren?", "Der Drucker wechselt auf T" + n + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: n }); });
+  }
+  function specialCard(n) {
+    var pen = n === 9;
+    return el("div", { class: "card" },
+      el("div", { class: "head" }, el("div", { class: "name", text: "T" + n }), el("div", { class: "sub", text: pen ? "Stift (Zeichnen)" : "Tauschplatz (leer)" })),
+      el("p", { class: "lead", text: pen ? "Plotter-Stift: kein Filament, keine Heizung. Wird nur im Reiter Zeichnen benutzt." :
+        "Dieser Platz bleibt frei. Beim Tauschen zweier Köpfe wird ein Kopf hier zwischengeparkt, zum Beispiel T2: zuerst T2 nach T8, dann der andere auf den Platz von T2, dann T2 von T8 auf den freien Platz." }),
+      el("div", { class: "go" }, button("T" + n + " anfahren …", "primary", function () { gotoTool(n); })));
+  }
   function swapCard() {
     var n = state.tools.length;
     if (ui.swapA >= n) ui.swapA = 0;
@@ -427,8 +445,23 @@ td:first-child{overflow-wrap:anywhere}
     s.appendChild(svg("rect", { x: 50 - tip / 2, y: 296, width: tip, height: 9, rx: 2, fill: "#b89c46" }));
     return s;
   }
+  function penSvg() {
+    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "Stift" });
+    s.appendChild(svg("rect", { x: 40, y: 20, width: 20, height: 190, rx: 8, fill: "#6b5aa8" }));
+    s.appendChild(svg("rect", { x: 40, y: 60, width: 20, height: 10, fill: "#cfc6f0" }));
+    s.appendChild(svg("polygon", { points: "40,210 60,210 52,282 48,282", fill: "#d9d3ee" }));
+    s.appendChild(svg("polygon", { points: "48,282 52,282 50,300", fill: "#1d1d24" }));
+    s.appendChild(svg("path", { d: "M34 120 q-12 -30 8 -52", fill: "none", stroke: "#8f84c9", "stroke-width": 4, "stroke-linecap": "round" }));
+    return s;
+  }
+  function emptySvg() {
+    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "leer" });
+    s.appendChild(svg("path", { d: "M30 34 h40 a8 8 0 0 1 8 8 v200 a14 14 0 0 1 -14 14 h-28 a14 14 0 0 1 -14 -14 v-200 a8 8 0 0 1 8 -8z", fill: "none", stroke: "#5a6a6c", "stroke-width": 3, "stroke-dasharray": "8 7" }));
+    s.appendChild(svg("path", { d: "M36 150 l28 28 m0 -28 l-28 28", stroke: "#5a6a6c", "stroke-width": 4, "stroke-linecap": "round" }));
+    return s;
+  }
   function dock() {
-    if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
+    if (ui.sel === undefined || ui.sel >= (state.tools.length === 8 ? 10 : state.tools.length)) ui.sel = 0;
     var box = el("div", { class: "dock" });
     var total = state.tools.reduce(function (a, t) { return a + (t.plannedG || 0); }, 0);
     state.tools.forEach(function (t) {
@@ -457,12 +490,17 @@ td:first-child{overflow-wrap:anywhere}
       slot.addEventListener("dragend", function () { ui.drag = undefined; });
       box.appendChild(slot);
     });
-    if (state.tools.length === 8) [[8, "leer", "Platz bleibt frei"], [9, "Stift", "Plotter-Stift (Zeichnen)"]].forEach(function (f) {
-      box.appendChild(el("div", { class: "slot fixed", title: "T" + f[0] + ": fest belegt, kein Druckkopf" },
-        el("div", { class: "plate", text: "PLATZ " + (f[0] + 1) }), el("div", { class: "lab", text: "T" + f[0] + " – " + f[1] }),
-        el("div", { class: "fil", text: f[2] }), el("span", { class: "dbadge", text: f[0] === 9 ? "Stift" : "leer" })));
+    if (state.tools.length === 8) [[8, "Tauschplatz", "bleibt leer, Zwischenplatz beim Tauschen"], [9, "Stift", "Plotter-Stift (Zeichnen)"]].forEach(function (f) {
+      var slot = el("div", { class: "slot " + (f[0] === 9 ? "pen" : "park") + (ui.sel === f[0] ? " sel" : ""), tabindex: 0, role: "button", "aria-label": "T" + f[0] + " " + f[1] },
+        el("div", { class: "plate", text: "PLATZ " + (f[0] + 1) }), f[0] === 9 ? penSvg() : emptySvg(),
+        el("div", { class: "lab", text: "T" + f[0] }), el("div", { class: "fil", text: f[1] }),
+        el("span", { class: "dbadge", text: f[0] === 9 ? "Stift" : "leer" }));
+      function pickf() { ui.sel = f[0]; render(); }
+      slot.addEventListener("click", pickf);
+      slot.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickf(); } });
+      box.appendChild(slot);
     });
-    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen." }));
+    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen (T8 dient als Zwischenplatz)." }));
     return box;
   }
 
@@ -470,9 +508,9 @@ td:first-child{overflow-wrap:anywhere}
     var p = state.printer;
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
-      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (T0 bis T7, dazu T8 leer und T9 Stift) zu sehen.", "warn"),
+      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (T0 bis T7, dazu T8 Tauschplatz und T9 Stift) zu sehen.", "warn"),
       warnBar(), dock(),
-      el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
+      el("div", { class: "two" }, ui.sel >= state.tools.length ? specialCard(ui.sel) : toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
   }
 
   // ---- purposes ----
@@ -714,6 +752,10 @@ td:first-child{overflow-wrap:anywhere}
     preset_unavailable: function () { return "Dieses Filament passt nicht zum gewählten Drucker."; },
     bad_value: function () { return "Dieser Wert ist nicht möglich."; },
     save_failed: function () { return "Die Spulendaten konnten nicht gespeichert werden."; },
+    goto_done: function (a) { return "T" + a.tool + " angefahren."; },
+    goto_busy: function (a) { return "Der Drucker druckt gerade, T" + a.tool + " wird nicht angefahren."; },
+    goto_no_printer: function () { return "Kein Drucker eingetragen."; },
+    goto_failed: function (a) { return "T" + a.tool + " konnte nicht angefahren werden: " + (a.detail || "keine Antwort"); },
     failed: function (a) { return "Das hat nicht geklappt: " + (a.detail || ""); }
   };
   function showMessage(m) {
@@ -738,8 +780,8 @@ td:first-child{overflow-wrap:anywhere}
     pending = false;
     var y = window.scrollY;
     document.getElementById("waiting").style.display = "none";
-    renderHeader(); renderTools(); renderPurpose(); renderParts(); renderDetail(); renderColour(); renderSpools();
-    ["purpose", "parts", "detail", "colour", "spools"].forEach(foldable);
+    renderHeader(); renderTools(); renderPurpose(); renderDetail(); renderColour(); renderSpools();
+    ["purpose", "detail", "colour", "spools"].forEach(foldable);
     window.scrollTo(0, y);
   }
   document.addEventListener("focusout", function () { setTimeout(function () { if (pending) render(); }, 0); });

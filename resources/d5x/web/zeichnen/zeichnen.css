@@ -86,3 +86,8 @@ button, input { font: inherit; color: inherit; }
 
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--tx); color: var(--bg); border-radius: 8px; padding: 7px 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80%; }
 #toast.on { opacity: .95; }
+
+/* Linien tab: cards fold */
+.karte.zu > :not(.kopf){display:none !important}
+.karte[hidden]{display:none !important}
+.karte .kopf .pfeil{display:inline-block;width:1em;color:var(--org,#de6a14)}

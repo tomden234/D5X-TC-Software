@@ -151,9 +151,9 @@
     if (!D.connected()) return "nicht verbunden";
     var a = ability();
     if (!a) return "Der Drucker meldet nicht, ob er kippen kann";
-    if (part === "bed" && !a.bed) return "Das Bett steht fest (CAD v15)";
-    if (part === "head" && !a.head) return "Der Kopf bleibt waagerecht (CAD v15)";
-    if (!part && !a.bed && !a.head) return "CAD v15: Bett fest, Kopf waagerecht";
+    if (part === "bed" && !a.bed) return "Das Bett steht fest (CAD v20)";
+    if (part === "head" && !a.head) return "Der Kopf bleibt waagerecht (CAD v20)";
+    if (!part && !a.bed && !a.head) return "CAD v20: Bett fest, Kopf waagerecht";
     return D.locked();
   }
   var angle = { A: 0, B: 0, P: 0, Q: 0 };
@@ -191,7 +191,7 @@
         cmd("tiltoff", "Auf 0° und aus", "D5X_TILT OFF", "Kippachsen auf 0° fahren?", "Bett und Kopf fahren auf 0°, danach ist der Kippmodus aus.")),
       H.t(v, "div", { "class": "hint", style: "margin-top:8px" }, function () {
         var a = ability();
-        return a && !a.bed && !a.head ? "In der CAD v15 steht das Bett fest und der Kopf waagerecht. Die Regler werden frei, sobald ein Drucker Kippachsen meldet." : "Winkel außerhalb des Arbeitsraums lehnt Klipper ab.";
+        return a && !a.bed && !a.head ? "In der CAD v20 steht das Bett fest und der Kopf waagerecht. Die Regler werden frei, sobald ein Drucker Kippachsen meldet." : "Winkel außerhalb des Arbeitsraums lehnt Klipper ab.";
       })));
   };
 }());

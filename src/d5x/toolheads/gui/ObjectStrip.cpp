@@ -1,0 +1,309 @@
+// D5XSlicer (DTC) - see ObjectStrip.hpp.
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "ObjectStrip.hpp"
+
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/ObjectDataViewModel.hpp"
+#include "slic3r/GUI/Plater.hpp"
+
+#include <wx/control.h>
+#include <wx/dcbuffer.h>
+#include <wx/menu.h>
+#include <wx/sizer.h>
+#include <wx/timer.h>
+
+#include <algorithm>
+#include <functional>
+
+namespace Slic3r { namespace D5X { namespace Toolheads {
+
+namespace {
+
+class ObjectStrip : public wxPanel
+{
+public:
+    explicit ObjectStrip(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
+    {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        Bind(wxEVT_PAINT, &ObjectStrip::paint, this);
+        Bind(wxEVT_LEFT_DOWN, &ObjectStrip::down, this);
+        Bind(wxEVT_MOTION, &ObjectStrip::motion, this);
+        Bind(wxEVT_LEFT_UP, &ObjectStrip::up, this);
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent &) { m_drag = -1; Refresh(); });
+        Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
+        m_timer.Start(400);
+        SetMinSize(wxSize(FromDIP(200), 0));
+        Hide();
+    }
+
+protected:
+    wxSize DoGetBestSize() const override { return wxSize(FromDIP(200), GetMinSize().y > 0 ? GetMinSize().y : 0); }
+
+private:
+    struct Obj
+    {
+        wxString             name;
+        int                  extruder = 1;
+        std::vector<wxPoint> hull; // outline in 0..1000, top view
+        bool                 selected = false;
+    };
+
+    wxTimer              m_timer;
+    std::vector<Obj>     m_objs;
+    std::vector<wxColour> m_cols;
+    std::string          m_sig;
+    int                  m_drag = -1; // palette swatch being dragged
+    wxPoint              m_pos;
+
+    bool     dark() const { return GUI::wxGetApp().dark_mode(); }
+    wxColour bgc() const { return dark() ? wxColour(0x23, 0x2a, 0x2c) : *wxWHITE; }
+    wxColour rowc(bool sel) const { return dark() ? (sel ? wxColour(0x2c, 0x4a, 0x58) : wxColour(0x2d, 0x36, 0x39)) : (sel ? wxColour(228, 241, 248) : wxColour(244, 246, 246)); }
+    wxColour textc() const { return dark() ? wxColour(235, 240, 240) : wxColour(30, 40, 40); }
+    wxColour subc() const { return dark() ? wxColour(160, 175, 175) : wxColour(110, 125, 125); }
+
+    int head_h() const { return FromDIP(54); } // title and palette
+    int row_h() const { return FromDIP(60); }
+    int sw() const { return FromDIP(24); }
+
+    wxRect palette_swatch(size_t i) const { return wxRect(FromDIP(8) + int(i) * (sw() + FromDIP(5)), FromDIP(24), sw(), sw()); }
+    wxRect card(size_t k) const { return wxRect(FromDIP(6), head_h() + int(k) * row_h(), GetClientSize().x - FromDIP(12), row_h() - FromDIP(6)); }
+    wxRect button(size_t k) const
+    {
+        const wxRect c = card(k);
+        const int    w = FromDIP(70), h = FromDIP(30);
+        return wxRect(c.GetRight() - w - FromDIP(8), c.y + (c.height - h) / 2, w, h);
+    }
+
+    static wxColour parse(const std::string &hex)
+    {
+        unsigned r = 128, g = 128, b = 128;
+        if (hex.size() >= 7 && hex[0] == '#')
+            std::sscanf(hex.c_str() + 1, "%2x%2x%2x", &r, &g, &b);
+        return wxColour(r, g, b);
+    }
+
+    wxColour colour_of(int extruder) const
+    {
+        return extruder >= 1 && extruder <= int(m_cols.size()) ? m_cols[size_t(extruder - 1)] : wxColour(160, 160, 160);
+    }
+
+    void poll()
+    {
+        GUI::Plater *plater = GUI::wxGetApp().plater();
+        if (plater == nullptr)
+            return;
+        std::vector<Obj> objs;
+        std::string      sig;
+        const Model     &model = plater->model();
+        const auto       cols  = plater->get_extruder_colors_from_plater_config();
+        for (size_t i = 0; i < model.objects.size(); ++i) {
+            const ModelObject *mo = model.objects[i];
+            Obj                o;
+            o.name     = wxString::FromUTF8(mo->name.c_str());
+            o.extruder = mo->config.has("extruder") ? mo->config.opt_int("extruder") : 1;
+            if (o.extruder < 1)
+                o.extruder = 1;
+            sig += mo->name + "|" + std::to_string(o.extruder) + "|" + std::to_string(mo->volumes.size()) + "|" +
+                   std::to_string(mo->instances.empty() ? 0 : int(mo->instance_bounding_box(0).size().x() * 10)) + ";";
+            objs.push_back(std::move(o));
+        }
+        for (const std::string &c : cols)
+            sig += c;
+        if (sig == m_sig)
+            return;
+        m_sig = sig;
+        // outlines only when something changed
+        for (size_t i = 0; i < objs.size(); ++i) {
+            const ModelObject *mo = model.objects[i];
+            if (mo->instances.empty())
+                continue;
+            try {
+                const Polygon hull = mo->convex_hull_2d(mo->instances.front()->get_transformation().get_matrix());
+                BoundingBox   bb(hull.points);
+                if (!bb.defined || bb.size().x() <= 0 || bb.size().y() <= 0)
+                    continue;
+                const double sc = 1000.0 / double(std::max(bb.size().x(), bb.size().y()));
+                const double ox = (1000.0 - bb.size().x() * sc) / 2, oy = (1000.0 - bb.size().y() * sc) / 2;
+                for (const Point &p : hull.points)
+                    objs[i].hull.emplace_back(int(ox + (p.x() - bb.min.x()) * sc), int(1000 - (oy + (p.y() - bb.min.y()) * sc)));
+            } catch (...) {
+            }
+        }
+        m_objs = std::move(objs);
+        m_cols.clear();
+        for (const std::string &c : cols)
+            m_cols.push_back(parse(c));
+        const bool want = !m_objs.empty();
+        const int  h    = want ? head_h() + int(m_objs.size()) * row_h() + FromDIP(4) : 0;
+        if (want != IsShown() || GetMinSize().y != h) {
+            SetMinSize(wxSize(FromDIP(200), h));
+            Show(want);
+            if (GetParent()) {
+                GetParent()->Layout();
+                if (wxWindow *w = GetParent()->GetParent()) { w->Layout(); w->FitInside(); }
+            }
+        }
+        Refresh();
+    }
+
+    void paint(wxPaintEvent &)
+    {
+        wxAutoBufferedPaintDC dc(this);
+        dc.SetBackground(wxBrush(bgc()));
+        dc.Clear();
+        if (m_objs.empty())
+            return;
+        const wxFont f = GetFont();
+        dc.SetFont(f.Bold());
+        dc.SetTextForeground(wxColour(224, 176, 32));
+        dc.DrawText(_L("Objects") + wxString::Format(" (%d)", int(m_objs.size())), FromDIP(8), FromDIP(4));
+        dc.SetFont(f.Smaller());
+        dc.SetTextForeground(subc());
+        dc.DrawText(_L("Drag a colour onto an object"), FromDIP(8) + dc.GetTextExtent(_L("Objects") + wxString::Format(" (%d)", int(m_objs.size()))).x + FromDIP(30), FromDIP(6));
+        for (size_t i = 0; i < m_cols.size(); ++i) {
+            const wxRect r = palette_swatch(i);
+            dc.SetPen(m_drag == int(i) ? wxPen(wxColour(40, 150, 210), 2) : *wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(m_cols[i]));
+            dc.DrawRoundedRectangle(r, FromDIP(4));
+            dc.SetTextForeground(m_cols[i].Red() * 3 + m_cols[i].Green() * 6 + m_cols[i].Blue() > 1280 ? *wxBLACK : *wxWHITE);
+            const wxString n = wxString::Format("%d", int(i) + 1);
+            const wxSize   ts = dc.GetTextExtent(n);
+            dc.DrawText(n, r.x + (r.width - ts.x) / 2, r.y + (r.height - ts.y) / 2);
+        }
+        const int hover = m_drag >= 0 ? card_at(m_pos) : -1;
+        for (size_t k = 0; k < m_objs.size(); ++k) {
+            const Obj   &o = m_objs[k];
+            const wxRect c = card(k);
+            dc.SetPen(int(k) == hover ? wxPen(wxColour(40, 150, 210), 2) : *wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(rowc(int(k) == hover)));
+            dc.DrawRoundedRectangle(c, FromDIP(8));
+            // picture: top view outline filled with the filament colour
+            const wxRect pv(c.x + FromDIP(6), c.y + FromDIP(6), c.height - FromDIP(12), c.height - FromDIP(12));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(dark() ? wxColour(0x3a, 0x45, 0x49) : wxColour(226, 230, 230)));
+            dc.DrawRoundedRectangle(pv, FromDIP(6));
+            if (o.hull.size() >= 3) {
+                std::vector<wxPoint> pts;
+                for (const wxPoint &p : o.hull)
+                    pts.emplace_back(pv.x + FromDIP(4) + p.x * (pv.width - FromDIP(8)) / 1000, pv.y + FromDIP(4) + p.y * (pv.height - FromDIP(8)) / 1000);
+                dc.SetPen(wxPen(wxColour(60, 70, 72), 1));
+                dc.SetBrush(wxBrush(colour_of(o.extruder)));
+                dc.DrawPolygon(int(pts.size()), pts.data());
+            }
+            const int tx = pv.GetRight() + FromDIP(10), tw = button(k).x - FromDIP(8) - tx;
+            dc.SetFont(f.Bold());
+            dc.SetTextForeground(textc());
+            dc.DrawText(wxControl::Ellipsize(o.name, dc, wxELLIPSIZE_MIDDLE, std::max(tw, 0)), tx, c.y + (c.height - dc.GetTextExtent("Ag").y) / 2);
+            const wxRect bt = button(k);
+            dc.SetPen(wxPen(wxColour(40, 150, 210), 1));
+            dc.SetBrush(wxBrush(dark() ? wxColour(0x16, 0x1c, 0x1e) : wxColour(250, 252, 252)));
+            dc.DrawRoundedRectangle(bt, FromDIP(6));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(colour_of(o.extruder)));
+            dc.DrawRoundedRectangle(wxRect(bt.x + FromDIP(6), bt.y + FromDIP(6), FromDIP(18), FromDIP(18)), FromDIP(3));
+            dc.SetFont(f);
+            dc.SetTextForeground(textc());
+            dc.DrawText(wxString::Format("%d  ", o.extruder) + wxString::FromUTF8("\xE2\x96\xBE"), bt.x + FromDIP(30), bt.y + (bt.height - dc.GetTextExtent("0").y) / 2);
+        }
+        if (m_drag >= 0 && m_drag < int(m_cols.size())) { // the swatch that follows the mouse
+            dc.SetPen(wxPen(*wxWHITE, 2));
+            dc.SetBrush(wxBrush(m_cols[size_t(m_drag)]));
+            dc.DrawCircle(m_pos, FromDIP(12));
+        }
+    }
+
+    int card_at(const wxPoint &p) const
+    {
+        for (size_t k = 0; k < m_objs.size(); ++k)
+            if (card(k).Contains(p))
+                return int(k);
+        return -1;
+    }
+
+    void assign(int obj, int extruder)
+    {
+        GUI::ObjectList *list = GUI::wxGetApp().obj_list();
+        if (list == nullptr || obj < 0)
+            return;
+        list->select_item(list->GetModel()->GetItemById(obj));
+        list->set_extruder_for_selected_items(extruder);
+        m_sig.clear();
+        poll();
+    }
+
+    void open_menu(size_t k)
+    {
+        wxMenu menu;
+        for (size_t i = 0; i < m_cols.size(); ++i) {
+            wxMenuItem *mi = new wxMenuItem(&menu, 1000 + int(i), wxString::Format(_L("Filament %d"), int(i) + 1));
+            wxBitmap    bm(FromDIP(16), FromDIP(16));
+            {
+                wxMemoryDC mdc(bm);
+                mdc.SetBackground(wxBrush(m_cols[i]));
+                mdc.Clear();
+            }
+            mi->SetBitmap(bm);
+            menu.Append(mi);
+        }
+        const wxRect bt  = button(k);
+        const int    sel = GetPopupMenuSelectionFromUser(menu, wxPoint(bt.x, bt.GetBottom()));
+        if (sel >= 1000 && sel < 1000 + int(m_cols.size()))
+            assign(int(k), sel - 1000 + 1);
+    }
+
+    void down(wxMouseEvent &e)
+    {
+        for (size_t i = 0; i < m_cols.size(); ++i)
+            if (palette_swatch(i).Contains(e.GetPosition())) {
+                m_drag = int(i);
+                m_pos  = e.GetPosition();
+                if (!HasCapture())
+                    CaptureMouse();
+                Refresh();
+                return;
+            }
+        for (size_t k = 0; k < m_objs.size(); ++k) {
+            if (button(k).Contains(e.GetPosition())) {
+                open_menu(k);
+                return;
+            }
+            if (card(k).Contains(e.GetPosition())) {
+                GUI::ObjectList *list = GUI::wxGetApp().obj_list();
+                if (list)
+                    list->select_item(list->GetModel()->GetItemById(int(k)));
+                return;
+            }
+        }
+    }
+
+    void motion(wxMouseEvent &e)
+    {
+        if (m_drag < 0)
+            return;
+        m_pos = e.GetPosition();
+        Refresh();
+    }
+
+    void up(wxMouseEvent &e)
+    {
+        if (m_drag < 0)
+            return;
+        const int drag = m_drag;
+        m_drag         = -1;
+        if (HasCapture())
+            ReleaseMouse();
+        const int target = card_at(e.GetPosition());
+        if (target >= 0)
+            assign(target, drag + 1);
+        Refresh();
+    }
+};
+
+} // namespace
+
+wxPanel *create_object_strip(wxWindow *parent) { return new ObjectStrip(parent); }
+
+}}} // namespace Slic3r::D5X::Toolheads

@@ -43,7 +43,7 @@ struct MachineNominal
         std::string source;
     };
     std::array<Dock, 8> docks{};
-    double              dock_pitch{50.0};
+    double              dock_pitch{42.0};
     double              dock_safe_dx{125.0}; // approach distance in +Y (I1 docks.safe_dx, CAD v15)
     double              chamber_temp_max{55.0};
 

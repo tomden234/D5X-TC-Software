@@ -131,7 +131,7 @@
     frame.on(function () { sim.parentNode.style.display = D.sim() ? "" : "none"; });
     PAGES.forEach(function (p) {
       var count = el("span", { "class": "count" });
-      var b = el("button", { type: "button", "class": "navb", "data-page": p[0], onclick: function () { H.go(p[0]); D.setOpt("page", p[0]); } }, H.ic(p[2]), el("span", { text: p[1] }), count);
+      var b = el("button", { type: "button", "class": "navb", "data-page": p[0], title: p[1], onclick: function () { H.go(p[0]); D.setOpt("page", p[0]); } }, H.ic(p[2]), el("span", { text: p[1] }), count);
       frame.on(function () {
         H.cls(b, "navb" + (D.page === p[0] ? " on" : ""));
         H.attr(b, "aria-current", D.page === p[0] ? "page" : null);
