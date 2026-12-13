@@ -11098,6 +11098,11 @@ std::string GCode::set_extruder(unsigned int new_filament_id, double print_z, bo
     // BBS: insert skip object label before change filament while by object
     if (by_object)
         m_writer.add_object_change_labels(gcode);
+    // Orca: otherwise close a pending object label before the tool change. Left open, the change G-code would sit
+    // inside the object, and a firmware that excludes the object (Klipper EXCLUDE_OBJECT) would drop the moves of
+    // the tool change macro with it. The next object's start label stays pending until its first move.
+    else
+        m_writer.add_object_end_labels(gcode);
 
     bool add_change_filament_624 = false;
     if (m_writer.filament() != nullptr) {
@@ -11580,8 +11585,11 @@ std::string GCode::set_object_info(Print *print) {
                 auto center    = print->translate_to_print_space(Vec2d(bbox.center().x(), bbox.center().y()));
                 const std::string &inst_name = instance_name(inst);
                 if (gflavor == gcfKlipper) {
+                    // HEIGHT is kept by Klipper in exclude_object.objects; an object picker draws the outline as a
+                    // prism of that height. Other readers ignore the extra parameter.
                     gcode << "EXCLUDE_OBJECT_DEFINE NAME=" << inst_name << " CENTER=" << center.x() << "," << center.y()
-                          << " POLYGON=" << polygon_to_string(inst.get_convex_hull_2d(), print) << "\n";
+                          << " POLYGON=" << polygon_to_string(inst.get_convex_hull_2d(), print)
+                          << " HEIGHT=" << GCodeFormatter::quantize_xyz(unscale<double>(object->height()), false) << "\n";
                 } else if (gflavor == gcfMarlinLegacy || gflavor == gcfMarlinFirmware || gflavor == gcfRepRapFirmware) {
                     gcode << "M486 S" << std::to_string(inst.unique_id);
                     if (gflavor == gcfRepRapFirmware)

@@ -104,6 +104,8 @@ html[data-theme=dark] .btn.pet { color: #0e1415; }
 .setrow:last-child { border-bottom: 0; }
 .setrow .l { flex: 1 1 150px; min-width: 0; } .setrow .l small { display: block; color: var(--tx3); margin-top: 2px; overflow-wrap: anywhere; font-size: 11.5px; }
 .setrow .r { max-width: 100%; overflow-wrap: anywhere; text-align: right; }
+.partrow { cursor: pointer; padding: 7px 6px; border-radius: 8px; } .partrow:hover { background: var(--hover); } .partrow.sel { background: var(--sel); }
+.plate3d { border-radius: 10px; background: var(--card); }
 
 /* inputs */
 input[type=text], input[type=number], select, textarea { height: 30px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 0 9px; min-width: 0; max-width: 100%; }

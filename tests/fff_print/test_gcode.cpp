@@ -646,3 +646,40 @@ TEST_CASE("The temperature tower steps the temperature of the tool printing it",
         CHECK(tools == std::set<std::string>{multi_tool ? "1" : "none"});
     }
 }
+
+// Klipper drops every move inside an excluded object, the moves of a tool change macro included. A tool change
+// must therefore never sit between EXCLUDE_OBJECT_START and EXCLUDE_OBJECT_END, also when it happens within a
+// layer of one object (walls with filament 2, infill with filament 1).
+TEST_CASE("Klipper tool changes stay outside the object labels", "[GCode]")
+{
+    DynamicPrintConfig config = Test::multifilament_config(2, {
+        {"gcode_flavor", "klipper"},
+        {"exclude_object", 1},
+        {"enable_prime_tower", 0},
+        {"outer_wall_filament_id", 2},
+        {"inner_wall_filament_id", 2},
+        {"skirt_loops", 0},
+        {"brim_type", "no_brim"},
+    });
+    const std::string gcode = Test::slice({Test::cube(20)}, config);
+
+    // The outline carries the object height for a 3D object picker.
+    CHECK(gcode.find(" HEIGHT=20\n") != std::string::npos);
+
+    std::string open_object;
+    size_t      tool_changes = 0;
+    GCodeReader reader;
+    reader.parse_buffer(gcode, [&](GCodeReader &, const GCodeReader::GCodeLine &line) {
+        const std::string raw = line.raw();
+        if (raw.rfind("EXCLUDE_OBJECT_START", 0) == 0)
+            open_object = raw;
+        else if (raw.rfind("EXCLUDE_OBJECT_END", 0) == 0)
+            open_object.clear();
+        else if (raw.size() > 1 && raw[0] == 'T' && std::isdigit(static_cast<unsigned char>(raw[1]))) {
+            ++tool_changes;
+            INFO("tool change " << raw << " inside " << open_object);
+            CHECK(open_object.empty());
+        }
+    });
+    CHECK(tool_changes > 1);
+}

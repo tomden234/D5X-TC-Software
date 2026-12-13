@@ -360,7 +360,7 @@
     } },
     query: { every: function () { return 1000; }, run: function (g) {
       if (!D.objects) return null;
-      var want = /^(webhooks|print_stats|virtual_sdcard|display_status|pause_resume|toolhead|motion_report|gcode_move|d5x_kinematics|d5x_tool_offsets|d5x_calibration|save_variables|heater_bed|extruder\d?|heater_generic .*|fan|fan_generic .*|output_pin light.*|temperature_sensor .*|(aht10|aht20|htu21d|bme280|sht3x) .*)$/i;
+      var want = /^(webhooks|print_stats|virtual_sdcard|display_status|pause_resume|toolhead|motion_report|gcode_move|exclude_object|d5x_kinematics|d5x_tool_offsets|d5x_calibration|save_variables|heater_bed|extruder\d?|heater_generic .*|fan|fan_generic .*|output_pin light.*|temperature_sensor .*|(aht10|aht20|htu21d|bme280|sht3x) .*)$/i;
       var objects = {};
       D.objects.forEach(function (n) { if (want.test(n)) objects[n] = null; });
       return H.request("POST", "/printer/objects/query", { objects: objects }, 4000).then(function (r) { if (g === D.gen && r.ok && r.result && r.result.status) D.extra = r.result.status; });

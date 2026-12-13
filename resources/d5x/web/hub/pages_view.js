@@ -186,7 +186,7 @@
       if (!m.length) return el("div", { "class": "muted", style: "padding:6px 0", text: D.connected() ? "Keine Meldungen." : "–" });
       return m.map(function (x) { return W.setrow(x[1], x[2], el("span", { "class": "tag " + x[0], text: x[0] === "err" ? "Fehler" : "Hinweis" })); });
     }));
-    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
+    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, W.partsCard(v), numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
   };
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------
