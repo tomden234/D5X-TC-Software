@@ -29,7 +29,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-ac
 canvas#c.drag{cursor:grabbing}
 .chip{background:var(--chip);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.10)}
 #stepcard{position:absolute;left:12px;top:12px;max-width:min(560px,calc(100% - 130px));padding:9px 14px 10px;pointer-events:none}
-#heatskip[hidden]{display:none}
+#heatskip[hidden],#recover[hidden]{display:none}
 #phase{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fff;border-radius:5px;padding:1px 7px;background:var(--p-end)}
 #steptext{font-size:16px;font-weight:600;margin-top:4px}
 #stepnext{font-size:12px;color:var(--muted)}
@@ -114,6 +114,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 :root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
 :root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
 .follow #scrubbox,.follow .playonly,.follow #fps{display:none}
+.follow .playonly#speed{display:flex}
 :root:not(.follow):not(.replay) .liveonly,:root:not(.replay) .reponly,.replay .liveonly,.replay .check{display:none}
 .follow #left{grid-template-rows:minmax(0,1fr)}
 :root.kompakt,:root.kompakt body{height:100%;overflow:hidden}
@@ -169,7 +170,8 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="row"><div id="pct">0<small> %</small></div><div id="rest">–<small></small></div></div>
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
-    <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button><button id="heatskip" class="btn" title="Simulation: Düse und Bett heizen viel schneller auf" hidden>Aufheizen überspringen</button></div>
+    <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
+  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Düse und Bett heizen viel schneller auf" hidden>Aufheizen überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
@@ -426,7 +428,27 @@ function lineVao(S) {
   [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null); return {vao, buf};
 }
-function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0}; }
+function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S}; }
+// Parts skipped in the printer hub (Klipper EXCLUDE_OBJECT): from the segment of the skip on, nothing inside the
+// part's outline is printed, so those lines are moved out of sight. Earlier layers stay.
+let skipKey = '';
+function inOutline(x, y, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
+function applySkips(list) {
+  list = (list || []).filter(e => Array.isArray(e.polygon) && e.polygon.length > 2);
+  const key = partId + '|' + list.map(e => e.name + '@' + e.seg).join();
+  if (!part.S || !part.vao || key === skipKey) return;
+  skipKey = key;
+  if (!list.length) return;
+  const S = part.S, n = S.length / 8; let changed = false;
+  for (const e of list) for (let i = 0; i < n; i++) {
+    const o = 8 * i;
+    if (S[o + 6] < e.seg || S[o + 2] < -1e4) continue;
+    if (inOutline((S[o] + S[o + 3]) / 2, (S[o + 1] + S[o + 4]) / 2, e.polygon)) { S[o + 3] = S[o]; S[o + 4] = S[o + 1]; S[o + 2] = S[o + 5] = -1e5; changed = true; }
+  }
+  if (!changed) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, part.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, S);
+  for (const c of lineCaches.values()) c.end = 0;
+}
 function dropPart() { if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); } for (const c of lineCaches.values()) c.end = 0; }
 function drawRange(a, b) {         // lines a..b-1; WebGL2 has no base instance, so the attribute pointers are moved
   if (b <= a) return;
@@ -631,6 +653,8 @@ async function poll() {
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
+    applySkips(s.excluded);
+    { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
     panel(s);
   } catch (x) { $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }
   setTimeout(poll, 250);
@@ -647,7 +671,8 @@ function panel(s) {
   setText('file', j.name || 'kein Auftrag');
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
-  $('heatskip').hidden = !(s.follow && s.state === 'printing' && !s.paused && /heizt/.test(s.activity || ''));
+  $('recover').hidden = !(s.follow && ((s.klippy && s.klippy !== 'ready') || (s.job && s.job.state === 'error')));
+  $('heatskip').hidden = !(s.follow && s.state === 'printing' && !s.paused && (/heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
   $('pp').disabled = !(s.state === 'printing' || replay); $('cancel').disabled = !(s.state === 'printing' || checking);
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.x - s.time_scale) < 0.5));
   const has = !!s.key && (s.state === 'printing' || s.state === 'complete');
@@ -667,7 +692,9 @@ $('jobs').addEventListener('click', e => { const n = e.target.dataset && e.targe
 $('pp').onclick = () => post(last && last.paused ? '/phantom/resume' : '/phantom/pause');
 $('cancel').onclick = () => post('/phantom/stop');
 $('heatskip').onclick = () => post('/phantom/heatskip');
+$('recover').onclick = () => post('/phantom/recover');
 $('replay').onclick = () => post('/phantom/replay?x=20');
+$('clear').onclick = () => post('/phantom/platte_leeren');
 $('tolive').onclick = () => post('/phantom/replay/stop');
 $('speed').addEventListener('click', e => { const x = e.target.dataset.x; if (x) post('/phantom/speed?x=' + x); });
 $('skip').onclick = () => post('/phantom/seek?to=print');
@@ -678,6 +705,8 @@ let toolsKey = '';
 function toolTiles(carried) {
   const temps = (last && last.temps) || [];
   const html = colors.map((c, i) => { const h = temps.find(x => x.tool === i), on = i === carried;
+    if (i === 8) return `<div class="tool" title="T8: bleibt leer, Wechselplatz"><div class="dot" style="background:transparent;border:2px dashed rgba(128,128,128,.7);box-shadow:none"></div><b>T8</b><span>leer</span><span class="where">zum Tauschen</span></div>`;
+    if (i === 9) return `<div class="tool${on ? ' on' : ''}" title="T9: Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>T9</b><span>Stift</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
     return `<div class="tool${on ? ' on' : ''}"><div class="dot" style="background:${c}"></div><b>T${i}</b><span>${esc(types[i])}${h && h.target > 0 ? ' · ' + fmt(h.temperature, 0) + '°' : ''}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`; }).join('');
   if (html !== toolsKey) { $('tools').innerHTML = html; toolsKey = html; }
   setText('headtool', carried >= 0 ? 'T' + carried + ' im Kopf' : 'Kopf leer');

@@ -12,7 +12,7 @@ def main(argv=None) -> int:
     for s in (sys.stdout, sys.stderr):
         if s and hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(prog="d5x-soak", description="D5X-TC Dauerlauf im Digital Twin (nur Simulation)")
+    ap = argparse.ArgumentParser(prog="d5x-soak", description="DTC Dauerlauf im Digital Twin (nur Simulation)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for n in ("run", "serve", "report", "replay", "status", "stop", "phantom"):
         p = sub.add_parser(n)

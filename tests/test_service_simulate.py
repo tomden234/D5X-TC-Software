@@ -46,7 +46,7 @@ def test_simulate_reports_violation():
 
 def test_service(client):
     assert client.get("/health").json()["ok"]
-    assert client.get("/machine").json()["machine"] == "D5X-TC"
+    assert client.get("/machine").json()["machine"] == "DTC"
     r = client.post("/reachable", json={"point_bed": [0, 0, 10]}).json()
     assert r["ok"] and len(r["state"]["carriage_z"]) == 6
     r = client.post("/reachable", json={"point_bed": [300, 0, 10]}).json()

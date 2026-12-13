@@ -344,6 +344,9 @@ class Phantom:
         tl = timeline.build(text, pr.kin, begin, carried)
         colors, types = timeline.filament_info(text)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
+        from .hub import file_metadata                # lazy: hub imports this module
+        md = file_metadata(text)                      # the slicer's own numbers, so twin and slicer show the same
+        job.update(slicer_s=md.get("estimated_time"), slicer_filament_mm=md.get("filament_total"), slicer_layers=md.get("layer_count"))
         data = tl.pack({"colors": colors, "types": types, "key": job["key"], "notes": list(timeline.SEQUENCE_NOTES)})
         self.timelines[job["key"]] = (tl, data)
         while len(self.timelines) > 3:
@@ -544,7 +547,8 @@ class Phantom:
              f"| Zustand | {job['state']} |", f"| Beginn | {job['start']} |", f"| Ende | {job.get('end', '-')} |",
              f"| Bewegungen | {job.get('moves', '-')} |", f"| Filament | {job.get('filament_mm', '-')} mm |",
              f"| Werkzeugwechsel / Prime-Aufrufe | {job.get('changes', '-')} / {job.get('stations', '-')} |",
-             f"| Druckzeit grob (ohne Beschleunigen) | {_german_duration(job.get('estimate_s', 0))} |",
+             f"| Druckzeit laut Slicer (ohne Aufheizen) | {_german_duration(job['slicer_s']) if job.get('slicer_s') else '-'} |",
+             f"| Druckzeit grob vom Twin (ohne Beschleunigen) | {_german_duration(job.get('estimate_s', 0))} |",
              f"| Ablauf in der Wiedergabe (mit Start, Wechseln, Reinigen) | {_german_duration(job.get('duration_s', 0))} |",
              f"| Ergebnis | {'Prüfung nicht abgeschlossen' if job.get('checked') is False else '**' + str(len(f)) + ' Fehler**' if f else 'keine Fehler gefunden'} |", ""]
         if f:
@@ -1008,8 +1012,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
                 "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
+                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None)} for e in hub.excluded],
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
-                                                                        "start_end_s", "colors", "filament_types", "checked")},
+                                                                        "slicer_s", "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
 
     def timeline_of(key: str):

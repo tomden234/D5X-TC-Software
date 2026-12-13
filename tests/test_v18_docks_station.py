@@ -1,4 +1,4 @@
-"""DTC (5X) CAD v18 im Twin: 10 Docks (Teilung 42), Duesen-XY-Station rechts neben dem Bett, Reinigung links, K2/K4 neu.
+"""DTC (5X) CAD v18/v20 im Twin: 10 Docks (Teilung 42); v20: Reinigung vorn links (phi -136), Duesen-XY-Station direkt rechts daneben (phi -111), K1/K2/K4 neu.
 Prueft die Daten gegen die Kinematik des Twins (gleiche Grenzen wie fw18: Armwinkel <= 68 Grad, Wagen im Hub)."""
 import math
 
@@ -35,9 +35,9 @@ def test_alle_docks_erreichbar(kin):
         assert hk.zc.max() <= kin.m.zc_max, (t["name"], hk.zc.max())
 
 
-def test_station_pin_an_v18_lage_und_erreichbar(kin):
+def test_station_pin_an_v20_lage_und_erreichbar(kin):
     cfg = duesen_xy.load()
-    assert cfg["station"]["pin"]["center_top"] == [194.0, -151.6, 33.0]
+    assert cfg["station"]["pin"]["center_top"] == [-97.5, -226.1, 33.0]          # CAD v20: vorn links rechts neben der Reinigung (phi -111)
     kf = duesen_xy.keyframes(cfg, (0.05, -0.04))
     assert kf[0][4] == "ueber Pin" and kf[-1][4] == "fertig"
     for _, x, y, z, _ in kf:

@@ -1,10 +1,10 @@
-// D5X-TC kinematics: linear hexapod delta head (6 carriages) and 3-PRS bed
+// DTC kinematics: linear hexapod delta head (6 carriages) and 3-PRS bed
 //
-// Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+// Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// This file is a new file of the D5X-TC fork of Kalico and may be distributed
+// This file is a new file of the DTC fork of Kalico and may be distributed
 // under the terms of the GNU Affero General Public License v3 or later. The
 // unchanged Kalico files keep their GPLv3 license (see docs/d5x/README.md).
 //

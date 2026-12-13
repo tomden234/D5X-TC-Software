@@ -88,6 +88,43 @@ def _num(par: dict, key: str, default=None) -> float | None:
     return v
 
 
+DEFINE = re.compile(r"^EXCLUDE_OBJECT_DEFINE\b(.*)$", re.I | re.M)
+
+
+def object_definitions(text: str) -> list[dict]:
+    """Parts of a G-code file as Klipper keeps them in exclude_object.objects: name (upper case), center, polygon
+    and the extra parameters the slicer adds (D5XSlicer: HEIGHT)."""
+    out = []
+    for m in DEFINE.finditer(text):
+        try:
+            par = {k.upper(): v for k, v in (w.split("=", 1) for w in shlex.split(m.group(1)) if "=" in w)}
+        except ValueError:
+            continue
+        name = par.pop("NAME", "").upper()
+        if not name:
+            continue
+        o = {"name": name}
+        try:
+            if "CENTER" in par:
+                o["center"] = json.loads("[" + par.pop("CENTER") + "]")
+            if "POLYGON" in par:
+                o["polygon"] = json.loads(par.pop("POLYGON"))
+        except ValueError:
+            continue
+        o.update(par)                                   # Klipper keeps the extra keys as given, e.g. "HEIGHT": "12.4"
+        out.append(o)
+    return sorted(out, key=lambda o: o["name"])
+
+
+def _inside(x: float, y: float, poly: list) -> bool:
+    c = False
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i][:2], poly[i - 1][:2]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
 class Session:
     """Manual motions: one growing timeline, played by the same clock as a print."""
 
@@ -124,6 +161,9 @@ class Hub:
         self.saved: dict = {}
         self.message: str | None = None
         self.part_top = 0.0
+        self.parts_of: tuple = ("", 0.0, [])             # (file, mtime, exclude_object.objects) of the current file
+        self.excluded: list[dict] = []                   # skipped parts of the current print: name, timeline segment
+        self.excluded_for = ""
         self.manual_cap = 4.0                             # manual motions play at most this much faster than real
         self.cal_running, self.cal_current, self.cal_pending = False, -1, 0
         self.on_stop: list = []                           # called by emergency stop and restart (camera calibration)
@@ -493,6 +533,64 @@ class Hub:
         if h is None:
             return self.info(f'Unknown command:"{cmd}"')
         return h(par)
+
+    # parts on the plate (Klipper [exclude_object]): the twin stops drawing a skipped part from that moment on
+    def parts(self) -> list[dict]:
+        name = self.pr.filename or ""
+        f = self.ph.gdir / name if name else None
+        try:
+            mtime = f.stat().st_mtime if f and f.is_file() else 0.0
+        except OSError:
+            mtime = 0.0
+        if self.parts_of[:2] != (name, mtime):
+            objs = []
+            if mtime:
+                try:
+                    objs = object_definitions(f.read_text(encoding="utf-8", errors="ignore"))
+                except OSError:
+                    objs = []
+            self.parts_of = (name, mtime, objs)
+        if self.excluded_for != name:
+            self.excluded, self.excluded_for = [], name
+        return self.parts_of[2]
+
+    def current_part(self, x: float, y: float) -> str | None:
+        if not self._printing():
+            return None
+        for o in self.parts():
+            if o.get("polygon") and _inside(x, y, o["polygon"]):
+                return o["name"]
+        return None
+
+    def c_exclude_object(self, par):
+        parts = self.parts()
+        if "NAME" not in par and "CURRENT" not in par and "RESET" not in par:
+            done = [e["name"] for e in self.excluded]
+            return self.info("Known objects: " + (", ".join(o["name"] for o in parts) or "none") + ("\n// Excluded objects: " + ", ".join(done) if done else ""))
+        if "RESET" in par:
+            name = par.get("NAME", "").upper()
+            self.excluded = [e for e in self.excluded if name and e["name"] != name]
+            return None
+        if not self._printing():
+            raise GcodeError("EXCLUDE_OBJECT: no print running (Simulation)")
+        name = par.get("NAME", "").upper()
+        if "CURRENT" in par:
+            p = self.pr.player.tl.at(self.pr.player.now())["p"] if self.pr.player else None
+            name = self.current_part(float(p[0]), float(p[1])) if p is not None else None
+            if not name:
+                raise GcodeError("There is no current object to cancel")
+        if name not in {o["name"] for o in parts}:
+            raise GcodeError(f"Unknown object: {name}")
+        if name not in {e["name"] for e in self.excluded}:
+            pl = self.pr.player
+            seg = int(pl.tl.at(pl.now())["seg"]) if pl else -1
+            self.excluded.append({"name": name, "seg": seg})
+        self.info(f"Excluding object {name}")
+
+    def c_exclude_object_define(self, par):         # only the file defines parts; from the console it is ignored
+        return None
+
+    c_exclude_object_start = c_exclude_object_end = c_exclude_object_define
 
     # temperatures
     def _heater(self, i: int) -> str:
@@ -1194,6 +1292,9 @@ class Hub:
         out["save_variables"] = {"variables": {}}          # no taught values in the simulation: docks are CAD v15
         out["d5x_kinematics"] = {**st["d5x_kinematics"], "tool": carried, "dry_run": True, "chamber_temp_max": pr.heat_max["heater_generic chamber"]}
         out["d5x_tool_offsets"] = self.tool_offsets()
+        parts = self.parts()
+        out["exclude_object"] = {"objects": parts, "excluded_objects": sorted(e["name"] for e in self.excluded),
+                                 "current_object": self.current_part(float(pos[0]), float(pos[1])) if parts else None}
         out["d5x_realism"] = {"mode": self.real.mode, "assumed": True, "toolchanges": self.real.tc_count, "toolchange_failures": self.real.tc_fail,
                               "last_toolchange": getattr(self, "_tc_last", None)}
         out["d5x_calibration"] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in self.mcal.items()}
@@ -1243,7 +1344,9 @@ class Hub:
             sim, printed = j.get("sim_s", 0.0), j.get("print_s", 0.0)
             f = self.ph.gdir / j["name"]
             meta = {"size": f.stat().st_size, "modified": f.stat().st_mtime} if f.is_file() else {}
-            for src, dst in (("estimate_s", "estimated_time"), ("filament_mm", "filament_total"), ("duration_s", "d5x_sim_duration_s")):
+            # the slicer's estimate first (same number the slicer shows), the twin's rough one only as a fallback
+            for src, dst in (("estimate_s", "estimated_time"), ("slicer_s", "estimated_time"), ("filament_mm", "filament_total"),
+                             ("slicer_filament_mm", "filament_total"), ("duration_s", "d5x_sim_duration_s")):
                 if j.get(src) is not None:
                     meta[dst] = j[src]
             if j.get("filament_types"):

@@ -1,11 +1,11 @@
 {
-  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage CAD v18 (10.12.2026): rechts neben dem Bett (Mitte r 246), Pin D 3 Oberkante z 33, Spule z 20; alte Lage oben an den Docks kollidiert mit 10 Docks.",
+  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage CAD v20 (10.12.2026, anbau19): vorn links direkt rechts neben der Reinigung (Mitte r 246, phi -111, gemeinsame Grundplatte), Pin D 3 Oberkante z 33, Spule z 20; alte Lage oben an den Docks kollidiert mit 10 Docks.",
   "station": {
     "name": "Duesen-XY-Station",
-    "base": {"type": "box", "center": [199.5, -143.9, 7.0], "size": [70.0, 70.0, 32.0], "color": "#2e7d32"},
-    "bracket": {"type": "polyline", "points": [[199.5, -143.9, -9.0], [199.5, -143.9, -9.0]], "width": 1.0, "color": "#455a64"},
-    "pin": {"type": "cylinder", "center_top": [194.0, -151.6, 33.0], "diameter": 3.0, "height": 10.0, "color": "#c62828", "module_box": {"center": [194.0, -151.6, 16.0], "size": [40.0, 30.0, 14.0]}},
-    "coil": {"type": "cylinder", "center_top": [213.8, -124.0, 20.0], "diameter": 18.0, "height": 2.0, "color": "#6a1b9a", "optional": true}
+    "base": {"type": "box", "center": [-88.2, -229.7, 7.0], "size": [70.0, 70.0, 32.0], "color": "#2e7d32"},
+    "bracket": {"type": "polyline", "points": [[-88.2, -229.7, -9.0], [-88.2, -229.7, -9.0]], "width": 1.0, "color": "#455a64"},
+    "pin": {"type": "cylinder", "center_top": [-97.5, -226.1, 33.0], "diameter": 3.0, "height": 10.0, "color": "#c62828", "module_box": {"center": [-97.5, -226.1, 16.0], "size": [40.0, 30.0, 14.0]}},
+    "coil": {"type": "cylinder", "center_top": [-65.8, -238.3, 20.0], "diameter": 18.0, "height": 2.0, "color": "#6a1b9a", "optional": true}
   },
   "probe": {"hover": 3.0, "lower_z": 0.5, "spread": 4.0, "lift_z": 1.0, "probe_speed": 2.0, "travel_speed": 50.0, "samples": 3, "pin_diameter": 3.0, "nozzle_tip_diameter": 1.0},
   "limits": {"ok": 0.05, "fix": 0.15},

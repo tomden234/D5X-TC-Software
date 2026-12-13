@@ -15,6 +15,7 @@ import bisect
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -31,13 +32,35 @@ from .phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
 OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "d5x_kinematics",
-           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "output_pin light_chamber")
+           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber")
+
+
+PEN_Z = 0.3      # ink line height above the bed (on the sheet of paper)
+PAPER_Z = 0.05   # the sheet of paper: parallel thin lines of tool 8 (white), laid first so they show from the start
+PAPER_MARGIN = 12.0
+BED_R = 205.0
+
+
+
+_REST: dict = {}
+
+
+def smooth_rest(name, progress: float, used: float) -> float:
+    """Remaining print time that counts down evenly. The slicer's M73 progress comes in whole percent, so
+    used / progress - used jumps at each new percent; here it is taken only when the percent changes and then counted down."""
+    if not progress or progress <= 0.02:
+        _REST.clear()
+        return 0.0
+    if _REST.get("key") != (name, progress) or used < _REST.get("used", 0.0):
+        _REST.update(key=(name, progress), used=used, rest=used / progress - used)
+    return max(_REST["rest"] - (used - _REST["used"]), 0.0)
 
 
 def parse_toolpath(text: str):
     """(float32 rows x0 y0 z0 x1 y1 z1 index tool, byte offset of every row, filament colours)."""
     pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
     colours = None
+    pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of tool T9
     for line in text.splitlines(keepends=True):
         at += len(line.encode("utf-8"))
         if line.startswith("; filament_colour ="):
@@ -48,8 +71,14 @@ def parse_toolpath(text: str):
         cmd = code[0].upper()
         if cmd in ("M82", "M83"):
             rel_e = cmd == "M83"
-        elif re.fullmatch(r"T[0-7]", cmd):
+        elif re.fullmatch(r"T[0-9]", cmd):
             tool = int(cmd[1])
+        elif cmd in ("D5X_PLOT_START", "DX_PLOT_START"):
+            tool, pen_down, pos[2] = 9, False, 3.0
+        elif cmd == "PEN_DOWN":
+            pen_down, pos[2] = True, PEN_Z
+        elif cmd in ("PEN_UP", "D5X_PLOT_ENDE", "DX_PLOT_ENDE"):
+            pen_down, pos[2] = False, 3.0
         elif cmd in ("G92", "G0", "G1"):
             word = {}
             for w in code[1:]:
@@ -61,6 +90,13 @@ def parse_toolpath(text: str):
                 e = word.get("E", e)
                 continue
             new = [word.get(a, pos[i]) for i, a in enumerate("XYZ")]
+            if pen_down:
+                if new[:2] != pos[:2]:
+                    rows.append((*pos[:2], PEN_Z, *new[:2], PEN_Z, len(rows), 9))
+                    offsets.append(at)
+                    pen_rows += 1
+                pos = [new[0], new[1], PEN_Z]
+                continue
             de = 0.0
             if "E" in word:
                 de = word["E"] if rel_e else word["E"] - e
@@ -69,6 +105,22 @@ def parse_toolpath(text: str):
                 rows.append((*pos, *new, len(rows), tool))
                 offsets.append(at)
             pos = new
+    if pen_rows:
+        # a sheet of paper under the drawing: bounding box plus margin, cut at the bed circle, as parallel rows
+        pen = np.asarray(rows, np.float32).reshape(-1, 8)
+        x0, x1 = float(min(pen[:, 0].min(), pen[:, 3].min())) - PAPER_MARGIN, float(max(pen[:, 0].max(), pen[:, 3].max())) + PAPER_MARGIN
+        y0, y1 = float(min(pen[:, 1].min(), pen[:, 4].min())) - PAPER_MARGIN, float(max(pen[:, 1].max(), pen[:, 4].max())) + PAPER_MARGIN
+        paper = []
+        for y in np.arange(max(y0, -BED_R + 1), min(y1, BED_R - 1), 0.4):
+            half = float(np.sqrt(max(BED_R * BED_R - y * y, 0.0)))
+            xa, xb = max(x0, -half), min(x1, half)
+            if xb - xa > 1.0:
+                paper.append((xa, y, PAPER_Z, xb, y, PAPER_Z, 0, 8))
+        rows = paper + list(rows)
+        offsets = [0] * len(paper) + offsets
+        rows = [(*r[:6], i, r[7]) for i, r in enumerate(rows)]
+    if pen_rows and not colours:
+        colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E"]
     return np.asarray(rows, np.float32).reshape(-1, 8), offsets, colours
 
 
@@ -113,6 +165,8 @@ class Klipper:
         self.status: dict = {}
         self.at = 0.0
         self.jobs: dict[str, tuple] = {}      # file name -> toolpath
+        self.loading: set[str] = set()        # files being fetched and parsed right now (one worker per file)
+        self.load_lock = threading.Lock()
 
     def get(self, path: str, timeout: float = 4.0) -> bytes:
         with urllib.request.urlopen(self.url + path, timeout=timeout) as r:
@@ -121,19 +175,58 @@ class Klipper:
     def post(self, path: str):
         urllib.request.urlopen(urllib.request.Request(self.url + path, method="POST", data=b""), timeout=60).read()
 
+    def _query(self) -> dict:
+        q = "&".join(urllib.parse.quote(o) for o in OBJECTS)
+        return json.loads(self.get("/printer/objects/query?" + q))["result"]["status"]
+
+    def _poller(self):
+        # Klippy in the VM answers object queries in 0.25..2.7 s (VirtualBox on Hyper-V); a page request
+        # must never wait for that, so one thread keeps the latest status and the pages read it at once
+        while True:
+            try:
+                st = self._query()
+                with self.lock:
+                    self.status, self.at = st, time.time()
+            except (OSError, ValueError, KeyError):
+                time.sleep(1.0)
+            time.sleep(0.05)
+
     def state(self) -> dict:
         with self.lock:
-            if time.time() - self.at > 0.15:
-                q = "&".join(urllib.parse.quote(o) for o in OBJECTS)
-                self.status = json.loads(self.get("/printer/objects/query?" + q))["result"]["status"]
-                self.at = time.time()
-            return self.status
+            if not self.__dict__.get("_started"):
+                self._started = True
+                threading.Thread(target=self._poller, daemon=True).start()
+            st, at = self.status, self.at
+        if not st or time.time() - at > 6.0:
+            st = self._query()      # nothing fresh: ask directly (raises OSError if Klipper is away)
+            with self.lock:
+                self.status, self.at = st, time.time()
+        return st
 
     def toolpath(self, name: str):
         if name not in self.jobs:
             text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
             self.jobs = {name: parse_toolpath(text)}      # only the current file is kept
+            del text
         return self.jobs[name]
+
+    def toolpath_async(self, name: str):
+        """Starts loading a toolpath once. The page asks about 30 times a second; before this every ask started another
+        thread that fetched and parsed the whole G-code, so a long job filled the memory with copies (27 GB seen)."""
+        with self.load_lock:
+            if name in self.loading or name in self.jobs:
+                return
+            self.loading.add(name)
+
+        def work():
+            try:
+                self.toolpath(name)
+            except (OSError, ValueError, MemoryError):
+                time.sleep(5.0)         # no immediate retry storm
+            finally:
+                with self.load_lock:
+                    self.loading.discard(name)
+        threading.Thread(target=work, daemon=True).start()
 
 
 def create_app(moonraker: str, data_dir: Path, port: int):
@@ -144,8 +237,9 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     cams = camera_list(kin.m.raw)
     # K4 watches the tool dock from its left end along the row (assumption of the camera hand-over, exact place from CAD later);
     # only the Klipper twin has it, the detection (dtc-watch) keeps to K1..K3
-    cams.append({"id": "K4", "role": "Werkzeugbahnhof", "lens": "Arducam B0201", "pos": [0.0, -150.0, 330.0],
-                 "target": [0.0, -281.5, 500.0], "hfov": 85.0, "k": 0.08, "size": [1920, 1080]})
+    if not any(c["id"] == "K4" for c in cams):      # machine file has K4 since 09.12.; a second one made the picture jump between two places
+        cams.append({"id": "K4", "role": "Werkzeugbahnhof", "lens": "Arducam B0201", "pos": [0.0, -150.0, 330.0],
+                     "target": [0.0, -281.5, 500.0], "hfov": 85.0, "k": 0.08, "size": [1920, 1080]})
     extra = os.environ.get("D5X_CAM_EXTRA")        # test aid: more camera poses (proposal pictures), a JSON list like camera_list()
     if extra and Path(extra).exists():
         cams.extend(json.loads(Path(extra).read_text(encoding="utf-8")))
@@ -175,6 +269,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Vary"] = "Origin"
         return response
+
+    app.state.caches = [lambda: klipper.jobs.clear()]
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -276,10 +372,37 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         rep.clear()
         return {"ok": True}
 
+    fast = {"x": 1.0, "base": None}
+
+    def gcode(script: str):
+        klipper.post("/printer/gcode/script?script=" + urllib.parse.quote(script))
+
+    def live_speed(x: float):
+        """Simulation only: the running print is played faster (M220 plus higher velocity and acceleration limits of the
+        virtual machine, and faster virtual heaters). 1x restores the saved limits. Only for a Klipper on this PC."""
+        if urllib.parse.urlsplit(klipper.url).hostname not in ("127.0.0.1", "localhost"):
+            raise HTTPException(403, "Tempo nur für den simulierten Drucker auf diesem PC")
+        x = max(1.0, min(200.0, x))
+        try:
+            th = (klipper.state().get("toolhead") or {})
+            if fast["base"] is None:
+                fast["base"] = (float(th.get("max_velocity", 300.0)), float(th.get("max_accel", 3000.0)))
+            v, a = fast["base"]
+            if x <= 1.0:
+                gcode("M220 S100\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (v, a))
+                fast["base"] = None
+            else:
+                gcode("M220 S%d\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (int(x * 100), v * x, a * x))
+        except OSError as e:
+            raise HTTPException(502, "Klipper: %s" % e)
+        fast["x"] = x
+        heat_fast(x)
+        return {"ok": True, "time_scale": x}
+
     @app.post("/phantom/speed")
     def speed(x: float):
         if not rep:
-            raise HTTPException(409, "Live-Druck läuft in Echtzeit; Tempo gilt nur für die Wiedergabe")
+            return live_speed(x)
         rep_mark(x=max(1.0, min(200.0, x)))
         return {"ok": True}
 
@@ -310,7 +433,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         try:
             st = klipper.state()
         except OSError:
-            raise HTTPException(503, "Klipper nicht erreichbar")
+            # Moonraker answers but Klipper is stopped (crash, error): the page still gets a status with the recover button
+            try:
+                info = json.loads(klipper.get("/printer/info", timeout=3.0))["result"]
+                st = {"webhooks": {"state": info.get("state", "shutdown"), "state_message": info.get("state_message", "")}}
+            except (OSError, ValueError, KeyError):
+                raise HTTPException(503, "Klipper nicht erreichbar")
         ps, dk = st.get("print_stats") or {}, st.get("d5x_kinematics") or {}
         sv = (st.get("save_variables") or {}).get("variables") or {}
         mr = st.get("motion_report") or {}
@@ -324,7 +452,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             pos = (st.get("virtual_sdcard") or {}).get("file_position", 0)
             seg = bisect.bisect_right(offsets, pos) - 1
         elif name and state in ("printing", "paused", "complete"):
-            threading.Thread(target=lambda: klipper.toolpath(name), daemon=True).start()
+            klipper.toolpath_async(name)
+        if state == "printing":
+            hidden["name"] = None
+        elif name and hidden["name"] == name:
+            key, seg, colours = None, -1, None
+        job_kind = ""
+        if key and key in klipper.jobs and len(klipper.jobs[key][0]):
+            job_kind = "plot" if bool((klipper.jobs[key][0][:, 7] == 9).any()) else "print"
         heat = [("extruder", "T%d" % max(tool, 0), tool if tool >= 0 else None), ("heater_bed", "Bett", None),
                 ("heater_generic chamber", "Kammer", None)]
         temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
@@ -343,6 +478,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     "Bett heizt auf %d° (jetzt %d°)" % (bd["target"], bd["temperature"]) if bd_cold else "")
         if state == "paused":
             phase, activity = "Pause", "Druck ist pausiert"
+        elif (state == "printing" and tool == 9 and name in klipper.jobs and len(klipper.jobs[name][0])
+              and seg >= int((klipper.jobs[name][0][:, 7] == 8).sum())):
+            # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
+            arr = klipper.jobs[name][0]
+            pap = int((arr[:, 7] == 8).sum())          # the sheet of paper is laid first, it is not a drawn line
+            n_rows = len(arr) - pap
+            ink = seg - pap if seg >= 0 else seg
+            phase = "Zeichnen"
+            activity = "Stift T9 zeichnet" + (", Linienst\u00fcck %d/%d" % (max(ink, 0) + 1, n_rows) if seg >= 0 else "") if moving else "Stift T9: kurze Pause im Ablauf"
         elif state == "printing" and used < 1.0:
             # the start macro says each step (D5X start n/7); the facts next to it come from Klipper's state,
             # so the line never claims what has already happened
@@ -387,9 +531,9 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         else:
             phase, activity = "", ""
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
-                "halted": state == "paused", "manual": False, "time_scale": 1, "tool": tool, "t": 0, "duration": 0,
-                "key": key, "seg": seg, "colors": colours, "tcp": tcp, "speed": mr.get("live_velocity", 0.0),
-                "progress": progress, "remaining_s": used / progress - used if progress > 0.02 else 0.0,
+                "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
+                "key": key, "seg": seg, "colors": colours, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "speed": mr.get("live_velocity", 0.0),
+                "progress": progress, "remaining_s": smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
                 "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": False,
@@ -405,6 +549,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return Response(klipper.jobs[key][0].tobytes(), media_type="application/octet-stream")
 
     heat = {"until": 0.0}
+    hidden = {"name": None}      # "Platte leeren": the finished job of this file is taken off the plate (print or drawing + paper)
+
+    @app.post("/phantom/platte_leeren")
+    def platte_leeren():
+        ps = klipper.state().get("print_stats") or {}
+        if ps.get("state") == "printing":
+            raise HTTPException(409, "Erst den Auftrag stoppen")
+        hidden["name"] = ps.get("filename") or None
+        return {"ok": True, "entfernt": hidden["name"]}
 
     def heat_fast(factor: float):
         """Simulation only: lets the virtual heaters warm up faster (factor file read by the virtual board)."""
@@ -426,7 +579,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 except OSError:
                     time.sleep(1)
                     continue
-                gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in ("extruder", "heater_bed")
+                gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in ("extruder", "heater_bed", "heater_generic bed_outer")
                         if (st.get(k) or {}).get("target", 0) > 0]
                 gap = max(gaps) if gaps else 0.0
                 if gap <= 1.0:
@@ -463,6 +616,21 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         except OSError as e:
             raise HTTPException(502, str(e))
         return {"ok": True}
+
+    @app.post("/phantom/recover")
+    def recover():
+        """After a crash or an error ("Probe triggered prior to movement", nozzle in the plate): clears the error so the printer
+        can be homed and used again. A stopped Klipper (shutdown) is restarted, a failed job is reset."""
+        try:
+            info = json.loads(klipper.get("/printer/info"))["result"]
+            if info.get("state") != "ready":
+                klipper.post("/printer/firmware_restart")
+                return {"ok": True, "what": "restart"}
+            gcode("SDCARD_RESET_FILE\nCLEAR_PAUSE\nRESPOND MSG=\"D5X: Fehler quittiert, bitte neu referenzieren\"")
+            hidden["name"] = None
+            return {"ok": True, "what": "reset"}
+        except OSError as e:
+            raise HTTPException(502, "Klipper: %s" % e)
 
     @app.post("/phantom/heatskip")
     def heatskip():
@@ -570,6 +738,57 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     return app
 
 
+MEMORY_WARN_MB = 3000.0       # above this the caches are dropped
+MEMORY_LIMIT_MB = 6000.0      # above this the twin restarts itself (a leak must never take the machine's memory again)
+
+
+def process_mb() -> float:
+    """Resident memory of this process in MB (0 if it cannot be read)."""
+    try:
+        import psutil
+        return psutil.Process().memory_info().rss / 1048576.0
+    except ImportError:
+        pass
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+        c = Counters()
+        c.cb = ctypes.sizeof(c)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        k32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
+        if not k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+            return 0.0
+        return c.WorkingSetSize / 1048576.0
+    except (OSError, AttributeError, ImportError):
+        return 0.0
+
+
+def memory_guard(app, argv, warn_mb: float = MEMORY_WARN_MB, limit_mb: float = MEMORY_LIMIT_MB, every_s: float = 10.0):
+    """Watches the memory of the twin: drops the caches above warn_mb, restarts the process above limit_mb."""
+    def watch():
+        while True:
+            time.sleep(every_s)
+            mb = process_mb()
+            if mb > limit_mb:
+                print("Twin: %.0f MB memory, over the limit of %.0f MB: restarting." % (mb, limit_mb), flush=True)
+                os.execv(sys.executable, [sys.executable, "-m", "d5x_soak.klipper_view"] + list(argv))
+            if mb > warn_mb:
+                print("Twin: %.0f MB memory, dropping caches." % mb, flush=True)
+                for drop in getattr(app.state, "caches", []):
+                    drop()
+                import gc
+                gc.collect()
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def main(argv=None):
     import uvicorn
 
@@ -577,7 +796,9 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8766)
     p.add_argument("--moonraker", default="http://127.0.0.1:7125")
     a = p.parse_args(argv)
-    uvicorn.run(create_app(a.moonraker, default_data_dir(), a.port), host="127.0.0.1", port=a.port, log_level="warning")
+    app = create_app(a.moonraker, default_data_dir(), a.port)
+    memory_guard(app, argv if argv is not None else sys.argv[1:])
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":
