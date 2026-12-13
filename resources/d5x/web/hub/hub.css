@@ -106,6 +106,18 @@ html[data-theme=dark] .btn.pet { color: #0e1415; }
 .setrow .r { max-width: 100%; overflow-wrap: anywhere; text-align: right; }
 .partrow { cursor: pointer; padding: 7px 6px; border-radius: 8px; } .partrow:hover { background: var(--hover); } .partrow.sel { background: var(--sel); }
 .plate3d { border-radius: 10px; background: var(--card); }
+.platewrap { position: relative; }
+.plegend { position: absolute; left: 8px; right: 8px; top: 6px; display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--tx3); pointer-events: none; }
+.plegend .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.plegend .lg.done { background: var(--org); } .plegend .lg.open { background: var(--orgbg); border: 1px solid var(--org); box-sizing: border-box; } .plegend .lg.off { background: repeating-linear-gradient(45deg, var(--tx3) 0 2px, transparent 2px 4px); border: 1px solid var(--err); box-sizing: border-box; }
+.plegend .preset { margin-left: auto; pointer-events: auto; border: 1px solid var(--line); background: var(--card); color: var(--tx2); border-radius: 8px; width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer; }
+.plegend .preset:hover { background: var(--hover); } .plegend .preset .ic { width: 15px; height: 15px; }
+.partrow { gap: 8px 12px; }
+.pno { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--org); color: #fff; font-size: 12px; font-weight: 700; }
+.pno.now { background: var(--pet); box-shadow: 0 0 0 4px var(--petbg); } .pno.off { background: var(--err); }
+.partrow.off .l > span { color: var(--tx3); text-decoration: line-through; }
+.pbar { height: 4px; border-radius: 2px; background: var(--line2); margin-top: 5px; overflow: hidden; max-width: 220px; } .pbar i { display: block; height: 100%; background: var(--org); border-radius: 2px; transition: width .4s; }
+.partrow.off .pbar i { background: var(--tx3); }
 
 /* inputs */
 input[type=text], input[type=number], select, textarea { height: 30px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 0 9px; min-width: 0; max-width: 100%; }

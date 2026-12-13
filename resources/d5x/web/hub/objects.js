@@ -10,16 +10,23 @@
 
   // ---------- data ----------
   function state() { return D.obj("exclude_object"); }
+  var stops = {};                                   // height where a skipped part stopped (kept while the page is open)
   D.parts = function () {
     var s = state(), m = D.metaNow(), fallback = m ? H.num(m.object_height) : null;
     if (!s || !Array.isArray(s.objects)) return [];
     var skipped = s.excluded_objects || [];
-    return s.objects.map(function (o) {
+    var z = D.position() ? H.num(D.position()[2]) : null, st = D.printState();
+    return s.objects.map(function (o, i) {
       var h = H.num(o.height !== undefined ? o.height : o.HEIGHT);
       return { name: String(o.name), label: D.partLabel(o.name), center: Array.isArray(o.center) ? o.center.map(H.num) : null,
         polygon: Array.isArray(o.polygon) ? o.polygon.filter(function (p) { return Array.isArray(p) && H.num(p[0]) !== null && H.num(p[1]) !== null; }) : [],
         height: h !== null && h > 0 ? h : fallback !== null && fallback > 0 ? fallback : 10,
-        skipped: skipped.indexOf(String(o.name)) >= 0, current: s.current_object === o.name };
+        skipped: skipped.indexOf(String(o.name)) >= 0, current: s.current_object === o.name, no: i + 1 };
+    }).map(function (p) {
+      // height printed so far: all of it when done, up to the nozzle while printing (a skipped part stops where it was)
+      p.done = st === "complete" && !p.skipped ? p.height : z !== null && D.printing() ? Math.max(0, Math.min(p.height, p.skipped && p.stop !== undefined ? p.stop : z)) : 0;
+      if (p.skipped) { var k = p.name; if (stops[k] === undefined && D.printing()) stops[k] = p.done; if (stops[k] !== undefined) p.done = Math.min(p.done, stops[k]); }
+      return p;
     });
   };
   // "3DBENCHY.STL_ID_0_COPY_1" -> "3DBENCHY.STL · Kopie 2"
@@ -98,18 +105,27 @@
       var ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      var parts = D.parts(), cam = camera(w, h, parts), z = D.position() ? H.num(D.position()[2]) : null;
-      var org = css("--org"), grey = css("--tx3"), line = css("--line"), card2 = css("--card2"), pet = css("--pet"), err = css("--err");
-      // bed disc with a 50 mm grid
-      var disc = [];
-      for (var a = 0; a < 72; a++) disc.push(proj(cam, BED_R * Math.cos(a / 36 * Math.PI), BED_R * Math.sin(a / 36 * Math.PI), 0));
-      poly(ctx, disc); ctx.fillStyle = card2; ctx.fill(); ctx.strokeStyle = line; ctx.lineWidth = 1.5; ctx.stroke();
+      var parts = D.parts(), cam = camera(w, h, parts);
+      var org = css("--org"), grey = css("--tx3"), line = css("--line"), card2 = css("--card2"), card = css("--card"), pet = css("--pet"), err = css("--err"), tx = css("--tx");
+      var dark = document.documentElement.dataset.theme === "dark";
+      // bed: a plate with a visible edge, a soft light in the middle and a 50 mm grid
+      var disc = [], rim = [];
+      for (var a = 0; a < 96; a++) { var ca = Math.cos(a / 48 * Math.PI), sa = Math.sin(a / 48 * Math.PI); disc.push(proj(cam, BED_R * ca, BED_R * sa, 0)); rim.push(proj(cam, BED_R * ca, BED_R * sa, -6)); }
+      poly(ctx, rim); ctx.fillStyle = shade(line.length === 7 ? line : "#cfd6d4", dark ? 0.8 : 0.88); ctx.fill();
+      var mid0 = proj(cam, 0, 0, 0), grad = ctx.createRadialGradient(mid0[0], mid0[1], 0, mid0[0], mid0[1], BED_R * cam.s);
+      grad.addColorStop(0, dark ? shade(card2, 1.25) : card); grad.addColorStop(1, card2);
+      poly(ctx, disc); ctx.fillStyle = grad; ctx.fill(); ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.save(); poly(ctx, disc); ctx.clip();
       ctx.strokeStyle = line; ctx.lineWidth = 0.6;
       for (var g = -200; g <= 200; g += 50) {
         var e = Math.sqrt(Math.max(0, BED_R * BED_R - g * g));
         var p1 = proj(cam, g, -e, 0), p2 = proj(cam, g, e, 0), p3 = proj(cam, -e, g, 0), p4 = proj(cam, e, g, 0);
         ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.moveTo(p3[0], p3[1]); ctx.lineTo(p4[0], p4[1]); ctx.stroke();
       }
+      // soft shadows of the parts on the plate
+      ctx.fillStyle = dark ? "rgba(0,0,0,.35)" : "rgba(20,40,40,.14)"; ctx.filter = "blur(4px)";
+      parts.forEach(function (p) { if (p.polygon.length >= 3) { poly(ctx, p.polygon.map(function (q) { return proj(cam, q[0] + 3, q[1] - 3, 0); })); ctx.fill(); } });
+      ctx.filter = "none"; ctx.restore();
       var front = proj(cam, 0, -BED_R - 14, 0);
       ctx.fillStyle = grey; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("Tür", front[0], front[1] + 4);
       // parts, far ones first
@@ -118,9 +134,9 @@
         var c = p.center || [0, 0];
         return { p: p, depth: proj(cam, c[0], c[1], p.height / 2)[2] };
       }).sort(function (a, b) { return b.depth - a.depth; });
+      var badges = [];
       order.forEach(function (o) {
-        var p = o.p, base = p.skipped ? grey : p.name === picked.name ? pet : org;
-        var done = z === null || !D.printing() ? (D.printState() === "complete" ? p.height : 0) : Math.max(0, Math.min(p.height, z));
+        var p = o.p, base = p.skipped ? grey : p.name === picked.name ? pet : org, done = p.done;
         var bottom = p.polygon.map(function (q) { return proj(cam, q[0], q[1], 0); });
         var mid = p.polygon.map(function (q) { return proj(cam, q[0], q[1], done); });
         var top = p.polygon.map(function (q) { return proj(cam, q[0], q[1], p.height); });
@@ -144,16 +160,26 @@
         sides(done > 0.01 ? mid : bottom, top, p.skipped ? 0.12 : 0.22, shade(base, 0.9));
         poly(ctx, top); ctx.globalAlpha = p.skipped ? 0.15 : done >= p.height - 0.01 ? 1 : 0.3; ctx.fillStyle = shade(base, 1.08); ctx.fill(); ctx.globalAlpha = 1;
         ctx.strokeStyle = p.name === hover || p.name === picked.name ? pet : shade(base, 0.8); ctx.lineWidth = p.name === hover || p.name === picked.name ? 2 : 1; ctx.stroke();
-        if (done > 0.01 && done < p.height - 0.01) { poly(ctx, mid); ctx.fillStyle = shade(base, 1.15); ctx.fill(); }
+        if (done > 0.01 && done < p.height - 0.01) { poly(ctx, mid); ctx.fillStyle = shade(base, 1.15); ctx.fill(); ctx.strokeStyle = shade(base, 0.7); ctx.lineWidth = 1; ctx.stroke(); }
+        if (p.skipped) {                                                  // hatch on the top of a skipped part
+          ctx.save(); poly(ctx, done > 0.01 ? mid : top); ctx.clip(); ctx.strokeStyle = err; ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
+          for (var hx = -w; hx < w * 2; hx += 7) { ctx.beginPath(); ctx.moveTo(hx, 0); ctx.lineTo(hx + h, h); ctx.stroke(); }
+          ctx.restore();
+        }
         // mark of a skipped part, and the part being printed now
         var c = p.center || [0, 0], tc = proj(cam, c[0], c[1], p.height);
-        if (p.skipped) {
-          ctx.strokeStyle = err; ctx.lineWidth = 2.5; var k = 7;
-          ctx.beginPath(); ctx.moveTo(tc[0] - k, tc[1] - k); ctx.lineTo(tc[0] + k, tc[1] + k); ctx.moveTo(tc[0] + k, tc[1] - k); ctx.lineTo(tc[0] - k, tc[1] + k); ctx.stroke();
-        } else if (p.current && D.printing()) {
-          ctx.fillStyle = pet; ctx.beginPath(); ctx.arc(tc[0], tc[1], 4, 0, 2 * Math.PI); ctx.fill();
-        }
+        badges.push({ p: p, x: tc[0], y: tc[1] });
         shapes.push({ name: p.name, hull: hull(bottom.concat(top)), depth: o.depth });
+      });
+      // number badges over the parts (the same numbers as in the list), on top of everything
+      badges.forEach(function (b) {
+        var p = b.p, r = 10, y = b.y - 16, col = p.skipped ? err : p.name === picked.name || (p.current && D.printing()) ? pet : org;
+        ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x, y + r); ctx.stroke(); ctx.globalAlpha = 1;
+        if (p.current && D.printing() && !p.skipped) { ctx.fillStyle = col; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(b.x, y, r + 5, 0, 2 * Math.PI); ctx.fill(); ctx.globalAlpha = 1; }
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, y, r, 0, 2 * Math.PI); ctx.fill();
+        ctx.strokeStyle = card; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "700 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(p.skipped ? "✕" : String(p.no), b.x, y + 0.5); ctx.textBaseline = "alphabetic";
       });
       if (!parts.length) {
         ctx.fillStyle = grey; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "center";
@@ -201,10 +227,16 @@
       if (style === "compact" && !parts.length && D.parts().length) return el("div", { "class": "muted mini", style: "padding:4px 0", text: "Teil im Bild antippen, um es zu überspringen." });
       if (!parts.length) return el("div", { "class": "muted mini", style: "padding:4px 0", text: !D.connected() ? "–" : !D.has("exclude_object") ? "Der Drucker meldet kein exclude_object (in printer.cfg [exclude_object] eintragen)." : D.printing() ? "Diese Datei wurde ohne Teile-Liste gesliced (Option „Objekte beschriften“ und „Objekte ausschließen“)." : "Kein Druck." });
       return parts.map(function (p) {
-        var row = el("div", { "class": "setrow partrow" + (p.name === picked.name ? " sel" : ""), "data-key": "part" + p.name, onclick: function () { picked.name = p.name; H.refresh(); } },
-          el("div", { "class": "l" }, el("span", { "class": "ell", text: p.label, title: p.name }), el("small", { text: H.unit(p.height, 1, "mm") + " hoch" })),
-          p.skipped ? el("span", { "class": "tag err", text: "übersprungen" })
-            : p.current && D.printing() ? el("span", { "class": "tag org", text: "wird gedruckt" }) : null,
+        var bar = el("i"), info = el("small");
+        b.on(function () {
+          var q = D.parts().filter(function (x) { return x.name === p.name; })[0] || p, f = q.height ? q.done / q.height : 0;
+          bar.style.width = Math.round(f * 100) + "%";
+          H.text(info, H.unit(q.height, 1, "mm") + " hoch · " + (q.skipped ? "bei " + H.unit(q.done, 1, "mm") + " gestoppt" : Math.round(f * 100) + " %" + (q.current && D.printing() ? " · jetzt dran" : "")));
+        });
+        var row = el("div", { "class": "setrow partrow" + (p.name === picked.name ? " sel" : "") + (p.skipped ? " off" : ""), "data-key": "part" + p.name, onclick: function () { picked.name = p.name; H.refresh(); } },
+          el("span", { "class": "pno" + (p.skipped ? " off" : p.current && D.printing() ? " now" : ""), text: p.skipped ? "✕" : String(p.no) }),
+          el("div", { "class": "l" }, el("span", { "class": "ell", text: p.label, title: p.name }), info, el("div", { "class": "pbar" }, bar)),
+          p.skipped ? el("span", { "class": "tag err", text: "übersprungen" }) : null,
           p.skipped ? null : H.button(b, { cls: "sm danger", key: "skip" + p.name, icon: "x", label: "Überspringen", reason: D.skipLocked }, function () { D.skipPart(p.name); }));
         return row;
       });
@@ -212,6 +244,9 @@
     return W.card("Teile auf der Platte", "cube", H.t(v, "span", { "class": "sm" }, function () {
       var parts = D.parts(), s = parts.filter(function (p) { return p.skipped; }).length;
       return parts.length ? parts.length + " Teile" + (s ? ", " + s + " übersprungen" : "") + (style === "top" ? " · Klick wählt" : " · ziehen dreht, Klick wählt") : "";
-    }), W.bd(plate, el("div", { style: "margin-top:10px" }, list)));
+    }), W.bd(el("div", { "class": "platewrap" }, plate,
+      el("div", { "class": "plegend" }, el("span", {}, el("i", { "class": "lg done" }), "gedruckt"), el("span", {}, el("i", { "class": "lg open" }), "noch offen"), el("span", {}, el("i", { "class": "lg off" }), "übersprungen"),
+        style === "top" ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh")))),
+      el("div", { style: "margin-top:10px" }, list)));
   };
 }());
