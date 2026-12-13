@@ -1,13 +1,13 @@
-# D5X-TC geometry helper for the C kinematics (kin_d5x.c)
+# DTC geometry helper for the C kinematics (kin_d5x.c)
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Pure Python (no klippy imports) so that it can be used by the Klipper
 # kinematics (kinematics/d5x.py), by the G-code module (extras/d5x_kinematics.py)
 # and by stand-alone tests against the digital twin (test/d5x/).
-"""Machine geometry of the D5X-TC (interface I1, d5x_machine.json v12).
+"""Machine geometry of the DTC (interface I1, d5x_machine.json v12).
 
 Pose conventions (I3 v0.1):
   toolhead position: [X, Y, Z, E, A, B, P, Q]

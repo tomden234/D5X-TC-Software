@@ -32,6 +32,7 @@ class D5XInstant:
         if config.getboolean("sim_probe", False):
             self.printer.register_event_handler("homing:homing_move_begin", self._probe_begin)
             self.printer.register_event_handler("homing:homing_move_end", self._probe_end)
+            self.printer.register_event_handler("klippy:ready", self._crash_guard_start)
         webhooks = self.printer.lookup_object("webhooks")
         webhooks.register_endpoint("d5x/pin", self._handle_pin)
         webhooks.register_endpoint("d5x/pose", self._handle_pose)
@@ -176,6 +177,41 @@ class D5XInstant:
         0.12 mm tilt along x, 0.06 mm against y (assumed, large enough for the coarse virtual motors)."""
         r = min(1.0, math.hypot(x, y) / 180.0)
         return 0.30 + 0.20 * r * r + 0.12 * x / 180.0 - 0.06 * y / 180.0
+
+    # Simulation only: the bed plate is a solid obstacle. A real printer's nozzle stops against the plate (and the INDX
+    # probe reports it); the virtual machine would drive through it. A move that takes the nozzle clearly below the
+    # simulated bed, outside a probing move, stops the machine at once with a clear message.
+    CRASH_DEPTH = 1.0          # mm below the simulated bed surface
+
+    def _crash_guard_start(self, *args):
+        if getattr(self, "_crash_timer", None) is None:
+            self._crash_timer = self.reactor.register_timer(self._crash_tick, self.reactor.NOW + 2.0)
+
+    def _crash_tick(self, eventtime):
+        if self._probe_timer is not None or not self._trusted:       # probing moves touch the bed on purpose
+            return eventtime + 0.1
+        ps = self.printer.lookup_object("print_stats", None)
+        if ps is None or ps.get_status(eventtime).get("state") != "printing":    # only while a job (start macro included) runs
+            return eventtime + 0.25
+        try:
+            toolhead = self.printer.lookup_object("toolhead")
+            mcu = self.printer.lookup_object("mcu")
+            print_time = mcu.estimated_print_time(eventtime)
+            ffi_main, ffi_lib = chelper.get_ffi()
+            data = ffi_main.new("struct pull_move[1]")
+            if ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, 0.0, print_time):
+                m = data[0]
+                t = max(0.0, min(m.move_t, print_time - m.print_time))
+                d = (m.start_v + 0.5 * m.accel * t) * t
+                x, y, z = m.start_x + m.x_r * d, m.start_y + m.y_r * d, m.start_z + m.z_r * d
+                if z < self.bed_surface(x, y) - self.CRASH_DEPTH:
+                    msg = "D5X crash: the nozzle drove into the bed plate at X%.1f Y%.1f (Z %.2f). Stopped at once." % (x, y, z)
+                    logging.error(msg)
+                    self.printer.invoke_shutdown(msg)
+                    return self.reactor.NEVER
+        except Exception:
+            logging.exception("d5x crash guard")
+        return eventtime + 0.05
 
     def _probe_tick(self, eventtime):
         toolhead = self.printer.lookup_object("toolhead")

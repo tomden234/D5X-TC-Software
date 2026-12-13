@@ -54,7 +54,7 @@ class D5XKinematicsModule:
             "chamber_temp_max", CHAMBER_LIMIT, above=0.0, maxval=CHAMBER_LIMIT
         )
         self.tool_offsets = {}
-        for t in range(8):
+        for t in range(10):
             raw = config.get("tool_offset_t%d" % (t,), "0, 0, 0")
             try:
                 off = [float(v) for v in raw.split(",")]
@@ -152,7 +152,7 @@ class D5XKinematicsModule:
             tool = int(saved)
         except (TypeError, ValueError):
             return
-        if 0 <= tool <= 7:
+        if 0 <= tool <= 9:
             self._apply_tool_offset(tool)
             self.tool_known = True
 
@@ -433,7 +433,7 @@ class D5XKinematicsModule:
     cmd_D5X_SET_TOOL_help = "Activate the tool offset of tool T (kinematics)"
 
     def cmd_D5X_SET_TOOL(self, gcmd, words=()):
-        tool = gcmd.get_int("T", minval=0, maxval=7)
+        tool = gcmd.get_int("T", minval=0, maxval=9)
         toolhead = self.toolhead
         toolhead.flush_step_generation()
         # keep the motors where they are: recompute the TCP from the joints

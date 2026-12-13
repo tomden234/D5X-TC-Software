@@ -1,5 +1,5 @@
 {
- "description": "D5X-TC head hull points (convex hull vertices of the CAD head body), head frame, relative to the reference nozzle tip T3, mm",
+ "description": "DTC head hull points (convex hull vertices of the CAD head body), head frame, relative to the reference nozzle tip T3, mm",
  "source": "d5x_twin geometry cache (bodies/head.npz), CAD v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112), made 2026-12-02",
  "nozzle_zone": [
   3.0,

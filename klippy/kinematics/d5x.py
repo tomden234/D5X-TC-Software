@@ -1,10 +1,10 @@
-# D5X-TC kinematics: linear delta head (6 arms; 3 carriages in CAD v15, 6 in v12) + bed
+# DTC kinematics: linear delta head (6 arms; 3 carriages in CAD v15, 6 in v12) + bed
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# New file of the D5X-TC fork of Kalico (AGPL-3.0-or-later). The step
+# New file of the DTC fork of Kalico (AGPL-3.0-or-later). The step
 # generation runs in C (klippy/chelper/kin_d5x.c); this module only reads the
 # configuration, checks every move against the machine limits and handles
 # homing. G-code commands of interface I3 live in extras/d5x_kinematics.py.
