@@ -6,6 +6,7 @@
 #include "libslic3r/Polygon.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/ObjectDataViewModel.hpp"
 #include "slic3r/GUI/Plater.hpp"
 
@@ -93,7 +94,7 @@ private:
     void poll()
     {
         GUI::Plater *plater = GUI::wxGetApp().plater();
-        if (plater == nullptr)
+        if (plater == nullptr || GUI::wxGetApp().mainframe == nullptr || !GUI::wxGetApp().mainframe->IsShown())
             return;
         std::vector<Obj> objs;
         std::string      sig;
