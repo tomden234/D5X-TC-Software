@@ -21,7 +21,9 @@
 #include "d5x/theme/gui/SegmentedControl.hpp"
 
 #include <wx/dcclient.h>
+#include <wx/button.h>
 #include <wx/menu.h>
+#include <wx/timer.h>
 #include <wx/msgdlg.h>
 #include <wx/panel.h>
 #include <wx/scrolwin.h>
@@ -153,6 +155,28 @@ void bind_scale_keys(wxWindow *frame)
         if (GUI::Plater *plater = GUI::wxGetApp().plater())
             plater->get_notification_manager()->push_notification(std::string(scale_message(percent).utf8_str()));
     });
+}
+
+// One entry per visible printer preset; picking one selects it (the printer lives here, there is no Printer tab).
+void popup_printer_menu(wxWindow *anchor)
+{
+    const Slic3r::PresetCollection &printers = GUI::wxGetApp().preset_bundle->printers;
+    const std::string current = printers.get_selected_preset_name();
+    wxMenu menu;
+    for (const Slic3r::Preset &pr : printers()) {
+        if (pr.is_default || !pr.is_visible)
+            continue;
+        const int id = wxWindow::NewControlId();
+        menu.AppendCheckItem(id, wxString::FromUTF8(pr.name))->Check(pr.name == current);
+        const std::string name = pr.name;
+        menu.Bind(wxEVT_MENU, [name, anchor](wxCommandEvent &) {
+            anchor->CallAfter([name] {
+                if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER))
+                    tab->select_preset(name);
+            });
+        }, id);
+    }
+    anchor->PopupMenu(&menu);
 }
 
 // The menu behind the gear button of the tab card.
@@ -641,6 +665,23 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     gear->SetToolTip(_L("Preferences"));
     gear->SetMinSize(holder->FromDIP(wxSize(32, 32)));
     gear->Bind(wxEVT_BUTTON, [gear](wxCommandEvent &) { popup_main_menu(gear); });
+    // printer card: name of the selected printer, a click lists the printers (like the printer card of Bambu Studio)
+    auto *printer = new wxButton(holder, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
+    GUI::wxGetApp().UpdateDarkUI(printer);
+    printer->SetMinSize(holder->FromDIP(wxSize(60, 32)));
+    printer->SetToolTip(_L("Printer"));
+    auto refresh = [printer] {
+        const wxString name = wxString::FromUTF8(GUI::wxGetApp().preset_bundle->printers.get_selected_preset_name());
+        if (printer->GetLabel() != name + wxString::FromUTF8("  \xE2\x96\xBE"))
+            printer->SetLabel(name + wxString::FromUTF8("  \xE2\x96\xBE"));
+    };
+    refresh();
+    printer->Bind(wxEVT_BUTTON, [printer](wxCommandEvent &) { popup_printer_menu(printer); });
+    auto *printer_timer = new wxTimer(printer);
+    printer->Bind(wxEVT_TIMER, [refresh](wxTimerEvent &) { refresh(); });
+    printer_timer->Start(1000);
+    printer->Bind(wxEVT_DESTROY, [printer_timer](wxWindowDestroyEvent &e) { printer_timer->Stop(); delete printer_timer; e.Skip(); });
+    sizer->Add(printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, holder->FromDIP(EDGE + INSET));
     auto *row = new wxBoxSizer(wxHORIZONTAL);
     row->Add(tabs, 1, wxEXPAND);
     row->Add(gear, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, holder->FromDIP(6));
