@@ -1296,7 +1296,7 @@ void GCodeViewer::apply_default_view_type()
     else if (!view_type_from_config_name(preference, type)) {
         // "auto", or an unknown value written by a newer version
         const bool multi_material = m_viewer.get_used_extruders_count() > 1;
-        type = multi_material ? libvgcode::EViewType::ColorPrint : libvgcode::EViewType::FeatureType;
+        type = libvgcode::EViewType::ColorPrint; // D5X: filament colour is the default view, line type on request
         key = multi_material ? "auto_multi_material" : "auto_single_material";
     }
 

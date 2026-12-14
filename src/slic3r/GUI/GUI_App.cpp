@@ -1151,7 +1151,7 @@ void GUI_App::post_init()
 
     hms_query = new HMSQuery();
 
-    m_show_gcode_window = app_config->get_bool("show_gcode_window");
+    m_show_gcode_window = false; // D5X: no G-code side window by default (toggle in Preview still works)
     if (m_networking_need_update) {
         show_network_plugin_download_dialog(false);
     }
