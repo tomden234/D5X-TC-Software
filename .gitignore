@@ -4,3 +4,6 @@
 .venv/
 build/
 *.egg-info/
+
+.backup_vor_*/
+data_fehl/
