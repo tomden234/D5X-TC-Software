@@ -2967,6 +2967,7 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
             throw Slic3r::RuntimeError(Slic3r::format(_(L("G-code export to %1% failed.\nIs the disk full?")), path) + "\n");
         }
     } catch (std::exception &ex) {
+        BOOST_LOG_TRIVIAL(error) << "G-code export failed: " << ex.what();
         // Rethrow on any exception. std::runtime_exception and CanceledException are expected to be thrown.
         // Close and remove the file.
         file.close();

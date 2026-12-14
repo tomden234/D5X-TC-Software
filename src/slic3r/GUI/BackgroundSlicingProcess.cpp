@@ -483,6 +483,7 @@ void BackgroundSlicingProcess::call_process_seh_throw(std::exception_ptr& ex) th
 {
     unsigned long win32_seh_catched = this->call_process_seh(ex);
     if (win32_seh_catched) {
+        BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << boost::format(": hardware exception 0x%1$08x in the slicing process") % win32_seh_catched;
         // Rethrow SEH exception as Slicer::HardCrash.
         try {
             rethrow_seh_exception(win32_seh_catched);

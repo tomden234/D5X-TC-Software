@@ -5,6 +5,7 @@
 #include <glad/gl.h>
 
 #include "3DScene.hpp"
+#include <chrono>
 #include "GLShader.hpp"
 #include "GUI_App.hpp"
 #include "GUI_Colors.hpp"
@@ -1160,8 +1161,13 @@ GLVolumeWithIdAndZList volumes_to_render(const GLVolumePtrs& volumes, GLVolumeCo
 // and derive an equivalent angle from threshold overlap for normal supports.
 float GLVolumeCollection::get_selection_support_normal_z() const
 {
+    // Called for every render pass; the merged config behind it is expensive, so the result is reused for a moment.
+    static float                                   cached_value = 0.f;
+    static std::chrono::steady_clock::time_point   cached_at;
+    const auto                                     now = std::chrono::steady_clock::now();
+    if (cached_at.time_since_epoch().count() != 0 && now - cached_at < std::chrono::milliseconds(300))
+        return cached_value;
     const DynamicPrintConfig& glb_cfg  = GUI::wxGetApp().preset_bundle->prints.get_edited_preset().config;
-    const auto& full_cfg               = GUI::wxGetApp().preset_bundle->full_config();
     const auto support_type            = glb_cfg.opt_enum<SupportType>("support_type");
     const int  support_threshold_angle = glb_cfg.opt_int("support_threshold_angle");
     double angle_rad;
@@ -1173,6 +1179,8 @@ float GLVolumeCollection::get_selection_support_normal_z() const
     } else if (is_tree(support_type)) {
         angle_rad = Geometry::deg2rad(30.0); // fallback value for tree supports
     } else { // For normal supports, if the angle is set to 0, calculate normal_z from overlap.
+        // Built only here: this runs for every render pass, and full_config() merges all presets (several ms with 8 extruders).
+        const auto full_cfg = GUI::wxGetApp().preset_bundle->full_config();
         const double layer_height        = full_cfg.opt_float("layer_height");
         const auto*  nozzle_diameter_opt = full_cfg.option<ConfigOptionFloats>("nozzle_diameter");
         const int    wall_filament_id       = full_cfg.opt_int("outer_wall_filament_id");
@@ -1199,7 +1207,9 @@ float GLVolumeCollection::get_selection_support_normal_z() const
         angle_rad = lower_layer_offset <= EPSILON ? Geometry::deg2rad(89.0) : std::atan(layer_height / lower_layer_offset);
     }
 
-    return static_cast<float>(-std::cos(std::clamp(angle_rad, 0.0, Geometry::deg2rad(89.0))));
+    cached_value = static_cast<float>(-std::cos(std::clamp(angle_rad, 0.0, Geometry::deg2rad(89.0))));
+    cached_at    = now;
+    return cached_value;
 }
 
 //BBS: add outline drawing logic
