@@ -9,6 +9,7 @@
 #include "slic3r/GUI/Notebook.hpp"
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Tab.hpp"
+#include "slic3r/GUI/ConfigWizardTypes.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/ParamsPanel.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -22,6 +23,7 @@
 
 #include <wx/dcclient.h>
 #include <wx/button.h>
+#include <wx/popupwin.h>
 #include <wx/dcbuffer.h>
 #include <wx/menu.h>
 #include <wx/timer.h>
@@ -309,43 +311,146 @@ private:
     }
 };
 
-// One entry per visible printer preset; picking one selects it (the printer lives here, there is no Printer tab).
+// The printer list (Tom's pick A, 2026-12-14): one card per printer with a status dot and a small cross to delete it,
+// and a wide "add printer" button below. Only printers: one DTC entry and the Bambu Lab ones.
+class PrinterPopup : public wxPopupTransientWindow
+{
+public:
+    explicit PrinterPopup(wxWindow *anchor) : wxPopupTransientWindow(anchor, wxBORDER_SIMPLE), m_anchor(anchor)
+    {
+        const Slic3r::PresetCollection &printers = GUI::wxGetApp().preset_bundle->printers;
+        m_current = printers.get_selected_preset_name();
+        std::string dtc;
+        for (const Slic3r::Preset &pr : printers()) {
+            if (pr.is_default || !pr.is_visible)
+                continue;
+            const bool is_dtc = pr.name.find("DTC") != std::string::npos || pr.name.find("D5X") != std::string::npos;
+            if (is_dtc) {
+                // one DTC entry: the selected one, else a user preset (it carries the Twin connection), else the first
+                if (dtc.empty() || pr.name == m_current || (!pr.is_system && dtc != m_current))
+                    dtc = pr.name;
+                continue;
+            }
+            if (pr.name.find("Bambu") != std::string::npos || pr.name.find("BBL") != std::string::npos || pr.name == m_current)
+                m_names.push_back(pr.name);
+        }
+        if (m_current.find("DTC") != std::string::npos || m_current.find("D5X") != std::string::npos)
+            dtc = m_current;
+        if (!dtc.empty())
+            m_names.insert(m_names.begin(), dtc);
+        m_dtc = dtc;
+        m_panel = new wxPanel(this);
+        m_panel->SetBackgroundStyle(wxBG_STYLE_PAINT);
+        const int w = anchor->GetSize().x < FromDIP(260) ? FromDIP(260) : anchor->GetSize().x;
+        m_panel->SetMinSize(wxSize(w, int(m_names.size()) * row() + FromDIP(54)));
+        auto *sz = new wxBoxSizer(wxVERTICAL);
+        sz->Add(m_panel);
+        SetSizerAndFit(sz);
+        m_panel->Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
+        m_panel->Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
+        m_panel->Bind(wxEVT_MOTION, [this](wxMouseEvent &e) {
+            const int h = hit(e.GetPosition());
+            if (h != m_hover) { m_hover = h; m_panel->Refresh(false); }
+        });
+        m_panel->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &e) { click(e.GetPosition()); });
+    }
+
+private:
+    wxWindow                *m_anchor;
+    wxPanel                 *m_panel;
+    std::vector<std::string> m_names;
+    std::string              m_current, m_dtc;
+    int                      m_hover = -100;
+
+    int row() const { return FromDIP(54); }
+    wxRect card(size_t i) const { return wxRect(FromDIP(6), FromDIP(6) + int(i) * row(), m_panel->GetClientSize().x - FromDIP(12), row() - FromDIP(6)); }
+    wxRect cross(size_t i) const { const wxRect c = card(i); return wxRect(c.GetRight() - FromDIP(26), c.y + FromDIP(6), FromDIP(20), FromDIP(20)); }
+    wxRect add_button() const { return wxRect(FromDIP(6), FromDIP(6) + int(m_names.size()) * row() + FromDIP(2), m_panel->GetClientSize().x - FromDIP(12), FromDIP(38)); }
+    // card i -> i, cross i -> 100 + i, add button -> -1, nothing -> -100
+    int hit(const wxPoint &p) const
+    {
+        for (size_t i = 0; i < m_names.size(); ++i) {
+            if (cross(i).Contains(p)) return 100 + int(i);
+            if (card(i).Contains(p)) return int(i);
+        }
+        return add_button().Contains(p) ? -1 : -100;
+    }
+
+    wxString label(const std::string &n) const { return n == m_dtc ? wxString("DTC (5X)") : wxString::FromUTF8(n); }
+
+    void paint()
+    {
+        wxAutoBufferedPaintDC dc(m_panel);
+        const bool dark = GUI::wxGetApp().dark_mode();
+        dc.SetBackground(wxBrush(dark ? wxColour(0x1f, 0x28, 0x2b) : wxColour(0xef, 0xf1, 0xf0)));
+        dc.Clear();
+        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112);
+        for (size_t i = 0; i < m_names.size(); ++i) {
+            const wxRect c   = card(i);
+            const bool   cur = m_names[i] == m_current;
+            dc.SetPen(wxPen(cur ? wxColour(0, 150, 136) : wxColour(70, 82, 85), cur ? 2 : 1));
+            dc.SetBrush(wxBrush(m_hover == int(i) ? (dark ? wxColour(0x38, 0x44, 0x48) : wxColour(235, 242, 242)) : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(255, 255, 255))));
+            dc.DrawRoundedRectangle(c, FromDIP(6));
+            dc.SetPen(wxPen(sub, 1));
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            dc.DrawRoundedRectangle(wxRect(c.x + FromDIP(10), c.y + FromDIP(12), FromDIP(24), FromDIP(24)), FromDIP(4));
+            dc.DrawCircle(c.x + FromDIP(22), c.y + FromDIP(24), FromDIP(6));
+            dc.SetFont(GetFont().Bold());
+            dc.SetTextForeground(fg);
+            dc.DrawText(label(m_names[i]), c.x + FromDIP(44), c.y + FromDIP(8));
+            dc.SetFont(GetFont().Smaller());
+            dc.SetTextForeground(sub);
+            const bool dtc = m_names[i] == m_dtc;
+            dc.DrawText(dtc ? _L("8 tool heads") : wxString("Bambu Lab"), c.x + FromDIP(44), c.y + FromDIP(26));
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(cur ? wxColour(67, 160, 71) : wxColour(117, 117, 117)));
+            dc.DrawCircle(c.GetRight() - FromDIP(40), c.y + FromDIP(24), FromDIP(5));
+            const wxRect x = cross(i);
+            dc.SetPen(wxPen(m_hover == 100 + int(i) ? wxColour(229, 57, 53) : sub, 2));
+            dc.DrawLine(x.x + 5, x.y + 5, x.GetRight() - 4, x.GetBottom() - 4);
+            dc.DrawLine(x.GetRight() - 4, x.y + 5, x.x + 5, x.GetBottom() - 4);
+        }
+        const wxRect a = add_button();
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(m_hover == -1 ? wxColour(0, 170, 154) : wxColour(0, 150, 136)));
+        dc.DrawRoundedRectangle(a, FromDIP(6));
+        dc.SetFont(GetFont().Bold());
+        dc.SetTextForeground(*wxWHITE);
+        const wxString t = wxString::FromUTF8("\xEF\xBC\x8B  ") + _L("Add printer");
+        const wxSize   ts = dc.GetTextExtent(t);
+        dc.DrawText(t, a.x + (a.width - ts.x) / 2, a.y + (a.height - ts.y) / 2);
+    }
+
+    void click(const wxPoint &p)
+    {
+        const int h = hit(p);
+        if (h == -100)
+            return;
+        Dismiss();
+        wxWindow *anchor = m_anchor;
+        if (h == -1) {
+            anchor->CallAfter([] { GUI::wxGetApp().run_wizard(GUI::RunReason::RR_USER, GUI::StartPage::SP_PRINTERS); });
+            return;
+        }
+        const std::string name = m_names[size_t(h % 100)];
+        const bool        remove = h >= 100;
+        anchor->CallAfter([name, remove] {
+            GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER);
+            if (tab == nullptr)
+                return;
+            tab->select_preset(name);
+            if (remove)
+                tab->delete_preset(); // asks before it deletes
+        });
+    }
+};
+
 void popup_printer_menu(wxWindow *anchor)
 {
-    const Slic3r::PresetCollection &printers = GUI::wxGetApp().preset_bundle->printers;
-    const std::string current = printers.get_selected_preset_name();
-    wxMenu menu;
-    std::vector<std::string> names;
-    std::string              dtc;
-    for (const Slic3r::Preset &pr : printers()) {
-        if (pr.is_default || !pr.is_visible)
-            continue;
-        const bool is_dtc = pr.name.find("DTC") != std::string::npos || pr.name.find("D5X") != std::string::npos;
-        if (is_dtc) {
-            // one DTC entry: the selected one, else a user preset (it carries the Twin connection), else the first
-            if (dtc.empty() || pr.name == current || (!pr.is_system && dtc != current && pr.is_system == false))
-                dtc = pr.name;
-            continue;
-        }
-        if (pr.name.find("Bambu") != std::string::npos || pr.name.find("BBL") != std::string::npos || pr.name == current)
-            names.push_back(pr.name);
-    }
-    if (current.find("DTC") != std::string::npos || current.find("D5X") != std::string::npos)
-        dtc = current;
-    if (!dtc.empty())
-        names.insert(names.begin(), dtc);
-    for (const std::string &name : names) {
-        const int id = wxWindow::NewControlId();
-        const bool is_dtc = name == dtc;
-        menu.AppendCheckItem(id, is_dtc ? wxString("DTC (5X)") : wxString::FromUTF8(name))->Check(name == current);
-        menu.Bind(wxEVT_MENU, [name, anchor](wxCommandEvent &) {
-            anchor->CallAfter([name] {
-                if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER))
-                    tab->select_preset(name);
-            });
-        }, id);
-    }
-    anchor->PopupMenu(&menu);
+    auto *popup = new PrinterPopup(anchor);
+    const wxPoint pos = anchor->ClientToScreen(wxPoint(0, anchor->GetSize().y));
+    popup->Position(pos, wxSize(0, 0));
+    popup->Popup();
 }
 
 // Plate type (bed surface) of the project. Tom owns two plates: textured PEI and the smooth Bambu SuperTack plate.
