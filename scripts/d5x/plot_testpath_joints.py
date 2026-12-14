@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5X-TC: joint values along the I3 test path, C kinematics vs twin
+# DTC: joint values along the I3 test path, C kinematics vs twin
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Reads an I3 G-code file (G1 with X Y Z A B P Q), interpolates every

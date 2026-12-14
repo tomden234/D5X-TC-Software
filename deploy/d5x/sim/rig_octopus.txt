@@ -1,0 +1,4 @@
+# virtual Octopus: nozzle, bed and chamber heater (thermal model values assumed)
+heater 3 0 420 40
+heater 4 1 200 120
+heater 5 2 90 300

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# D5X-TC: plan an I3 G-code file with Klipper's own look-ahead (toolhead.py)
+# DTC: plan an I3 G-code file with Klipper's own look-ahead (toolhead.py)
 # and the D5X kinematics, then plot joint positions/speeds over time
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Runs without MCU and without Linux: the Klipper classes Move and

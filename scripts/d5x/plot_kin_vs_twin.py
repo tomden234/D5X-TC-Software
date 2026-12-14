@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5X-TC: plots C kinematics (kin_d5x.c) vs digital twin for the AP9 report
+# DTC: plots C kinematics (kin_d5x.c) vs digital twin for the AP9 report
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """python scripts/d5x/plot_kin_vs_twin.py <out_dir>

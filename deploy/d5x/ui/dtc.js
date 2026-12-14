@@ -273,21 +273,34 @@ function drawGraph(cv) {
   for (let v = 0; v < max; v += max > 160 ? 100 : 25) { const y = h - v / max * h; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); g.fillText(v + '°', 2, y - 3); }
   for (const t of temps) { g.strokeStyle = t.col; g.lineWidth = 1.6 * devicePixelRatio; g.beginPath(); t.v.forEach((v, i) => { const x = i / Math.max(1, t.v.length - 1) * w, y = h - v / max * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
 }
+// The slicer's M73 progress comes in whole percent: take the remaining time when the percent changes, then count it down evenly.
+let restAt = null;
+function restTime(pr, used) {
+  if (!printing()) { restAt = null; return 0; }
+  if (pr <= 0.02) return meta.estimated_time ? Math.max(meta.estimated_time - used, 0) : 0;
+  if (!restAt || restAt.pr !== pr || used < restAt.used) restAt = {pr, used, rest: used / pr - used};
+  return Math.max(restAt.rest - (used - restAt.used), 0);
+}
 function jobHtml() {
   const ps = P.print_stats || {}, pr = P.display_status?.progress || 0, used = ps.print_duration || 0;
-  const rest = pr > 0.02 && printing() ? used / pr - used : meta.estimated_time && printing() ? meta.estimated_time - used : 0;
+  const rest = restTime(pr, used);
+  // the slicer's time leaves out heating and the start macro: show the real total next to it
+  const total = rest ? ` · gesamt ca. ${dur((ps.total_duration || 0) + rest)}${meta.estimated_time ? ' (Slicer ' + dur(meta.estimated_time) + ' ohne Aufheizen)' : ''}` : '';
   const layer = ps.info?.current_layer != null ? ` · Lage ${ps.info.current_layer}/${ps.info.total_layer || '?'}` : '';
   const th = meta.thumbnails?.at(-1);
   if (!ps.filename) return `<p class="muted">${T('kein Auftrag')}. Aus dem Slicer senden oder unter „${T('Dateien')}“ starten.</p>`;
   const dir = ps.filename.includes('/') ? ps.filename.slice(0, ps.filename.lastIndexOf('/') + 1) : '';
   return `<div class="row">${th ? `<img class="thumb" src="server/files/gcodes/${path(dir + th.relative_path)}" alt="">` : ''}<b style="word-break:break-all;flex:1">${esc(ps.filename)}</b></div>
-  <div class="row"><span class="big">${Math.floor(pr * 100)} %</span><span class="muted">${rest ? 'Rest ' + dur(rest) + ' · fertig ' + new Date(Date.now() + rest * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) : dur(ps.total_duration)}${layer}</span></div>
+  <div class="row"><span class="big">${Math.floor(pr * 100)} %</span><span class="muted">${rest ? 'Rest ' + dur(rest) + ' · fertig ' + new Date(Date.now() + rest * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) + total : dur(ps.total_duration)}${layer}</span></div>
   <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>
   <div class="row fill">${printing() ? `<button class="primary" data-job="${ps.state === 'paused' ? 'resume' : 'pause'}">${T(ps.state === 'paused' ? 'Weiter' : 'Pause')}</button><button class="danger" data-job="cancel">${T('Stopp')}</button>` : `<button class="primary" data-print="${esc(ps.filename)}">${T('Nochmal drucken')}</button>`}</div>`;
 }
 function toolsHtml() {
   const act = activeTool(), e = P.extruder || {}, types = matList(meta.filament_type), cols = meta.filament_colors?.length ? meta.filament_colors : meta.extruder_colors || [];
-  return '<div class="tools">' + PALETTE.map((c, i) => `<button class="tool${i === act ? ' on' : ''}" data-tool="${i}"><i style="background:${/^#[0-9a-f]{6}$/i.test(cols[i]) ? cols[i] : c}"></i><b>T${i}</b><small>${esc(types[i] || '')}</small><small>${i === act ? Math.round(e.temperature || 0) + '° · ' + T('im Kopf') : T('im Dock')}</small></button>`).join('') + '</div>';
+  return '<div class="tools">' + PALETTE.map((c, i) => `<button class="tool${i === act ? ' on' : ''}" data-tool="${i}"><i style="background:${/^#[0-9a-f]{6}$/i.test(cols[i]) ? cols[i] : c}"></i><b>T${i}</b><small>${esc(types[i] || '')}</small><small>${i === act ? Math.round(e.temperature || 0) + '° · ' + T('im Kopf') : T('im Dock')}</small></button>`).join('')
+    + '<div class="tool fixed" title="T8: bleibt leer, Wechselplatz"><i class="empty"></i><b>T8</b><small>leer</small><small>zum Tauschen</small></div>'
+    + `<div class="tool fixed${act === 9 ? ' on' : ''}" title="T9: Plotter-Stift"><i class="pen">&#9998;</i><b>T9</b><small>Stift</small><small>${act === 9 ? T('im Kopf') : T('im Dock')}</small></div>`
+    + '</div>';
 }
 const tempsHtml = () => '<table>' + HEATERS.filter(h => P[h[0]]).map(([obj, name, label, col]) => `<tr><td><span class="dot" style="background:${col}"></span>${label}</td><td><b>${(P[obj].temperature || 0).toFixed(1)}°</b></td><td><button data-temp="${name}" data-now="${P[obj].target || 0}">Ziel ${Math.round(P[obj].target || 0)}°</button></td></tr>`).join('') + `</table><div class="row" style="margin:8px 0"><button data-macro="TURN_OFF_HEATERS" data-label="Abkühlen">${T('Abkühlen')}</button></div>`;
 let step = 10;

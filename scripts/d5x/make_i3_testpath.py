@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5X-TC: generate I3 (v0.1) test G-code with the digital twin (RTCP)
+# DTC: generate I3 (v0.1) test G-code with the digital twin (RTCP)
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes I3 G-code test files. Paths are defined in BED coordinates (like a
@@ -76,7 +76,7 @@ class PathBuilder:
 
 def build_valid(kin, rch):
     pb = PathBuilder(kin, rch)
-    pb.raw("; D5X-TC I3 v0.1 test path (generated with the digital twin)")
+    pb.raw("; DTC I3 v0.1 test path (generated with the digital twin)")
     pb.raw("G28")
     pb.raw("G90")
     pb.raw("M83")
@@ -122,7 +122,7 @@ def build_valid(kin, rch):
 
 def build_unreachable(kin, rch):
     pb = PathBuilder(kin, rch)
-    pb.raw("; D5X-TC I3 v0.1 test: valid start, then poses the firmware"
+    pb.raw("; DTC I3 v0.1 test: valid start, then poses the firmware"
            " must reject (no partial motion)")
     pb.raw("G28")
     pb.raw("G90")

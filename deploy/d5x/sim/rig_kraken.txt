@@ -1,0 +1,5 @@
+# virtual Kraken: three towers, endstop 40 mm above the start (48.48 steps/mm)
+axis 0 1 3 1939
+axis 4 5 7 1939
+axis 8 9 11 1939
+probe 20

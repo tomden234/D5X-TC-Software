@@ -1,0 +1,51 @@
+# Auf den PC im Drucker übertragen
+
+## Voraussetzungen
+Mini-PC mit Debian oder Ubuntu (frisch), eigener Benutzer mit sudo, Internet.
+
+## Installieren
+1. Ordner `D5X-Klipper` auf den Mini-PC kopieren (USB-Stick oder `scp`). Nicht auf GitHub nötig.
+2. Im Ordner: `bash deploy/d5x/install.sh` (ohne `--sim`).
+3. DTC (5X) im Browser: `http://<IP des Mini-PC>/` (Mainsail als Expertenansicht: Port 81)
+
+## Vor dem ersten Start ausfüllen (`~/printer_data/config/printer.cfg`)
+- [ ] USB-Namen beider Boards: `ls /dev/serial/by-id/`
+- [ ] Kraken-Pins S1 bis S3 (STEP, DIR, EN, STOP) aus dem BTT-Pinplan
+- [ ] Boards mit diesem Klipper flashen (`make menuconfig`, `make flash`)
+
+## In printer_v15.cfg prüfen (alles mit "assumed")
+- [ ] Motortreiber (TMC-Block ist auskommentiert), Motorstrom
+- [ ] Endschalterhöhe `position_endstop`
+- [ ] Heizer, Fühlertypen, PID abstimmen
+- [ ] Extruder/INDX-Module (derzeit Platzhalter)
+- [ ] Werkzeugdocks, Primestation, Filamentlängen in `d5x_filament.cfg`
+
+## Erste Inbetriebnahme (Not-Aus in Reichweite)
+Am einfachsten mit der Seite **Inbetriebnahme** in DTC (5X): zwölf Schritte zum Abhaken (Verbindung, Endschalter live, Motoren, Referenzfahrt, Heizungen, Lüfter/Licht, Docks und Station mit „Position übernehmen“ einlernen, Kalibrieren, Trockenlauf aus, Slicer). Die Haken bleiben gespeichert. Von Hand geht es so:
+
+1. `QUERY_ENDSTOPS`: jeden Schalter von Hand drücken.
+2. `STEPPER_BUZZ STEPPER=stepper_a` (b, c): richtiger Motor, richtige Richtung.
+3. `G28` mit der Hand am Not-Aus.
+4. Langsame Fahrten, erst dann `D5X_DRY_RUN ENABLE=0` (Heizen und Extrusion).
+
+## Was die Simulation nicht prüft
+Echte Pins, Treiber, Verdrahtung, Mechanik, Temperaturen, Sensoren und den INDX-Werkzeugtausch.
+Die Dateien in `deploy/d5x/sim/` und `printer_sim.cfg` gehören nie auf den Drucker-PC.
+
+## Slicer auf den echten Drucker umstellen
+In den Druckereinstellungen bei "Hostname/IP" statt `127.0.0.1:7125` die IP des Mini-PC eintragen. Sonst nichts:
+Der Gerät-Tab zeigt dann dessen DTC (5X) Oberfläche, gedruckt wird wie bisher mit "Drucken/Senden".
+Kameras am echten Drucker noch in `moonraker.conf` eintragen (Namen `K1 ...`, `K2 ...`, `K3 ...`).
+
+## Offen vor dem echten Druck (beim Simulieren aufgefallen)
+- [ ] Wischstation und Werkzeugdocks am Gerät einlernen (`d5x_prime_*`, `d5x_wipe_*`, `d5x_dock_*`).
+      Ohne eingelernte Station bricht `D5X_PRIME_STATION` absichtlich ab. Die Simulation nutzt die CAD-V15-Werte.
+- [ ] LED-Pins eintragen (`FILL_LIGHT_...`).
+- [ ] Bettmessung (`d5x_mesh.cfg`) erst mit INDX-Taster einschalten, ungetestet.
+
+## Simulation am Windows-PC
+Der Slicer startet sie selbst, sobald er geöffnet wird (Datei `C:\dev\d5x-twin	ools\klipper_modus`).
+Das erste Starten dauert 1 bis 2 Minuten. Zurück zum alten Phantom-Drucker: diese Datei löschen, VM ausschalten.
+Im Browser: http://127.0.0.1:7125 (DTC (5X), Kameras aus dem Zwilling), Mainsail: http://127.0.0.1:8110, 3D-Zwilling: http://127.0.0.1:8766/
+Hängt ein Druck beim Aufheizen mit eingefrorener Temperatur (die VM hat gestockt), in der VM:
+`sudo systemctl restart sim-mcu-kraken sim-mcu-octopus klipper`

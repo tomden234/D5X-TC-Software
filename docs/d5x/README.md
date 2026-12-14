@@ -1,8 +1,8 @@
-# D5X-TC in Kalico (Fork "D5X-Klipper", Arbeitspaket AP9)
+# DTC in Kalico (Fork "D5X-Klipper", Arbeitspaket AP9)
 
 Stand 2026-12-02, Basis Kalico `main` @ `122c70c8c04bed1c97f316b76650bdfdc192b7ab`.
 
-Dieser Fork ergänzt Kalico um die Kinematik des D5X-TC (Hexapod-Delta mit 6 Wagen,
+Dieser Fork ergänzt Kalico um die Kinematik des DTC (Hexapod-Delta mit 6 Wagen,
 3-PRS-Kippbett) und den G-Code-Dialekt I3 v0.1. Der Drucker existiert noch nicht;
 alles ist gegen den Digital Twin (`d5x_twin`) und im Kalico-Host-Simulator
 (Batch-Modus) getestet.

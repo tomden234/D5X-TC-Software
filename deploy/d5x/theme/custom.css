@@ -1,0 +1,11 @@
+/* DTC look for Mainsail, same colours as the DTC Slicer */
+:root { --dtc-bg:#141718; --dtc-panel:#1d2122; --dtc-panel2:#242a2b; --dtc-line:#2f3637; --dtc-text:#e2e7e6; --dtc-accent:#0a7a80; }
+.v-application, .v-application .v-main { background: var(--dtc-bg) !important; color: var(--dtc-text) !important; font-family: 'Segoe UI', Roboto, system-ui, sans-serif !important; }
+.v-app-bar.v-toolbar { background: var(--dtc-panel) !important; border-bottom: 2px solid var(--dtc-accent) !important; box-shadow: none !important; }
+.v-navigation-drawer { background: var(--dtc-panel) !important; border-right: 1px solid var(--dtc-line) !important; }
+.v-application .v-card, .v-application .v-expansion-panel, .v-menu__content .v-list, .v-dialog .v-card { background-color: var(--dtc-panel) !important; color: var(--dtc-text) !important; }
+.v-application .panel { border: 1px solid var(--dtc-line) !important; border-radius: 10px !important; overflow: hidden; box-shadow: none !important; }
+.v-application .panel > .v-toolbar, .v-application .panel .panel-toolbar { background: var(--dtc-panel2) !important; }
+.v-application .v-data-table, .v-application .v-sheet.v-list, .v-application .v-tabs-bar, .v-application .v-tabs-items { background: transparent !important; }
+.v-application .v-btn:not(.v-btn--icon):not(.v-btn--text) { border-radius: 7px !important; }
+.v-application .v-divider { border-color: var(--dtc-line) !important; }

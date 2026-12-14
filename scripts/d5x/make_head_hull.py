@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# D5X-TC: head hull points for the firmware collision check (from the CAD)
+# DTC: head hull points for the firmware collision check (from the CAD)
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Reads the converted CAD head body of the digital twin
@@ -47,7 +47,7 @@ def main():
     # round outwards (away from the tip axis / downwards) to stay strict
     hv = np.round(hv, 3)
     data = {
-        "description": "D5X-TC head hull points (convex hull vertices of the"
+        "description": "DTC head hull points (convex hull vertices of the"
                        " CAD head body), head frame, relative to the reference"
                        " nozzle tip T%d, mm" % int(ref.get("tool", 3)),
         "source": "d5x_twin geometry cache (bodies/head.npz), CAD %s,"

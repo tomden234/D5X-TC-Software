@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# D5X-TC: run I3 G-code through the Kalico host simulator (batch mode) and
+# DTC: run I3 G-code through the Kalico host simulator (batch mode) and
 # reconstruct the stepper positions from the generated MCU step commands
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Linux only (klippy). Usage, from the repository root:

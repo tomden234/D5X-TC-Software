@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DTC (5X)</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="dtc.css">
+</head>
+<body>
+<header>
+  <button id="burger" class="icon" aria-label="Menü">☰</button>
+  <img src="logo.svg" alt="" class="logo"><b>DTC (5X)</b>
+  <span id="state" class="pill">…</span>
+  <span class="grow"></span>
+  <label class="btn" id="uploadbtn"><span data-t>Hochladen</span><input type="file" id="upload" accept=".gcode,.g,.3mf" hidden></label>
+  <button class="btn danger" id="estop" data-t>Notaus</button>
+</header>
+<div id="alert" hidden><b id="alerttext"></b><button id="restart">Drucker neu starten</button></div>
+<div id="body">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div id="modal" hidden></div>
+<div id="viewer" hidden></div>
+<div id="toast"></div>
+<script src="dtc.js"></script>
+<script src="setup.js"></script>
+<script src="watch.js"></script>
+</body>
+</html>
