@@ -232,10 +232,10 @@ private:
         return -1;
     }
 
-    // Nozzle sizes Tom has: 0.25, 0.4, 0.6, 1.0. Written to the edited printer preset like a change in the printer tab.
+    // Nozzle sizes Tom has: 0.25, 0.4, 0.5, 0.6, 1.0. Written to the edited printer preset like a change in the printer tab.
     void nozzle_menu(int idx)
     {
-        static const double SIZES[] = {0.25, 0.4, 0.6, 1.0};
+        static const double SIZES[] = {0.25, 0.4, 0.5, 0.6, 1.0};
         wxMenu menu;
         for (double d : SIZES) {
             const int id = wxWindow::NewControlId();
@@ -365,8 +365,25 @@ public:
                     dtc = pr.name;
                 continue;
             }
-            if (pr.name.find("Bambu") != std::string::npos || pr.name.find("BBL") != std::string::npos || pr.name == m_current)
-                m_names.push_back(pr.name);
+            if (pr.name.find("Bambu") != std::string::npos || pr.name.find("BBL") != std::string::npos || pr.name == m_current) {
+                // one entry per printer model: "Bambu Lab X2D 0.4 nozzle" and "... 0.6 nozzle" are the same printer
+                std::string model = pr.name;
+                if (const size_t k = model.find(" nozzle"); k != std::string::npos && k >= 4)
+                    model = model.substr(0, k - 4);
+                bool seen = false;
+                for (std::string &n : m_names) {
+                    std::string nm = n;
+                    if (const size_t k = nm.find(" nozzle"); k != std::string::npos && k >= 4)
+                        nm = nm.substr(0, k - 4);
+                    if (nm == model) {
+                        seen = true;
+                        if (pr.name == m_current)
+                            n = pr.name;
+                    }
+                }
+                if (!seen)
+                    m_names.push_back(pr.name);
+            }
         }
         if (m_current.find("DTC") != std::string::npos || m_current.find("D5X") != std::string::npos)
             dtc = m_current;
@@ -410,7 +427,15 @@ private:
         return add_button().Contains(p) ? -1 : -100;
     }
 
-    wxString label(const std::string &n) const { return n == m_dtc ? wxString("DTC (5X)") : wxString::FromUTF8(n); }
+    wxString label(const std::string &n) const
+    {
+        if (n == m_dtc)
+            return "DTC (5X)";
+        std::string m = n;
+        if (const size_t k = m.find(" nozzle"); k != std::string::npos && k >= 4)
+            m = m.substr(0, k - 4);
+        return wxString::FromUTF8(m);
+    }
 
     void paint()
     {
