@@ -22,6 +22,7 @@
 
 #include <wx/dcclient.h>
 #include <wx/button.h>
+#include <wx/dcbuffer.h>
 #include <wx/menu.h>
 #include <wx/timer.h>
 #include <wx/msgdlg.h>
@@ -157,6 +158,67 @@ void bind_scale_keys(wxWindow *frame)
     });
 }
 
+// Row of the tool heads T0..Tn of the selected printer: a disc in the colour of the filament, the nozzle size below.
+class ToolRow : public wxPanel
+{
+public:
+    explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
+    {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        SetMinSize(FromDIP(wxSize(60, 44)));
+        Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
+        Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
+        m_timer.Start(1000);
+        poll();
+    }
+
+private:
+    wxTimer                m_timer;
+    std::vector<wxColour>  m_cols;
+    std::vector<double>    m_noz;
+
+    void poll()
+    {
+        std::vector<wxColour> cols;
+        std::vector<double>   noz;
+        if (GUI::wxGetApp().preset_bundle) {
+            const auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+            if (const auto *d = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter"))
+                noz = d->values;
+            if (GUI::wxGetApp().plater())
+                for (const std::string &c : GUI::wxGetApp().plater()->get_extruder_colors_from_plater_config())
+                    cols.push_back(c.size() >= 7 && c[0] == '#' ? wxColour(c) : wxColour(160, 160, 160));
+        }
+        if (cols != m_cols || noz != m_noz) {
+            m_cols = cols;
+            m_noz  = noz;
+            Refresh();
+        }
+    }
+
+    void paint()
+    {
+        wxAutoBufferedPaintDC dc(this);
+        dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour(APP_BACKGROUND))));
+        dc.Clear();
+        const size_t n = m_noz.size();
+        if (n == 0)
+            return;
+        const int    w = GetClientSize().x, cell = std::max(1, w / int(n)), r = std::min(FromDIP(11), cell / 2 - 2);
+        dc.SetFont(GetFont().Smaller());
+        dc.SetTextForeground(GUI::wxGetApp().dark_mode() ? wxColour(190, 200, 200) : wxColour(90, 100, 100));
+        for (size_t i = 0; i < n; ++i) {
+            const int cx = int(i) * cell + cell / 2, cy = FromDIP(14);
+            dc.SetPen(wxPen(wxColour(90, 100, 100), 1));
+            dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(160, 160, 160)));
+            dc.DrawCircle(cx, cy, r);
+            const wxString t = wxString::Format("T%d", int(i));
+            const wxSize   ts = dc.GetTextExtent(t);
+            dc.DrawText(t, cx - ts.x / 2, cy + r + 2);
+        }
+    }
+};
+
 // One entry per visible printer preset; picking one selects it (the printer lives here, there is no Printer tab).
 void popup_printer_menu(wxWindow *anchor)
 {
@@ -166,6 +228,10 @@ void popup_printer_menu(wxWindow *anchor)
     for (const Slic3r::Preset &pr : printers()) {
         if (pr.is_default || !pr.is_visible)
             continue;
+        // only printers: DTC and Bambu Lab (the ACE 2 Pro is a filament box, not a printer)
+        if (pr.name.find("DTC") == std::string::npos && pr.name.find("D5X") == std::string::npos && pr.name.find("Bambu") == std::string::npos &&
+            pr.name.find("BBL") == std::string::npos && pr.name != GUI::wxGetApp().preset_bundle->printers.get_selected_preset_name())
+            continue;
         const int id = wxWindow::NewControlId();
         menu.AppendCheckItem(id, wxString::FromUTF8(pr.name))->Check(pr.name == current);
         const std::string name = pr.name;
@@ -173,6 +239,42 @@ void popup_printer_menu(wxWindow *anchor)
             anchor->CallAfter([name] {
                 if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER))
                     tab->select_preset(name);
+            });
+        }, id);
+    }
+    anchor->PopupMenu(&menu);
+}
+
+// Plate type (bed surface) of the project: the label of the current one and a popup to change it.
+wxString plate_label()
+{
+    const Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
+    const int bt = int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type"));
+    const Slic3r::ConfigOptionDef *def = Slic3r::print_config_def.get("curr_bed_type");
+    if (def && bt >= 1 && bt <= int(def->enum_labels.size()))
+        return _L(def->enum_labels[size_t(bt - 1)]);
+    return _L("Plate");
+}
+
+void popup_plate_menu(wxWindow *anchor)
+{
+    const Slic3r::ConfigOptionDef *def = Slic3r::print_config_def.get("curr_bed_type");
+    if (def == nullptr)
+        return;
+    wxMenu menu;
+    const int current = int(GUI::wxGetApp().preset_bundle->project_config.opt_enum<Slic3r::BedType>("curr_bed_type"));
+    for (size_t i = 0; i < def->enum_labels.size(); ++i) {
+        const int id = wxWindow::NewControlId();
+        menu.AppendCheckItem(id, _L(def->enum_labels[i]))->Check(int(i) + 1 == current);
+        const int type = int(i) + 1;
+        menu.Bind(wxEVT_MENU, [type, anchor](wxCommandEvent &) {
+            anchor->CallAfter([type] {
+                Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
+                if (int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type")) == type)
+                    return;
+                cfg.set_key_value("curr_bed_type", new Slic3r::ConfigOptionEnum<Slic3r::BedType>(Slic3r::BedType(type)));
+                GUI::wxGetApp().plater()->update_project_dirty_from_presets();
+                GUI::wxGetApp().plater()->on_config_change(GUI::wxGetApp().preset_bundle->full_config());
             });
         }, id);
     }
@@ -665,23 +767,36 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     gear->SetToolTip(_L("Preferences"));
     gear->SetMinSize(holder->FromDIP(wxSize(32, 32)));
     gear->Bind(wxEVT_BUTTON, [gear](wxCommandEvent &) { popup_main_menu(gear); });
-    // printer card: name of the selected printer, a click lists the printers (like the printer card of Bambu Studio)
+    // printer card and plate card (like the printer section of Bambu Studio): a click lists the printers / the plate types
+    const wxString arrow = wxString::FromUTF8("  \xE2\x96\xBE");
     auto *printer = new wxButton(holder, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
-    GUI::wxGetApp().UpdateDarkUI(printer);
-    printer->SetMinSize(holder->FromDIP(wxSize(60, 32)));
+    auto *plate   = new wxButton(holder, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
+    for (wxButton *b : {printer, plate}) {
+        GUI::wxGetApp().UpdateDarkUI(b);
+        b->SetMinSize(holder->FromDIP(wxSize(60, 32)));
+    }
     printer->SetToolTip(_L("Printer"));
-    auto refresh = [printer] {
-        const wxString name = wxString::FromUTF8(GUI::wxGetApp().preset_bundle->printers.get_selected_preset_name());
-        if (printer->GetLabel() != name + wxString::FromUTF8("  \xE2\x96\xBE"))
-            printer->SetLabel(name + wxString::FromUTF8("  \xE2\x96\xBE"));
+    plate->SetToolTip(_L("Plate"));
+    auto refresh = [printer, plate, arrow] {
+        const wxString name = wxString::FromUTF8(GUI::wxGetApp().preset_bundle->printers.get_selected_preset_name()) + arrow;
+        if (printer->GetLabel() != name)
+            printer->SetLabel(name);
+        const wxString pl = plate_label() + arrow;
+        if (plate->GetLabel() != pl)
+            plate->SetLabel(pl);
     };
     refresh();
     printer->Bind(wxEVT_BUTTON, [printer](wxCommandEvent &) { popup_printer_menu(printer); });
+    plate->Bind(wxEVT_BUTTON, [plate](wxCommandEvent &) { popup_plate_menu(plate); });
     auto *printer_timer = new wxTimer(printer);
     printer->Bind(wxEVT_TIMER, [refresh](wxTimerEvent &) { refresh(); });
     printer_timer->Start(1000);
     printer->Bind(wxEVT_DESTROY, [printer_timer](wxWindowDestroyEvent &e) { printer_timer->Stop(); delete printer_timer; e.Skip(); });
-    sizer->Add(printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, holder->FromDIP(EDGE + INSET));
+    auto *cards = new wxBoxSizer(wxHORIZONTAL);
+    cards->Add(printer, 3, wxEXPAND);
+    cards->Add(plate, 2, wxEXPAND | wxLEFT, holder->FromDIP(6));
+    sizer->Add(cards, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, holder->FromDIP(EDGE + INSET));
+    sizer->Add(new ToolRow(holder), 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, holder->FromDIP(EDGE + INSET));
     auto *row = new wxBoxSizer(wxHORIZONTAL);
     row->Add(tabs, 1, wxEXPAND);
     row->Add(gear, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, holder->FromDIP(6));
