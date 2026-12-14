@@ -10,6 +10,9 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Tab.hpp"
 #include "slic3r/GUI/ConfigWizardTypes.hpp"
+#include "slic3r/GUI/GLCanvas3D.hpp"
+#include "slic3r/GUI/GUI_ObjectList.hpp"
+#include "slic3r/GUI/Selection.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/ParamsPanel.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -24,6 +27,7 @@
 #include <wx/dcclient.h>
 #include <wx/button.h>
 #include <wx/popupwin.h>
+#include <wx/glcanvas.h>
 #include <cmath>
 #include <sstream>
 #include <wx/dcbuffer.h>
@@ -175,10 +179,31 @@ public:
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
         Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
-            const int idx = index_at(e.GetPosition());
+            m_down = index_at(e.GetPosition());
+            m_down_pos = e.GetPosition();
+            m_dragging = false;
+            if (m_down >= 0)
+                CaptureMouse();
+        });
+        Bind(wxEVT_MOTION, [this](wxMouseEvent &e) {
+            if (m_down >= 0 && e.LeftIsDown() && (std::abs(e.GetX() - m_down_pos.x) + std::abs(e.GetY() - m_down_pos.y)) > FromDIP(8)) {
+                m_dragging = true;
+                SetCursor(wxCursor(wxCURSOR_HAND));
+            }
+        });
+        Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent &) { m_down = -1; m_dragging = false; });
+        Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &e) {
+            if (HasCapture())
+                ReleaseMouse();
+            SetCursor(wxNullCursor);
+            const int idx = m_down;
+            m_down = -1;
             if (idx < 0)
                 return;
-            if (m_sel == idx)
+            if (m_dragging) {
+                m_dragging = false;
+                drop_on_object(idx, ClientToScreen(e.GetPosition()));
+            } else if (m_sel == idx)
                 nozzle_menu(idx); // second click on the open card: choose its nozzle
             else {
                 m_sel = idx;
@@ -193,7 +218,9 @@ private:
     wxTimer                m_timer;
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
-    int                    m_sel = -1;
+    int                    m_sel = -1, m_down = -1;
+    wxPoint                m_down_pos;
+    bool                   m_dragging = false;
 
     void poll()
     {
@@ -230,6 +257,44 @@ private:
             if (card_rect(i).Contains(p))
                 return int(i);
         return -1;
+    }
+
+    // Dropping tool Tn on a part gives the whole part that filament (Tom's pick A). The part under the cursor is found
+    // by sending the 3D canvas a mouse move and a click at the drop point, then setting the extruder of the selection.
+    void drop_on_object(int tool, const wxPoint &screen)
+    {
+        GUI::Plater *plater = GUI::wxGetApp().plater();
+        if (plater == nullptr || plater->canvas3D() == nullptr)
+            return;
+        wxWindow *cv = plater->canvas3D()->get_wxglcanvas();
+        const wxPoint p = cv->ScreenToClient(screen);
+        if (!wxRect(cv->GetClientSize()).Contains(p))
+            return;
+        auto send = [cv, p](wxEventType type) {
+            wxMouseEvent ev(type);
+            ev.SetPosition(p);
+            ev.SetEventObject(cv);
+            if (type == wxEVT_LEFT_DOWN) ev.SetLeftDown(true);
+            cv->GetEventHandler()->ProcessEvent(ev);
+        };
+        send(wxEVT_MOTION);
+        cv->Refresh();
+        wxTheApp->CallAfter([=] {
+            wxTimer *t = new wxTimer();
+            t->Bind(wxEVT_TIMER, [=](wxTimerEvent &) {
+                send(wxEVT_LEFT_DOWN);
+                send(wxEVT_LEFT_UP);
+                wxTimer *t2 = new wxTimer();
+                t2->Bind(wxEVT_TIMER, [=](wxTimerEvent &) {
+                    if (!GUI::wxGetApp().plater()->canvas3D()->get_selection().is_empty())
+                        GUI::wxGetApp().obj_list()->set_extruder_for_selected_items(tool + 1);
+                    delete t2;
+                });
+                t2->StartOnce(150);
+                delete t;
+            });
+            t->StartOnce(200);
+        });
     }
 
     // Nozzle sizes Tom has: 0.25, 0.4, 0.5, 0.6, 1.0. Written to the edited printer preset like a change in the printer tab.
