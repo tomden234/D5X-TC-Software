@@ -1,4 +1,4 @@
-// D5XSlicer (DTC) - size of the user interface (90 / 100 / 115 / 130 %), applied at start-up.
+// D5XSlicer (DTC) - size of the user interface (80 / 90 / 100 / 115 / 130 %), applied at start-up.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // Orca derives its layout from the em unit of the window (GUI_Utils.hpp, update_em_unit) and its text
@@ -13,11 +13,13 @@
 namespace Slic3r { namespace D5X {
 
 inline constexpr const char *UI_SCALE_KEY = "d5x_ui_scale";
-inline constexpr int         UI_SCALES[]  = {90, 100, 115, 130};
+inline constexpr int         UI_SCALES[]  = {80, 90, 100, 115, 130};
 
 // Percent for a stored setting; anything unknown is 100.
 inline int ui_scale_percent_from(const std::string &stored)
 {
+    if (stored.empty())
+        return 90; // compact like Bambu Studio by default (Tom 2026-12-14); a stored choice always wins
     const int value = std::atoi(stored.c_str());
     for (const int s : UI_SCALES)
         if (s == value)

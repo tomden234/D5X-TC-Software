@@ -194,7 +194,7 @@ static void d5x_trim_tabs(Notebook *book)
 {
     if (book == nullptr)
         return;
-    for (const char *id : {"monitor_web", "monitor", "multi_device", "project", "calibration", "home"}) {
+    for (const char *id : {"monitor_web", "monitor", "multi_device", "project", "home"}) {
         const int i = book->FindPageByName(id);
         if (i == wxNOT_FOUND)
             continue;
@@ -1737,7 +1737,7 @@ void MainFrame::init_tabpanel() {
     // then never builds its panel.
     m_calibration_page = new LazyPage<CalibrationPanel>(m_tabpanel, TAB_ID_CALIBRATION, 30);
     m_lazy_pages.push_back(m_calibration_page);
-    m_tabpanel->AddPage(TAB_ID_CALIBRATION, m_calibration_page, _L("Calibration"), "tab_calibration_active");
+    m_tabpanel->AddPage(TAB_ID_CALIBRATION, m_calibration_page, _L("Calibrate"), "tab_calibration_active");
 #ifdef D5X_ENABLE
     d5x_trim_tabs(m_tabpanel);
 #endif
@@ -2394,8 +2394,10 @@ std::vector<MainFrame::PrintSelectType> MainFrame::available_print_actions() con
         actions.push_back(eSendToPrinter);
         actions.push_back(eSendToPrinterAll);
     }
+    #ifndef D5X_ENABLE // D5X: no multi-device
     if (enable_multi_machine)
         actions.push_back(ePrintMultiMachine);
+#endif
     actions.push_back(eExportSlicedFile);
     actions.push_back(eExportAllSlicedFile);
     actions.push_back(eExportGcode);
