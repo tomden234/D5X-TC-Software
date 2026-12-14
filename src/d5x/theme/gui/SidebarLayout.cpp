@@ -158,16 +158,28 @@ void bind_scale_keys(wxWindow *frame)
     });
 }
 
-// Row of the tool heads T0..Tn of the selected printer: a disc in the colour of the filament, the nozzle size below.
+// Row of the tool heads T0..Tn of the selected printer as small cards (name, nozzle, filament colour). A click folds out
+// the main nozzle and the add-on (filament box) below the row, folded in again by a second click (Tom 2026-12-14).
 class ToolRow : public wxPanel
 {
 public:
     explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetMinSize(FromDIP(wxSize(60, 44)));
+        apply_height();
+        SetToolTip(_L("Tool heads"));
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
+        Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) {
+            m_open = !m_open;
+            apply_height();
+            if (wxWindow *p = GetParent()) {
+                p->InvalidateBestSize();
+                p->SetMinSize(wxDefaultSize);
+                wxGetTopLevelParent(this)->Layout();
+            }
+            Refresh();
+        });
         m_timer.Start(1000);
         poll();
     }
@@ -176,6 +188,9 @@ private:
     wxTimer                m_timer;
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
+    bool                   m_open = false;
+
+    void apply_height() { SetMinSize(FromDIP(wxSize(60, m_open ? 84 : 48))); }
 
     void poll()
     {
@@ -204,17 +219,36 @@ private:
         const size_t n = m_noz.size();
         if (n == 0)
             return;
-        const int    w = GetClientSize().x, cell = std::max(1, w / int(n)), r = std::min(FromDIP(11), cell / 2 - 2);
-        dc.SetFont(GetFont().Smaller());
-        dc.SetTextForeground(GUI::wxGetApp().dark_mode() ? wxColour(190, 200, 200) : wxColour(90, 100, 100));
+        const bool   dark = GUI::wxGetApp().dark_mode();
+        const int    gap = FromDIP(3), w = GetClientSize().x, cw = std::max(1, (w - gap * int(n - 1)) / int(n)), ch = FromDIP(40);
+        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112);
         for (size_t i = 0; i < n; ++i) {
-            const int cx = int(i) * cell + cell / 2, cy = FromDIP(14);
+            const wxRect c(int(i) * (cw + gap), 0, cw, ch);
             dc.SetPen(wxPen(wxColour(90, 100, 100), 1));
+            dc.SetBrush(wxBrush(dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252)));
+            dc.DrawRoundedRectangle(c, FromDIP(5));
+            dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(160, 160, 160)));
-            dc.DrawCircle(cx, cy, r);
+            dc.DrawRoundedRectangle(wxRect(c.x + 3, c.y + 3, c.width - 6, FromDIP(5)), FromDIP(2));
+            dc.SetFont(GetFont().Smaller().Bold());
+            dc.SetTextForeground(fg);
             const wxString t = wxString::Format("T%d", int(i));
-            const wxSize   ts = dc.GetTextExtent(t);
-            dc.DrawText(t, cx - ts.x / 2, cy + r + 2);
+            dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + FromDIP(10));
+            dc.SetFont(GetFont().Smaller());
+            dc.SetTextForeground(sub);
+            const wxString nz = wxString::Format("%.2g", m_noz[i]);
+            dc.DrawText(nz, c.x + (c.width - dc.GetTextExtent(nz).x) / 2, c.y + FromDIP(24));
+        }
+        if (m_open) {
+            dc.SetFont(GetFont().Smaller());
+            dc.SetTextForeground(fg);
+            wxString noz;
+            for (size_t i = 0; i < n; ++i)
+                if (i == 0 || m_noz[i] != m_noz[i - 1])
+                    noz += (noz.empty() ? "" : " / ") + wxString::Format("%.2g", m_noz[i]);
+            dc.DrawText(_L("Main nozzle") + ": " + wxString::FromUTF8("\xC3\x98") + " " + noz + " mm", FromDIP(4), ch + FromDIP(6));
+            dc.SetTextForeground(sub);
+            dc.DrawText(_L("Add-on") + ": " + _L("none connected"), FromDIP(4), ch + FromDIP(22));
         }
     }
 };
@@ -251,8 +285,14 @@ wxString plate_label()
     const Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
     const int bt = int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type"));
     const Slic3r::ConfigOptionDef *def = Slic3r::print_config_def.get("curr_bed_type");
-    if (def && bt >= 1 && bt <= int(def->enum_labels.size()))
-        return _L(def->enum_labels[size_t(bt - 1)]);
+    if (def && bt >= 1 && bt <= int(def->enum_labels.size())) {
+        // short form for the card (Tom's pick: "PEI glatt" style): drop "plate", shorten the long words
+        wxString l = _L(def->enum_labels[size_t(bt - 1)]);
+        for (const auto &r : {std::pair<const char *, const char *>{"Hochtemperatur", "HT"}, {"High Temp", "HT"}, {"Platte", ""}, {"Plate", ""}, {"Glatte", "glatt"}, {"Smooth", "glatt"}, {"Textur", "Tex."}, {"Textured", "Tex."}})
+            l.Replace(r.first, r.second);
+        l.Trim().Trim(false);
+        return l.empty() ? _L("Plate") : l;
+    }
     return _L("Plate");
 }
 
