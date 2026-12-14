@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - machine description (interface I1): loading, validation, derived arrays.
+# DTC digital twin - machine description (interface I1): loading, validation, derived arrays.
 from __future__ import annotations
 
 import copy

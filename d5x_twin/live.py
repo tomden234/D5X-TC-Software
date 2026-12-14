@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - live connection to the printer via Moonraker (read-only + checked dry run) (DT2).
+# DTC digital twin - live connection to the printer via Moonraker (read-only + checked dry run) (DT2).
 """Live connection.
 
 Reading (always allowed): Moonraker HTTP `/printer/objects/query` and the websocket subscription
@@ -221,6 +221,10 @@ class LiveTwin:
     def machine_state(self, status: dict):
         """(MachineState, info) from the joint positions if reported, else from the commanded position."""
         cmd = self.commanded(status)
+        # real Klipper: toolhead.position is the end of the queued moves; follow the head where it is now
+        now = (status.get("motion_report") or {}).get("live_position")
+        if now:
+            cmd["point_bed"] = [float(v) for v in now[:3]]
         dk = status.get("d5x_kinematics")
         axis = np.asarray((dk or {}).get("tool_axis", (0.0, 0.0, 1.0)), float)
         tool = int((dk or {}).get("tool", 3))

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - builds the machine description (interface I1) for CAD revision v12.
+# DTC digital twin - builds the machine description (interface I1) for CAD revision v12.
 """Single place where the CAD values of revision v12 (Stand 01.12.2026) enter the twin.
 
 Every value carries its source. Sources (CAD generator code, delivered as
@@ -129,7 +129,7 @@ def build_machine_dict() -> dict:
     return {
         "$schema": "./schema.json",
         "schema_version": "1.1.0",
-        "machine": "D5X-TC",
+        "machine": "DTC",
         "cad_revision": "v12, Stand 01.12.2026 (Detail-CAD_komplett_Stand_0112)",
         "units": {"length": "mm", "angle": "deg", "mass": "kg", "time": "s"},
         "frame": {

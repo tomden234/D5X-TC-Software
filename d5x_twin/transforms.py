@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - rotation helpers and angle conventions.
+# DTC digital twin - rotation helpers and angle conventions.
 """Rotation helpers.
 
 Conventions (see d5x_machine.json, section "frame"):

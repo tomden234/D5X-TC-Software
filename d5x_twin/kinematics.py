@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - kinematics: linear hexapod delta (head) and 3-PRS bed, RTCP transforms.
-"""Kinematics of the D5X-TC.
+# DTC digital twin - kinematics: linear hexapod delta (head) and 3-PRS bed, RTCP transforms.
+"""Kinematics of the DTC.
 
 Head: 6 carriages (2 per tower) move vertically; each drives one arm of fixed length L to a joint
 on the effector plate. The effector has 6 DOF (position + tilt + yaw), so the head itself tilts.

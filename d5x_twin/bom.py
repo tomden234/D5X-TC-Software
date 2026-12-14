@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - bill of materials: motor data -> tilt axis speed, accuracy, payload; ideas.
+# DTC digital twin - bill of materials: motor data -> tilt axis speed, accuracy, payload; ideas.
 """Reads the BOM (D5X-TC_v12_Bauteilliste.xlsx, sheet 'Stueckliste CAD') and derives drive figures.
 
 Models (all estimates, documented in ERGEBNIS.md):

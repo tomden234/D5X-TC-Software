@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - local Moonraker test server (mock printer) for the live connection (DT2).
+# DTC digital twin - local Moonraker test server (mock printer) for the live connection (DT2).
 """Moonraker mock.
 
 A small stand-in for Moonraker + Klipper so that the live connection can be tested without a printer.
@@ -328,7 +328,7 @@ def _parse_query(params) -> dict:
 
 def create_app(kin, printer: MockPrinter | None = None, interval: float = 0.05):
     pr = printer or MockPrinter(kin)
-    app = FastAPI(title="Moonraker mock (D5X-TC twin)")
+    app = FastAPI(title="Moonraker mock (DTC twin)")
     app.state.printer = pr
 
     def server_info():

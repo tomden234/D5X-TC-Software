@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# D5X-TC digital twin - reproducible conversion of the CAD (STEP) into meshes per moving body.
+# DTC digital twin - reproducible conversion of the CAD (STEP) into meshes per moving body.
 """STEP -> meshes, grouped by kinematic body.
 
 Every leaf part of the STEP assemblies is tessellated (OpenCascade via cadquery-ocp), assigned to a
@@ -112,25 +112,36 @@ def _split_arm(mesh, A, B):
 
 
 V18_PARTS_CSV = "DTC-5X_v18_Teileliste_Werkstoffe.csv"
-# CAD v18 comes as one STEP per assembly group (same world frame). Left out for the twin: the six screw groups
+# CAD v18 and newer (v20, 11.12.2026) come as one STEP per assembly group (same world frame), parts list
+# Listen/DTC-5X_<version>_Teileliste_Werkstoffe.csv. Left out for the twin: the six screw groups
 # (1330 screws, nuts, slot nuts; viewmesh drops them anyway and they add nothing to the collision bodies).
+GROUP_CAD_VERSIONS = ("v20", "v18")          # newest first
 V18_SKIP_FILES = re.compile(r"_Schrauben_\d")
 # groups with dense maker models (INDX docks and parked tools, filament spools): tessellated coarser
 V18_COARSE = {"Docks", "Filament", "ACE", "Verbinder"}
 
 
-def find_v18(step_dir: str | Path):
-    """(list of STEP or STEP.xz per group, parts list) if `step_dir` is (or holds) a CAD v18 export, else None."""
+def find_v18(step_dir: str | Path, version: str | None = None):
+    """(list of STEP or STEP.xz per group, parts list) if `step_dir` is (or holds) a CAD export per group
+    (v20 or v18, or only `version`), else None."""
+    hit = find_group_cad(step_dir, version)
+    return hit[1:] if hit else None
+
+
+def find_group_cad(step_dir: str | Path, version: str | None = None):
+    """(version, files, parts list) of the newest CAD export per group at `step_dir`, else None."""
     d = Path(step_dir)
-    for root in (d, d.parent, d.parent.parent):
-        grp = root / "STEP" / "je_Baugruppe" if (root / "STEP").exists() else root / "je_Baugruppe"
-        if not grp.exists() and root.name == "je_Baugruppe":
-            grp = root
-        csv_path = next((p for p in (root / "Listen" / V18_PARTS_CSV, root.parent / "Listen" / V18_PARTS_CSV) if p.exists()), None)
-        if grp.exists() and csv_path:
-            files = sorted(p for p in grp.iterdir() if p.name.endswith((".step", ".step.xz")) and "_v18_" in p.name)
-            if files:
-                return files, csv_path
+    for v in ((version,) if version else GROUP_CAD_VERSIONS):
+        csv_name = f"DTC-5X_{v}_Teileliste_Werkstoffe.csv"
+        for root in (d, d.parent, d.parent.parent):
+            grp = root / "STEP" / "je_Baugruppe" if (root / "STEP").exists() else root / "je_Baugruppe"
+            if not grp.exists() and root.name == "je_Baugruppe":
+                grp = root
+            csv_path = next((p for p in (root / "Listen" / csv_name, root.parent / "Listen" / csv_name) if p.exists()), None)
+            if grp.exists() and csv_path:
+                files = sorted(p for p in grp.iterdir() if p.name.endswith((".step", ".step.xz")) and f"_{v}_" in p.name)
+                if files:
+                    return v, files, csv_path
     return None
 
 
@@ -158,18 +169,19 @@ def _v18_parts(files, tmp: Path, log=print):
         yield from parts
 
 
-def convert_v18(step_dir: str | Path, cache: str | Path | None = None, lin: float = 0.5, machine=None, log=print) -> dict:
-    """CAD v18 (STEP per group): same bodies, parts list and report as convert_v15, coarser tessellation."""
+def convert_v18(step_dir: str | Path, cache: str | Path | None = None, lin: float = 0.5, machine=None, log=print,
+                version: str | None = None) -> dict:
+    """CAD v18/v20 (STEP per group): same bodies, parts list and report as convert_v15, coarser tessellation."""
     import tempfile
 
-    found = find_v18(step_dir)
+    found = find_group_cad(step_dir, version)
     if not found:
-        raise FileNotFoundError(f"CAD v18 (STEP/je_Baugruppe and Listen/{V18_PARTS_CSV}) not found at {step_dir}")
-    files, csv_path = found
-    cache = Path(cache) if cache else default_cache_dir("v18")
-    with tempfile.TemporaryDirectory(prefix="d5x_v18_") as tmp:
+        raise FileNotFoundError(f"CAD {version or '/'.join(GROUP_CAD_VERSIONS)} (STEP/je_Baugruppe and Listen/DTC-5X_*_Teileliste_Werkstoffe.csv) not found at {step_dir}")
+    cad, files, csv_path = found
+    cache = Path(cache) if cache else default_cache_dir(cad)
+    with tempfile.TemporaryDirectory(prefix=f"d5x_{cad}_") as tmp:
         return convert_v15(step_dir, cache, lin=lin, machine=machine, log=log,
-                           _source=("v18", files, csv_path, _v18_parts(files, Path(tmp), log)))
+                           _source=(cad, files, csv_path, _v18_parts(files, Path(tmp), log)))
 
 
 def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: float = 0.4, machine=None, log=print,
@@ -241,7 +253,7 @@ def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: floa
         grp, mass = table.get(key, (group.split("/")[-1], 0.0))
         body = classify_v15(grp, key)
         small = grp == "Schrauben" or bool(re.search(r"Schraube_|Mutter|Nutenstein", key))
-        if cad == "v18" and grp in V18_COARSE and not small:      # dense maker models far from the print: coarse
+        if cad in GROUP_CAD_VERSIONS and grp in V18_COARSE and not small:      # dense maker models far from the print: coarse
             v, f = tessellate(shp, 1.2, 0.7)
         else:
             v, f = tessellate(shp, 1.5 if small else lin, 0.9 if small else 0.35)
@@ -311,14 +323,14 @@ def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: floa
     return report
 
 
-CAD_VERSIONS = ("v18", "v15")          # newest first: the twin uses the newest converted CAD
+CAD_VERSIONS = ("v20", "v18", "v15")          # newest first: the twin uses the newest converted CAD
 
 
 def default_cache_dir(version: str | None = None) -> Path:
     """D5X_TWIN_CACHE, else the folder d5x-twin-cache beside the repository if it holds a converted CAD,
     else %LOCALAPPDATA%. A packaged (MSIX) app redirects its writes there into a private folder, so a cache
     converted from such an app is invisible to the service that Windows or the slicer starts.
-    Without `version`: geometry/v18 if converted there, else geometry/v15 (D5X_TWIN_CAD=v15 forces the old one)."""
+    Without `version`: the newest of geometry/v20, v18, v15 that is converted (D5X_TWIN_CAD=v18 or v15 forces an older one)."""
     base = os.environ.get("D5X_TWIN_CACHE")
     if not base:
         beside = Path(__file__).resolve().parents[2] / "d5x-twin-cache"

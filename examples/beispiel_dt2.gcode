@@ -1,4 +1,4 @@
-; D5X-TC digital twin DT2 - example for planning, dynamics and preview (bed coordinates, mm; A/B = bed angles in deg,
+; DTC digital twin DT2 - example for planning, dynamics and preview (bed coordinates, mm; A/B = bed angles in deg,
 ; PROVISIONAL dialect until I3; a comment 'D5X_AXIS' with three numbers sets the tool axis (bed coordinates) for the following moves).
 G90
 G0 X0 Y0 Z20 F18000

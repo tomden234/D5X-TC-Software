@@ -1,4 +1,4 @@
-; D5X-TC digital twin - example: square on the flat bed, then the same square with the bed tilted.
+; DTC digital twin - example: square on the flat bed, then the same square with the bed tilted.
 ; A / B = bed angles in deg (PROVISIONAL dialect until I3 is fixed), coordinates in bed frame.
 G90
 G0 X-60 Y-60 Z5

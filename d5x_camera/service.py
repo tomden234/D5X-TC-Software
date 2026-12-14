@@ -39,7 +39,7 @@ def guard(request: Request):
 def create_app(data, demo: bool = False) -> FastAPI:
     data = Path(data)
     data.mkdir(parents=True, exist_ok=True)
-    app = FastAPI(title="D5X-TC Kameras", dependencies=[Depends(guard)])
+    app = FastAPI(title="DTC (5X) Kameras", dependencies=[Depends(guard)])
     cams = store.Cameras(data / "d5x_cameras.json")
     shots: dict[str, list] = {"K1": [], "K2": []}
     lock = threading.Lock()

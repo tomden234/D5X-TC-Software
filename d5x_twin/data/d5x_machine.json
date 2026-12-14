@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "DTC",
-  "cad_revision": "v15, Stand 04.12.2026: Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, Rahmen 809 x 1313 x 1633 mm",
+  "cad_revision": "v20, Stand 10.12.2026 (04_CAD/D5X-TC_v20_Gesamt-CAD_Stand_1012): Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, 10 Docks; Kinematik und Rahmen wie v15/v18, neu: Stationen vorn links, Kameras K1 oben / K2 auf 20 cm / K4, Bremsmotoren",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -339,7 +339,7 @@
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "04_CAD/D5X-TC_v15_Vollversion_Stand_0412/STEP",
+    "step_dir": "04_CAD/D5X-TC_v20_Gesamt-CAD_Stand_1012/STEP/je_Baugruppe",
     "reference_pose": {
       "tcp": [
         0.0,
@@ -512,93 +512,94 @@
   ],
   "cleaning_station": {
     "center": [
-      -199.8,
-      -143.5
+      -177.0,
+      -170.9
     ],
     "wipe_z": 23.0,
     "path": [
       [
-        -223.2,
-        -111.0,
+        -144.3,
+        -204.7,
         40.0
       ],
       [
-        -223.2,
-        -111.0,
+        -144.3,
+        -204.7,
         23.0
       ],
       [
-        -210.9,
-        -128.0,
+        -158.9,
+        -189.6,
         23.0
       ],
       [
-        -196.9,
-        -147.5,
+        -175.6,
+        -172.3,
         23.0
       ],
       [
-        -187.0,
-        -161.3,
+        -186.0,
+        -161.5,
         23.0
       ],
       [
-        -179.4,
-        -171.9,
+        -198.5,
+        -148.6,
         23.0
       ],
       [
-        -196.9,
-        -147.5,
+        -175.6,
+        -172.3,
         23.0
       ],
       [
-        -179.4,
-        -171.9,
+        -198.5,
+        -148.6,
         23.0
       ],
       [
-        -179.4,
-        -171.9,
+        -198.5,
+        -148.6,
         40.0
       ]
     ],
-    "cup_litre": 0.05,
-    "source": "CAD v18 (10.12.2026): Reinigung links neben dem Bett, 2 Wischer + Lippe tangential, Becher nach vorn ziehbar; alter Fallschacht entfaellt"
+    "cup_litre": 1.5,
+    "source": "CAD v20 (10.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben"
   },
   "cameras": [
     {
       "name": "K1",
       "position": [
-        0.0,
-        120.0,
-        1100.0
+        145.1,
+        316.2,
+        1302.2
       ],
       "target": [
         0.0,
-        -120.0,
-        300.0
+        -150.0,
+        100.0
       ],
       "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
-      "role": "overview bed and docks"
+      "role": "overview bed and docks",
+      "source": "CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
     },
     {
       "name": "K2",
       "position": [
-        287.8,
-        -278.6,
-        840.9
+        271.6,
+        -263.0,
+        188.9
       ],
       "target": [
         0.0,
         0.0,
-        60.0
+        90.0
       ],
       "hfov_deg": 80.0,
       "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
-      "role": "bed obliquely from the front right (error detection with K1)",
-      "source": "CAD v18 (10.12.2026): am Turm B, Fuss z 880, Arm 45; 4-mm-Optik testen"
+      "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
+      "source": "CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
     },
     {
       "name": "K3",
@@ -618,19 +619,19 @@
     {
       "name": "K4",
       "position": [
-        -255.9,
-        -346.3,
-        639.9
+        -235.6,
+        -342.6,
+        638.7
       ],
       "target": [
-        -120.0,
-        -270.0,
-        560.0
+        -90.0,
+        -281.5,
+        545.0
       ],
       "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
-      "role": "tool station: all 8 heads in their docks, nozzle tips, cleaning station",
-      "source": "CAD v18 (10.12.2026): am Dockholm links (Fuss -290/-365,5/590, Arm 70), sieht T0-T9 Spitze bis Oberkante mit >= 7 Grad Rand (kameras18)"
+      "role": "tool station: all 10 tools in their docks, nozzle tips",
+      "source": "CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
     }
   ]
 }

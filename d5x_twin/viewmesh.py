@@ -313,7 +313,7 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
     cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
-    if cad not in ("v15", "v18"):
+    if cad not in ("v15", "v18", "v20"):
         return build_stick(kin)
     fn = cache / f"view_{cad}_{VERSION}.bin"
     machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header
