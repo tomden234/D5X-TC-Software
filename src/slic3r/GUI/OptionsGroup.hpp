@@ -201,6 +201,11 @@ public:
 	bool		activate(std::function<void()> throw_if_canceled = [](){}, int horiz_alignment = wxALIGN_LEFT);
 	// delete all controls from the option group
 	void		clear(bool destroy_custom_ctrl = false);
+#ifdef D5X_ENABLE
+	// Folds the group's lines away, leaving only the title bar.
+	void		set_collapsed(bool collapsed);
+	bool		is_collapsed() const { return m_collapsed; }
+#endif
 
     Line		create_single_option_line(const Option& option, const std::string& path = std::string()) const;
     void		append_single_option_line(const Option& option, const std::string& path = std::string()) { append_line(create_single_option_line(option, path)); }
@@ -271,6 +276,7 @@ protected:
     wxGridSizer*			m_grid_sizer {nullptr};
 	// "true" if option is created in preset tabs
 	bool					m_use_custom_ctrl{ false };
+	bool					m_collapsed{ false };
 
 	// "true" if control should be created on custom_ctrl
 	bool					m_use_custom_ctrl_as_parent { false };

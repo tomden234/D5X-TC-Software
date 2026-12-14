@@ -876,14 +876,20 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     }, popup_printer_menu);
     auto *plate = new ChoiceCard(holder, plate_label, popup_plate_menu);
     // a plate type that is not one of Tom's two (e.g. the default) becomes the textured PEI plate
-    holder->CallAfter([] {
+    auto *plate_default = new wxTimer(holder);
+    holder->Bind(wxEVT_TIMER, [](wxTimerEvent &) {
+        if (GUI::wxGetApp().plater() == nullptr)
+            return;
         Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
         const int bt = int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type"));
         for (const PlateChoice &p : PLATES)
             if (p.type == bt)
                 return;
         cfg.set_key_value("curr_bed_type", new Slic3r::ConfigOptionEnum<Slic3r::BedType>(Slic3r::BedType(PLATES[0].type)));
-    });
+        GUI::wxGetApp().plater()->update_project_dirty_from_presets();
+        GUI::wxGetApp().plater()->on_config_change(GUI::wxGetApp().preset_bundle->full_config());
+    }, plate_default->GetId());
+    plate_default->StartOnce(4000);
     printer->SetToolTip(_L("Printer"));
     plate->SetToolTip(_L("Plate"));
     auto *cards = new wxBoxSizer(wxHORIZONTAL);

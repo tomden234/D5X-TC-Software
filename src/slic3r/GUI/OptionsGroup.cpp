@@ -578,6 +578,13 @@ bool OptionsGroup::activate(std::function<void()> throw_if_canceled /* = [](){}*
         static_cast<wxFlexGridSizer*>(m_grid_sizer)->AddGrowableCol(grow_col);
 
         sizer->Add(m_grid_sizer, 0, wxEXPAND | wxALL, !staticbox ? 0 : 5);
+#ifdef D5X_ENABLE
+        // The title bar folds the group in and out (Tom 2026-12-14: collapsible groups in the Multimaterial tab).
+        if (auto *title_line = dynamic_cast<::StaticLine *>(this->stb)) {
+            title_line->SetCursor(wxCursor(wxCURSOR_HAND));
+            title_line->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { set_collapsed(!m_collapsed); });
+        }
+#endif
 
         // activate lines
         for (Line& line : m_lines) {
@@ -600,6 +607,24 @@ bool OptionsGroup::activate(std::function<void()> throw_if_canceled /* = [](){}*
 }
 
 void free_window(wxWindow* win);
+
+#ifdef D5X_ENABLE
+void OptionsGroup::set_collapsed(bool collapsed)
+{
+    m_collapsed = collapsed;
+    if (sizer == nullptr || m_grid_sizer == nullptr)
+        return;
+    sizer->Show(m_grid_sizer, !collapsed, true);
+    if (custom_ctrl)
+        sizer->Show(custom_ctrl, !collapsed);
+    if (wxWindow *w = m_parent) {
+        w->Layout();
+        if (wxWindow *p = w->GetParent())
+            p->Layout();
+        w->FitInside();
+    }
+}
+#endif
 
 // delete all controls from the option group
 void OptionsGroup::clear(bool destroy_custom_ctrl)
@@ -926,6 +951,12 @@ bool ConfigOptionsGroup::update_visibility(ConfigOptionMode mode)
     if (custom_ctrl) {
         bool show = custom_ctrl->update_visibility(mode);
         this->Show(show);
+#ifdef D5X_ENABLE
+        if (show && m_collapsed) { // a folded group keeps only its title bar
+            sizer->Show(m_grid_sizer, false, true);
+            sizer->Show(custom_ctrl, false);
+        }
+#endif
         return show;
     }
 

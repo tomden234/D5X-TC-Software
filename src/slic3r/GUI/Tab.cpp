@@ -9803,6 +9803,11 @@ bool Page::activate_group(size_t i, ConfigOptionMode mode, std::function<void()>
         group->custom_ctrl->set_option_state_registry(&static_cast<Tab*>(m_tab_owner)->option_state_registry());
     m_visibility_applied = false;
     m_vsizer->Add(group->sizer, 0, wxEXPAND | (group->is_legend_line() ? (wxLEFT|wxTOP) : wxALL), m_parent->FromDIP(5)); // ORCA use less margin on parameters section
+#ifdef D5X_ENABLE
+    // Multimaterial: only the filament-for-features group starts open, the others fold in behind their title bar.
+    if (m_title == "Multimaterial" && group->title != "Filament for Features" && !group->title.IsEmpty())
+        group->set_collapsed(true);
+#endif
     group->update_visibility(mode);
 #if HIDE_FIRST_SPLIT_LINE
     // BBS: no line spliter for first group
