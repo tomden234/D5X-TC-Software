@@ -24,6 +24,8 @@
 #include <wx/dcclient.h>
 #include <wx/button.h>
 #include <wx/popupwin.h>
+#include <cmath>
+#include <sstream>
 #include <wx/dcbuffer.h>
 #include <wx/menu.h>
 #include <wx/timer.h>
@@ -168,18 +170,18 @@ public:
     explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetMinSize(FromDIP(wxSize(60, 62)));
+        SetMinSize(FromDIP(wxSize(60, 130)));
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
         Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
-            const size_t n = m_noz.size();
-            if (n == 0)
+            const int idx = index_at(e.GetPosition());
+            if (idx < 0)
                 return;
-            const int gap = FromDIP(3), cw = std::max(1, (GetClientSize().x - gap * int(n - 1)) / int(n));
-            const int idx = e.GetX() / (cw + gap);
-            if (e.GetY() < FromDIP(40) && idx >= 0 && idx < int(n)) {
-                m_sel = (m_sel == idx) ? -1 : idx;
+            if (m_sel == idx)
+                nozzle_menu(idx); // second click on the open card: choose its nozzle
+            else {
+                m_sel = idx;
                 Refresh(false);
             }
         });
@@ -208,10 +210,50 @@ private:
         if (cols != m_cols || noz != m_noz) {
             m_cols = cols;
             m_noz  = noz;
+            SetMinSize(wxSize(FromDIP(60), int((noz.size() + COLS - 1) / COLS) * FromDIP(62) + FromDIP(18)));
+            GetParent()->Layout();
             if (m_sel >= int(m_noz.size()))
                 m_sel = -1;
             Refresh(false);
         }
+    }
+
+    static constexpr int COLS = 4;
+    wxRect card_rect(size_t i) const
+    {
+        const int gap = FromDIP(6), cw = std::max(1, (GetClientSize().x - gap * (COLS - 1)) / COLS), ch = FromDIP(56);
+        return wxRect(int(i % COLS) * (cw + gap), int(i / COLS) * (ch + gap), cw, ch);
+    }
+    int index_at(const wxPoint &p) const
+    {
+        for (size_t i = 0; i < m_noz.size(); ++i)
+            if (card_rect(i).Contains(p))
+                return int(i);
+        return -1;
+    }
+
+    // Nozzle sizes Tom has: 0.25, 0.4, 0.6, 1.0. Written to the edited printer preset like a change in the printer tab.
+    void nozzle_menu(int idx)
+    {
+        static const double SIZES[] = {0.25, 0.4, 0.6, 1.0};
+        wxMenu menu;
+        for (double d : SIZES) {
+            const int id = wxWindow::NewControlId();
+            menu.AppendCheckItem(id, wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g mm", d))->Check(std::abs(m_noz[size_t(idx)] - d) < 1e-6);
+            menu.Bind(wxEVT_MENU, [this, idx, d](wxCommandEvent &) {
+                CallAfter([idx, d] {
+                    auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+                    if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter", true); o && size_t(idx) < o->values.size()) {
+                        o->values[size_t(idx)] = d;
+                        if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER)) {
+                            tab->update_dirty();
+                            tab->reload_config();
+                        }
+                    }
+                });
+            }, id);
+        }
+        PopupMenu(&menu);
     }
 
     void paint()
@@ -222,36 +264,28 @@ private:
         const size_t n = m_noz.size();
         if (n == 0)
             return;
-        const bool   dark = GUI::wxGetApp().dark_mode();
-        const int    gap = FromDIP(3), w = GetClientSize().x, cw = std::max(1, (w - gap * int(n - 1)) / int(n)), ch = FromDIP(40);
+        const bool     dark = GUI::wxGetApp().dark_mode();
         const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112);
         for (size_t i = 0; i < n; ++i) {
-            const wxRect c(int(i) * (cw + gap), 0, cw, ch);
+            const wxRect c   = card_rect(i);
             const bool   sel = int(i) == m_sel;
             dc.SetPen(wxPen(sel ? wxColour(0, 150, 136) : wxColour(90, 100, 100), sel ? 2 : 1));
             dc.SetBrush(wxBrush(dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252)));
-            dc.DrawRoundedRectangle(c, FromDIP(5));
+            dc.DrawRoundedRectangle(c, FromDIP(7));
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(160, 160, 160)));
-            dc.DrawRoundedRectangle(wxRect(c.x + 3, c.y + 3, c.width - 6, FromDIP(5)), FromDIP(2));
-            dc.SetFont(GetFont().Smaller().Bold());
+            dc.DrawRoundedRectangle(wxRect(c.x + 2, c.y + 2, c.width - 4, FromDIP(7)), FromDIP(3));
+            dc.SetFont(GetFont().Bold());
             dc.SetTextForeground(fg);
-            const wxString t = wxString::Format("T%d", int(i));
-            dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + FromDIP(10));
+            dc.DrawText(wxString::Format("T%d", int(i)), c.x + FromDIP(8), c.y + FromDIP(15));
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
-            const wxString nz = wxString::Format("%.2g", m_noz[i]);
-            dc.DrawText(nz, c.x + (c.width - dc.GetTextExtent(nz).x) / 2, c.y + FromDIP(24));
+            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]), c.x + FromDIP(8), c.y + FromDIP(34));
         }
+        const int y = card_rect(n - 1).GetBottom() + FromDIP(6);
         dc.SetFont(GetFont().Smaller());
-        dc.SetTextForeground(fg);
-        if (m_sel >= 0)
-            dc.DrawText(wxString::Format("T%d: ", m_sel) + _L("Main nozzle") + ": " + wxString::FromUTF8("\xC3\x98") +
-                            wxString::Format(" %.2g mm", m_noz[size_t(m_sel)]), FromDIP(4), ch + FromDIP(6));
-        else
-            dc.DrawText(_L("Tool heads"), FromDIP(4), ch + FromDIP(6));
         dc.SetTextForeground(sub);
-        dc.DrawText(_L("Add-on") + ": " + _L("none connected"), FromDIP(4), ch + FromDIP(22));
+        dc.DrawText(_L("Tool heads") + ": " + (m_sel >= 0 ? wxString::Format("T%d, ", m_sel) + _L("click again for nozzle size") + "  " : wxString()) + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), y);
     }
 };
 
@@ -307,7 +341,7 @@ private:
         if (t.length() < m_shown.length())
             t += wxString::FromUTF8("\xE2\x80\xA6");
         dc.DrawText(t, FromDIP(8), (sz.y - dc.GetTextExtent(t).y) / 2);
-        dc.DrawText(wxString::FromUTF8("\xE2\x96\xBE"), sz.x - FromDIP(18), (sz.y - dc.GetTextExtent("A").y) / 2);
+        { const int cx = sz.x - FromDIP(16), cy = sz.y / 2, d = FromDIP(4); dc.SetPen(wxPen(dc.GetTextForeground(), 2)); dc.DrawLine(cx - d, cy - d / 2, cx, cy + d / 2); dc.DrawLine(cx, cy + d / 2, cx + d, cy - d / 2); }
     }
 };
 
@@ -456,35 +490,102 @@ void popup_printer_menu(wxWindow *anchor)
 // Plate type (bed surface) of the project. Tom owns two plates: textured PEI and the smooth Bambu SuperTack plate.
 struct PlateChoice { int type; const char *label; };
 const PlateChoice PLATES[] = {{4, L("Textured PEI")}, {6, L("SuperTack smooth")}};
+// Plates the user can add: the other bed types of the slicer. Stored as "d5x_plates" in the app config ("1,2").
+const PlateChoice EXTRA_PLATES[] = {{1, L("Cool Plate")}, {2, L("Engineering Plate")}, {3, L("High Temp Plate")}, {5, L("Textured Cool Plate")}};
 
-wxString plate_label()
+std::vector<int> user_plates()
 {
-    const int bt = int(GUI::wxGetApp().preset_bundle->project_config.opt_enum<Slic3r::BedType>("curr_bed_type"));
+    std::vector<int> v;
+    std::stringstream ss(GUI::wxGetApp().app_config->get("d5x_plates"));
+    for (std::string tok; std::getline(ss, tok, ',');)
+        if (!tok.empty())
+            v.push_back(std::atoi(tok.c_str()));
+    return v;
+}
+
+void save_user_plates(const std::vector<int> &v)
+{
+    std::string s;
+    for (int i : v)
+        s += (s.empty() ? "" : ",") + std::to_string(i);
+    GUI::wxGetApp().app_config->set("d5x_plates", s);
+}
+
+wxString plate_name(int type)
+{
     for (const PlateChoice &p : PLATES)
-        if (p.type == bt)
+        if (p.type == type)
+            return _L(p.label);
+    for (const PlateChoice &p : EXTRA_PLATES)
+        if (p.type == type)
             return _L(p.label);
     return _L("Plate");
 }
 
+wxString plate_label()
+{
+    return plate_name(int(GUI::wxGetApp().preset_bundle->project_config.opt_enum<Slic3r::BedType>("curr_bed_type")));
+}
+
+void select_plate(int type)
+{
+    Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
+    if (int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type")) == type)
+        return;
+    cfg.set_key_value("curr_bed_type", new Slic3r::ConfigOptionEnum<Slic3r::BedType>(Slic3r::BedType(type)));
+    GUI::wxGetApp().plater()->update_project_dirty_from_presets();
+    GUI::wxGetApp().plater()->on_config_change(GUI::wxGetApp().preset_bundle->full_config());
+}
+
+// The plates of this printer: the two standard ones, those the user added, plus "Add plate" and "Remove plate".
 void popup_plate_menu(wxWindow *anchor)
 {
     wxMenu menu;
     const int current = int(GUI::wxGetApp().preset_bundle->project_config.opt_enum<Slic3r::BedType>("curr_bed_type"));
-    for (const PlateChoice &p : PLATES) {
+    std::vector<int> shown;
+    for (const PlateChoice &p : PLATES)
+        shown.push_back(p.type);
+    const std::vector<int> mine = user_plates();
+    for (int t : mine)
+        if (std::find(shown.begin(), shown.end(), t) == shown.end())
+            shown.push_back(t);
+    if (std::find(shown.begin(), shown.end(), current) == shown.end())
+        shown.push_back(current);
+    for (int type : shown) {
         const int id = wxWindow::NewControlId();
-        menu.AppendCheckItem(id, _L(p.label))->Check(p.type == current);
-        const int type = p.type;
+        menu.AppendCheckItem(id, plate_name(type))->Check(type == current);
+        menu.Bind(wxEVT_MENU, [type, anchor](wxCommandEvent &) { anchor->CallAfter([type] { select_plate(type); }); }, id);
+    }
+    menu.AppendSeparator();
+    auto *add = new wxMenu;
+    for (const PlateChoice &p : EXTRA_PLATES) {
+        if (std::find(shown.begin(), shown.end(), p.type) != shown.end())
+            continue;
+        const int id = wxWindow::NewControlId(), type = p.type;
+        add->Append(id, _L(p.label));
         menu.Bind(wxEVT_MENU, [type, anchor](wxCommandEvent &) {
             anchor->CallAfter([type] {
-                Slic3r::DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->project_config;
-                if (int(cfg.opt_enum<Slic3r::BedType>("curr_bed_type")) == type)
-                    return;
-                cfg.set_key_value("curr_bed_type", new Slic3r::ConfigOptionEnum<Slic3r::BedType>(Slic3r::BedType(type)));
-                GUI::wxGetApp().plater()->update_project_dirty_from_presets();
-                GUI::wxGetApp().plater()->on_config_change(GUI::wxGetApp().preset_bundle->full_config());
+                std::vector<int> v = user_plates();
+                v.push_back(type);
+                save_user_plates(v);
+                select_plate(type);
             });
         }, id);
     }
+    menu.AppendSubMenu(add, wxString::FromUTF8("\xEF\xBC\x8B ") + _L("Add plate"))->Enable(add->GetMenuItemCount() > 0);
+    auto *rem = new wxMenu;
+    for (int type : mine) {
+        const int id = wxWindow::NewControlId();
+        rem->Append(id, plate_name(type));
+        menu.Bind(wxEVT_MENU, [type, anchor](wxCommandEvent &) {
+            anchor->CallAfter([type] {
+                std::vector<int> v = user_plates();
+                v.erase(std::remove(v.begin(), v.end(), type), v.end());
+                save_user_plates(v);
+            });
+        }, id);
+    }
+    menu.AppendSubMenu(rem, _L("Remove plate"))->Enable(rem->GetMenuItemCount() > 0);
     anchor->PopupMenu(&menu);
 }
 
