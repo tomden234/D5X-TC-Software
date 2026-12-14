@@ -1731,6 +1731,7 @@ void MainFrame::init_tabpanel() {
     // Draw first, the hub is inserted right behind it (order: Prepare, Preview, Toolheads, Draw, Hub)
     Slic3r::D5X::hub::gui::add_draw_tab(m_tabpanel);
     Slic3r::D5X::hub::gui::add_printer_hub_tab(m_tabpanel);
+    Slic3r::D5X::hub::gui::add_bambu_info_tab(m_tabpanel);
 #endif
 
     // show_device() removes this tab for printers without the Bambu device tab, and the page

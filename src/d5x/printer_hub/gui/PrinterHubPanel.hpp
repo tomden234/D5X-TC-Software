@@ -104,6 +104,8 @@ private:
 
 // D5X hook (MainFrame::init_tabpanel): adds the tab after Orca's "Device" tab.
 void add_printer_hub_tab(::Notebook *book);
+// "Bambu" tab: nozzles and AMS filament of the connected Bambu Lab printer.
+void add_bambu_info_tab(::Notebook *book);
 
 // D5X hook (Plater::send_gcode_legacy, AP13): false = the user stops because the waste bin is too full.
 bool confirm_station_bin(const std::string &gcode_path);

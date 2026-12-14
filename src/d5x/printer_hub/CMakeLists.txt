@@ -52,6 +52,7 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/AnteachDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DrawPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DrawPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/BambuInfoPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.hpp
