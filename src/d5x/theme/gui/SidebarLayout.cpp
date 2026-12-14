@@ -179,15 +179,11 @@ public:
     explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetMinSize(FromDIP(wxSize(60, 140)));
+        SetMinSize(FromDIP(wxSize(60, 84)));
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
         Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
-            if (const int pill = pill_at(e.GetPosition()); pill >= 0) {
-                set_nozzle(m_sel, NOZZLES[pill]);
-                return;
-            }
             m_down = index_at(e.GetPosition());
             m_down_pos = e.GetPosition();
             m_dragging = false;
@@ -267,29 +263,37 @@ private:
     wxCursor pen_cursor(int idx) const
     {
         const wxColour col = (size_t(idx) < m_cols.size()) ? m_cols[size_t(idx)] : wxColour(0, 150, 136);
-        wxBitmap bmp(48, 48, 32);
-        {
-            wxMemoryDC dc(bmp);
-            dc.SetBackground(*wxBLACK_BRUSH);
-            dc.Clear();
-            // pen body: from the tip (4,44) to the upper right
-            const wxPoint body[4] = {wxPoint(4, 44), wxPoint(12, 36), wxPoint(34, 8), wxPoint(42, 14)};
-            dc.SetPen(wxPen(*wxWHITE, 2));
-            dc.SetBrush(wxBrush(col));
-            dc.DrawPolygon(4, body);
-            dc.SetBrush(wxBrush(*wxWHITE));
-            dc.DrawPolygon(3, std::array<wxPoint, 3>{wxPoint(4, 44), wxPoint(12, 36), wxPoint(8, 46)}.data());
-            dc.SetPen(*wxTRANSPARENT_PEN);
-            dc.SetBrush(wxBrush(col));
-            dc.DrawCircle(6, 44, 4);
-            dc.SetFont(wxFont(wxFontInfo(9).Bold()));
-            dc.SetTextForeground(*wxWHITE);
-            dc.DrawText(wxString::Format("T%d", idx), 24, 28);
-        }
-        wxImage img = bmp.ConvertToImage();
-        img.SetMaskColour(0, 0, 0);
+        const int      N = 40;
+        wxImage        img(N, N);
+        img.InitAlpha();
+        auto seg = [](double px, double py, double ax, double ay, double bx, double by) { // distance to a segment
+            const double vx = bx - ax, vy = by - ay, k = std::clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy), 0.0, 1.0);
+            return std::hypot(px - (ax + k * vx), py - (ay + k * vy));
+        };
+        for (int y = 0; y < N; ++y)
+            for (int x = 0; x < N; ++x) {
+                const double px = x + 0.5, py = y + 0.5;
+                const double body = seg(px, py, 14, 26, 33, 7) - 4.5; // barrel
+                const double cap  = seg(px, py, 33, 7, 34, 6) - 4.5;
+                const double tip  = seg(px, py, 6, 34, 13, 27) - 2.2; // nib
+                const double d    = std::min({body, cap, tip});
+                double       a = std::clamp(0.5 - (d - 1.4), 0.0, 1.0);       // outline included
+                double       f = std::clamp(0.5 - d, 0.0, 1.0);               // inner fill
+                const bool   in_nib = tip < body && tip < 0.5;
+                unsigned char r = 255, g = 255, b = 255;
+                if (f > 0) {
+                    const double m = in_nib ? 0.45 : 1.0;                    // nib darker
+                    const double shade = (body < 0 && seg(px, py, 14, 26, 33, 7) > 0 ? 1.0 : 1.0);
+                    (void) shade;
+                    r = (unsigned char) (255 * (1 - f) + col.Red() * m * f);
+                    g = (unsigned char) (255 * (1 - f) + col.Green() * m * f);
+                    b = (unsigned char) (255 * (1 - f) + col.Blue() * m * f);
+                }
+                img.SetRGB(x, y, r, g, b);
+                img.SetAlpha(x, y, (unsigned char) (a * 255));
+            }
         img.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_X, 5);
-        img.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_Y, 44);
+        img.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_Y, 35);
         return wxCursor(img);
     }
 
@@ -377,7 +381,13 @@ private:
                                 v->config.erase("extruder"); // the part follows the object
                         GUI::wxGetApp().obj_list()->update_filament_values_for_items(GUI::wxGetApp().plater()->get_extruder_colors_from_plater_config().size());
                         GUI::wxGetApp().plater()->update();
+                        GUI::wxGetApp().plater()->canvas3D()->reload_scene(true, true);
+                        GUI::wxGetApp().plater()->canvas3D()->update_volumes_colors_by_extruder();
+                        GUI::wxGetApp().plater()->canvas3D()->set_as_dirty();
                         GUI::wxGetApp().plater()->update_project_dirty_from_presets();
+                        for (const Slic3r::GLVolume *gv : GUI::wxGetApp().plater()->canvas3D()->get_volumes().volumes)
+                            if (gv && gv->object_idx() == oi)
+                                BOOST_LOG_TRIVIAL(info) << "D5X drop: volume extruder_id " << gv->extruder_id << " color " << gv->color.r() << "," << gv->color.g() << "," << gv->color.b() << " printable " << gv->printable << " disabled " << gv->disabled << " outside " << gv->is_outside << " neutral " << gv->force_neutral_color << " native " << gv->force_native_color;
                         BOOST_LOG_TRIVIAL(info) << "D5X drop: object " << oi << " now uses filament " << (tool + 1);
                     }
                     delete t2;
@@ -423,23 +433,12 @@ private:
             }
         }
         if (m_sel >= 0 && size_t(m_sel) < n) {
-            for (int j = 0; j < 5; ++j) {
-                const wxRect r  = pill_rect(j);
-                const bool   on = std::abs(m_noz[size_t(m_sel)] - NOZZLES[j]) < 1e-6;
-                dc.SetPen(wxPen(on ? teal : wxColour(70, 82, 85), 1));
-                dc.SetBrush(wxBrush(on ? teal : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252))));
-                dc.DrawRoundedRectangle(r, r.height / 2);
-                dc.SetFont(GetFont().Smaller().Bold());
-                dc.SetTextForeground(on ? *wxWHITE : fg);
-                const wxString t = wxString::Format("%.2g", NOZZLES[j]);
-                dc.DrawText(t, r.x + (r.width - dc.GetTextExtent(t).x) / 2, r.y + (r.height - dc.GetTextExtent(t).y) / 2);
-            }
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
             wxString line = wxString::Format("T%d", m_sel) + wxString::FromUTF8(" \xC2\xB7 \xC3\x98 ") + wxString::Format("%.2g mm", m_noz[size_t(m_sel)]);
             if (size_t(m_sel) < m_mat.size() && !m_mat[size_t(m_sel)].empty())
                 line += wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[size_t(m_sel)]);
-            dc.DrawText(line + "   |   " + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), pill_rect(0).GetBottom() + FromDIP(8));
+            dc.DrawText(line + "   |   " + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), card_rect(0).GetBottom() + FromDIP(14));
         }
     }
 };
