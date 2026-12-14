@@ -30,6 +30,8 @@
 #include <wx/button.h>
 #include <boost/log/trivial.hpp>
 #include <wx/popupwin.h>
+#include <wx/dcmemory.h>
+#include <array>
 #include <wx/glcanvas.h>
 #include <cmath>
 #include <sstream>
@@ -195,7 +197,7 @@ public:
         Bind(wxEVT_MOTION, [this](wxMouseEvent &e) {
             if (m_down >= 0 && e.LeftIsDown() && (std::abs(e.GetX() - m_down_pos.x) + std::abs(e.GetY() - m_down_pos.y)) > FromDIP(8)) {
                 m_dragging = true;
-                SetCursor(wxCursor(wxCURSOR_HAND));
+                SetCursor(pen_cursor(m_down));
             }
         });
         Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent &) { m_down = -1; m_dragging = false; });
@@ -259,6 +261,36 @@ private:
                 m_sel = -1;
             Refresh(false);
         }
+    }
+
+    // While a head is dragged the mouse pointer becomes a pen in the head's filament colour, labelled with its number.
+    wxCursor pen_cursor(int idx) const
+    {
+        const wxColour col = (size_t(idx) < m_cols.size()) ? m_cols[size_t(idx)] : wxColour(0, 150, 136);
+        wxBitmap bmp(48, 48, 32);
+        {
+            wxMemoryDC dc(bmp);
+            dc.SetBackground(*wxBLACK_BRUSH);
+            dc.Clear();
+            // pen body: from the tip (4,44) to the upper right
+            const wxPoint body[4] = {wxPoint(4, 44), wxPoint(12, 36), wxPoint(34, 8), wxPoint(42, 14)};
+            dc.SetPen(wxPen(*wxWHITE, 2));
+            dc.SetBrush(wxBrush(col));
+            dc.DrawPolygon(4, body);
+            dc.SetBrush(wxBrush(*wxWHITE));
+            dc.DrawPolygon(3, std::array<wxPoint, 3>{wxPoint(4, 44), wxPoint(12, 36), wxPoint(8, 46)}.data());
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(col));
+            dc.DrawCircle(6, 44, 4);
+            dc.SetFont(wxFont(wxFontInfo(9).Bold()));
+            dc.SetTextForeground(*wxWHITE);
+            dc.DrawText(wxString::Format("T%d", idx), 24, 28);
+        }
+        wxImage img = bmp.ConvertToImage();
+        img.SetMaskColour(0, 0, 0);
+        img.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_X, 5);
+        img.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_Y, 44);
+        return wxCursor(img);
     }
 
     static constexpr double NOZZLES[5] = {0.25, 0.4, 0.5, 0.6, 1.0};
