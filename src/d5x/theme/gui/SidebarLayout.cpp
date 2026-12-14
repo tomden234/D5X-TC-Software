@@ -10,6 +10,8 @@
 #include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Tab.hpp"
 #include "slic3r/GUI/ConfigWizardTypes.hpp"
+#include "slic3r/GUI/DeviceCore/DevManager.h"
+#include "slic3r/GUI/DeviceManager.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/Selection.hpp"
@@ -218,6 +220,7 @@ private:
     wxTimer                m_timer;
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
+    std::vector<std::string> m_mat;
     int                    m_sel = -1, m_down = -1;
     wxPoint                m_down_pos;
     bool                   m_dragging = false;
@@ -226,7 +229,17 @@ private:
     {
         std::vector<wxColour> cols;
         std::vector<double>   noz;
+        std::vector<std::string> mat;
         if (GUI::wxGetApp().preset_bundle) {
+            auto &pb = *GUI::wxGetApp().preset_bundle;
+            for (const std::string &fn : pb.filament_presets)
+                if (const Slic3r::Preset *fp = pb.filaments.find_preset(fn, false))
+                    if (const auto *ty = fp->config.opt<Slic3r::ConfigOptionStrings>("filament_type"); ty && !ty->values.empty())
+                        mat.push_back(ty->values.front());
+                    else
+                        mat.push_back("");
+                else
+                    mat.push_back("");
             const auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
             if (const auto *d = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter"))
                 noz = d->values;
@@ -234,7 +247,8 @@ private:
                 for (const std::string &c : GUI::wxGetApp().plater()->get_extruder_colors_from_plater_config())
                     cols.push_back(c.size() >= 7 && c[0] == '#' ? wxColour(c) : wxColour(160, 160, 160));
         }
-        if (cols != m_cols || noz != m_noz) {
+        if (cols != m_cols || noz != m_noz || mat != m_mat) {
+            m_mat  = mat;
             m_cols = cols;
             m_noz  = noz;
             SetMinSize(wxSize(FromDIP(60), int((noz.size() + COLS - 1) / COLS) * FromDIP(62) + FromDIP(18)));
@@ -345,7 +359,7 @@ private:
             dc.DrawText(wxString::Format("T%d", int(i)), c.x + FromDIP(8), c.y + FromDIP(15));
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
-            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]), c.x + FromDIP(8), c.y + FromDIP(34));
+            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]) + (i < m_mat.size() && !m_mat[i].empty() ? " \xC2\xB7 " + wxString::FromUTF8(m_mat[i]) : wxString()), c.x + FromDIP(8), c.y + FromDIP(34));
         }
         const int y = card_rect(n - 1).GetBottom() + FromDIP(6);
         dc.SetFont(GetFont().Smaller());
@@ -553,7 +567,14 @@ private:
         Dismiss();
         wxWindow *anchor = m_anchor;
         if (h == -1) {
-            anchor->CallAfter([] { GUI::wxGetApp().run_wizard(GUI::RunReason::RR_USER, GUI::StartPage::SP_PRINTERS); });
+            anchor->CallAfter([] {
+                // a Bambu Lab printer found on the network: ask for its IP and access code (typed by the user)
+                Slic3r::DeviceManager *dev = GUI::wxGetApp().getDeviceManager();
+                if (dev != nullptr && dev->get_selected_machine() != nullptr)
+                    GUI::wxGetApp().show_modal_ip_address_enter_dialog(false, _L("Connect Bambu Lab printer"));
+                else
+                    GUI::wxGetApp().run_wizard(GUI::RunReason::RR_USER, GUI::StartPage::SP_PRINTERS);
+            });
             return;
         }
         const std::string name = m_names[size_t(h % 100)];
