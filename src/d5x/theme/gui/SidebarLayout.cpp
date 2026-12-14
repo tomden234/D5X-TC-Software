@@ -28,6 +28,7 @@
 
 #include <wx/dcclient.h>
 #include <wx/button.h>
+#include <boost/log/trivial.hpp>
 #include <wx/popupwin.h>
 #include <wx/glcanvas.h>
 #include <cmath>
@@ -300,11 +301,23 @@ private:
                 send(wxEVT_LEFT_UP);
                 wxTimer *t2 = new wxTimer();
                 t2->Bind(wxEVT_TIMER, [=](wxTimerEvent &) {
-                    if (!GUI::wxGetApp().plater()->canvas3D()->get_selection().is_empty())
-                        GUI::wxGetApp().obj_list()->set_extruder_for_selected_items(tool + 1);
+                    const bool sel = !GUI::wxGetApp().plater()->canvas3D()->get_selection().is_empty();
+                    BOOST_LOG_TRIVIAL(info) << "D5X drop tool T" << tool << " on part, selection " << (sel ? "yes" : "empty");
+                    const int oi = GUI::wxGetApp().plater()->canvas3D()->get_selection().get_object_idx();
+                    if (sel && oi >= 0 && size_t(oi) < GUI::wxGetApp().plater()->model().objects.size()) {
+                        Slic3r::ModelObject *mo = GUI::wxGetApp().plater()->model().objects[size_t(oi)];
+                        mo->config.set_key_value("extruder", new Slic3r::ConfigOptionInt(tool + 1));
+                        for (Slic3r::ModelVolume *v : mo->volumes)
+                            if (v->config.has("extruder"))
+                                v->config.erase("extruder"); // the part follows the object
+                        GUI::wxGetApp().obj_list()->update_filament_values_for_items(GUI::wxGetApp().plater()->get_extruder_colors_from_plater_config().size());
+                        GUI::wxGetApp().plater()->update();
+                        GUI::wxGetApp().plater()->update_project_dirty_from_presets();
+                        BOOST_LOG_TRIVIAL(info) << "D5X drop: object " << oi << " now uses filament " << (tool + 1);
+                    }
                     delete t2;
                 });
-                t2->StartOnce(150);
+                t2->StartOnce(500);
                 delete t;
             });
             t->StartOnce(200);
@@ -359,7 +372,7 @@ private:
             dc.DrawText(wxString::Format("T%d", int(i)), c.x + FromDIP(8), c.y + FromDIP(15));
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
-            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]) + (i < m_mat.size() && !m_mat[i].empty() ? " \xC2\xB7 " + wxString::FromUTF8(m_mat[i]) : wxString()), c.x + FromDIP(8), c.y + FromDIP(34));
+            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]) + (i < m_mat.size() && !m_mat[i].empty() ? wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[i]) : wxString()), c.x + FromDIP(8), c.y + FromDIP(34));
         }
         const int y = card_rect(n - 1).GetBottom() + FromDIP(6);
         dc.SetFont(GetFont().Smaller());
