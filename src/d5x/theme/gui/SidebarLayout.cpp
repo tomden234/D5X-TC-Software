@@ -177,11 +177,15 @@ public:
     explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetMinSize(FromDIP(wxSize(60, 130)));
+        SetMinSize(FromDIP(wxSize(60, 140)));
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
         Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
+            if (const int pill = pill_at(e.GetPosition()); pill >= 0) {
+                set_nozzle(m_sel, NOZZLES[pill]);
+                return;
+            }
             m_down = index_at(e.GetPosition());
             m_down_pos = e.GetPosition();
             m_dragging = false;
@@ -206,9 +210,7 @@ public:
             if (m_dragging) {
                 m_dragging = false;
                 drop_on_object(idx, ClientToScreen(e.GetPosition()));
-            } else if (m_sel == idx)
-                nozzle_menu(idx); // second click on the open card: choose its nozzle
-            else {
+            } else {
                 m_sel = idx;
                 Refresh(false);
             }
@@ -222,7 +224,7 @@ private:
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
     std::vector<std::string> m_mat;
-    int                    m_sel = -1, m_down = -1;
+    int                    m_sel = 0, m_down = -1;
     wxPoint                m_down_pos;
     bool                   m_dragging = false;
 
@@ -252,7 +254,6 @@ private:
             m_mat  = mat;
             m_cols = cols;
             m_noz  = noz;
-            SetMinSize(wxSize(FromDIP(60), int((noz.size() + COLS - 1) / COLS) * FromDIP(62) + FromDIP(18)));
             GetParent()->Layout();
             if (m_sel >= int(m_noz.size()))
                 m_sel = -1;
@@ -260,11 +261,18 @@ private:
         }
     }
 
-    static constexpr int COLS = 4;
+    static constexpr double NOZZLES[5] = {0.25, 0.4, 0.5, 0.6, 1.0};
+    // One row of small cards (Tom's pick C), under it the nozzle sizes of the chosen head as pills (pick A).
     wxRect card_rect(size_t i) const
     {
-        const int gap = FromDIP(6), cw = std::max(1, (GetClientSize().x - gap * (COLS - 1)) / COLS), ch = FromDIP(56);
-        return wxRect(int(i % COLS) * (cw + gap), int(i / COLS) * (ch + gap), cw, ch);
+        const size_t n = std::max<size_t>(1, m_noz.size());
+        const int    gap = FromDIP(4), cw = std::max(1, (GetClientSize().x - gap * int(n - 1)) / int(n));
+        return wxRect(int(i) * (cw + gap), 0, cw, FromDIP(58));
+    }
+    wxRect pill_rect(int j) const
+    {
+        const int gap = FromDIP(5), pw = std::max(1, (GetClientSize().x - gap * 4) / 5);
+        return wxRect(j * (pw + gap), FromDIP(78), pw, FromDIP(26));
     }
     int index_at(const wxPoint &p) const
     {
@@ -272,6 +280,31 @@ private:
             if (card_rect(i).Contains(p))
                 return int(i);
         return -1;
+    }
+    int pill_at(const wxPoint &p) const
+    {
+        if (m_sel < 0 || m_noz.empty())
+            return -1;
+        for (int j = 0; j < 5; ++j)
+            if (pill_rect(j).Contains(p))
+                return j;
+        return -1;
+    }
+
+    void set_nozzle(int idx, double d)
+    {
+        if (idx < 0 || size_t(idx) >= m_noz.size())
+            return;
+        CallAfter([idx, d] {
+            auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+            if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter", true); o && size_t(idx) < o->values.size()) {
+                o->values[size_t(idx)] = d;
+                if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER)) {
+                    tab->update_dirty();
+                    tab->reload_config();
+                }
+            }
+        });
     }
 
     // Dropping tool Tn on a part gives the whole part that filament (Tom's pick A). The part under the cursor is found
@@ -324,30 +357,6 @@ private:
         });
     }
 
-    // Nozzle sizes Tom has: 0.25, 0.4, 0.5, 0.6, 1.0. Written to the edited printer preset like a change in the printer tab.
-    void nozzle_menu(int idx)
-    {
-        static const double SIZES[] = {0.25, 0.4, 0.5, 0.6, 1.0};
-        wxMenu menu;
-        for (double d : SIZES) {
-            const int id = wxWindow::NewControlId();
-            menu.AppendCheckItem(id, wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g mm", d))->Check(std::abs(m_noz[size_t(idx)] - d) < 1e-6);
-            menu.Bind(wxEVT_MENU, [this, idx, d](wxCommandEvent &) {
-                CallAfter([idx, d] {
-                    auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
-                    if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter", true); o && size_t(idx) < o->values.size()) {
-                        o->values[size_t(idx)] = d;
-                        if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER)) {
-                            tab->update_dirty();
-                            tab->reload_config();
-                        }
-                    }
-                });
-            }, id);
-        }
-        PopupMenu(&menu);
-    }
-
     void paint()
     {
         wxAutoBufferedPaintDC dc(this);
@@ -357,27 +366,49 @@ private:
         if (n == 0)
             return;
         const bool     dark = GUI::wxGetApp().dark_mode();
-        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112);
+        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112),
+                       teal(0, 150, 136);
         for (size_t i = 0; i < n; ++i) {
             const wxRect c   = card_rect(i);
             const bool   sel = int(i) == m_sel;
-            dc.SetPen(wxPen(sel ? wxColour(0, 150, 136) : wxColour(90, 100, 100), sel ? 2 : 1));
-            dc.SetBrush(wxBrush(dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252)));
-            dc.DrawRoundedRectangle(c, FromDIP(7));
+            dc.SetPen(wxPen(sel ? teal : wxColour(70, 82, 85), 1));
+            dc.SetBrush(wxBrush(sel ? (dark ? wxColour(0x38, 0x47, 0x4b) : wxColour(225, 240, 238)) : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252))));
+            dc.DrawRoundedRectangle(c, FromDIP(6));
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(160, 160, 160)));
-            dc.DrawRoundedRectangle(wxRect(c.x + 2, c.y + 2, c.width - 4, FromDIP(7)), FromDIP(3));
-            dc.SetFont(GetFont().Bold());
+            dc.DrawCircle(c.x + c.width / 2, c.y + FromDIP(15), FromDIP(7));
+            dc.SetFont(GetFont().Smaller().Bold());
             dc.SetTextForeground(fg);
-            dc.DrawText(wxString::Format("T%d", int(i)), c.x + FromDIP(8), c.y + FromDIP(15));
+            const wxString t = wxString::Format("T%d", int(i));
+            dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + FromDIP(26));
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
-            dc.DrawText(wxString::FromUTF8("\xC3\x98 ") + wxString::Format("%.2g", m_noz[size_t(i)]) + (i < m_mat.size() && !m_mat[i].empty() ? wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[i]) : wxString()), c.x + FromDIP(8), c.y + FromDIP(34));
+            const wxString nz = wxString::Format("%.2g", m_noz[i]);
+            dc.DrawText(nz, c.x + (c.width - dc.GetTextExtent(nz).x) / 2, c.y + FromDIP(40));
+            if (sel) {
+                dc.SetBrush(wxBrush(teal));
+                dc.DrawRoundedRectangle(wxRect(c.x, c.GetBottom() + FromDIP(3), c.width, FromDIP(4)), FromDIP(2));
+            }
         }
-        const int y = card_rect(n - 1).GetBottom() + FromDIP(6);
-        dc.SetFont(GetFont().Smaller());
-        dc.SetTextForeground(sub);
-        dc.DrawText(_L("Tool heads") + ": " + (m_sel >= 0 ? wxString::Format("T%d, ", m_sel) + _L("click again for nozzle size") + "  " : wxString()) + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), y);
+        if (m_sel >= 0 && size_t(m_sel) < n) {
+            for (int j = 0; j < 5; ++j) {
+                const wxRect r  = pill_rect(j);
+                const bool   on = std::abs(m_noz[size_t(m_sel)] - NOZZLES[j]) < 1e-6;
+                dc.SetPen(wxPen(on ? teal : wxColour(70, 82, 85), 1));
+                dc.SetBrush(wxBrush(on ? teal : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252))));
+                dc.DrawRoundedRectangle(r, r.height / 2);
+                dc.SetFont(GetFont().Smaller().Bold());
+                dc.SetTextForeground(on ? *wxWHITE : fg);
+                const wxString t = wxString::Format("%.2g", NOZZLES[j]);
+                dc.DrawText(t, r.x + (r.width - dc.GetTextExtent(t).x) / 2, r.y + (r.height - dc.GetTextExtent(t).y) / 2);
+            }
+            dc.SetFont(GetFont().Smaller());
+            dc.SetTextForeground(sub);
+            wxString line = wxString::Format("T%d", m_sel) + wxString::FromUTF8(" \xC2\xB7 \xC3\x98 ") + wxString::Format("%.2g mm", m_noz[size_t(m_sel)]);
+            if (size_t(m_sel) < m_mat.size() && !m_mat[size_t(m_sel)].empty())
+                line += wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[size_t(m_sel)]);
+            dc.DrawText(line + "   |   " + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), pill_rect(0).GetBottom() + FromDIP(8));
+        }
     }
 };
 
@@ -385,8 +416,8 @@ private:
 class ChoiceCard : public wxPanel
 {
 public:
-    ChoiceCard(wxWindow *parent, std::function<wxString()> text, std::function<void(wxWindow *)> popup)
-        : wxPanel(parent, wxID_ANY), m_text(std::move(text)), m_popup(std::move(popup)), m_timer(this)
+    ChoiceCard(wxWindow *parent, std::function<wxString()> text, std::function<void(wxWindow *)> popup, bool dot = false)
+        : wxPanel(parent, wxID_ANY), m_text(std::move(text)), m_popup(std::move(popup)), m_timer(this), m_dot(dot)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
         SetMinSize(FromDIP(wxSize(60, 30)));
@@ -404,6 +435,7 @@ private:
     std::function<void(wxWindow *)>  m_popup;
     wxTimer                          m_timer;
     wxString                         m_shown;
+    bool                             m_dot;
 
     void poll()
     {
@@ -423,17 +455,23 @@ private:
         const wxSize sz = GetClientSize();
         dc.SetPen(wxPen(wxColour(90, 100, 100), 1));
         dc.SetBrush(wxBrush(dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252)));
-        dc.DrawRoundedRectangle(wxRect(0, 0, sz.x, sz.y), FromDIP(5));
+        dc.DrawRoundedRectangle(wxRect(0, 0, sz.x, sz.y), sz.y / 2);
+        const int left = m_dot ? FromDIP(26) : FromDIP(14);
+        if (m_dot) {
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(wxColour(67, 160, 71)));
+            dc.DrawCircle(FromDIP(16), sz.y / 2, FromDIP(5));
+        }
         dc.SetFont(GetFont());
         dc.SetTextForeground(dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40));
         wxString t = m_shown;
-        const int avail = sz.x - FromDIP(26);
+        const int avail = sz.x - left - FromDIP(26);
         while (t.length() > 3 && dc.GetTextExtent(t).x > avail)
             t.RemoveLast();
         if (t.length() < m_shown.length())
             t += wxString::FromUTF8("\xE2\x80\xA6");
-        dc.DrawText(t, FromDIP(8), (sz.y - dc.GetTextExtent(t).y) / 2);
-        { const int cx = sz.x - FromDIP(16), cy = sz.y / 2, d = FromDIP(4); dc.SetPen(wxPen(dc.GetTextForeground(), 2)); dc.DrawLine(cx - d, cy - d / 2, cx, cy + d / 2); dc.DrawLine(cx, cy + d / 2, cx + d, cy - d / 2); }
+        dc.DrawText(t, left, (sz.y - dc.GetTextExtent(t).y) / 2);
+        { const int cx = sz.x - FromDIP(22), cy = sz.y / 2, d = FromDIP(4); dc.SetPen(wxPen(dc.GetTextForeground(), 2)); dc.DrawLine(cx - d, cy - d / 2, cx, cy + d / 2); dc.DrawLine(cx, cy + d / 2, cx + d, cy - d / 2); }
     }
 };
 
@@ -1203,7 +1241,7 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     auto *printer = new ChoiceCard(holder, [] {
         const std::string n = GUI::wxGetApp().preset_bundle->printers.get_selected_preset_name();
         return (n.find("DTC") != std::string::npos || n.find("D5X") != std::string::npos) ? wxString("DTC (5X)") : wxString::FromUTF8(n);
-    }, popup_printer_menu);
+    }, popup_printer_menu, true);
     auto *plate = new ChoiceCard(holder, plate_label, popup_plate_menu);
     // a plate type that is not one of Tom's two (e.g. the default) becomes the textured PEI plate
     auto *plate_default = new wxTimer(holder);
