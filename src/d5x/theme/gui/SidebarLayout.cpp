@@ -8,6 +8,8 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/Notebook.hpp"
 #include "slic3r/GUI/NotificationManager.hpp"
+#include "slic3r/GUI/Tab.hpp"
+#include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/ParamsPanel.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/StateColor.hpp"
@@ -162,6 +164,28 @@ void popup_main_menu(wxWindow *anchor)
         menu.Append(id, label);
         menu.Bind(wxEVT_MENU, [action, anchor](wxCommandEvent &) { anchor->CallAfter(action); }, id);
     };
+    {
+        // The printer lives here now that the Printer tab is gone: one entry per visible printer preset.
+        const Slic3r::PresetCollection &printers = GUI::wxGetApp().preset_bundle->printers;
+        auto *sub = new wxMenu;
+        const std::string current = printers.get_selected_preset_name();
+        for (const Slic3r::Preset &pr : printers()) {
+            if (pr.is_default || !pr.is_visible)
+                continue;
+            const int id = wxWindow::NewControlId();
+            wxMenuItem *item = sub->AppendCheckItem(id, wxString::FromUTF8(pr.name));
+            item->Check(pr.name == current);
+            const std::string name = pr.name;
+            menu.Bind(wxEVT_MENU, [name, anchor](wxCommandEvent &) {
+                anchor->CallAfter([name] {
+                    if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER))
+                        tab->select_preset(name);
+                });
+            }, id);
+        }
+        menu.AppendSubMenu(sub, _L("Printer") + ": " + wxString::FromUTF8(current));
+        menu.AppendSeparator();
+    }
     add(_L("Preferences"), [] { GUI::wxGetApp().open_preferences(); });
     add(_L("Search"), [] { GUI::wxGetApp().sidebar().search(); });
     if (MachineFeatures::current().tilting())

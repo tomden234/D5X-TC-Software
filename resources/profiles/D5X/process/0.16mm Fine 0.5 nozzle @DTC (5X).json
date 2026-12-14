@@ -3,7 +3,7 @@
 	"name": "0.16mm Fine 0.5 nozzle @DTC (5X)",
 	"inherits": "fdm_process_d5x_common",
 	"from": "system",
-	"setting_id": "NCiia3anXn9k3ksu",
+	"setting_id": "s1qNYzVEdXZzGWsO",
 	"instantiation": "true",
 	"layer_height": "0.16",
 	"initial_layer_print_height": "0.2",

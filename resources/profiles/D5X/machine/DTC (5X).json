@@ -2,7 +2,7 @@
 	"type": "machine_model",
 	"name": "DTC (5X)",
 	"model_id": "D5X_TC",
-	"nozzle_diameter": "0.4",
+	"nozzle_diameter": "0.4;0.5",
 	"machine_tech": "FFF",
 	"family": "D5X",
 	"bed_model": "d5x_tc_buildplate_model.stl",

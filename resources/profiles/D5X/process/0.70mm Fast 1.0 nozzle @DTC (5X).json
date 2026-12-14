@@ -3,7 +3,7 @@
 	"name": "0.70mm Fast 1.0 nozzle @DTC (5X)",
 	"inherits": "fdm_process_d5x_common",
 	"from": "system",
-	"setting_id": "1aCcTlN99mhWp708",
+	"setting_id": "hxrSwHMza3pkvy2B",
 	"instantiation": "true",
 	"layer_height": "0.70",
 	"initial_layer_print_height": "0.4",

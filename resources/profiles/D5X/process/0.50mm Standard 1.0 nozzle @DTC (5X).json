@@ -3,7 +3,7 @@
 	"name": "0.50mm Standard 1.0 nozzle @DTC (5X)",
 	"inherits": "fdm_process_d5x_common",
 	"from": "system",
-	"setting_id": "dq8b8Vw2zbJYAxyL",
+	"setting_id": "FQN2GYeyxXEqTzlk",
 	"instantiation": "true",
 	"layer_height": "0.50",
 	"initial_layer_print_height": "0.4",
