@@ -181,7 +181,7 @@ class D5XInstant:
     # Simulation only: the bed plate is a solid obstacle. A real printer's nozzle stops against the plate (and the INDX
     # probe reports it); the virtual machine would drive through it. A move that takes the nozzle clearly below the
     # simulated bed, outside a probing move, stops the machine at once with a clear message.
-    CRASH_DEPTH = 1.0          # mm below the simulated bed surface
+    CRASH_DEPTH = 0.3          # mm below the simulated bed surface (Tom 2026-12-14: stop after 0.3 mm of pressing in)
 
     def _crash_guard_start(self, *args):
         if getattr(self, "_crash_timer", None) is None:
