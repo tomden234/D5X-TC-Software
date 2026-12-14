@@ -1220,6 +1220,40 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
         GUI::wxGetApp().plater()->on_config_change(GUI::wxGetApp().preset_bundle->full_config());
     }, plate_default->GetId());
     plate_default->StartOnce(4000);
+
+    // Tom's nozzles as the default of the DTC (5X): T0-T5 0.5 mm, T6 0.25 mm, T7 1.0 mm (T8 swap place, T9 pen are not heads).
+    // Applied once to the edited printer preset when it still carries one nozzle size for all eight heads.
+    auto *nozzle_default = new wxTimer(holder);
+    holder->Bind(wxEVT_TIMER, [](wxTimerEvent &) {
+        if (!GUI::wxGetApp().preset_bundle)
+            return;
+        auto &pr = GUI::wxGetApp().preset_bundle->printers;
+        BOOST_LOG_TRIVIAL(info) << "D5X nozzle default check for " << pr.get_edited_preset().name;
+        if (pr.get_edited_preset().name.find("DTC") == std::string::npos && pr.get_edited_preset().name.find("D5X") == std::string::npos)
+            return;
+        auto &cfg = pr.get_edited_preset().config;
+        auto *nd = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter");
+        BOOST_LOG_TRIVIAL(info) << "D5X nozzle default: " << (nd ? nd->values.size() : 0) << " values";
+        if (nd == nullptr || nd->values.size() != 8)
+            return;
+        for (double v : nd->values)
+            if (std::abs(v - nd->values.front()) > 1e-6)
+                return; // already mixed: leave it
+        static const double  NOZ[8] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 1.0};
+        static const double  MINH[8] = {0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.05, 0.2};
+        static const double  MAXH[8] = {0.375, 0.375, 0.375, 0.375, 0.375, 0.375, 0.19, 0.75};
+        for (int i = 0; i < 8; ++i)
+            nd->values[size_t(i)] = NOZ[i];
+        if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("min_layer_height"); o && o->values.size() == 8)
+            for (int i = 0; i < 8; ++i) o->values[size_t(i)] = MINH[i];
+        if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("max_layer_height"); o && o->values.size() == 8)
+            for (int i = 0; i < 8; ++i) o->values[size_t(i)] = MAXH[i];
+        if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER)) {
+            tab->update_dirty();
+            tab->reload_config();
+        }
+    }, nozzle_default->GetId());
+    nozzle_default->StartOnce(6000);
     printer->SetToolTip(_L("Printer"));
     plate->SetToolTip(_L("Plate"));
     auto *cards = new wxBoxSizer(wxHORIZONTAL);
