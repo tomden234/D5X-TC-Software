@@ -34,6 +34,18 @@
   if (home) css +=
     "#RightBoard{background:" + c.bg_app + "!important}" +
     "#ContentBoard{padding:0 28px!important}" +
+    // Start page "B": recent files left, big printer card right
+    "#ContentBoard{display:grid!important;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto minmax(0,1fr);" +
+    "column-gap:20px;align-content:start}" +
+    "#ContentBoard>div:not([id]){display:none!important}" +
+    "#d5xHello{grid-column:1;grid-row:1}#MenuArea{grid-column:1;grid-row:2}" +
+    "#RecentFileArea{grid-column:1;grid-row:3;min-height:0}" +
+    "#d5xPrinter{grid-column:2;grid-row:1/4;align-self:start;margin-top:14px;background:" + c.bg_panel + ";border-radius:14px;padding:24px}" +
+    "#d5xPrinter .pIcon{width:72px;height:72px;border-radius:16px;background:" + c.accent2_soft + ";display:flex;align-items:center;justify-content:center}" +
+    "#d5xPrinter .pIcon svg{width:40px;height:40px;stroke:" + c.accent2_text + "}" +
+    "#d5xPrinter h2{font-size:24px;font-weight:700;margin:16px 0 4px;color:" + c.text + "}" +
+    "#d5xPrinter p{font-size:14px;color:" + c.text_muted + ";margin:0 0 18px}" +
+    "#d5xPrinter .pBtn{display:inline-block;padding:10px 18px;border-radius:8px;background:" + accent + ";color:" + c.text_on_accent + ";cursor:pointer;font-weight:600}" +
     "#d5xHello{margin:14px 6px 6px;flex:0 0 auto}" +
     "#d5xHello h1{font-size:30px;line-height:38px;font-weight:700;color:" + c.text + "}" +
     "#d5xHello p{font-size:15px;color:" + c.text_muted + "}" +
@@ -98,7 +110,13 @@
     area.parentNode.insertBefore(hello, area);
     var icons = area.querySelectorAll(".MenuIcon");
     if (icons.length > 1) { icons[0].innerHTML = ICON.create; icons[1].innerHTML = ICON.open; }
-    card(area, ICON.hub, t("Druckerzentrale", "Printer hub"), t("Kameras, Temperaturen, Anteachen", "Cameras, temperatures, teaching"), "d5x_printer_hub");
+    var pc = document.createElement("div");
+    pc.id = "d5xPrinter";
+    pc.innerHTML = '<div class="pIcon">' + ICON.hub + '</div><h2>DTC (5X)</h2><p></p><div class="pBtn"></div>';
+    pc.querySelector("p").textContent = t("Dein Drucker: Kameras, Temperaturen, Werkzeugköpfe", "Your printer: cameras, temperatures, tool heads");
+    pc.querySelector(".pBtn").textContent = t("Druckerzentrale öffnen", "Open printer hub");
+    pc.onclick = function () { SendSimpleCommand("d5x_open_tab:d5x_printer_hub"); };
+    area.parentNode.appendChild(pc);
     if (tilting) card(area, ICON.tilt, t("5 Achsen", "5 axes"), t("Überhänge prüfen und Kippen vorschlagen", "Check overhangs and propose tilting"), "d5x_five_axis");
   });
 })();
