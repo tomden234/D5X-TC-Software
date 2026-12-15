@@ -158,7 +158,7 @@ void DrawPanel::save(const std::string &name, const std::string &gcode)
     toast(tr("G-code saved") + ": " + wxString::FromUTF8(boost::filesystem::path(path).filename().string()));
 }
 
-// upload the pen G-code to the selected printer (Moonraker) and start it; Klipper fetches T9 and draws, the twin shows it
+// upload the pen G-code to the selected printer (Moonraker) and start it; Klipper fetches T5 and draws, the twin shows it
 void DrawPanel::send(const std::string &name, const std::string &gcode)
 {
     std::string file = boost::filesystem::path(name).filename().string();
@@ -211,8 +211,8 @@ void DrawPanel::send(const std::string &name, const std::string &gcode)
                               seconds >= 60   ? wxString::Format("%ld min", (seconds + 30) / 60) :
                                                 wxString::Format("%ld s", seconds);
     const wxString question = tr("Printer") + ": DTC (5X)\n" + tr("File") + ": " + wxString::FromUTF8(file) + "\n" + tr("Tool") + ": " +
-                              tr("Pen (T9)") + "\n" + tr("Estimated time") + ": " + tr("about") + " " + duration + "\n" + tr("Address") + ": " +
-                              wxString::FromUTF8(base) + "\n\n" + tr("The printer fetches the pen (T9) and draws.");
+                              tr("Pen (T5)") + "\n" + tr("Estimated time") + ": " + tr("about") + " " + duration + "\n" + tr("Address") + ": " +
+                              wxString::FromUTF8(base) + "\n\n" + tr("The printer fetches the pen (T5) and draws.");
     {
         GUI::MessageDialog dlg(this, question, tr("Send the drawing to the printer and start it?"), wxYES_NO | wxICON_QUESTION);
         dlg.SetButtonLabel(wxID_YES, tr("Start drawing"));

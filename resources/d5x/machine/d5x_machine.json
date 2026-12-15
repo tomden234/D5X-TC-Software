@@ -221,6 +221,9 @@
     {
       "index": 4,
       "name": "T4",
+      "active": false,
+      "kind": "empty",
+      "role": "leer, Tauschplatz (Tom 15.12.2026, endgueltig)",
       "offset": [
         0.0,
         0.0,
@@ -238,6 +241,9 @@
     {
       "index": 5,
       "name": "T5",
+      "active": false,
+      "kind": "pen",
+      "role": "Stift (kein Filament, keine Heizung; Tom 15.12.2026: T5 = Stift)",
       "offset": [
         0.0,
         0.0,
@@ -289,9 +295,7 @@
     {
       "index": 8,
       "name": "T8",
-      "active": false,
-      "kind": "empty",
-      "role": "leer (Tom 10.12.2026), nur zum Tauschen",
+      "role": "Duese 0,5 (Tom 15.12.2026)",
       "offset": [
         0.0,
         0.0,
@@ -309,7 +313,7 @@
     {
       "index": 9,
       "name": "T9",
-      "active": false,
+      "role": "Duese 1,0 (Tom 15.12.2026)",
       "offset": [
         0.0,
         0.0,
@@ -322,8 +326,7 @@
         "y": -281.5,
         "z_tip": 520.0,
         "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
-      },
-      "role": "Stift (kein Filament, keine Heizung; Tom 10.12.2026: T9 = Stift)", "kind": "pen"
+      }
     }
   ],
   "docks": {

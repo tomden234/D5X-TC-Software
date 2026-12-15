@@ -1,10 +1,10 @@
-// D5XSlicer (DTC) - tab "Zeichnen": picture -> pen lines in mm -> G-code for the pen tool T9. License: AGPL-3.0.
+// D5XSlicer (DTC) - tab "Zeichnen": picture -> pen lines in mm -> G-code for the pen tool T5. License: AGPL-3.0.
 // Port of png2plot.py (numpy + Pillow) and of the G-code part of svg2gcode.py (stiftmodul, JETZT2).
 // No DOM here: the page hands in a grey image (0 = black, 1 = white), so node can test it (tests/png2plot.test.js).
 (function (root) {
   "use strict";
 
-  var PEN_TOOL = 9;   // T0-T7 nozzles, T8 empty, T9 pen
+  var PEN_TOOL = 5;   // dock T5 pen, T4 empty, nozzles T0-T3 and T6-T9 (Tom 2026-12-15)
   var R_MAX = 200;    // mm, drawing must stay inside this circle around the bed centre
 
   // RGBA bytes (any size) -> grey image {w, h, g: Float32Array 0..1}; transparent = white paper (alpha over white, then Pillow's "L")
@@ -606,7 +606,7 @@
     return x0 === Infinity ? "" : " PRINT_MIN=" + x0.toFixed(1) + "," + y0.toFixed(1) + " PRINT_MAX=" + x1.toFixed(1) + "," + y1.toFixed(1);
   }
 
-  // G-code as svg2gcode.py writes it, for the pen tool T9 (macros of d5x_pen.cfg: D5X_PLOT_START fetches T9)
+  // G-code as svg2gcode.py writes it, for the pen tool T5 (macros of d5x_pen.cfg: D5X_PLOT_START fetches T5)
   // plotting time estimate (same formula as the G-code): draw path / speed + travel / speed + pen lifts
   function schaetzen(P, opt) {
     opt = opt || {}; var v = opt.v || 60, vl = opt.v_leer || 150, sd = 0, sl = 0, cur = [0, 0], i;

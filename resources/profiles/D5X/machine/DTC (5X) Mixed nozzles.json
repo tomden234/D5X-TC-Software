@@ -13,33 +13,33 @@
 		"Generic PLA @DTC (5X)"
 	],
 	"nozzle_diameter": [
-		"0.5",
-		"0.5",
-		"0.5",
-		"0.5",
-		"0.5",
-		"0.5",
 		"0.25",
+		"0.5",
+		"0.5",
+		"0.5",
+		"0.5",
+		"0.5",
+		"0.5",
 		"1.0"
 	],
 	"min_layer_height": [
-		"0.1",
-		"0.1",
-		"0.1",
-		"0.1",
-		"0.1",
-		"0.1",
 		"0.05",
+		"0.1",
+		"0.1",
+		"0.1",
+		"0.1",
+		"0.1",
+		"0.1",
 		"0.2"
 	],
 	"max_layer_height": [
-		"0.375",
-		"0.375",
-		"0.375",
-		"0.375",
-		"0.375",
-		"0.375",
 		"0.19",
+		"0.375",
+		"0.375",
+		"0.375",
+		"0.375",
+		"0.375",
+		"0.375",
 		"0.75"
 	],
 	"extruder_offset": [
@@ -138,5 +138,5 @@
 	],
 	"printable_height": "500",
 	"printer_notes": "DTC (5X) delta tool changer, 8 Bondtech INDX tools, Klipper.\nFixed flat bed, head held level (since 2026-12-03). Built for speed: travel up to 1000 mm/s;\nprinting follows the material flow (filament max volumetric speed, INDX up to 40 mm3/s).\nLimits come from resources/d5x/machine/d5x_machine.json via src/d5x/tools/update_machine.py.\nMacros: PRINT_START, PRINT_END, T0-T7, PAUSE (see docs/d5x/KLIPPER_MAKROS.md).\nMixed nozzles (AP11): T0-T5 0.4 mm, T6 1.0 mm (coarse sparse infill, combined over layers), T7 0.2 mm (lettering and fine details). Nozzle sizes are an example setup (assumed), change them to the tools that are mounted.",
-	"description": "DTC (5X) heads: T1-T6 0.5 mm, T7 0.25 mm, T8 1.0 mm. T9 (park place) and T10 (pen) are not extruders."
+	"description": "DTC (5X) heads: T0 0.25 mm, T1-T3 0.5 mm, T6-T8 0.5 mm, T9 1.0 mm. T4 (empty dock) and T5 (pen) are not extruders. Slicer extruder 1-8 = dock T0-T3, T6-T9."
 }

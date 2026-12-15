@@ -218,10 +218,13 @@ td:first-child{overflow-wrap:anywhere}
   }
 
   // ---- names ----
-  function T(id) { return "T" + (id - 1); } // filament id (1-based) -> tool name
+  // Dock layout (Tom 2026-12-15): extruder 0..7 = dock T0-T3, T6-T9; T4 empty swap place, T5 pen.
+  function dk(i) { return i < 4 ? i : i + 2; }
+  function dkx(n) { return n === 8 ? 4 : n === 9 ? 5 : dk(n); } // internal id (8 swap, 9 pen) -> dock number
+  function T(id) { return "T" + dk(id - 1); } // filament id (1-based) -> tool name
   function tool(id) { return state.tools[id - 1]; }
   function toolText(t) {
-    return "T" + t.index + " · " + fmt(t.nozzle) + " mm" + (t.type ? " · " + t.type : "");
+    return "T" + dk(t.index) + " · " + fmt(t.nozzle) + " mm" + (t.type ? " · " + t.type : "");
   }
   function toolOptions(first) {
     var o = first ? [[0, first]] : [];
@@ -273,7 +276,7 @@ td:first-child{overflow-wrap:anywhere}
     var full = Math.max(t.capacityG, known ? t.remainingG : 0, 1);
     var share = known ? t.remainingG / full : 0;
     var need = known ? Math.min(t.plannedG || 0, t.remainingG) : 0;
-    var label = known ? "Spule T" + t.index + ": " + pct(share) + " voll" : "Spule T" + t.index + ": Füllstand unbekannt";
+    var label = known ? "Spule T" + dk(t.index) + ": " + pct(share) + " voll" : "Spule T" + dk(t.index) + ": Füllstand unbekannt";
     var s = svg("svg", { viewBox: "0 0 92 92", role: "img", "aria-label": label, "class": known ? "known" : "unknown" });
     var title = svg("title");
     title.textContent = label + (need > 0 ? " (orange: braucht diese Platte)" : "");
@@ -308,13 +311,13 @@ td:first-child{overflow-wrap:anywhere}
   function toolCard(t) {
     var card = el("div", { class: "card" + (t.used ? " used" : "") });
     var colour = el("input", { type: "color", value: /^#[0-9a-f]{6}/i.test(t.colour) ? t.colour.slice(0, 7) : "#808080",
-                               title: "Filamentfarbe von T" + t.index, disabled: !t.editable });
+                               title: "Filamentfarbe von T" + dk(t.index), disabled: !t.editable });
     colour.addEventListener("change", function () { var v = colour.value; colour.blur(); send("set_colour", { tool: t.index, colour: v }); });
     card.appendChild(el("div", { class: "head" }, colour,
-      el("div", {}, el("div", { class: "name", text: "T" + t.index }), el("div", { class: "sub", text: "Filament " + (t.index + 1) })),
+      el("div", {}, el("div", { class: "name", text: "T" + dk(t.index) }), el("div", { class: "sub", text: "Filament " + (t.index + 1) })),
       el("span", { class: "badge" + (t.used ? " petrol" : ""), text: t.used ? "auf dieser Platte" : "nicht benutzt" })));
 
-    card.appendChild(el("div", { class: "go" }, button("T" + t.index + " anfahren …", "primary", function () { gotoTool(t.index); })));
+    card.appendChild(el("div", { class: "go" }, button("T" + dk(t.index) + " anfahren …", "primary", function () { gotoTool(t.index); })));
     var filaments = state.filaments.map(function (f) { return [f.name, f.label + (f.type ? "  (" + f.type + ")" : "")]; });
     var fs = select(filaments, t.preset, function (v) { send("set_filament", { tool: t.index, preset: v }); }, !t.editable);
     fs.title = t.preset;
@@ -347,15 +350,15 @@ td:first-child{overflow-wrap:anywhere}
   }
 
   function gotoTool(n) {
-    ask("T" + n + " anfahren?", "Der Drucker wechselt auf T" + n + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: n }); });
+    ask("T" + dkx(n) + " anfahren?", "Der Drucker wechselt auf T" + dkx(n) + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: dkx(n) }); });
   }
   function specialCard(n) {
     var pen = n === 9;
     return el("div", { class: "card" },
-      el("div", { class: "head" }, el("div", { class: "name", text: "T" + n }), el("div", { class: "sub", text: pen ? "Stift (Zeichnen)" : "Tauschplatz (leer)" })),
+      el("div", { class: "head" }, el("div", { class: "name", text: "T" + dkx(n) }), el("div", { class: "sub", text: pen ? "Stift (Zeichnen)" : "Tauschplatz (leer)" })),
       el("p", { class: "lead", text: pen ? "Plotter-Stift: kein Filament, keine Heizung. Wird nur im Reiter Zeichnen benutzt." :
-        "Dieser Platz bleibt frei. Beim Tauschen zweier Köpfe wird ein Kopf hier zwischengeparkt, zum Beispiel T2: zuerst T2 nach T8, dann der andere auf den Platz von T2, dann T2 von T8 auf den freien Platz." }),
-      el("div", { class: "go" }, button("T" + n + " anfahren …", "primary", function () { gotoTool(n); })));
+        "Dieser Platz bleibt frei. Beim Tauschen zweier Köpfe wird ein Kopf hier zwischengeparkt, zum Beispiel T2: zuerst T2 nach T4, dann der andere auf den Platz von T2, dann T2 von T4 auf den freien Platz." }),
+      el("div", { class: "go" }, button("T" + dkx(n) + " anfahren …", "primary", function () { gotoTool(n); })));
   }
   function swapCard() {
     var n = state.tools.length;
@@ -364,7 +367,7 @@ td:first-child{overflow-wrap:anywhere}
     var opts = state.tools.filter(function (t) { return t.editable; }).map(function (t) { return [t.index, toolText(t)]; });
     var go = button("Tauschen", "primary", function () {
       var what = ui.swapFilament && ui.swapNozzle ? "Filament, Spule und Werkzeugkopf" : ui.swapFilament ? "Filament und Spule" : "den Werkzeugkopf (Düse)";
-      ask("T" + ui.swapA + " und T" + ui.swapB + " tauschen?",
+      ask("T" + dk(ui.swapA) + " und T" + dk(ui.swapB) + " tauschen?",
         "Getauscht wird " + what + "." + (ui.swapFilament && ui.swapKeep ? " Objekte, Teile, Bemalung und Zwecke werden mit umnummeriert, der Druck sieht danach gleich aus." : "") +
         " Der Drucker bekommt die neue Dock-Belegung, wenn der Kopf getauscht wird: bitte nur bestätigen, wenn die Köpfe wirklich von Hand getauscht wurden oder gleich getauscht werden. Rückgängig: einfach noch einmal tauschen.",
         function () { send("swap", { a: ui.swapA, b: ui.swapB, filament: ui.swapFilament, nozzle: ui.swapNozzle, keep: ui.swapKeep }); if (ui.swapNozzle) send("swap_docks", { a: ui.swapA, b: ui.swapB }); });
@@ -389,10 +392,10 @@ td:first-child{overflow-wrap:anywhere}
     state.tools.forEach(function (t) {
       var planned = t.plannedG || 0, known = t.remainingG !== null;
       if (t.used && Number(t.maxLayer) > 0 && state.process.layerHeight > Number(t.maxLayer) + 1e-6)
-        w.push("T" + t.index + ": Schichthöhe " + fmt(state.process.layerHeight) + " mm ist zu hoch für diese Düse.");
-      if (/-CF|-GF/.test(t.type) && t.nozzleType === "brass") w.push("T" + t.index + ": Faserverstärktes Filament nutzt Messingdüsen schnell ab.");
-      if (known && planned > t.remainingG) w.push("T" + t.index + ": Spule reicht nicht, es fehlen etwa " + fmt(planned - t.remainingG, 0) + " g.");
-      else if (known && planned > 0 && t.remainingG - planned < 30) w.push("T" + t.index + ": Die Spule wird knapp.");
+        w.push("T" + dk(t.index) + ": Schichthöhe " + fmt(state.process.layerHeight) + " mm ist zu hoch für diese Düse.");
+      if (/-CF|-GF/.test(t.type) && t.nozzleType === "brass") w.push("T" + dk(t.index) + ": Faserverstärktes Filament nutzt Messingdüsen schnell ab.");
+      if (known && planned > t.remainingG) w.push("T" + dk(t.index) + ": Spule reicht nicht, es fehlen etwa " + fmt(planned - t.remainingG, 0) + " g.");
+      else if (known && planned > 0 && t.remainingG - planned < 30) w.push("T" + dk(t.index) + ": Die Spule wird knapp.");
     });
     return w;
   }
@@ -428,7 +431,7 @@ td:first-child{overflow-wrap:anywhere}
     var c = /^#[0-9a-f]{6}/i.test(t.colour) ? t.colour.slice(0, 7) : "#808080";
     var tip = 6 + Math.max(0.1, Math.min(1.2, t.nozzle)) * 7;
     var id = "hg" + t.index;
-    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "Kopf T" + t.index + ", Düse " + fmt(t.nozzle) + " mm" });
+    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "Kopf T" + dk(t.index) + ", Düse " + fmt(t.nozzle) + " mm" });
     var defs = svg("defs", {}, svg("linearGradient", { id: id, x1: 0, x2: 1 },
       svg("stop", { offset: 0, "stop-color": "#23282a" }), svg("stop", { offset: .55, "stop-color": "#3b4245" }), svg("stop", { offset: 1, "stop-color": "#1b1f21" })));
     s.appendChild(defs);
@@ -468,9 +471,9 @@ td:first-child{overflow-wrap:anywhere}
       var f = state.filaments.filter(function (x) { return x.name === t.preset; })[0];
       var share = total > 0 && t.plannedG ? t.plannedG / total : 0;
       var slot = el("div", { class: "slot" + (t.used ? " used" : " free") + (ui.sel === t.index ? " sel" : ""), tabindex: 0, draggable: t.editable ? "true" : "false", role: "button",
-                             "aria-label": "Werkzeug T" + t.index + " wählen" },
-        el("div", { class: "plate", text: "PLATZ " + (t.index + 1) }), headSvg(t),
-        el("div", { class: "lab", text: "T" + t.index + " · " + fmt(t.nozzle) + " mm" }),
+                             "aria-label": "Werkzeug T" + dk(t.index) + " wählen" },
+        el("div", { class: "plate", text: "PLATZ " + (dk(t.index) + 1) }), headSvg(t),
+        el("div", { class: "lab", text: "T" + dk(t.index) + " · " + fmt(t.nozzle) + " mm" }),
         el("div", { class: "fil", text: f ? f.label : t.preset }),
         el("span", { class: "dbadge" + (t.used ? " used" : ""), text: t.used ? (share > 0 ? "geplant · " + pct(share) : "geplant") : "frei",
                   title: t.used ? (share > 0 ? "Anteil am Filament dieser Platte" : "auf dieser Platte benutzt") : "" }));
@@ -484,23 +487,23 @@ td:first-child{overflow-wrap:anywhere}
         e.preventDefault(); slot.classList.remove("over");
         var a = ui.drag; ui.drag = undefined;
         if (a === undefined || a === t.index) return;
-        ask("T" + a + " und T" + t.index + " tauschen?", "Die beiden Köpfe tauschen Filament, Spule und Düse. Objekte, Teile und Bemalung werden mit umnummeriert, der Druck sieht danach gleich aus. Der Drucker bekommt die neue Dock-Belegung: nur bestätigen, wenn die Köpfe wirklich von Hand getauscht wurden oder gleich getauscht werden. Rückgängig: noch einmal tauschen.",
+        ask("T" + dk(a) + " und T" + dk(t.index) + " tauschen?", "Die beiden Köpfe tauschen Filament, Spule und Düse. Objekte, Teile und Bemalung werden mit umnummeriert, der Druck sieht danach gleich aus. Der Drucker bekommt die neue Dock-Belegung: nur bestätigen, wenn die Köpfe wirklich von Hand getauscht wurden oder gleich getauscht werden. Rückgängig: noch einmal tauschen.",
           function () { send("swap", { a: a, b: t.index, filament: true, nozzle: true, keep: true }); send("swap_docks", { a: a, b: t.index }); });
       });
       slot.addEventListener("dragend", function () { ui.drag = undefined; });
       box.appendChild(slot);
     });
     if (state.tools.length === 8) [[8, "Tauschplatz", "bleibt leer, Zwischenplatz beim Tauschen"], [9, "Stift", "Plotter-Stift (Zeichnen)"]].forEach(function (f) {
-      var slot = el("div", { class: "slot " + (f[0] === 9 ? "pen" : "park") + (ui.sel === f[0] ? " sel" : ""), tabindex: 0, role: "button", "aria-label": "T" + f[0] + " " + f[1] },
-        el("div", { class: "plate", text: "PLATZ " + (f[0] + 1) }), f[0] === 9 ? penSvg() : emptySvg(),
-        el("div", { class: "lab", text: "T" + f[0] }), el("div", { class: "fil", text: f[1] }),
+      var slot = el("div", { class: "slot " + (f[0] === 9 ? "pen" : "park") + (ui.sel === f[0] ? " sel" : ""), tabindex: 0, role: "button", "aria-label": "T" + dkx(f[0]) + " " + f[1] },
+        el("div", { class: "plate", text: "PLATZ " + (dkx(f[0]) + 1) }), f[0] === 9 ? penSvg() : emptySvg(),
+        el("div", { class: "lab", text: "T" + dkx(f[0]) }), el("div", { class: "fil", text: f[1] }),
         el("span", { class: "dbadge", text: f[0] === 9 ? "Stift" : "leer" }));
       function pickf() { ui.sel = f[0]; render(); }
       slot.addEventListener("click", pickf);
       slot.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickf(); } });
       box.appendChild(slot);
     });
-    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen (T8 dient als Zwischenplatz)." }));
+    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen (T4 dient als Zwischenplatz)." }));
     return box;
   }
 
@@ -508,7 +511,7 @@ td:first-child{overflow-wrap:anywhere}
     var p = state.printer;
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
-      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (T0 bis T7, dazu T8 Tauschplatz und T9 Stift) zu sehen.", "warn"),
+      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (Düsen an T0 bis T3 und T6 bis T9, dazu T4 Tauschplatz und T5 Stift) zu sehen.", "warn"),
       warnBar(), dock(),
       el("div", { class: "two" }, ui.sel >= state.tools.length ? specialCard(ui.sel) : toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
   }
@@ -665,7 +668,7 @@ td:first-child{overflow-wrap:anywhere}
     return list.map(function (x) {
       var t = state.tools[x.tool] || {};
       return el("div", { style: "display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0" },
-        el("b", { text: "T" + x.tool }),
+        el("b", { text: "T" + dk(x.tool) }),
         el("div", { style: "height:14px;border-radius:7px;border:1px solid var(--border);overflow:hidden", title: (t.type || "") },
           el("div", { style: "height:100%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.7);border-radius:7px;width:" + Math.max(1, Math.round(x.share * 100)) + "%;background:" + (/^#[0-9a-f]{6}$/i.test(t.colour || "") ? t.colour : "#888888") })),
         el("span", { class: "small", text: text(x) }));

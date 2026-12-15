@@ -58,6 +58,8 @@ namespace {
 
 // Sizes in device independent pixels: distance window edge - card, card - content, card radius.
 constexpr int EDGE = 6, INSET = 4, RADIUS = 4;
+// Slicer extruder 1..8 sit in dock T0-T3 and T6-T9 (T4 empty, T5 pen), so the label is the dock number.
+inline int dock_of(int extruder_idx) { return extruder_idx < 4 ? extruder_idx : extruder_idx + 2; }
 const char   *APP_BACKGROUND = "#EFF1F0"; // token bg_app, translated for the dark theme by the theme table
 
 void draw_card(wxWindow *win, wxDC &dc, const wxRect &rect)
@@ -421,7 +423,7 @@ private:
             dc.DrawCircle(c.x + c.width / 2, c.y + FromDIP(15), FromDIP(7));
             dc.SetFont(GetFont().Smaller().Bold());
             dc.SetTextForeground(fg);
-            const wxString t = wxString::Format("T%d", int(i));
+            const wxString t = wxString::Format("T%d", dock_of(int(i)));
             dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + FromDIP(26));
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
@@ -435,7 +437,7 @@ private:
         if (m_sel >= 0 && size_t(m_sel) < n) {
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
-            wxString line = wxString::Format("T%d", m_sel) + wxString::FromUTF8(" \xC2\xB7 \xC3\x98 ") + wxString::Format("%.2g mm", m_noz[size_t(m_sel)]);
+            wxString line = wxString::Format("T%d", dock_of(m_sel)) + wxString::FromUTF8(" \xC2\xB7 \xC3\x98 ") + wxString::Format("%.2g mm", m_noz[size_t(m_sel)]);
             if (size_t(m_sel) < m_mat.size() && !m_mat[size_t(m_sel)].empty())
                 line += wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[size_t(m_sel)]);
             dc.DrawText(line + "   |   " + _L("Add-on") + ": " + _L("none connected"), FromDIP(2), card_rect(0).GetBottom() + FromDIP(14));
@@ -1290,7 +1292,7 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     }, plate_default->GetId());
     plate_default->StartOnce(4000);
 
-    // Tom's nozzles as the default of the DTC (5X): T0-T5 0.5 mm, T6 0.25 mm, T7 1.0 mm (T8 swap place, T9 pen are not heads).
+    // Tom's nozzles as the default of the DTC (5X), see the dock layout below.
     // Applied once to the edited printer preset when it still carries one nozzle size for all eight heads.
     auto *nozzle_default = new wxTimer(holder);
     holder->Bind(wxEVT_TIMER, [](wxTimerEvent &) {
@@ -1305,12 +1307,21 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
         BOOST_LOG_TRIVIAL(info) << "D5X nozzle default: " << (nd ? nd->values.size() : 0) << " values";
         if (nd == nullptr || nd->values.size() != 8)
             return;
-        for (double v : nd->values)
-            if (std::abs(v - nd->values.front()) > 1e-6)
-                return; // already mixed: leave it
-        static const double  NOZ[8] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 1.0};
-        static const double  MINH[8] = {0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.05, 0.2};
-        static const double  MAXH[8] = {0.375, 0.375, 0.375, 0.375, 0.375, 0.375, 0.19, 0.75};
+        // Final dock layout (Tom 2026-12-15): T0 0.25, T1-T3 0.5, T4 empty, T5 pen, T6-T8 0.5, T9 1.0.
+        // Slicer extruder 1..8 = dock T0-T3, T6-T9. Applied when all heads are equal or still carry an earlier default.
+        static const double  NOZ[8] = {0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0};
+        static const double  MINH[8] = {0.05, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2};
+        static const double  MAXH[8] = {0.19, 0.375, 0.375, 0.375, 0.375, 0.375, 0.375, 0.75};
+        static const double  OLD_A[8] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 1.0};
+        static const double  OLD_B[8] = {1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25};
+        bool equal = true, old_a = true, old_b = true;
+        for (int i = 0; i < 8; ++i) {
+            equal = equal && std::abs(nd->values[size_t(i)] - nd->values.front()) < 1e-6;
+            old_a = old_a && std::abs(nd->values[size_t(i)] - OLD_A[i]) < 1e-6;
+            old_b = old_b && std::abs(nd->values[size_t(i)] - OLD_B[i]) < 1e-6;
+        }
+        if (!equal && !old_a && !old_b)
+            return; // set by hand: leave it
         for (int i = 0; i < 8; ++i)
             nd->values[size_t(i)] = NOZ[i];
         if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("min_layer_height"); o && o->values.size() == 8)

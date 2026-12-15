@@ -1,4 +1,4 @@
-// D5XSlicer (DTC) - tab "Zeichnen": a picture becomes pen lines for the pen tool T9.
+// D5XSlicer (DTC) - tab "Zeichnen": a picture becomes pen lines for the pen tool T5.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
 // The tab shows resources/d5x/web/zeichnen/index.html in a web view. The page does all the work (picture ->
