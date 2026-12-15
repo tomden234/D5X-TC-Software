@@ -211,7 +211,11 @@ void AppConfig::set_defaults()
             set("use_inches", "0");
 
         if (get("default_page").empty())
+#ifdef D5X_ENABLE
+            set("default_page", "1"); // D5X: no start page, opens on Prepare
+#else
             set("default_page", "0");
+#endif
     }
     else {
 #ifdef _WIN32

@@ -257,3 +257,4 @@ Eigene CI `.github/workflows/d5x_build_windows.yml`:
 - Kostenschätzung (nicht gemessen): kalter Lauf (ohne Caches) etwa 3–5 h Windows-Zeit
   ≈ 1,80–3,00 USD; Lauf mit warmen Caches etwa 0,5–1,5 h ≈ 0,30–0,90 USD.
   Mit 12 USD also grob 10–30 Läufe pro Monat.
+| `src/libslic3r/AppConfig.cpp` | `AppConfig::set_defaults()` | `default_page` = 1 (öffnet auf Vorbereiten, keine Startseite) | Toms Wahl Startseite C, 2026-12-15 | UI |
