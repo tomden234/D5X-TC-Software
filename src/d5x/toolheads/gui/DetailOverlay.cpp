@@ -348,6 +348,11 @@ std::map<std::pair<ObjectID, size_t>, PurposeModels> g_purpose_models;
 void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector<Purpose> &purpose)
 {
     for (int k = 0; k < PURPOSE_COUNT; ++k) {
+        // flat/unknown faces keep the part's own filament colour; only the special purposes are painted over
+        if (Purpose(k) == Purpose::Flat || Purpose(k) == Purpose::Unknown) {
+            pm.models[size_t(k)].reset();
+            continue;
+        }
         GUI::GLModel::Geometry g;
         g.format = {GUI::GLModel::Geometry::EPrimitiveType::Triangles, GUI::GLModel::Geometry::EVertexLayout::P3N3};
         unsigned int n = 0;
