@@ -57,7 +57,7 @@ namespace Slic3r { namespace D5X { namespace Theme {
 namespace {
 
 // Sizes in device independent pixels: distance window edge - card, card - content, card radius.
-constexpr int EDGE = 6, INSET = 4, RADIUS = 10;
+constexpr int EDGE = 6, INSET = 4, RADIUS = 4;
 const char   *APP_BACKGROUND = "#EFF1F0"; // token bg_app, translated for the dark theme by the theme table
 
 void draw_card(wxWindow *win, wxDC &dc, const wxRect &rect)
@@ -262,7 +262,7 @@ private:
     // While a head is dragged the mouse pointer becomes a pen in the head's filament colour, labelled with its number.
     wxCursor pen_cursor(int idx) const
     {
-        const wxColour col = (size_t(idx) < m_cols.size()) ? m_cols[size_t(idx)] : wxColour(0, 150, 136);
+        const wxColour col = (size_t(idx) < m_cols.size()) ? m_cols[size_t(idx)] : wxColour(0, 174, 66);
         const int      N = 40;
         wxImage        img(N, N);
         img.InitAlpha();
@@ -408,14 +408,14 @@ private:
         if (n == 0)
             return;
         const bool     dark = GUI::wxGetApp().dark_mode();
-        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112),
-                       teal(0, 150, 136);
+        const wxColour fg = dark ? wxColour(240, 240, 240) : wxColour(30, 40, 40), sub = dark ? wxColour(154, 154, 160) : wxColour(100, 112, 112),
+                       teal(0, 174, 66);
         for (size_t i = 0; i < n; ++i) {
             const wxRect c   = card_rect(i);
             const bool   sel = int(i) == m_sel;
-            dc.SetPen(wxPen(sel ? teal : wxColour(70, 82, 85), 1));
-            dc.SetBrush(wxBrush(sel ? (dark ? wxColour(0x38, 0x47, 0x4b) : wxColour(225, 240, 238)) : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252))));
-            dc.DrawRoundedRectangle(c, FromDIP(6));
+            dc.SetPen(wxPen(sel ? teal : wxColour(69, 69, 74), 1));
+            dc.SetBrush(wxBrush(sel ? (dark ? wxColour(0x3e, 0x3e, 0x44) : wxColour(225, 240, 238)) : (dark ? wxColour(0x32, 0x32, 0x36) : wxColour(250, 252, 252))));
+            dc.DrawRoundedRectangle(c, FromDIP(3));
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(160, 160, 160)));
             dc.DrawCircle(c.x + c.width / 2, c.y + FromDIP(15), FromDIP(7));
@@ -484,9 +484,9 @@ private:
         dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour(APP_BACKGROUND))));
         dc.Clear();
         const wxSize sz = GetClientSize();
-        dc.SetPen(wxPen(wxColour(90, 100, 100), 1));
-        dc.SetBrush(wxBrush(dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(250, 252, 252)));
-        dc.DrawRoundedRectangle(wxRect(0, 0, sz.x, sz.y), sz.y / 2);
+        dc.SetPen(wxPen(wxColour(69, 69, 74), 1));
+        dc.SetBrush(wxBrush(dark ? wxColour(0x32, 0x32, 0x36) : wxColour(250, 252, 252)));
+        dc.DrawRoundedRectangle(wxRect(0, 0, sz.x, sz.y), FromDIP(4)); // Bambu look: square-ish, not pill
         const int left = m_dot ? FromDIP(26) : FromDIP(14);
         if (m_dot) {
             dc.SetPen(*wxTRANSPARENT_PEN);
@@ -494,7 +494,7 @@ private:
             dc.DrawCircle(FromDIP(16), sz.y / 2, FromDIP(5));
         }
         dc.SetFont(GetFont());
-        dc.SetTextForeground(dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40));
+        dc.SetTextForeground(dark ? wxColour(240, 240, 240) : wxColour(30, 40, 40));
         wxString t = m_shown;
         const int avail = sz.x - left - FromDIP(26);
         while (t.length() > 3 && dc.GetTextExtent(t).x > avail)
@@ -602,15 +602,15 @@ private:
     {
         wxAutoBufferedPaintDC dc(m_panel);
         const bool dark = GUI::wxGetApp().dark_mode();
-        dc.SetBackground(wxBrush(dark ? wxColour(0x1f, 0x28, 0x2b) : wxColour(0xef, 0xf1, 0xf0)));
+        dc.SetBackground(wxBrush(dark ? wxColour(0x26, 0x26, 0x29) : wxColour(0xef, 0xf1, 0xf0)));
         dc.Clear();
-        const wxColour fg = dark ? wxColour(225, 232, 232) : wxColour(30, 40, 40), sub = dark ? wxColour(160, 175, 175) : wxColour(100, 112, 112);
+        const wxColour fg = dark ? wxColour(240, 240, 240) : wxColour(30, 40, 40), sub = dark ? wxColour(154, 154, 160) : wxColour(100, 112, 112);
         for (size_t i = 0; i < m_names.size(); ++i) {
             const wxRect c   = card(i);
             const bool   cur = m_names[i] == m_current;
-            dc.SetPen(wxPen(cur ? wxColour(0, 150, 136) : wxColour(70, 82, 85), cur ? 2 : 1));
-            dc.SetBrush(wxBrush(m_hover == int(i) ? (dark ? wxColour(0x38, 0x44, 0x48) : wxColour(235, 242, 242)) : (dark ? wxColour(0x2d, 0x36, 0x39) : wxColour(255, 255, 255))));
-            dc.DrawRoundedRectangle(c, FromDIP(6));
+            dc.SetPen(wxPen(cur ? wxColour(0, 174, 66) : wxColour(69, 69, 74), cur ? 2 : 1));
+            dc.SetBrush(wxBrush(m_hover == int(i) ? (dark ? wxColour(0x3e, 0x3e, 0x44) : wxColour(235, 242, 242)) : (dark ? wxColour(0x32, 0x32, 0x36) : wxColour(255, 255, 255))));
+            dc.DrawRoundedRectangle(c, FromDIP(3));
             dc.SetPen(wxPen(sub, 1));
             dc.SetBrush(*wxTRANSPARENT_BRUSH);
             dc.DrawRoundedRectangle(wxRect(c.x + FromDIP(10), c.y + FromDIP(12), FromDIP(24), FromDIP(24)), FromDIP(4));
@@ -632,8 +632,8 @@ private:
         }
         const wxRect a = add_button();
         dc.SetPen(*wxTRANSPARENT_PEN);
-        dc.SetBrush(wxBrush(m_hover == -1 ? wxColour(0, 170, 154) : wxColour(0, 150, 136)));
-        dc.DrawRoundedRectangle(a, FromDIP(6));
+        dc.SetBrush(wxBrush(m_hover == -1 ? wxColour(30, 196, 90) : wxColour(0, 174, 66)));
+        dc.DrawRoundedRectangle(a, FromDIP(3));
         dc.SetFont(GetFont().Bold());
         dc.SetTextForeground(*wxWHITE);
         const wxString t = wxString::FromUTF8("\xEF\xBC\x8B  ") + _L("Add printer");
