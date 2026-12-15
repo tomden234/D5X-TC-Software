@@ -1018,6 +1018,39 @@ PrintConfigDef::PrintConfigDef()
     assign_printer_technology_to_unknown(this->options, ptFFF);
     this->init_sla_params();
     assign_printer_technology_to_unknown(this->options, ptSLA);
+#ifdef D5X_ENABLE
+    // D5X: two settings levels. "Simple" (= comAdvanced) shows the everyday options plus the key expert ones
+    // (first layer speed, support interface, cooling); the rest of the expert list is shown on "Expert" only.
+    static const char *const to_simple[] = {
+        "initial_layer_speed", "support_interface_top_layers", "support_interface_bottom_layers",
+        "support_top_z_distance", "support_bottom_z_distance", "support_interface_pattern",
+        "support_interface_filament", "fan_min_speed", "fan_max_speed", "fan_cooling_layer_time",
+        "slow_down_layer_time", "slow_down_min_speed", "close_fan_the_first_x_layers", "reduce_fan_stop_start_freq"};
+    static const char *const to_expert[] = {
+        "outer_wall_line_width", "inner_wall_line_width", "top_surface_line_width", "sparse_infill_line_width",
+        "initial_layer_line_width", "internal_solid_infill_line_width", "support_line_width",
+        "seam_slope_type", "seam_slope_conditional", "seam_slope_start_height", "seam_slope_entire_loop",
+        "seam_slope_min_length", "seam_slope_steps", "seam_slope_inner_walls",
+        "wall_generator", "wall_sequence", "precise_outer_wall", "precise_z_height",
+        "overhang_reverse", "overhang_reverse_internal_only", "overhang_reverse_threshold",
+        "slowdown_for_curled_perimeters", "bridge_flow", "internal_bridge_flow", "bridge_density",
+        "internal_bridge_density", "bridge_angle", "xy_hole_compensation", "xy_contour_compensation",
+        "elefant_foot_compensation", "fuzzy_skin", "fuzzy_skin_thickness", "fuzzy_skin_point_distance",
+        "infill_combination", "infill_wall_overlap", "interlocking_beam", "interlocking_boundary_avoidance",
+        "default_acceleration", "outer_wall_acceleration", "inner_wall_acceleration", "initial_layer_acceleration",
+        "top_surface_acceleration", "sparse_infill_acceleration", "default_jerk", "outer_wall_jerk",
+        "inner_wall_jerk", "enable_prime_tower", "prime_tower_width", "prime_tower_brim_width",
+        "prime_tower_rib_wall", "flush_into_infill", "flush_into_objects", "flush_into_support",
+        "skirt_loops", "skirt_distance", "skirt_height", "raft_layers", "raft_contact_distance",
+        "enable_arc_fitting", "print_sequence", "before_layer_change_gcode", "layer_change_gcode",
+        "time_lapse_gcode", "notes"};
+    for (const char *key : to_simple)
+        if (auto it = this->options.find(key); it != this->options.end() && it->second.mode == comExpert)
+            it->second.mode = comAdvanced;
+    for (const char *key : to_expert)
+        if (auto it = this->options.find(key); it != this->options.end() && it->second.mode != comDevelop)
+            it->second.mode = comExpert;
+#endif
 }
 
 void PrintConfigDef::init_common_params()

@@ -134,6 +134,10 @@ namespace
 {
 int mode_to_selection(ConfigOptionMode mode)
 {
+#ifdef D5X_ENABLE
+    // D5X: two levels, "Simple" (0) and "Expert" (1)
+    return mode == comExpert ? 1 : 0;
+#endif
     return mode == comExpert ? 2 :
            mode == comAdvanced ? 1 :
            0;

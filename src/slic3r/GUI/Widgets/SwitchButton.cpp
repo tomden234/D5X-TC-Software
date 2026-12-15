@@ -304,7 +304,11 @@ ModeSwitchButton::ModeSwitchButton(wxWindow* parent, wxWindowID id)
 
 void ModeSwitchButton::SetSelection(int selection)
 {
+#ifdef D5X_ENABLE
+    m_selection = std::clamp(selection, 0, 1);
+#else
     m_selection = std::clamp(selection, 0, 2);
+#endif
     update_tooltip();
     Refresh();
 }
@@ -313,14 +317,19 @@ void ModeSwitchButton::SelectAndNotify(int selection)
 {
 #ifdef D5X_ENABLE
     // D5X: all three segments work in developer mode too; "Simple"/"Advanced" leave it.
-    if (!IsEnabled() || (m_dev_mode && selection >= 2))
+    // D5X: two levels: 0 = "Simple" (Orca "Advanced" set), 1 = "Expert"
+    if (!IsEnabled() || (m_dev_mode && selection >= 1))
         return;
+    const auto mode_of = [](int sel) { return sel >= 1 ? Slic3r::comExpert : Slic3r::comAdvanced; };
     if (m_dev_mode) {
         SetDevMode(false);
         SetSelection(selection);
-        Slic3r::GUI::wxGetApp().set_mode(Slic3r::ConfigOptionMode(m_selection));
+        Slic3r::GUI::wxGetApp().set_mode(mode_of(m_selection));
         return;
     }
+    SetSelection(selection);
+    Slic3r::GUI::wxGetApp().save_mode(mode_of(m_selection));
+    return;
 #else
     if (m_dev_mode || !IsEnabled())
         return;
@@ -335,7 +344,7 @@ namespace {
 // D5X: the labels of the segmented control; the third one names developer mode while it is on.
 std::vector<wxString> d5x_mode_labels(bool dev_mode)
 {
-    return {_L_CONTEXT("Simple", "Settings Mode"), _L_CONTEXT("Advanced", "Settings Mode"),
+    return {_L_CONTEXT("Simple", "Settings Mode"),
             dev_mode ? _L_CONTEXT("Developer", "Settings Mode") : _L_CONTEXT("Expert", "Settings Mode")};
 }
 }
@@ -393,7 +402,7 @@ void ModeSwitchButton::doRender(wxDC& dc)
 
 #ifdef D5X_ENABLE
     // D5X: segmented control "Simple | Advanced | Expert"
-    Slic3r::D5X::Theme::draw_segments(this, dc, bounds, d5x_mode_labels(m_dev_mode), m_dev_mode ? 2 : m_selection, m_enabled);
+    Slic3r::D5X::Theme::draw_segments(this, dc, bounds, d5x_mode_labels(m_dev_mode), m_selection, m_enabled);
     return;
 #endif
 
@@ -506,6 +515,9 @@ int ModeSwitchButton::hit_test_selection(const wxPoint& point) const
 {
     const int width = std::max(1, GetClientSize().x);
     const int x = std::clamp(point.x, 0, width - 1);
+#ifdef D5X_ENABLE
+    return std::clamp((x * 2) / width, 0, 1);
+#endif
     return std::clamp((x * 3) / width, 0, 2);
 }
 
@@ -524,8 +536,13 @@ void ModeSwitchButton::update_tooltip()
 {
     if (m_dev_mode)
         SetToolTip(m_tooltips[3]);
+#ifdef D5X_ENABLE
+    else // D5X: two levels, tooltips 0 (Simple) and 2 (Expert)
+        SetToolTip(m_tooltips[m_selection == 0 ? 0 : 2]);
+#else
     else
         SetToolTip(m_tooltips[m_selection]);
+#endif
 }
 
 SwitchBoard::SwitchBoard(wxWindow *parent, wxString leftL, wxString right, wxSize size)

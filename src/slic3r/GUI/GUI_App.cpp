@@ -8895,6 +8895,10 @@ namespace
 {
 ConfigOptionMode saved_mode_from_string(const std::string& mode)
 {
+#ifdef D5X_ENABLE
+    // D5X: two levels; "Simple" shows the Orca "Advanced" set (the simple options plus the key expert ones)
+    return mode == "expert" ? comExpert : comAdvanced;
+#endif
     return mode == "expert" ? comExpert :
            mode == "advanced" ? comAdvanced :
            mode == "develop" ? comAdvanced :
@@ -8917,7 +8921,11 @@ std::string effective_mode_to_string(ConfigOptionMode mode)
 ConfigOptionMode GUI_App::get_saved_mode()
 {
     if (!app_config->has("user_mode"))
+#ifdef D5X_ENABLE
+        return comAdvanced; // D5X: starts on "Simple" (= Orca "Advanced" set)
+#else
         return comSimple;
+#endif
 
     return saved_mode_from_string(app_config->get("user_mode"));
 }
