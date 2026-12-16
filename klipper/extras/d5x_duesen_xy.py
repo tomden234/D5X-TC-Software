@@ -13,7 +13,7 @@
 # Lizenz: GNU GPL v3.
 import math
 
-N_TOOLS = 10          # 10 Docks (CAD v18); T9 = Stift, T8 leer: ohne Duese, werden nicht gemessen
+N_TOOLS = 10          # 10 Docks (CAD v18); T5 = Stift, T4 leer: ohne Duese, werden nicht gemessen
 
 
 def classify(dev, ok_limit=0.05, fix_limit=0.15):

@@ -8,7 +8,7 @@
 #     "Host-Vokabular" (get_status, feed_filament, start_feed_assist ...).
 #   - Transport: echte Schnittstelle (pyserial, nicht blockierend) oder die
 #     virtuelle ACE aus d5x_ace_mock.py (backend: mock).
-#   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug (T1..T8).
+#   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug (T0..T3, T6..T9).
 #     10 Docks, Belegung Tom 10.12.2026: T0-T7 Duesen an den 8 ACE-Faechern, T8 leer (kein Werkzeug),
 #     T9 Stift (Duese 0). Werkzeuge ohne Fach ('-' in head_lanes) gibt es auch: T8 und T9. Sie melden nie 'Fach leer'; nur der Kopfsensor
 #     (D5X_RUNOUT) wirkt. Anzahl Werkzeuge = Zahl der Eintraege in head_lanes.
@@ -33,11 +33,11 @@ except ImportError:  # pytest ausserhalb des Klipper-Pakets
     import d5x_ace_mock as MOCK
 
 N_HEADS = 10          # Standard: 10 Docks (CAD v18); tatsaechlich = Eintraege in head_lanes
-DEFAULT_LANES = '0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3, -, -'
-DEFAULT_NOZZLES = '1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0, 0'
-DEFAULT_PEN_TOOL = 9      # T9 = Stift (Plotter)
-DEFAULT_EMPTY_TOOLS = '8' # T8 = Dock ohne Werkzeug
-STATE_VERSION = 3     # 3 = T0-T7 Duesen, T8 leer, T9 Stift (2 = T0 Stift/T1-T8 Duesen/T9 Reserve, 1 = 8 Koepfe T0-T7)
+DEFAULT_LANES = '0:0, 0:1, 0:2, 0:3, -, -, 1:0, 1:1, 1:2, 1:3'
+DEFAULT_NOZZLES = '0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0'
+DEFAULT_PEN_TOOL = 5
+DEFAULT_EMPTY_TOOLS = '4'
+STATE_VERSION = 4     # 15.12.2026: T0-T3 / T6-T9 an ACE 1 / 2
 ERROR_STATES = ('feed_error', 'rollback_error', 'assist_error',
                 'preload_error', 'stuck_error', 'tangled_error', 'motor_error')
 
@@ -140,15 +140,18 @@ def parse_lane_map(text):
 
 
 def migrate_heads(d, n):
-    """Zustandsdatei -> aktuelle Belegung T0-T7 Duesen, T8 leer, T9 Stift.
-    Version 1: 8 Koepfe T0-T7 -> hinten T8/T9 leer auffuellen.
-    Version 2 (kurz am 10.12. benutzt): T0 Stift, T1-T8 Duesen, T9 Reserve -> T1-T8 rutschen auf T0-T7."""
+    """Keep spool data with its ACE lane. Discard old nozzle sizes and non-printing docks."""
     heads = list(d.get('heads', []))
     ver = d.get('version', 1)
-    if ver == 2 and len(heads) == 10 and n == 10:
-        heads = heads[1:9] + [None, None]
-    elif ver < 2 and len(heads) == 8 and n == 10:
-        heads = heads + [None, None]
+    if n == 10 and ver in (1, 2, 3):
+        start = 1 if ver == 2 else 0
+        result = [None] * n
+        for lane, data in enumerate(heads[start:start + 8]):
+            if data:
+                item = dict(data)
+                item.pop('nozzle', None)
+                result[lane if lane < 4 else lane + 2] = item
+        return result
     return heads[:n]
 
 
@@ -251,7 +254,7 @@ class D5xAce(object):
         nozzles = [float(x) for x in config.get('head_nozzles', DEFAULT_NOZZLES).split(',')]
         if len(nozzles) != self.n:
             raise config.error('head_nozzles braucht genau %d Werte (wie head_lanes)' % self.n)
-        # Belegung (Tom 10.12.2026): pen_tool = Stift (keine Duese, keine Heizung), empty_tools = Docks ohne Werkzeug
+        # Belegung (Tom 15.12.2026): pen_tool = Stift (keine Duese, keine Heizung), empty_tools = Docks ohne Werkzeug
         self.pen_tool = config.getint('pen_tool', DEFAULT_PEN_TOOL, minval=-1, maxval=self.n - 1)
         self.empty_tools = [int(x.strip().lstrip('Tt')) for x in config.get('empty_tools', DEFAULT_EMPTY_TOOLS).split(',') if x.strip()]
         for e in self.empty_tools + ([self.pen_tool] if self.pen_tool >= 0 else []):
@@ -262,7 +265,7 @@ class D5xAce(object):
         self.serials = [s.strip() for s in config.get('serials', '').split(',') if s.strip()]
         if self.backend != 'mock' and self.units > 1 and len(self.serials) < self.units:
             # Aufgabe 15 (B5): ohne feste Pfade entscheidet die USB-Buchse, welche ACE "1" ist.
-            # Steckt man um, bekommen T1-T4 die Spulen von T5-T8.
+            # Steckt man um, bekommen T0-T3 die Spulen von T6-T9.
             logging.warning('d5x_ace: serials fehlt - Reihenfolge der ACE haengt von den USB-Buchsen ab')
         self.spare_enable = config.getboolean('spare_enable', True)
         self.runout_extra_mm = config.getfloat('runout_extra_mm', 0.0, minval=0.0)
@@ -331,7 +334,7 @@ class D5xAce(object):
             with open(self.state_file) as f:
                 d = json.load(f)
             for i, h in enumerate(migrate_heads(d, self.n)):
-                if not h:
+                if not h or i == self.pen_tool or i in self.empty_tools:
                     continue
                 self.heads[i].update({k: h[k] for k in ('material', 'color', 'nozzle', 'spool_id', 'enabled', 'spare') if k in h})
         except (IOError, OSError, ValueError):
@@ -404,7 +407,7 @@ class D5xAce(object):
                 self._unit_lost(u)
         for h, lane in enumerate(self.lanes):
             if lane is None:
-                continue                      # T8 leer / T9 Stift: kein ACE-Fach
+                continue                      # T4 leer / T5 Stift: kein ACE-Fach
             u, s = lane
             link = self.links[u] if u < len(self.links) else None
             now_lanes[h] = link.slot(s) if link is not None else None
@@ -653,6 +656,8 @@ class D5xAce(object):
     def cmd_HEAD_SET(self, gcmd):
         h = self._head(gcmd)
         d = self.heads[h]
+        if h == self.pen_tool or h in self.empty_tools:
+            raise gcmd.error('T%d hat keine Duese' % h)
         for key, name in (('material', 'MATERIAL'), ('color', 'COLOR'), ('spare', 'SPARE')):
             v = gcmd.get(name, None)
             if v is not None:

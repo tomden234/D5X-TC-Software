@@ -30,7 +30,7 @@ def sim(tmp_path):
                 overrides={'d5x_ace': {'state_file': str(tmp_path / 'h.json')}})
     tc = FakeToolsCalibrate(p)
     random.seed(1)
-    # Belegung 10.12.: T0 Referenz, T1..T7 mit Versatz; T8 leer und T9 Stift werden nicht gemessen
+    # Belegung 15.12.: T0 Referenz, T1..T3 und T6..T9 mit Versatz; T4 leer und T5 Stift werden nicht gemessen
     tc.true_off = [[0.0, 0.0, 0.0]] + [[random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), random.uniform(-0.1, 0.1)] for _ in range(9)]
     p.start()
     p.gcode('G28\nM83')
@@ -40,25 +40,25 @@ def sim(tmp_path):
 
 def test_calibrate_all(sim):
     p, tc = sim
-    assert tc.count == 8                              # T0..T7, T8 leer und T9 Stift nicht
-    assert 'd5x_offset_t8' not in p.save_vars and 'd5x_offset_t9' not in p.save_vars
-    for t in range(1, 8):
+    assert tc.count == 8                              # T0..T3 und T6..T9, T4 leer und T5 Stift nicht
+    assert 'd5x_offset_t4' not in p.save_vars and 'd5x_offset_t5' not in p.save_vars
+    for t in (1, 2, 3, 6, 7, 8, 9):
         o = p.save_vars['d5x_offset_t%d' % t]
         assert o['x'] == pytest.approx(tc.true_off[t][0] - tc.true_off[0][0], abs=1e-4)
         assert o['y'] == pytest.approx(tc.true_off[t][1] - tc.true_off[0][1], abs=1e-4)
     assert p.save_vars['d5x_pin']['x'] == pytest.approx(-97.5)   # Station CAD v20
-    # aktives Werkzeug T7 (zuletzt gemessen): Versatz = Grundversatz + gemessen
-    assert p.offset[1] == pytest.approx(50.0 + tc.true_off[7][1], abs=1e-4)
+    # aktives Werkzeug T9 (zuletzt gemessen): Versatz = Grundversatz + gemessen
+    assert p.offset[1] == pytest.approx(50.0 + tc.true_off[9][1], abs=1e-4)
 
 
 def test_stift_wird_nicht_gemessen(sim):
     p, tc = sim
     with pytest.raises(Exception, match='Stift'):
-        p.gcode('NOZZLE_XY_CHECK T=9')
+        p.gcode('NOZZLE_XY_CHECK T=5')
     with pytest.raises(Exception, match='Stift'):
-        p.gcode('NOZZLE_XY_CHECK T=8')
+        p.gcode('NOZZLE_XY_CHECK T=4')
     with pytest.raises(Exception, match='Stift'):
-        p.gcode('T9')
+        p.gcode('T5')
 
 
 @pytest.mark.parametrize('drift,status', [(0.03, 'ok'), (0.10, 'korrigiert'), (0.30, 'zu_gross')])
@@ -91,7 +91,7 @@ def test_check_after_10_changes(sim):
     for i in range(9):
         p.gcode('T%d' % (i % 2 + 1))
     assert tc.count == n0
-    p.gcode('T4')                                  # 10. Wechsel
+    p.gcode('T8')                                  # 10. Wechsel
     assert tc.count == n0 + 1
     assert p.macros['_D5X_VARS']['variables']['changes_since_check'] == 0
 

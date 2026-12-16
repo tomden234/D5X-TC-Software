@@ -37,13 +37,13 @@ def test_zehn_werkzeuge_stift_und_leer(page):
     page.wait_for_selector(".wz >> nth=9")
     assert page.locator(".wz").count() == 10
     assert "T0–T9" in page.locator(".karte h2").first.inner_text()
-    t8, t9 = page.locator(".wz[data-t='8']").inner_text(), page.locator(".wz[data-t='9']").inner_text()
-    assert "Stift" in t9 and "keine Heizung" in t9 and "°C" not in t9           # T9 = Stift
-    assert "kein Werkzeug" in t8 and "°C" not in t8                              # T8 = leeres Dock
+    t4, t5 = page.locator(".wz[data-t='4']").inner_text(), page.locator(".wz[data-t='5']").inner_text()
+    assert "Stift" in t5 and "keine Heizung" in t5 and "°C" not in t5           # T5 = Stift
+    assert "kein Werkzeug" in t4 and "°C" not in t4                              # T4 = leeres Dock
     assert "°C" in page.locator(".wz[data-t='0']").inner_text()                  # T0 = Düse
-    page.click(".wz[data-t='8']")
+    page.click(".wz[data-t='4']")
     page.wait_for_selector(".toast:has-text('kein Werkzeug')", timeout=3000)
-    page.click(".wz[data-t='9']")
+    page.click(".wz[data-t='5']")
     page.wait_for_selector(".toast:has-text('Stift')", timeout=3000)
     assert page.locator("dialog").count() == 0                     # kein Temperatur-Dialog für den Stift
     shot(page, "08_werkzeuge_10.png")

@@ -102,10 +102,10 @@ def sim(tmp_path):
         p.start()
         ace_obj = p.objects['d5x_ace']
         p.gcode('D5X_HEAD_SET HEAD=3 MATERIAL=PLA COLOR=FF0000\n'
-                'D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=ff0000\n'
+                'D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=ff0000\n'
                 'D5X_HEAD_SET HEAD=2 MATERIAL=PETG COLOR=000000\n'
-                'D5X_HEAD_SET HEAD=0 MATERIAL=PLA COLOR=FF0000')   # T0: gleiche Farbe, aber Duese 1,0
-        p.save_vars['d5x_offset_t5'] = {'x': 0.12, 'y': -0.08, 'z': 0.02}
+                'D5X_HEAD_SET HEAD=0 MATERIAL=PLA COLOR=FF0000')   # T0: gleiche Farbe, aber Duese 0,25
+        p.save_vars['d5x_offset_t6'] = {'x': 0.12, 'y': -0.08, 'z': 0.02}
         p.save_vars['d5x_offset_t2'] = {'x': -0.05, 'y': 0.03, 'z': 0.0}
         p.reactor.advance(1.0)
         p.print_state = 'printing'
@@ -126,31 +126,31 @@ def test_runout_spare_head_continues(sim):
     p.gcode('G1 X10 Y20 Z0.4')
     mock_fach(ace, 3, 'set_remaining', 50.0)
     extrude(p, 60.0)
-    assert ace.remap[3] == 5
-    assert ace.active_head == 5 and ace.active_logical == 3
+    assert ace.remap[3] == 6
+    assert ace.active_head == 6 and ace.active_logical == 3
     assert not p.is_paused and p.print_state == 'printing'
-    assert '_INDX_RELEASE T=3' in p.log and '_INDX_GRAB T=5' in p.log
+    assert '_INDX_RELEASE T=3' in p.log and '_INDX_GRAB T=6' in p.log
     gp = p.gcode_position()
     assert gp[0] == pytest.approx(12.0) and gp[1] == pytest.approx(20.0) and gp[2] == pytest.approx(0.4)
     assert p.offset[0] == pytest.approx(0.12) and p.offset[1] == pytest.approx(50 - 0.08)
-    assert any('Ersatzkopf T5' in kw['message'] for m, kw in p.remote_calls)
+    assert any('Ersatzkopf T6' in kw['message'] for m, kw in p.remote_calls)
     st = p.status()['d5x_ace']
-    assert st['has_alert'] and st['alert']['reason'] == 'swap' and st['alert']['spare'] == 5
-    # spaeter im G-Code wieder T3 -> bleibt auf T5
+    assert st['has_alert'] and st['alert']['reason'] == 'swap' and st['alert']['spare'] == 6
+    # spaeter im G-Code wieder T3 -> bleibt auf T6
     p.gcode('T2\nT3')
-    assert ace.active_head == 5
+    assert ace.active_head == 6
 
 
 def test_runout_spare_chain(sim):
     p, ace = sim()
-    p.gcode('D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=FF0000')
+    p.gcode('D5X_HEAD_SET HEAD=7 MATERIAL=PLA COLOR=FF0000')
     p.gcode('T3')
     mock_fach(ace, 3, 'set_remaining', 10.0)
     extrude(p, 20.0)
-    assert ace.active_head == 5
-    mock_fach(ace, 5, 'set_remaining', 10.0)       # Werkzeug 5
+    assert ace.active_head == 6
+    mock_fach(ace, 6, 'set_remaining', 10.0)       # Werkzeug 6
     extrude(p, 20.0)
-    assert ace.active_head == 6 and ace.remap[3] == 6 and ace.remap[5] == 6
+    assert ace.active_head == 7 and ace.remap[3] == 7 and ace.remap[6] == 7
     assert not p.is_paused
 
 
@@ -214,7 +214,7 @@ def test_runout_spare_disabled(sim):
 
 def test_runout_other_nozzle_is_no_spare(sim):
     p, ace = sim()
-    p.gcode('D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=00FF00')   # T5 nicht mehr passend; T0 hat Duese 1,0 (Belegung 10.12.: T0-T7 Duesen)
+    p.gcode('D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=00FF00')   # T6 nicht mehr passend; T0 hat Duese 0,25
     p.gcode('T3')
     mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 5.0)
@@ -267,10 +267,10 @@ def test_not_printing_only_alert(sim):
 
 def test_m104_t_for_inactive_tool(sim):
     p, ace = sim()
-    p.gcode('T3\nM104 T4 S240')
+    p.gcode('T3\nM104 T8 S240')
     assert p.targets['extruder'] == 215
-    assert p.macros['_D5X_TEMPS']['variables']['t'][4] == 240
-    p.gcode('T4')
+    assert p.macros['_D5X_TEMPS']['variables']['t'][8] == 240
+    p.gcode('T8')
     assert p.targets['extruder'] == 240
 
 
@@ -279,9 +279,9 @@ def test_feed_assist_follows_tool(sim):
     p.gcode('T3')
     p.reactor.advance(1.0)
     assert ace.lane_now[3]['state'] == 'assisting'
-    p.gcode('T4')
+    p.gcode('T8')
     p.reactor.advance(1.0)
-    assert ace.lane_now[3]['state'] == 'ready' and ace.lane_now[4]['state'] == 'assisting'
+    assert ace.lane_now[3]['state'] == 'ready' and ace.lane_now[8]['state'] == 'assisting'
 
 
 def test_head_state_persists(sim, tmp_path):
@@ -298,7 +298,7 @@ def test_head_sensor_runout_uses_the_same_path(sim):
     extrude(p, 5.0)
     p.gcode('D5X_RUNOUT TOOL=3')
     p.reactor.advance(1.0)
-    assert ace.get_status(0)['active_head'] == 5 and not p.is_paused
+    assert ace.get_status(0)['active_head'] == 6 and not p.is_paused
     p.gcode('D5X_RUNOUT HEAD=3')                       # zweite Meldung: nichts doppelt
     p.gcode('D5X_RUNOUT HEAD=3 CLEAR=1')
     assert ace.runout[3] is False
@@ -360,61 +360,70 @@ def test_stumme_ace_gilt_nach_zeitueberschreitung_als_getrennt(sim):
 # ------------------------------------------------------------------ Aufgabe 5: 10 Docks
 def test_zehn_docks_zuordnung():
     lanes = A.parse_lane_map(A.DEFAULT_LANES)
-    assert len(lanes) == 10 and lanes[8] is None and lanes[9] is None      # T8 leer, T9 Stift
-    assert lanes[0] == (0, 0) and lanes[3] == (0, 3) and lanes[4] == (1, 0) and lanes[7] == (1, 3)
-    assert [float(x) for x in A.DEFAULT_NOZZLES.split(',')] == [1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0, 0]
-    assert A.DEFAULT_PEN_TOOL == 9 and A.DEFAULT_EMPTY_TOOLS == '8'
+    assert len(lanes) == 10 and lanes[4] is None and lanes[5] is None      # T4 leer, T5 Stift
+    assert lanes[0] == (0, 0) and lanes[3] == (0, 3) and lanes[6] == (1, 0) and lanes[9] == (1, 3)
+    assert [float(x) for x in A.DEFAULT_NOZZLES.split(',')] == [0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0]
+    assert A.DEFAULT_PEN_TOOL == 5 and A.DEFAULT_EMPTY_TOOLS == '4'
 
 
 def test_alte_zustandsdatei_wird_umgezaehlt():
     alt = {'heads': [dict(material='M%d' % i) for i in range(8)]}       # Version 1: 8 Koepfe T0-T7
     neu = A.migrate_heads(alt, 10)
-    assert neu[8] is None and neu[9] is None
-    assert neu[0]['material'] == 'M0' and neu[7]['material'] == 'M7'
-    # Version 2 (T0 Stift, T1-T8 Duesen, T9 Reserve): T1-T8 rutschen auf T0-T7
+    assert neu[4] is None and neu[5] is None
+    assert neu[0]['material'] == 'M0' and neu[9]['material'] == 'M7'
+    # Version 2 (T0 Stift, T1-T8 Duesen, T9 Reserve): T1-T8 nach ACE-Fach zuordnen
     v2 = {'version': 2, 'heads': [dict(material='S')] + [dict(material='V%d' % i) for i in range(1, 9)] + [dict(material='R')]}
     neu = A.migrate_heads(v2, 10)
-    assert neu[0]['material'] == 'V1' and neu[7]['material'] == 'V8' and neu[8] is None and neu[9] is None
+    assert neu[0]['material'] == 'V1' and neu[9]['material'] == 'V8' and neu[4] is None and neu[5] is None
     assert A.migrate_heads({'version': 3, 'heads': [{'material': 'X'}] * 10}, 10)[0] == {'material': 'X'}
 
 
 def test_reserve_und_stift_ohne_fach(sim):
     p, ace = sim()
     st = p.status()['d5x_ace']
-    assert st['lanes'][8] is None and st['lanes'][9] is None and st['lanes'][0] == [0, 0]
-    assert st['lane_state'][9] == 'none' and st['empty'][9] is False
-    assert st['pen_tool'] == 9 and st['empty_tools'] == [8]
-    assert st['heads'][8]['nozzle'] == 0 and st['heads'][9]['nozzle'] == 0 and st['heads'][8]['enabled'] is False
+    assert st['lanes'][4] is None and st['lanes'][5] is None and st['lanes'][0] == [0, 0]
+    assert st['lane_state'][5] == 'none' and st['empty'][5] is False
+    assert st['pen_tool'] == 5 and st['empty_tools'] == [4]
+    assert st['heads'][4]['nozzle'] == 0 and st['heads'][5]['nozzle'] == 0 and st['heads'][4]['enabled'] is False
     with pytest.raises(Exception, match='kein ACE-Fach'):
-        p.gcode('D5X_ACE_FEED HEAD=9 LENGTH=10')
+        p.gcode('D5X_ACE_FEED HEAD=5 LENGTH=10')
     with pytest.raises(Exception, match='kein ACE-Fach'):
-        p.gcode('D5X_ACE_FEED HEAD=8 LENGTH=10')
+        p.gcode('D5X_ACE_FEED HEAD=4 LENGTH=10')
     p.gcode('T3')
     assert ace.active_head == 3
     assert not any('nicht abgeschaltet' in r for r in p.responses)
-    with pytest.raises(Exception, match='Stift'):          # T9 = Stift: nur ueber d5x_pen.cfg
-        p.gcode('T9')
-    with pytest.raises(Exception, match='leer'):           # T8 = leeres Dock
-        p.gcode('T8')
+    with pytest.raises(Exception, match='Stift'):          # T5 = Stift: nur ueber d5x_pen.cfg
+        p.gcode('T5')
+    with pytest.raises(Exception, match='leer'):           # T4 = leeres Dock
+        p.gcode('T4')
     assert ace.active_head == 3
 
 
 def test_kein_ersatz_auf_getrennter_ace(sim):
-    p, ace = sim()                                   # T3 und T5 PLA rot; T5 haengt an ACE 2
+    p, ace = sim()                                   # T3 und T6 PLA rot; T6 haengt an ACE 2
     p.gcode('T3')
     ace.links[1] = None                              # ACE 2 getrennt
     p.reactor.advance(1.0)
     mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 10.0)
-    assert ace.remap[3] == 3 and p.is_paused         # vorher: Ersatz T5 trotz getrennter ACE
+    assert ace.remap[3] == 3 and p.is_paused         # vorher: Ersatz T6 trotz getrennter ACE
     assert ace.alert['reason'] == 'runout'
 
 
 def test_stift_und_leeres_dock_nie_ersatz(sim):
-    p, ace = sim(spare_T3='T8, T9')              # selbst fest eingetragen: kein Ersatz (Stift/leer ohne Duese)
-    p.gcode('D5X_HEAD_SET HEAD=9 MATERIAL=PLA COLOR=FF0000')
-    p.gcode('D5X_HEAD_SET HEAD=8 MATERIAL=PLA COLOR=FF0000')
+    p, ace = sim(spare_T3='T4, T5')              # selbst fest eingetragen: kein Ersatz (Stift/leer ohne Duese)
+    with pytest.raises(Exception, match='keine Duese'):
+        p.gcode('D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=FF0000')
+    with pytest.raises(Exception, match='keine Duese'):
+        p.gcode('D5X_HEAD_SET HEAD=4 MATERIAL=PLA COLOR=FF0000')
     p.gcode('T3')
     mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 10.0)
     assert ace.remap[3] == 3 and p.is_paused
+
+def test_v3_lane_migration():
+    saved = [dict(spool_id=i + 1, nozzle=1.0) for i in range(10)]
+    new = A.migrate_heads({'version': 3, 'heads': saved}, 10)
+    assert [h and h['spool_id'] for h in new] == [1, 2, 3, 4, None, None, 5, 6, 7, 8]
+    assert all(not h or 'nozzle' not in h for h in new)
+    assert A.migrate_heads({'version': 4, 'heads': new}, 10) == new

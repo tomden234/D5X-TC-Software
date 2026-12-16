@@ -27,7 +27,7 @@ Am echten Handy nur, wenn der Phantom-Drucker im WLAN erreichbar ist (heute bind
 
 ## Funktionen
 Fortschritt, Restzeit, Fertig-Uhrzeit, Schicht · Temperaturen (Düse aktives Werkzeug, Bett, Kammer) antippen = ändern ·
-Werkzeuge T0–T9 (T0–T7 Düsen, T8 leer, T9 Stift) mit Material/Farbe/Düse und „Spule leer“ (aus `d5x_ace`) · Kamera K1–K4 immer Livestream, Vollbild ·
+Werkzeuge T0–T9 (T0–T3 und T6–T9 Düsen, T4 leer, T5 Stift) mit Material/Farbe/Düse und „Spule leer“ (aus `d5x_ace`) · Kamera K1–K4 immer Livestream, Vollbild ·
 Pause/Fortsetzen · Stopp mit Rückfrage · NOT-AUS mit zwei Bestätigungen · Licht an/aus (`LICHT_UMSCHALTEN`) ·
 Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal drucken“ · Meldungen über die App
 (Pause, Abbruch, Fehler, fertig, Filament leer, Fehlererkennung, Drucker offline > 30 s) · Login nur einmal, kein PIN.

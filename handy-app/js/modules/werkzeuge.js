@@ -1,10 +1,10 @@
 // Werkzeuge T0–T9 (10 Docks): Temperatur, Material/Farbe/Düse (aus dem ACE-Modul d5x_ace), aktives Werkzeug, Spule leer.
-// Belegung (Tom 10.12.2026): T0–T7 Düsen, T8 leer (kein Werkzeug), T9 Stift (keine Heizung, kein Filament).
+// Belegung (Tom 15.12.2026): T0–T3 und T6–T9 Düsen, T4 leer (kein Werkzeug), T5 Stift (keine Heizung, kein Filament).
 // Stift/leer kommen bevorzugt aus d5x_ace (pen_tool, empty_tools); die Konstanten sind der Standard.
 import {app, h, esc, t, lage, setTemp, toast} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h8v6l-2 3v5l-2 4-2-4v-5L8 9z"/></svg>';
-export const N_WERKZEUGE = 10, STIFT = 9, LEER = 8;
+export const N_WERKZEUGE = 10, STIFT = 5, LEER = 4;
 let el = null;
 
 export default {

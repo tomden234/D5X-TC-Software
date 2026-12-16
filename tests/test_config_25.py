@@ -86,7 +86,7 @@ def test_delta_geometry():
 @pytest.fixture
 def p(tmp_path):
     cfg = [os.path.join(KL, f) for f in ('d5x_ace.cfg', 'd5x_pause.cfg', 'd5x_werkzeug.cfg',
-                                         'd5x_duesen_xy.cfg', 'macros.cfg')]
+                                         'd5x_duesen_xy.cfg', 'd5x_pen.cfg', 'macros.cfg')]
     pr = Printer(cfg, {'d5x_ace': A.load_config, 'd5x_duesen_xy': DX.load_config},
                  overrides={'d5x_ace': {'state_file': str(tmp_path / 'h.json')}})
     from klipper_sim import FakeToolsCalibrate
@@ -111,7 +111,7 @@ def test_print_start_flow(p):
     p.gcode('G28')
     p.gcode('NOZZLE_XY_CHECK CALIBRATE=1')
     p.log.clear()
-    p.gcode('PRINT_START BED=65 CHAMBER=70 EXTRUDER=245 TOOL=3 TOOLS=3,5')
+    p.gcode('PRINT_START BED=65 CHAMBER=70 EXTRUDER=245 TOOL=3 TOOLS=3,6')
     assert p.homed == 'xyz'
     assert p.targets['heater_bed'] == 65 and p.targets['heater_generic bed_zone2'] == 65
     assert p.targets['heater_generic chamber'] == 55          # auf Dock-Grenze begrenzt
@@ -119,7 +119,7 @@ def test_print_start_flow(p):
     assert p.targets['extruder'] == 245
     assert p.macros['_D5X_TEMPS']['variables']['t'][3] == 245
     log = '\n'.join(p.log)
-    assert 'NOZZLE_XY_CHECK T=3,5' in log
+    assert 'NOZZLE_XY_CHECK T=3,6' in log
     assert log.index('M190 S65') < log.index('NOZZLE_XY_CHECK') < log.index('_D5X_PURGE')
     assert 'D5X_ERROR_DETECT_START' in p.responses
     # nach dem Start: Werkzeugversatz = Grundversatz (+ Messwert), y ~ 50
@@ -127,7 +127,7 @@ def test_print_start_flow(p):
 
 
 def test_print_end_keeps_motors_and_heaters_off(p):
-    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1 SKIP_XY_CHECK=1')   # 10 Docks: T0-T7 Duesen, T8 leer, T9 Stift
+    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1 SKIP_XY_CHECK=1')   # 10 Docks: T0-T3 und T6-T9 Duesen, T4 leer, T5 Stift
     p.gcode('PRINT_END')
     assert p.targets['extruder'] == 0 and p.targets['heater_bed'] == 0
     assert p.targets['heater_generic bed_zone2'] == 0
@@ -177,8 +177,8 @@ def test_licht_und_notaus(tmp_path):
 
 
 def test_print_start_rejects_non_nozzle_tool(p):
-    # Messprotokoll 15.12.: T9 (Stift) / T8 (leer) sind keine Duesen -> Abbruch vor dem Heizen
-    for t in (8, 9):
+    # Messprotokoll 15.12.: T5 (Stift) / T4 (leer) sind keine Duesen -> Abbruch vor dem Heizen
+    for t in (4, 5):
         with pytest.raises(CommandError, match='keine Duese'):
             p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=%d SKIP_XY_CHECK=1' % t)
 
@@ -192,11 +192,11 @@ def test_purge_goes_via_z40_not_z5(p):
     assert zs and zs[0].startswith('G1 Z40')
 
 
-GCODE_DIR = os.path.join('C:/dev/D5XSlicer', 'docs', 'd5x', 'testgcode')
+GCODE_DIR = os.path.join(os.environ.get('D5X_SLICER', 'C:/dev/D5XSlicer'), 'docs', 'd5x', 'testgcode')
 
 
 @pytest.mark.skipif(not os.path.isdir(GCODE_DIR), reason='Slicer-Test-G-Codes nicht vorhanden')
-@pytest.mark.parametrize('name', ['test_T0_einfarbig', 'test_T0_T1_zweifarbig', 'test_T3_T7_fein'])
+@pytest.mark.parametrize('name', ['test_T0_einfarbig', 'test_T0_T1_zweifarbig', 'test_T3_T0_fein', 'test_T3_T7_fein', 'test_T9_T6_grob'])
 def test_slicer_testgcode_runs_in_macros(p, name):
     """Messprotokoll 15.12.: die vom Slicer-Profil erzeugten Test-G-Codes laufen durch PRINT_START (kein Abbruch bei T0)."""
     for c in ('SET_PRINT_STATS_INFO', 'D5X_PRIME_STATION'):
@@ -208,3 +208,28 @@ def test_slicer_testgcode_runs_in_macros(p, name):
         if l and not l.startswith(('G1', 'G90', 'M83')):
             p.gcode(l)
     assert any(r == 'D5X_ERROR_DETECT_START' for r in p.responses)
+
+
+@pytest.mark.parametrize('dock', [4, 5])
+def test_reserved_docks_cannot_print_or_heat(p, dock):
+    for line in (f'PRINT_START TOOL=0 TOOLS=0,{dock}', f'M104 T{dock} S215',
+                 f'M109 T{dock} S210', f'D5X_HEAD_SET HEAD={dock} NOZZLE=0.5'):
+        with pytest.raises(CommandError, match='Duese|Heizduese'):
+            p.gcode(line)
+    assert p.objects['d5x_ace'].heads[dock]['nozzle'] == 0
+    assert not p.targets.get('extruder', 0)
+    assert not p.homed
+
+
+def test_pen_and_coarse_nozzle(p):
+    p.gcode('G28')
+    p.commands['M302'] = lambda g: p.responses.append('M302 P' + g.get('P'))
+    p.gcode('T5')
+    assert 'M302 P0' in p.responses
+    ace = p.objects['d5x_ace']
+    assert ace.active_head == 5 and not p.targets.get('extruder', 0)
+    with pytest.raises(CommandError, match='Heizduese'):
+        p.gcode('M104 S215')
+    p.gcode('T9')
+    assert ace.active_head == 9 and ace.heads[9]['nozzle'] == 1.0
+    assert not p.macros['_D5X_PEN_VARS']['variables']['aktiv']

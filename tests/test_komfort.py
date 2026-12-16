@@ -70,7 +70,7 @@ def test_guided_change_abort_and_guards(p):
 
 def test_three_failed_tests_abort(p):
     fw = p.objects['d5x_filament_wechsel']
-    p.gcode('D5X_FILAMENT_WECHSEL HEAD=4\nD5X_FW_WEITER')
+    p.gcode('D5X_FILAMENT_WECHSEL HEAD=6\nD5X_FW_WEITER')
     for _ in range(3):
         p.gcode('D5X_FW_WEITER ANTWORT=nein')
     assert fw.state == 'ABBRUCH'
@@ -96,8 +96,8 @@ def test_vorheizen(p):
 
 
 def test_stift_und_reserve_ohne_fach_abgelehnt(p):
-    """Belegung 10.12.: T8 (leer) und T9 (Stift) haben kein ACE-Fach."""
-    for h in (8, 9):
+    """Belegung 15.12.: T4 (leer) und T5 (Stift) haben kein ACE-Fach."""
+    for h in (4, 5):
         with pytest.raises(Exception, match='kein ACE-Fach'):
             p.gcode('D5X_FILAMENT_WECHSEL HEAD=%d TEMP=230' % h)
     assert p.objects['d5x_filament_wechsel'].state == 'BEREIT'
