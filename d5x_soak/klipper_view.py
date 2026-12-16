@@ -36,7 +36,7 @@ OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcar
 
 
 PEN_Z = 0.3      # ink line height above the bed (on the sheet of paper)
-PAPER_Z = 0.05   # the sheet of paper: parallel thin lines of tool 8 (white), laid first so they show from the start
+PAPER_Z = 0.05   # the sheet of paper: parallel thin lines of tool 4 (white), laid first so they show from the start
 PAPER_MARGIN = 12.0
 BED_R = 205.0
 
@@ -60,7 +60,7 @@ def parse_toolpath(text: str):
     """(float32 rows x0 y0 z0 x1 y1 z1 index tool, byte offset of every row, filament colours)."""
     pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
     colours = None
-    pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of tool T9
+    pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of tool T5
     for line in text.splitlines(keepends=True):
         at += len(line.encode("utf-8"))
         if line.startswith("; filament_colour ="):
@@ -74,7 +74,7 @@ def parse_toolpath(text: str):
         elif re.fullmatch(r"T[0-9]", cmd):
             tool = int(cmd[1])
         elif cmd in ("D5X_PLOT_START", "DX_PLOT_START"):
-            tool, pen_down, pos[2] = 9, False, 3.0
+            tool, pen_down, pos[2] = 5, False, 3.0
         elif cmd == "PEN_DOWN":
             pen_down, pos[2] = True, PEN_Z
         elif cmd in ("PEN_UP", "D5X_PLOT_ENDE", "DX_PLOT_ENDE"):
@@ -92,7 +92,7 @@ def parse_toolpath(text: str):
             new = [word.get(a, pos[i]) for i, a in enumerate("XYZ")]
             if pen_down:
                 if new[:2] != pos[:2]:
-                    rows.append((*pos[:2], PEN_Z, *new[:2], PEN_Z, len(rows), 9))
+                    rows.append((*pos[:2], PEN_Z, *new[:2], PEN_Z, len(rows), 5))
                     offsets.append(at)
                     pen_rows += 1
                 pos = [new[0], new[1], PEN_Z]
@@ -115,12 +115,14 @@ def parse_toolpath(text: str):
             half = float(np.sqrt(max(BED_R * BED_R - y * y, 0.0)))
             xa, xb = max(x0, -half), min(x1, half)
             if xb - xa > 1.0:
-                paper.append((xa, y, PAPER_Z, xb, y, PAPER_Z, 0, 8))
+                paper.append((xa, y, PAPER_Z, xb, y, PAPER_Z, 0, 4))
         rows = paper + list(rows)
         offsets = [0] * len(paper) + offsets
         rows = [(*r[:6], i, r[7]) for i, r in enumerate(rows)]
     if pen_rows and not colours:
-        colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E"]
+        colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E", "#26A69A", "#26A69A", "#26A69A", "#26A69A"]
+    elif colours and 4 < len(colours) <= 8:
+        colours[4:4] = ["#F4F1E8", "#1A237E"]
     return np.asarray(rows, np.float32).reshape(-1, 8), offsets, colours
 
 
@@ -459,7 +461,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             key, seg, colours = None, -1, None
         job_kind = ""
         if key and key in klipper.jobs and len(klipper.jobs[key][0]):
-            job_kind = "plot" if bool((klipper.jobs[key][0][:, 7] == 9).any()) else "print"
+            job_kind = "plot" if bool((klipper.jobs[key][0][:, 7] == 5).any()) else "print"
         heat = [("extruder", "T%d" % max(tool, 0), tool if tool >= 0 else None), ("heater_bed", "Bett", None),
                 ("heater_generic chamber", "Kammer", None)]
         temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
@@ -478,15 +480,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     "Bett heizt auf %d° (jetzt %d°)" % (bd["target"], bd["temperature"]) if bd_cold else "")
         if state == "paused":
             phase, activity = "Pause", "Druck ist pausiert"
-        elif (state == "printing" and tool == 9 and name in klipper.jobs and len(klipper.jobs[name][0])
-              and seg >= int((klipper.jobs[name][0][:, 7] == 8).sum())):
+        elif (state == "printing" and tool == 5 and name in klipper.jobs and len(klipper.jobs[name][0])
+              and seg >= int((klipper.jobs[name][0][:, 7] == 4).sum())):
             # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
             arr = klipper.jobs[name][0]
-            pap = int((arr[:, 7] == 8).sum())          # the sheet of paper is laid first, it is not a drawn line
+            pap = int((arr[:, 7] == 4).sum())          # the sheet of paper is laid first, it is not a drawn line
             n_rows = len(arr) - pap
             ink = seg - pap if seg >= 0 else seg
             phase = "Zeichnen"
-            activity = "Stift T9 zeichnet" + (", Linienst\u00fcck %d/%d" % (max(ink, 0) + 1, n_rows) if seg >= 0 else "") if moving else "Stift T9: kurze Pause im Ablauf"
+            activity = "Stift T5 zeichnet" + (", Linienst\u00fcck %d/%d" % (max(ink, 0) + 1, n_rows) if seg >= 0 else "") if moving else "Stift T5: kurze Pause im Ablauf"
         elif state == "printing" and used < 1.0:
             # the start macro says each step (D5X start n/7); the facts next to it come from Klipper's state,
             # so the line never claims what has already happened

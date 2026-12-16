@@ -42,6 +42,7 @@ WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63"]   # T0-T9 (CAD v18: 10 Docks)
 N_TOOLS = len(DEFAULT_COLORS)
+NOZZLES = (0, 1, 2, 3, 6, 7, 8, 9)
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
@@ -62,18 +63,25 @@ POLYGON = re.compile(r"\bPOLYGON=(\[\s*\[.*?\]\s*\])")
 FIRST_LAYER = re.compile(r"\bPRINT_(?:MIN|MAX)=\s*([-+]?[0-9.]+),([-+]?[0-9.]+)")
 
 
+def _filament_slots(values):
+    # Orca stores eight filament slots. Ten-entry files already use physical IDs.
+    items = values.split(";")[:N_TOOLS]
+    slots = NOZZLES if len(items) <= len(NOZZLES) else range(N_TOOLS)
+    return zip(slots, items)
+
+
 def filament_info(text: str) -> tuple[list[str], list[str]]:
     """Filament colours and types per tool out of the configuration block of the slicer."""
     col, typ = list(DEFAULT_COLORS), ["PLA"] * N_TOOLS
     m = re.search(r"^;\s*filament_colou?r\s*=\s*(.+)$", text, re.M)
     if m:
-        for i, c in enumerate(m.group(1).split(";")[:N_TOOLS]):
+        for i, c in _filament_slots(m.group(1)):
             c = c.strip().strip('"')
             if re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", c):
                 col[i] = c[:7]
     m = re.search(r"^;\s*filament_type\s*=\s*(.+)$", text, re.M)
     if m:
-        for i, c in enumerate(m.group(1).split(";")[:N_TOOLS]):
+        for i, c in _filament_slots(m.group(1)):
             if c.strip():
                 typ[i] = c.strip().strip('"')[:12]
     return col, typ
@@ -161,7 +169,7 @@ class Builder:
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
         self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"]}
-        # CAD v18: T8 (empty) and T9 (pen) are "active": false: driven only when the file names them (T9, swap),
+        # T4 (empty) and T5 (pen) are inactive for nozzle operations,
         # never by "T=ALL" checks or the self test
         self.active = sorted(int(t["index"]) for t in m.raw["tools"] if t.get("active", True))
         self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
@@ -636,7 +644,7 @@ def used_tools(lines: list[str]) -> set[int]:
             started = True
         elif started:
             m = re.fullmatch(r"T(\d+)", s) or (re.search(r"\bTOOL=(\d+)", s) if s.startswith("D5X_PRIME_STATION") else None)
-            if m and int(m.group(1)) <= 7:
+            if m and int(m.group(1)) in NOZZLES:
                 used.add(int(m.group(1)))
     return used
 
@@ -725,8 +733,8 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             continue
         if re.fullmatch(r"T\d+", s):
             t = int(s[1:])
-            if t > 7:
-                continue
+            if t not in b.active:
+                raise ValueError(f"T{t} ist keine Druckduese")
             if not started:
                 wanted = t
             elif b.change(t):
@@ -744,6 +752,8 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             m = re.search(r"\bT=([0-9,]+|ALL|CUR)", s)
             sel = m.group(1) if m else "CUR"
             tools = list(b.active) if sel == "ALL" else ([max(b.tool, 0)] if sel == "CUR" else [int(v) for v in sel.split(",") if v])
+            if any(t not in b.active for t in tools):
+                raise ValueError("Keine Druckduese fuer XY-Pruefung")
             b.xy_check(tools, how="eddy" if s.startswith("D5X_EDDY_CHECK") else "pin")
             changes = 0
             away = True
@@ -759,6 +769,8 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             m = re.search(r"\bTOOL=(\d+)", s)
             t = int(m.group(1)) if m else max(b.tool, 0)
             m = re.search(r"\bMM3=([0-9.]+)", s)
+            if t not in b.active:
+                raise ValueError(f"T{t} ist keine Druckduese")
             b.change(t)
             if b.tool < 0:
                 b.change(0)
@@ -779,7 +791,9 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
             m = re.search(r"\bTOOL=(\d+)", s)
             tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
             started = True
-            b.start_sequence(min(tool, 7), None if prime_follows(i, through_t=True) else 10.0, used_tools(lines), print_area(lines))
+            if tool not in b.active:
+                raise ValueError(f"T{tool} ist keine Druckduese")
+            b.start_sequence(tool, None if prime_follows(i, through_t=True) else 10.0, used_tools(lines), print_area(lines))
             b.start_end = len(b.P)
             away = True
         elif s.startswith(("PRINT_END", "END_PRINT")):

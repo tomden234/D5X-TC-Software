@@ -115,7 +115,7 @@ V18_PARTS_CSV = "DTC-5X_v18_Teileliste_Werkstoffe.csv"
 # CAD v18 and newer (v20, 11.12.2026) come as one STEP per assembly group (same world frame), parts list
 # Listen/DTC-5X_<version>_Teileliste_Werkstoffe.csv. Left out for the twin: the six screw groups
 # (1330 screws, nuts, slot nuts; viewmesh drops them anyway and they add nothing to the collision bodies).
-GROUP_CAD_VERSIONS = ("v20", "v18")          # newest first
+GROUP_CAD_VERSIONS = ("v21", "v20", "v18")          # newest first
 V18_SKIP_FILES = re.compile(r"_Schrauben_\d")
 # groups with dense maker models (INDX docks and parked tools, filament spools): tessellated coarser
 V18_COARSE = {"Docks", "Filament", "ACE", "Verbinder"}
@@ -132,6 +132,17 @@ def find_group_cad(step_dir: str | Path, version: str | None = None):
     """(version, files, parts list) of the newest CAD export per group at `step_dir`, else None."""
     d = Path(step_dir)
     for v in ((version,) if version else GROUP_CAD_VERSIONS):
+        if v == "v21":
+            # Use only the complete Bau 7 export, not the older sheets under the v21 parent.
+            for base in (d, d.parent, d.parent.parent):
+                root = base if base.name == "Bau7_Messprotokoll_1512" else base / "Bau7_Messprotokoll_1512"
+                csv_path = root / "Listen" / "DTC-5X_v21_Teileliste_Werkstoffe.csv"
+                files = sorted((root / "STEP" / "step_teile").glob("DTC-5X_v21_*.step"))
+                if files and csv_path.is_file():
+                    if len(files) != 37:
+                        raise ValueError(f"V21 Bau 7: {len(files)} von 37 STEP-Paketen vorhanden")
+                    return v, files, csv_path
+            continue
         csv_name = f"DTC-5X_{v}_Teileliste_Werkstoffe.csv"
         for root in (d, d.parent, d.parent.parent):
             grp = root / "STEP" / "je_Baugruppe" if (root / "STEP").exists() else root / "je_Baugruppe"
@@ -323,14 +334,14 @@ def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: floa
     return report
 
 
-CAD_VERSIONS = ("v20", "v18", "v15")          # newest first: the twin uses the newest converted CAD
+CAD_VERSIONS = ("v21", "v20", "v18", "v15")          # newest first: the twin uses the newest converted CAD
 
 
 def default_cache_dir(version: str | None = None) -> Path:
     """D5X_TWIN_CACHE, else the folder d5x-twin-cache beside the repository if it holds a converted CAD,
     else %LOCALAPPDATA%. A packaged (MSIX) app redirects its writes there into a private folder, so a cache
     converted from such an app is invisible to the service that Windows or the slicer starts.
-    Without `version`: the newest of geometry/v20, v18, v15 that is converted (D5X_TWIN_CAD=v18 or v15 forces an older one)."""
+    Without `version`: the newest of geometry/v21, v20, v18, v15 that is converted (D5X_TWIN_CAD=v18 or v15 forces an older one)."""
     base = os.environ.get("D5X_TWIN_CACHE")
     if not base:
         beside = Path(__file__).resolve().parents[2] / "d5x-twin-cache"

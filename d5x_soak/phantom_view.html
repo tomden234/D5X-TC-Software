@@ -706,8 +706,8 @@ let toolsKey = '';
 function toolTiles(carried) {
   const temps = (last && last.temps) || [];
   const html = colors.map((c, i) => { const h = temps.find(x => x.tool === i), on = i === carried;
-    if (i === 8) return `<div class="tool" title="T8: bleibt leer, Wechselplatz"><div class="dot" style="background:transparent;border:2px dashed rgba(128,128,128,.7);box-shadow:none"></div><b>T8</b><span>leer</span><span class="where">zum Tauschen</span></div>`;
-    if (i === 9) return `<div class="tool${on ? ' on' : ''}" title="T9: Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>T9</b><span>Stift</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
+    if (i === 4) return `<div class="tool" title="T4: bleibt leer, Wechselplatz"><div class="dot" style="background:transparent;border:2px dashed rgba(128,128,128,.7);box-shadow:none"></div><b>T4</b><span>leer</span><span class="where">zum Tauschen</span></div>`;
+    if (i === 5) return `<div class="tool${on ? ' on' : ''}" title="T5: Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>T5</b><span>Stift</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
     return `<div class="tool${on ? ' on' : ''}"><div class="dot" style="background:${c}"></div><b>T${i}</b><span>${esc(types[i])}${h && h.target > 0 ? ' · ' + fmt(h.temperature, 0) + '°' : ''}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`; }).join('');
   if (html !== toolsKey) { $('tools').innerHTML = html; toolsKey = html; }
   setText('headtool', carried >= 0 ? 'T' + carried + ' im Kopf' : 'Kopf leer');
@@ -838,7 +838,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       const at = i === carried ? tcp : K.docks[i];
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
-      const kind = (K.kind && K.kind[i]) || 'nozzle';                      // Tom 10.12.: T8 empty dock, T9 pen (grey)
+      const kind = (K.kind && K.kind[i]) || 'nozzle';                      // Tom 15.12.: T4 empty dock, T5 pen (grey)
       if (kind === 'empty' && i !== carried) continue;
       const off = kind !== 'nozzle' || !colors[i];
       for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(off ? '#8a8a8a' : colors[i]) : (off ? [0.45, 0.45, 0.45] : null));

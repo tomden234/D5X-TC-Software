@@ -23,8 +23,8 @@ def test_zehn_docks_teilung_42(kin):
     assert len(m["tools"]) == 10 and m["docks"]["count"] == 10 and m["docks"]["pitch"] == 42.0
     assert xs == sorted(xs) and all(abs((b - a) - 42.0) < 1e-6 for a, b in zip(xs, xs[1:]))
     assert abs(xs[0] + xs[-1]) < 1e-6 and abs(xs[0] + 189.0) < 1e-6          # symmetrisch, T0 bei -189
-    assert m["tools"][9].get("kind") == "pen" and m["tools"][8].get("kind") == "empty"   # Tom 10.12.: T0-T7 Duesen, T8 leer, T9 Stift
-    assert [t.get("active", True) for t in m["tools"]] == [True] * 8 + [False, False]
+    assert m["tools"][5].get("kind") == "pen" and m["tools"][4].get("kind") == "empty"
+    assert [t.get("active", True) for t in m["tools"]] == [True] * 4 + [False, False] + [True] * 4
 
 
 def test_alle_docks_erreichbar(kin):

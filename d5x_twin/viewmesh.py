@@ -48,7 +48,7 @@ GROUPS = {
 }
 # (name pattern, material) checked before the group material
 NAMES = (
-    (r"^Dock_T[89]$", "light"),                   # CAD v18: T8, T9 unused in the twin (grey)
+    (r"^Dock_T[45]$", "light"),                   # CAD v18: T4, T5 unused in the twin (grey)
     (r"^Schiene_", "steel"), (r"^Dockleiste|^Dockflansch", "alu"), (r"^Filamentschlauch", "tube"), (r"^Fuehrungsbogen", "orange"),
     (r"^Duesenwischer", "silicone"), (r"^Abstreiflippe", "brass"), (r"^Station_Halter", "light"), (r"^Station_", "plastic"),
     (r"^Bettplatte", "alu"), (r"^PEI_Blech", "pei"), (r"^Heizmatte", "orange"), (r"^Daemmung_Bett", "dark"),
@@ -279,8 +279,8 @@ def geometry_info(kin) -> dict:
             "refTcp": ref.head.tcp.tolist(), "refZc": ref.head.zc.tolist(), "refBw": ref.head.Bw.tolist(),
             "refArm": ref.head.arm.tolist(), "printR": m.bed_print_r,
             "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] for t in m.raw["tools"]],
-            "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T8, T9 only on demand
-            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]],           # nozzle / empty (T8) / pen (T9)
+            "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T4, T5 only on demand
+            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]],           # nozzle / empty (T4) / pen (T5)
             "station": (m.raw.get("cleaning_station") or {}).get("path", [])}
 
 
@@ -313,7 +313,7 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
     cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
-    if cad not in ("v15", "v18", "v20"):
+    if cad not in ("v15", "v18", "v20", "v21"):
         return build_stick(kin)
     fn = cache / f"view_{cad}_{VERSION}.bin"
     machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header

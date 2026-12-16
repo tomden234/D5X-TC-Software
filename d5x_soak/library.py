@@ -27,7 +27,7 @@ BAD = {
     "zu_hoch": ("G90\nM83\nG1 X0 Y0 Z5 F3000\nG1 X0 Y0 Z900 E1\n", {"reach"}, {}),
     "winkelsprung": (_t("G1 X0 Y0 Z100 A0 B0 P0 Q0 E1\nG1 X0 Y0 Z100 A25 B0 P0 Q0 E1\n"), {"angle_jump"}, {}),
     "kein_zahlwert": ("G90\nM83\nG1 X0 Y0 Z5 F3000\nG1 Xnan Y0 Z5 E1\nG1 X5 Y0 Z5 E1\n", {"gcode_invalid"}, {}),
-    "werkzeug_t9": ("T9\n" + _sq(), {"gcode_invalid"}, {}),
+    "werkzeug_t10": ("T10\n" + _sq(), {"gcode_invalid"}, {}),
     "prime_fehlt": ("T1\nD5X_PRIME_STATION TOOL=1 MM3=10\n" + _sq() + "T2\n" + _sq(0.5), {"station_count"}, {}),
     "motor_ueberlast": ("G90\nM83\nG1 X-80 Y0 Z50 F30000\n" + "".join(f"G1 X{80 * (-1) ** i} Y0 Z50 E1 F60000\n" for i in range(4)),
                         {"dynamics"}, {"max_accel": 90000.0, "max_velocity": 1000.0}),

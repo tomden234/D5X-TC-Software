@@ -184,7 +184,9 @@ def test_tool_offset_calibration(client):
     assert a < b and any("simulierter Wert" in x for x in lines)
     assert objects(c, "d5x_kinematics")["d5x_kinematics"]["tool"] == 0
     assert (app.state.hub.offsets_file).is_file()
-    assert gcode(c, "DX_CAL_TOOLS TOOLS=9").status_code == 400
+    for dock in (4, 5, 10):
+        assert gcode(c, f"DX_CAL_TOOLS TOOLS={dock}").status_code == 400
+    assert gcode(c, "DX_CAL_TOOLS TOOLS=8,9").status_code == 200
 
 
 def test_camera_calibration(client, tmp_path):

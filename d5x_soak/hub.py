@@ -49,8 +49,9 @@ HELP = {
     "FIRMWARE_RESTART": "Steuerung neu starten", "RESTART": "Klipper neu starten", "STATUS": "Zustand melden", "HELP": "Befehle auflisten",
     "RESPOND": "MSG= Text in die Konsole", "QUERY_ENDSTOPS": "Endschalter melden", "PRINT_START": "Startmakro (Simulation: nur Heizziele)",
     "PRINT_END": "Endmakro: Heizungen aus, Werkzeug ins Dock",
-    "T0": "Werkzeug T0 holen", "T1": "Werkzeug T1 holen", "T2": "Werkzeug T2 holen", "T3": "Werkzeug T3 holen", "T4": "Werkzeug T4 holen",
-    "T5": "Werkzeug T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
+    "T0": "Werkzeug T0 holen", "T1": "Werkzeug T1 holen", "T2": "Werkzeug T2 holen", "T3": "Werkzeug T3 holen",
+    "T5": "Stift T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
+    "T8": "Werkzeug T8 holen", "T9": "Werkzeug T9 holen",
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "WERT=0..1 (Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
@@ -594,7 +595,7 @@ class Hub:
 
     # temperatures
     def _heater(self, i: int) -> str:
-        if not 0 <= i <= 7:
+        if i not in timeline.NOZZLES:
             raise GcodeError("Extruder not configured")
         return MockPrinter._tool_heater(i)
 
@@ -879,7 +880,7 @@ class Hub:
 
     def tool_change(self, t: int):
         pr = self.pr
-        if not 0 <= t <= 7:
+        if t not in timeline.NOZZLES and t != 5:
             return self.info(f'Unknown command:"T{t}"')
         self._need_idle(f"T{t}")
         self._need_homed()
@@ -887,6 +888,8 @@ class Hub:
 
         def build(b, s):
             if b.change(t):
+                if t == 5:
+                    return
                 b.wipe(0.0, "wipe")                       # _TOOLCHANGE calls _PRIME_STATION (no filament in the simulation)
                 b.move((b.pos[0], -156.5, max(b.pos[2], 80.0)), 150.0)
             else:
@@ -904,7 +907,7 @@ class Hub:
         self.tool_change(t)
 
     def c_d5x_set_tool(self, par):
-        raise GcodeError("D5X_SET_TOOL: in der Simulation nicht von Hand (T0..T7 benutzen)")
+        raise GcodeError("D5X_SET_TOOL: in der Simulation nicht von Hand (T0..T3 oder T5..T9 benutzen)")
 
     def c_dx_selftest(self, par):
         self._need_idle("D5X_SELFTEST")

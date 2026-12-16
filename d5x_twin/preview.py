@@ -104,7 +104,7 @@ def preview_meshes(cache: str | Path, budget: dict | None = None, rebuild: bool 
 def _head_has_indx(cache: Path) -> bool:
     """From V15 on the converted head already is the INDX toolhead: nothing has to be swapped in."""
     try:
-        return json.loads((cache / "report.json").read_text(encoding="utf-8")).get("cad") in ("v15", "v18", "v20")
+        return json.loads((cache / "report.json").read_text(encoding="utf-8")).get("cad") in ("v15", "v18", "v20", "v21")
     except (OSError, ValueError):
         return False
 
