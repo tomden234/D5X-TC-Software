@@ -302,6 +302,20 @@ TEST_CASE("A configuration without the checksum line loads", "[AppConfig][Regres
     CHECK(config.get("k") == "v");
 }
 
+TEST_CASE("Unset preset choices do not reset application settings", "[AppConfig][Regression]")
+{
+    ScopedDataDir data_dir("unset-preset");
+    AppConfig config;
+    std::ofstream(config.config_path(), std::ios::binary)
+        << R"({"app":{"k":"v"},"presets":{"print":null,"filaments":["PLA",null,"PETG"]}})";
+
+    REQUIRE(config.load().empty());
+    CHECK(config.get("k") == "v");
+    CHECK(config.get("presets", "filament") == "PLA");
+    CHECK(config.get("presets", "filament_01").empty());
+    CHECK(config.get("presets", "filament_02") == "PETG");
+}
+
 #ifdef _WIN32
 // Only Windows saves the checksum line, and a backup to restore a corrupted configuration from.
 TEST_CASE("A corrupted configuration is restored from a backup whose checksum matches", "[AppConfig]")

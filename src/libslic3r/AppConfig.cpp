@@ -895,17 +895,18 @@ std::string AppConfig::load(bool read_only)
                 for (auto iter = it.value().begin(); iter != it.value().end(); iter++) {
                     if (iter.key() == "filaments") {
                         int idx = 0;
-                        for(auto& element: iter.value()) {
+                        for (const auto& element : iter.value()) {
+                            const std::string choice = element.is_null() ? std::string{} : element.get<std::string>();
                             if (idx == 0)
-                                m_storage[it.key()]["filament"] = element;
+                                m_storage[it.key()]["filament"] = choice;
                             else {
                                 auto n = std::to_string(idx);
                                 if (n.length() == 1) n = "0" + n;
-                                m_storage[it.key()]["filament_" + n] = element;
+                                m_storage[it.key()]["filament_" + n] = choice;
                             }
                             idx++;
                         }
-                    } else {
+                    } else if (!iter.value().is_null()) {
                         m_storage[it.key()][iter.key()] = iter.value().get<std::string>();
                     }
                 }
@@ -1132,7 +1133,7 @@ void AppConfig::save()
             j[category.first] = j_filaments;
             continue;
         } else if (category.first == "presets") {
-            json j_filament_array;
+            json j_filament_array = json::array();
             for(const auto& kvp : category.second) {
                 if (boost::starts_with(kvp.first, "filament") && kvp.first != "filament_colors" && kvp.first != "filament_multi_colors" && kvp.first != "filament_color_types") {
                     j_filament_array.push_back(kvp.second);
