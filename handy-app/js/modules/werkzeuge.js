@@ -1,9 +1,10 @@
 // Werkzeuge T0–T9 (10 Docks): Temperatur, Material/Farbe/Düse (aus dem ACE-Modul d5x_ace), aktives Werkzeug, Spule leer.
-// T0 ist der Stift (keine Heizung, kein Filament), T9 die Reserve (Annahme 10.12.2026, OFFENE_ANNAHMEN).
+// Belegung (Tom 10.12.2026): T0–T7 Düsen, T8 leer (kein Werkzeug), T9 Stift (keine Heizung, kein Filament).
+// Stift/leer kommen bevorzugt aus d5x_ace (pen_tool, empty_tools); die Konstanten sind der Standard.
 import {app, h, esc, t, lage, setTemp, toast} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h8v6l-2 3v5l-2 4-2-4v-5L8 9z"/></svg>';
-export const N_WERKZEUGE = 10, STIFT = 0, RESERVE = 9;
+export const N_WERKZEUGE = 10, STIFT = 9, LEER = 8;
 let el = null;
 
 export default {
@@ -13,19 +14,20 @@ export default {
   status(st) {
     if (!el) return;
     const l = lage(st), ace = st.d5x_ace || {}, heads = ace.heads || [], leer = ace.empty || [];
+    const stiftNr = ace.pen_tool !== undefined ? ace.pen_tool : STIFT, leereDocks = ace.empty_tools || [LEER];
     const r = el.querySelector('#wzr');
     r.replaceChildren(...Array.from({length: Math.max(N_WERKZEUGE, heads.length)}, (_, i) => {
-      const n = i === 0 ? 'extruder' : `extruder${i}`, hz = st[n] || {}, k = heads[i] || {};
-      const an = l.werkzeug === i, ist = hz.temperature, soll = hz.target, stift = i === STIFT;
-      const art = stift ? t('werkzeuge.stift') : i === RESERVE ? t('werkzeuge.reserve') : '';
-      const temp = stift ? t('werkzeuge.keine_heizung')
+      const n = i === 0 ? 'extruder' : `extruder${i}`, hz = st[n] || {}, k = heads[i] || {}, kein = leereDocks.includes(i);
+      const an = l.werkzeug === i, ist = hz.temperature, soll = hz.target, stift = i === stiftNr;
+      const art = stift ? t('werkzeuge.stift') : kein ? t('werkzeuge.kein_werkzeug') : '';
+      const temp = stift ? t('werkzeuge.keine_heizung') : kein ? ''
         : `${ist !== undefined ? Math.round(ist) + ' °C' : '–'} → ${soll ? Math.round(soll) + ' °C' : t('werkzeuge.aus')}`;
-      const b = h(`<button class="wz ${an ? 'an' : ''} ${leer[i] ? 'leer' : ''} ${stift ? 'stift' : ''}" data-t="${i}">
-        <h3><span class="farbe" style="background:#${esc(stift ? '1D2223' : (k.color || '9DA8A6'))}"></span>T${i}${art ? ' · ' + esc(art) : ''}</h3>
+      const b = h(`<button class="wz ${an ? 'an' : ''} ${leer[i] ? 'leer' : ''} ${stift || kein ? 'stift' : ''}" data-t="${i}">
+        <h3><span class="farbe" style="background:#${esc(stift || kein ? '1D2223' : (k.color || '9DA8A6'))}"></span>T${i}${art ? ' · ' + esc(art) : ''}</h3>
         <small>${esc(temp)}</small>
-        <small>${stift ? '' : esc(k.material || '')}${!stift && k.nozzle ? ' · ' + t('werkzeuge.duese', {d: k.nozzle}) : ''}</small>
+        <small>${stift || kein ? '' : esc(k.material || '')}${!stift && !kein && k.nozzle ? ' · ' + t('werkzeuge.duese', {d: k.nozzle}) : ''}</small>
         <small>${an ? '● ' + t('werkzeuge.aktiv') : ''}${leer[i] ? '⚠ ' + t('werkzeuge.leer') : ''}</small></button>`);
-      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis')) : setTemp({id: n, name: `T${i}`, soll});
+      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis')) : kein ? toast(t('werkzeuge.kein_hinweis')) : setTemp({id: n, name: `T${i}`, soll});
       return b;
     }));
   },

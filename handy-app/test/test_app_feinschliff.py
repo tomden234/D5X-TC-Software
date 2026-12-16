@@ -32,15 +32,18 @@ def lade_hoch(base, name, text="G28\nG1 X0 Y0 Z5 F3000\n"):
 
 
 # ------------------------------------------------------------------ 10 Werkzeuge, Temperatur-Grenzen
-def test_zehn_werkzeuge_stift_und_reserve(page):
+def test_zehn_werkzeuge_stift_und_leer(page):
     gehe(page, "werkzeuge")
     page.wait_for_selector(".wz >> nth=9")
     assert page.locator(".wz").count() == 10
     assert "T0–T9" in page.locator(".karte h2").first.inner_text()
-    t0, t9 = page.locator(".wz[data-t='0']").inner_text(), page.locator(".wz[data-t='9']").inner_text()
-    assert "Stift" in t0 and "keine Heizung" in t0 and "°C" not in t0
-    assert "Reserve" in t9
-    page.click(".wz[data-t='0']")
+    t8, t9 = page.locator(".wz[data-t='8']").inner_text(), page.locator(".wz[data-t='9']").inner_text()
+    assert "Stift" in t9 and "keine Heizung" in t9 and "°C" not in t9           # T9 = Stift
+    assert "kein Werkzeug" in t8 and "°C" not in t8                              # T8 = leeres Dock
+    assert "°C" in page.locator(".wz[data-t='0']").inner_text()                  # T0 = Düse
+    page.click(".wz[data-t='8']")
+    page.wait_for_selector(".toast:has-text('kein Werkzeug')", timeout=3000)
+    page.click(".wz[data-t='9']")
     page.wait_for_selector(".toast:has-text('Stift')", timeout=3000)
     assert page.locator("dialog").count() == 0                     # kein Temperatur-Dialog für den Stift
     shot(page, "08_werkzeuge_10.png")
