@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DTC-Logo als weisses Benachrichtigungs-Symbol (aus icons/logo.svg: Fächer aus 5 Balken, Fusslinie) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M12.8,45h38.4a2.8,2.8 0,0 1,0 5.6h-38.4a2.8,2.8 0,0 1,0 -5.6z"/>
+  <group android:rotation="-5" android:pivotX="12" android:pivotY="40.3"><path android:fillColor="#FFFFFFFF" android:pathData="M12.8,37.5h38.4a2.8,2.8 0,0 1,0 5.6h-38.4a2.8,2.8 0,0 1,0 -5.6z"/></group>
+  <group android:rotation="-10" android:pivotX="12" android:pivotY="32.8"><path android:fillColor="#FFFFFFFF" android:pathData="M12.8,30h38.4a2.8,2.8 0,0 1,0 5.6h-38.4a2.8,2.8 0,0 1,0 -5.6z"/></group>
+  <group android:rotation="-15" android:pivotX="12" android:pivotY="25.3"><path android:fillColor="#FFFFFFFF" android:pathData="M12.8,22.5h38.4a2.8,2.8 0,0 1,0 5.6h-38.4a2.8,2.8 0,0 1,0 -5.6z"/></group>
+  <group android:rotation="-20" android:pivotX="12" android:pivotY="17.8"><path android:fillColor="#FFFFFFFF" android:pathData="M12.8,15h38.4a2.8,2.8 0,0 1,0 5.6h-38.4a2.8,2.8 0,0 1,0 -5.6z"/></group>
+  <path android:fillColor="#FFFFFFFF" android:pathData="M7.5,54.5h49a1.5,1.5 0,0 1,0 3h-49a1.5,1.5 0,0 1,0 -3z"/>
+</vector>

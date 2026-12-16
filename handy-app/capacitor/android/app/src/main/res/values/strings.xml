@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DTC Control</string>
+    <string name="title_activity_main">DTC Control</string>
+    <string name="package_name">de.dtc5x.control</string>
+    <string name="custom_url_scheme">de.dtc5x.control</string>
+</resources>

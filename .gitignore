@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+handy-app/capacitor/node_modules/
+handy-app/capacitor/www/
