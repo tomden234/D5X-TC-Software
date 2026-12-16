@@ -58,7 +58,7 @@ HttpRequest make_http_request(const Endpoint &endpoint, const PageRequest &reque
 struct OpenCommand
 {
     std::string what;     // anteach, service, print_plate, print_file, toolheads_tab, device_tab, preferences
-    int         tool{-1}; // anteach: 0..7, -1 = from the start
+    int         tool{-1}; // anteach: 0..3, 6..9, -1 = from the start
     std::string service;  // service: "cameras", "soak", empty = ask
 };
 

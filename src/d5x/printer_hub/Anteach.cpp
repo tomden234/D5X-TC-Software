@@ -62,11 +62,12 @@ static bool kind_from_name(const std::string &s, PointKind &k)
 MachineNominal MachineNominal::builtin()
 {
     MachineNominal m;
-    m.schema_version = "1.1.0";
-    m.machine        = "DTC (5X) v20";
-    m.source         = "built-in copy of I1 (CAD v20 Stand 1012)";
-    for (int t = 0; t < 8; ++t) {
-        m.docks[t].tip    = {-189.0 + 42.0 * t, -281.5, 520.0};   // CAD v18/v20: 10 docks, pitch 42 (T8, T9 not anteached)
+    m.schema_version = "1.2.0";
+    m.machine        = "DTC";
+    m.cad_revision   = "v21 Bau 7";
+    m.source         = "built-in copy of I1 (CAD v21 Bau 7)";
+    for (int t = 0; t < dock_count; ++t) {
+        m.docks[t].tip    = {-189.0 + 42.0 * t, -281.5, 520.0};   // CAD v21: 10 docks, pitch 42
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
     return m;
@@ -95,18 +96,20 @@ Result<MachineNominal> MachineNominal::from_json(const json &i1)
             m.chamber_temp_max = i1["chamber"]["temperature_max"].get<double>();
         if (!i1.contains("tools") || !i1["tools"].is_array())
             return R::failure(ErrorKind::protocol, "I1 has no tools[]");
+        std::array<bool, dock_count> seen{};
         int found = 0;
         for (const auto &t : i1["tools"]) {
             const int idx = t.value("index", -1);
-            if (idx < 0 || idx > 7 || !t.contains("dock"))
-                continue;
+            if (idx < 0 || idx >= dock_count || seen[idx] || !t.contains("dock"))
+                return R::failure(ErrorKind::protocol, "Invalid or duplicate dock in I1");
+            seen[idx] = true;
             const json &d       = t["dock"];
             m.docks[idx].tip    = {d.value("x", 0.0), d.value("y", 0.0), d.value("z_tip", 0.0)};
             m.docks[idx].source = "I1 tools[" + std::to_string(idx) + "].dock" + (d.contains("source") ? " (" + d.value("source", "") + ")" : "");
             ++found;
         }
-        if (found != 8)
-            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 8 docks");
+        if (found != dock_count)
+            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 10 docks");
         return R::success(std::move(m));
     } catch (const std::exception &e) {
         return R::failure(ErrorKind::protocol, std::string("I1 not readable: ") + e.what());
@@ -133,7 +136,7 @@ AnteachData AnteachData::defaults(const MachineNominal &m)
     d.machine           = m.machine;
     d.cad_revision      = m.cad_revision;
     d.i1_schema_version = m.schema_version;
-    for (int t = 0; t < 8; ++t) {
+    for (int t : nozzle_docks) {
         AnteachPoint p;
         p.id              = "dock_t" + std::to_string(t);
         p.kind            = PointKind::dock;
@@ -201,7 +204,7 @@ bool AnteachData::set_nominal(const std::string &id, const Vec3 &v, const std::s
 bool AnteachData::teach(const std::string &id, const Vec3 &v, int tool, const std::string &when)
 {
     AnteachPoint *p = find(id);
-    if (p == nullptr)
+    if (p == nullptr || !is_nozzle_dock(tool))
         return false;
     p->taught           = true;
     p->position         = v;
@@ -213,7 +216,7 @@ bool AnteachData::teach(const std::string &id, const Vec3 &v, int tool, const st
 
 void AnteachData::teach_tool(int tool, const Vec3 &v, const std::string &when)
 {
-    if (tool < 0 || tool > 7)
+    if (!is_nozzle_dock(tool))
         return;
     tool_offsets[tool].measured  = true;
     tool_offsets[tool].position  = v;
@@ -223,7 +226,7 @@ void AnteachData::teach_tool(int tool, const Vec3 &v, const std::string &when)
 
 std::optional<Vec3> AnteachData::tool_offset(int tool) const
 {
-    if (tool < 0 || tool > 7 || reference_tool < 0 || reference_tool > 7)
+    if (!is_nozzle_dock(tool) || !is_nozzle_dock(reference_tool))
         return std::nullopt;
     if (!tool_offsets[tool].measured || !tool_offsets[reference_tool].measured)
         return std::nullopt;
@@ -299,7 +302,7 @@ json AnteachData::to_json() const
     }
     j["reference_tool"] = reference_tool;
     j["tool_offsets"]   = json::array();
-    for (int t = 0; t < 8; ++t) {
+    for (int t : nozzle_docks) {
         json o;
         o["tool"]     = t;
         o["measured"] = tool_offsets[t].measured;
@@ -341,7 +344,7 @@ Result<AnteachData> AnteachData::from_json(const json &j)
                 AnteachPoint     *p  = d.find(id);
                 if (p == nullptr) {
                     PointKind k;
-                    if (!kind_from_name(q.value("kind", ""), k))
+                    if (!kind_from_name(q.value("kind", ""), k) || k == PointKind::dock)
                         continue;
                     AnteachPoint np;
                     np.id   = id;
@@ -349,12 +352,15 @@ Result<AnteachData> AnteachData::from_json(const json &j)
                     d.points.push_back(np);
                     p = &d.points.back();
                 }
-                p->tool = q.value("tool", p->tool);
+                if (p->kind == PointKind::dock && q.value("tool", p->tool) != p->tool)
+                    continue;
                 read_vec(q, "nominal", p->nominal);
                 p->nominal_assumed = q.value("nominal_assumed", p->nominal_assumed);
                 p->nominal_source  = q.value("nominal_source", p->nominal_source);
                 p->taught          = q.value("taught", false) && read_vec(q, "position", p->position);
                 p->taught_with_tool = q.value("taught_with_tool", -1);
+                if (p->taught_with_tool >= 0 && !is_nozzle_dock(p->taught_with_tool))
+                    p->taught = false;
                 p->taught_at        = q.value("taught_at", "");
                 if (q.contains("twin_check") && q["twin_check"].is_object()) {
                     const json &t   = q["twin_check"];
@@ -372,10 +378,12 @@ Result<AnteachData> AnteachData::from_json(const json &j)
             }
         }
         d.reference_tool = j.value("reference_tool", 0);
+        if (!is_nozzle_dock(d.reference_tool))
+            d.reference_tool = 0;
         if (j.contains("tool_offsets") && j["tool_offsets"].is_array())
             for (const auto &o : j["tool_offsets"]) {
                 const int t = o.value("tool", -1);
-                if (t < 0 || t > 7)
+                if (!is_nozzle_dock(t))
                     continue;
                 d.tool_offsets[t].measured  = o.value("measured", false) && read_vec(o, "position", d.tool_offsets[t].position);
                 d.tool_offsets[t].taught_at = o.value("taught_at", "");
@@ -440,7 +448,7 @@ std::vector<std::pair<std::string, double>> AnteachData::save_variables() const
         case PointKind::station: add("d5x_" + p.id, p.position); break;                     // read by DX_PRIME_STATION (AP13)
         }
     }
-    for (int t = 0; t < 8; ++t)
+    for (int t : nozzle_docks)
         if (auto off = tool_offset(t))
             add("d5x_tool_offset_t" + std::to_string(t), *off); // new (Schnittstellenwunsch AP9)
     return out;

@@ -105,7 +105,7 @@ static void grenz_klick_andere_duese()
 {   // Schwaeche: Klick auf einen Kopf mit anderer Duese muss die A6-Warnung behalten
     auto h = default_heads();
     auto a = propose(h, {{Kind::OuterWall, 0.5, "PLA", "", 1.0}});
-    CHECK(apply_click(a, Kind::OuterWall, h, 0)); // T0 hat 1,0
+    CHECK(apply_click(a, Kind::OuterWall, h, 0)); // T0 hat 0,25
     CHECK(a[0].state == State::Changed && !a[0].exact && !a[0].warning.empty());
 }
 
@@ -114,10 +114,21 @@ static void grenz_zehn_koepfe()
 {
     auto h = default_heads_10();
     CHECK(h.size() == 10);
-    CHECK(!h[0].fitted);                         // T0 Stift: nie fuer Filament vorschlagen
-    CHECK(h[1].nozzle == 1.0 && h[8].nozzle == 0.25 && h[9].nozzle == 0.5);
+    CHECK(!h[4].fitted && !h[5].fitted && h[5].material == "PEN");
+    CHECK(h[0].nozzle == 0.25 && h[8].nozzle == 0.5 && h[9].nozzle == 1.0);
+    for (int t = 0; t < 10; ++t) {
+        Assignment item;
+        item.kind = Kind::Infill;
+        item.state = State::Confirmed;
+        item.tool = t;
+        auto options = to_options({item});
+        if (t == 4 || t == 5)
+            CHECK(options.empty());
+        else
+            CHECK(options.size() == 1 && options.front().second == std::to_string(t < 4 ? t + 1 : t - 1));
+    }
     auto a = propose(h, {{Kind::Infill, 1.0, "PLA", "", 1.0}, {Kind::SmallDetail, 0.25, "PLA", "", 1.0}});
-    CHECK(a[0].tool == 1 && a[1].tool == 8);
+    CHECK(a[0].tool == 9 && a[1].tool == 0);
 }
 #endif
 
@@ -194,12 +205,12 @@ static void zufall_10000()
             if (needs[i].confidence < kShowFrom) ok = ok && a[i].tool == -1 && a[i].state == State::Neutral;
             if (a[i].tool >= 0) {
                 auto it2 = std::find_if(heads.begin(), heads.end(), [&](const Head &h) { return h.tool == a[i].tool; });
-                ok = ok && it2 != heads.end() && it2->fitted;
+                ok = ok && it2 != heads.end() && it2->fitted && it2->tool != 4 && it2->tool != 5;
             }
         }
         for (auto &o : to_options(a)) {
             const int id = std::atoi(o.second.c_str());
-            ok = ok && id >= 1 && id <= H;
+            ok = ok && id >= 1 && id <= 8 && (id <= 4 ? id : id + 2) <= H;
         }
         // Schichtreihenfolge: Permutation der eindeutigen Koepfe, beginnt mit dem Kopf auf dem Kopf
         std::vector<int> tools;

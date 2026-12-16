@@ -9,7 +9,7 @@
     { id: "K2", role: "Docks und Reinigung" },
     { id: "K3", role: "Erste Schicht" }
   ];
-  var TOOLS = [0, 1, 2, 3, 4, 5, 6, 7];
+  var TOOLS = [0, 1, 2, 3, 6, 7, 8, 9];
   // machine calibration (06.12.2026): towers on top, nozzle on the bed, mesh. script = Klipper macro (d5x_calibrate.cfg)
   var MACH = [
     { id: "t1", title: "Turm 1 oben", help: "Wagen 1 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=1", button: "Antasten",
@@ -204,9 +204,9 @@
     ui.homeNote = el("span", { class: "dxc-small", text: "Zum Messen muss der Drucker zuerst referenziert werden." });
     ui.tool = [];
     var grid = el("div", { class: "dxc-tools" });
-    TOOLS.forEach(function (t) { ui.tool.push(toolCard(t)); grid.appendChild(ui.tool[t].card); });
+    TOOLS.forEach(function (t) { ui.tool[t] = toolCard(t); grid.appendChild(ui.tool[t].card); });
     ui.run = runPanel();
-    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T7" }),
+    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T3 / T6–T9" }),
       el("div", { class: "dxc-row dxc-bar" }, ui.home, ui.measureSel, ui.measureAll, ui.all, ui.none, ui.homeNote),
       ui.run.card, grid);
     root.appendChild(ui.tools);
@@ -434,7 +434,7 @@
   }
   function dockOf(t) {
     var sv = obj("save_variables"), v = sv && sv.variables || null;
-    var cad = [-175 + 50 * t, -281.5, 520], taught = 0;
+    var cad = [-189 + 42 * t, -281.5, 520], taught = 0;
     var p = ["x", "y", "z"].map(function (axis, i) {
       var s = v && v["d5x_dock_t" + t + "_" + axis];
       if (s !== undefined && s !== null && isFinite(Number(s))) { taught++; return Number(s); }
@@ -669,8 +669,8 @@
     var cams = S.cams ? CAMS.filter(function (c) { var i = camInfo(c.id); return i && i.calibrated; }).length : null;
     status(ui.step[0], !connected() || cams === null ? null : cams, 3, " Kameras kalibriert");
     var docks = TOOLS.map(dockOf);
-    status(ui.step[1], !connected() || !docks[0].known ? null : docks.filter(function (d) { return d.taught; }).length, 8, " Docks angelernt");
-    status(ui.step[2], !connected() || !offsets() ? null : TOOLS.filter(offsetOf).length, 8, " Werkzeuge gemessen");
+    status(ui.step[1], !connected() || !docks[0].known ? null : docks.filter(function (d) { return d.taught; }).length, TOOLS.length, " Docks angelernt");
+    status(ui.step[2], !connected() || !offsets() ? null : TOOLS.filter(offsetOf).length, TOOLS.length, " Werkzeuge gemessen");
   }
   function status(badge, n, total, what) {
     text(badge, n === null ? "Stand unbekannt" : n + " von " + total + what);
@@ -789,7 +789,7 @@
       if (u.swatch.style.getPropertyValue("--sw") !== colour) u.swatch.style.setProperty("--sw", colour || "transparent");
       var fil = info ? [info.type, info.preset].filter(Boolean).join(" · ") : "";
       text(u.filament, fil || "–");
-      u.filament.title = fil + (info && info.nozzle ? " · Düse " + num(info.nozzle, 1) + " mm" : "");
+      u.filament.title = fil + (info && info.nozzle ? " · Düse " + num(info.nozzle, 2) + " mm" : "");
       text(u.dock.dd, connected() ? dock.text : "–");
       u.dock.dd.title = "X / Y / Z in mm";
       text(u.source.dd, connected() ? dock.source : "–");

@@ -26,7 +26,7 @@
 	"top_surface_acceleration": "2500",
 	"support_top_z_distance": "0.18",
 	"support_bottom_z_distance": "0.18",
-	"notes": "DTC (5X): Fast profile for the 0.25 mm nozzle. Assign the object (or part) to the tool with this nozzle: T7.",
+	"notes": "DTC (5X): Fast profile for the 0.25 mm nozzle. Assign the object (or part) to the tool with this nozzle: T0.",
 	"compatible_printers": [
 		"DTC (5X) Mixed nozzles"
 	]

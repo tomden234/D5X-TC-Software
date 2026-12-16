@@ -160,7 +160,7 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"Safety and dry run", "Sicherheit & Trockenlauf"},
         {"Homing", "Referenzfahrt"},
         {"Head 0 deg, bed in park pose", "Kopf 0°, Bett in Parkpose"},
-        {"Docks T0-T7", "Docks T0–T7"},
+        {"Docks T0-T3 / T6-T9", "Docks T0–T3 / T6–T9"},
         {"Prime station: purge", "Prime-Station: Abfall"},
         {"Prime station: silicone wiper", "Prime-Station: Silikonwischer"},
         {"Tool offsets", "Werkzeugversätze"},
@@ -194,9 +194,9 @@ static const std::unordered_map<std::string, const char *> &german_table()
          "am Drucker wechseln und für jedes Werkzeug wiederholen. Versätze gelten relativ zum Bezugswerkzeug T0."},
         {"Checks every point (taught, else nominal) in the digital twin without moving.",
          "Prüft jeden Punkt (eingelernt, sonst Sollwert) im Digitalen Zwilling, ohne zu fahren."},
-        {"Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T7 "
+        {"Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T3 / T6-T9 "
          "and _PRIME_STATION).",
-         "Punkte als d5x_anteach.json speichern und als SAVE_VARIABLE an Klipper senden (gelesen von den Makros T0–T7 "
+         "Punkte als d5x_anteach.json speichern und als SAVE_VARIABLE an Klipper senden (gelesen von den Makros T0–T3 / T6–T9 "
          "und _PRIME_STATION)."},
         {"Machine description (I1) not readable, built-in values used", "Maschinenbeschreibung (I1) nicht lesbar, eingebaute Werte verwendet"},
         {"Data file", "Datendatei"},

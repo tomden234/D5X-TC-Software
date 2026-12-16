@@ -23,8 +23,8 @@ static int g_fail = 0, g_ok = 0;
 static void test_default_heads()
 {
     auto h = default_heads(); // A3
-    CHECK(h.size() == 8);
-    CHECK(h[0].nozzle == 1.0 && h[7].nozzle == 0.25);
+    CHECK(h.size() == 10);
+    CHECK(h[0].nozzle == 0.25 && h[9].nozzle == 1.0);
     int half = 0;
     for (auto &x : h)
         half += x.nozzle == 0.5;
@@ -41,16 +41,16 @@ static void test_propose_threshold_and_nearest()
                            {Kind::InnerWall, 0.4, "PLA", "", 1.0}};    // A6: 0.4 not fitted -> nearest 0.5 + warning
     auto a = propose(h, n);
     CHECK(a[0].tool >= 1 && a[0].tool <= 6 && a[0].state == State::Proposed && a[0].exact);
-    CHECK(a[1].tool == 0);
-    CHECK(a[2].tool == 7);
+    CHECK(a[1].tool == 9);
+    CHECK(a[2].tool == 0);
     CHECK(a[3].tool == -1 && a[3].state == State::Neutral);
     CHECK(a[4].tool >= 1 && a[4].tool <= 6 && !a[4].exact && a[4].warning.find("0.40") != std::string::npos);
     // nozzle 0.75: between 0.5 and 1.0, equally far -> walls take the bigger one, details the smaller one
-    CHECK(nearest_head(h, 0.75) == 0);
+    CHECK(nearest_head(h, 0.75) == 9);
     CHECK(nearest_head(h, 0.75, {}, {}, true).value() >= 1);
     // removed nozzle is never proposed
-    h[7].fitted = false;
-    CHECK(nearest_head(h, 0.25).value() != 7);
+    h[0].fitted = false;
+    CHECK(nearest_head(h, 0.25).value() != 0);
 }
 
 static void test_click_and_options()
@@ -61,9 +61,12 @@ static void test_click_and_options()
     CHECK(a[1].tool == 3);
     CHECK(apply_click(a, Kind::OuterWall, h));            // confirm
     CHECK(a[0].state == State::Confirmed);
-    CHECK(apply_click(a, Kind::OuterWall, h, 5));         // Tom changes it to T5
-    CHECK(a[0].tool == 5 && a[0].state == State::Changed);
+    CHECK(apply_click(a, Kind::OuterWall, h, 7));         // T7 -> filament 6
+    CHECK(a[0].tool == 7 && a[0].state == State::Changed);
     CHECK(!apply_click(a, Kind::OuterWall, h, 12));       // no such head
+    CHECK(!apply_click(a, Kind::OuterWall, h, 4));
+    CHECK(!apply_click(a, Kind::OuterWall, h, 5));
+    CHECK(a[0].tool == 7);
     auto o = to_options(a);
     CHECK(o.size() == 2); // support was neutral (50 %)
     CHECK(o[0].first == "outer_wall_filament_id" && o[0].second == "6");

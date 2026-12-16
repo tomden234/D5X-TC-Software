@@ -1,9 +1,9 @@
 ; DTC (5X) Test-G-Code "test_T0_einfarbig" (make_testgcode.py, Profil D5X, Messprotokoll 15.12.2026)
-; Duesen: T0 1.00, T1 0.50, T2 0.50, T3 0.50, T4 0.50, T5 0.50, T6 0.50, T7 0.25
+; Duesen: T0 0.25, T1 0.50, T2 0.50, T3 0.50, T6 0.50, T7 0.50, T8 0.50, T9 1.00
 T0 ; Orca waehlt den ersten Kopf vor dem Start-G-Code
 ; DTC (5X) print start (profile AP1). Homing, heating, bed mesh, tool pick-up and priming are done by
 ; the Klipper macro PRINT_START (AP9/AP2). This profile commands no moves and never tilts the bed.
-; Tools: T0 1.0, T1-T6 0.5, T7 0.25 (nozzles), T8 empty, T9 pen. PRINT_START takes BED/CHAMBER/EXTRUDER/TOOL/TOOLS
+; Docks (Tom 2026-12-15, final): T0 0.25, T1-T3 0.5, T4 empty, T5 pen, T6-T8 0.5, T9 1.0. Slicer extruder 1..8 = dock T0-T3, T6-T9. PRINT_START takes BED/CHAMBER/EXTRUDER/TOOL/TOOLS
 ; (names of the Klipper macro, messprotokoll 2026-12-15); a failed tool pick-up aborts the start (no feed).
 SET_PRINT_STATS_INFO TOTAL_LAYER=3
 PRINT_START BED=60 CHAMBER=0 EXTRUDER=215 TOOL=0 TOOLS=0 PRINT_MIN=-10,-10 PRINT_MAX=10,10
@@ -15,20 +15,20 @@ M83
 ;Z:0.2
 G1 Z0.2 F600
 G1 X-10 Y-10 F6000
-G1 X10 Y-10 E1.8709 F3000
-G1 X10 Y10 E1.8709
+G1 X10 Y-10 E0.4677 F3000
+G1 X10 Y10 E0.4677
 ;LAYER_CHANGE
 ;Z:0.4
 G1 Z0.4 F600
 G1 X-10 Y-10 F6000
-G1 X10 Y-10 E1.8709 F3000
-G1 X10 Y10 E1.8709
+G1 X10 Y-10 E0.4677 F3000
+G1 X10 Y10 E0.4677
 ;LAYER_CHANGE
 ;Z:0.6
 G1 Z0.6 F600
 G1 X-10 Y-10 F6000
-G1 X10 Y-10 E1.8709 F3000
-G1 X10 Y10 E1.8709
+G1 X10 Y-10 E0.4677 F3000
+G1 X10 Y10 E0.4677
 ; DTC (5X) print end (profile AP1). Docking the tool, parking, heaters off and cool-down are done by
 ; the Klipper macro PRINT_END (AP9/AP2).
 PRINT_END

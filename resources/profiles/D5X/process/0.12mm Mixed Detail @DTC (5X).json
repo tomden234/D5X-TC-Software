@@ -10,7 +10,7 @@
 	"sparse_infill_filament_id": "8",
 	"infill_combination": "1",
 	"infill_combination_max_layer_height": "60%",
-	"notes": "DTC (5X) mixed nozzles: sparse infill with T8 (1.0 mm), combined over layers (60 % of the infill nozzle); walls, solid infill and surfaces with the object's tool (0.5 mm). For fine lettering with T7 (0.25 mm) use a 0.25 nozzle profile.",
+	"notes": "DTC (5X) mixed nozzles: sparse infill with T9 (1.0 mm), combined over layers (60 % of the infill nozzle); walls, solid infill and surfaces with the object's tool (0.5 mm). For fine lettering with T0 (0.25 mm) use a 0.25 nozzle profile.",
 	"compatible_printers": [
 		"DTC (5X) Mixed nozzles"
 	]

@@ -138,7 +138,8 @@
     return Array.isArray(p) && H.num(p[0]) !== null ? p : null;
   };
   D.homed = function () { var h = D.val("toolhead", "homed_axes"); return h === null ? null : /x/i.test(h) && /y/i.test(h) && /z/i.test(h); };
-  // tool on the head: 0..7, -1 = empty, null = unknown
+  D.nozzleDocks = [0, 1, 2, 3, 6, 7, 8, 9];
+  // tool on the head: 0..9, -1 = empty, null = unknown
   D.activeTool = function () {
     var l = live();
     if (l && D.printing() && H.num(l.tool) !== null) return l.tool;
@@ -153,13 +154,13 @@
     t = t || {};
     return { index: i, colour: H.colour(t.colour), type: t.type || null, preset: t.preset || null, nozzle: H.num(t.nozzle), remainingG: H.num(t.remainingG) };
   };
-  D.toolsKey = function () { var k = []; for (var i = 0; i < 8; i++) k.push(D.tool(i)); return k; };
+  D.toolsKey = function () { return D.nozzleDocks.map(D.tool); };
   D.heaterName = function (key) {
     if (key === "bedI") return "heater_bed";
     if (key === "bedA") return "heater_generic bed_outer";
     if (key === "cham") return "heater_generic chamber";
     var t = key === "noz" ? D.activeTool() : Number(key);
-    if (t === null || t < 0) return null;
+    if (D.nozzleDocks.indexOf(t) < 0) return null;
     return t === 0 ? "extruder" : "extruder" + t;
   };
   D.heater = function (key) {
@@ -464,10 +465,10 @@
       if (s === "error" && D.opt("note_error", true)) H.toast("Druckfehler: " + (D.val("print_stats", "message") || D.filename() || ""), "error");
     }
     D.lastPrint = s;
-    if (D.opt("note_spool", true) && D.connected()) for (var i = 0; i < 8; i++) {
+    if (D.opt("note_spool", true) && D.connected()) D.nozzleDocks.forEach(function (i) {
       var g = D.tool(i).remainingG;
       if (g !== null && g < 100 && !D.lowSpool[i]) { D.lowSpool[i] = 1; H.toast("Filament fast leer: T" + i + ", noch " + Math.round(g) + " g", "info"); }
-    }
+    });
   }
 
   reset();

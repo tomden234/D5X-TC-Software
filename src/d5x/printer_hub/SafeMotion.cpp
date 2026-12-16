@@ -83,7 +83,7 @@ bool sample_allowed(SampleClass c) { return c == SampleClass::ok || c == SampleC
 
 bool in_dock_zone(const Vec3 &p, int t, const MachineNominal &m, const SafetyLimits &lim)
 {
-    if (t < 0 || t > 7)
+    if (t < 0 || t >= dock_count)
         return false;
     const Vec3 &d = m.docks[t].tip;
     // The dock row lies at negative y (front, v15 approach straight along Y); "out" = towards the frame.
@@ -95,7 +95,7 @@ bool in_dock_zone(const Vec3 &p, int t, const MachineNominal &m, const SafetyLim
 
 int dock_zone_of(const Vec3 &p, const MachineNominal &m, const SafetyLimits &lim)
 {
-    for (int t = 0; t < 8; ++t)
+    for (int t = 0; t < dock_count; ++t)
         if (in_dock_zone(p, t, m, lim))
             return t;
     return -1;
@@ -417,7 +417,7 @@ SampleCheck SafeMotion::check_point(const Vec3 &p, int tool) const
     c.point = p;
     TwinQuery q;
     q.point_bed = p;
-    q.tool      = (tool >= 0 && tool <= 7) ? tool : 3;
+    q.tool      = (tool >= 0 && tool < dock_count) ? tool : 3;
     q.collision = true;
     const TwinVerdict v = m_twin.reachable(q);
     Segment           seg;
@@ -453,7 +453,7 @@ SafeMotion::Report SafeMotion::run_plan(const std::function<MovePlan(const Vec3 
         rep.allowed = true; // already there
         return rep;
     }
-    rep.twin_tool = (st.value.tool >= 0 && st.value.tool <= 7) ? st.value.tool : 3;
+    rep.twin_tool = (st.value.tool >= 0 && st.value.tool < dock_count) ? st.value.tool : 3;
 
     const auto samples = plan_samples(plan, m_limits);
     for (size_t i = 0; i < samples.size(); ++i) {

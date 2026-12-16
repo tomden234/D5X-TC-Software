@@ -26,7 +26,7 @@
 	"top_surface_acceleration": "2000",
 	"support_top_z_distance": "0.16",
 	"support_bottom_z_distance": "0.16",
-	"notes": "DTC (5X): Fine profile for the 0.5 mm nozzle. Assign the object (or part) to the tool with this nozzle: T1-T6.",
+	"notes": "DTC (5X): Fine profile for the 0.5 mm nozzle. Assign the object (or part) to the tool with this nozzle: T1-T3, T6-T8.",
 	"compatible_printers": [
 		"DTC (5X) Mixed nozzles"
 	]

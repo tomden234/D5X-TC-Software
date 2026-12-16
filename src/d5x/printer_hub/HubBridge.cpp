@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - printer hub: page protocol, see HubBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "HubBridge.hpp"
+#include "HubCore.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -204,7 +205,7 @@ bool parse_open(const json &m, OpenCommand &out)
     out.what = text_of(m, "what");
     if (const auto t = m.find("tool"); t != m.end() && t->is_number_integer()) {
         const long long v = t->get<long long>();
-        if (v >= 0 && v < 8)
+        if (is_nozzle_dock(v))
             out.tool = int(v);
     }
     const std::string service = text_of(m, "service");

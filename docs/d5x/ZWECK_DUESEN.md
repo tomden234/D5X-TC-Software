@@ -9,7 +9,7 @@ Orca-Abhängigkeits-Build und keine Installation.
 - Orca-Optionen je Zweck (1-basiert): `outer_wall_filament_id`, `inner_wall_filament_id`, `sparse_infill_filament_id`,
   `support_filament`, `support_interface_filament`; „Kleine Details“ nutzt die Außenwand-Option für Bereiche, die
   die Detailerkennung meldet (`option_key`).
-- Standardbestückung A3 aus `default_heads()`: T0 1,0 · T1–T6 0,5 · T7 0,25 (nur Vorgabe im Profil).
+- Standardbestückung vom 15.12. in default_heads() und default_heads_10() ist T0 0,25 mm, T1–T3 und T6–T8 0,5 mm, T9 1,0 mm. T4 ist leer, T5 trägt den Stift. to_options() ordnet den acht Druckdüsen die Filamentnummern 1 bis 8 zu.
 - Vorschlag `propose(heads, needs)`: unter 80 % Sicherheit der Detailerkennung (`kShowFrom`) bleibt der Zweck neutral.
   Fehlt die gewünschte Düse, nimmt `nearest_head` die nächste (gleicher Abstand: Wand/Füllung die größere, Details die
   kleinere) und setzt eine Warnung (A6).

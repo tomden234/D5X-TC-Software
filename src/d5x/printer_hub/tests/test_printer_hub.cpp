@@ -244,7 +244,7 @@ static void test_machine_and_data()
     CHECK(loaded.ok);
     const MachineNominal m = loaded.ok ? loaded.value : MachineNominal::builtin();
     const MachineNominal b = MachineNominal::builtin();
-    for (int t = 0; t < 8; ++t)
+    for (int t = 0; t < dock_count; ++t)
         CHECK(norm(m.docks[t].tip - b.docks[t].tip) < 1e-9);
     CHECK(m.dock_safe_dx == 125.0 && m.build_radius == 210.0);
     CHECK(!MachineNominal::from_json(json{{"schema_version", "1"}}).ok);
@@ -262,15 +262,19 @@ static void test_machine_and_data()
     CHECK(!d.find("purge")->nominal_assumed);
     d.teach("purge", {-20.1, -245.0, 25.2}, 3, "t");
     d.teach_tool(0, {0.0, 0.0, 10.0}, "t");
-    d.teach_tool(5, {0.4, -0.2, 10.3}, "t");
+    CHECK(!d.find("dock_t4") && !d.find("dock_t5"));
+    CHECK(d.find("dock_t8") && d.find("dock_t9")->nominal[0] == 189.0);
+    d.teach_tool(5, {0, 0, 0}, "t");
+    CHECK(!d.tool_offset(5));
+    d.teach_tool(9, {0.4, -0.2, 10.3}, "t");
     CHECK(!d.tool_offset(1).has_value());
-    auto off = d.tool_offset(5);
+    auto off = d.tool_offset(9);
     CHECK(off.has_value() && std::abs((*off)[0] - 0.4) < 1e-9 && std::abs((*off)[2] - 0.3) < 1e-9);
     auto sv = d.save_variables();
     std::map<std::string, double> svm(sv.begin(), sv.end());
     CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -62.62);
     CHECK(svm.count("d5x_prime_z") && svm["d5x_prime_z"] == 25.2);
-    CHECK(svm.count("d5x_tool_offset_t5_y") && svm["d5x_tool_offset_t5_y"] == -0.2);
+    CHECK(svm.count("d5x_tool_offset_t9_y") && svm["d5x_tool_offset_t9_y"] == -0.2);
     CHECK(svm.count("d5x_tool_offset_t0_x") && svm["d5x_tool_offset_t0_x"] == 0.0);
     CHECK(!svm.count("d5x_dock_t0_x"));
     const std::string script = d.save_variables_script();
@@ -635,7 +639,8 @@ static void test_bridge_messages()
     OpenCommand o;
     CHECK(parse_open(json{{"what", "anteach"}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "anteach"}, {"tool", 7}}, o) && o.tool == 7);
-    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == -1);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == 8);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 5}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "service"}, {"service", "soak"}}, o) && o.service == "soak");
     CHECK(parse_open(json{{"what", "service"}, {"service", "rm"}}, o) && o.service.empty());
     CHECK(!parse_open(json{{"what", "shell"}}, o));

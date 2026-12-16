@@ -6,18 +6,18 @@
   var ui = H.ui = { tool: null, show: { noz: true, bedI: true, bedA: true, cham: true } };
 
   function toolName(t) { return t.preset || t.type || "–"; }
-  function selTool() { if (ui.tool !== null) return ui.tool; var a = D.activeTool(); return a !== null && a >= 0 ? a : 0; }
+  function selTool() { if (D.nozzleDocks.indexOf(ui.tool) >= 0) return ui.tool; var a = D.activeTool(); return D.nozzleDocks.indexOf(a) >= 0 ? a : 0; }
 
   // ---------- Übersicht ----------
   function toolsCard(v) {
     var list = H.block(v, {}, D.toolsKey, function (b) {
       var rows = [];
-      for (var i = 0; i < 8; i++) (function (i) {
+      D.nozzleDocks.forEach(function (i) {
         var t = D.tool(i);
         var where = H.el("span", { "class": "mini", style: "width:50px;text-align:right;flex:none" });
         var row = el("button", { type: "button", "class": "trow", "data-key": "tool" + i, onclick: function () { ui.tool = i; H.go("werkzeuge"); } },
           W.swatch(b, function () { return t.colour; }), el("b", { style: "width:20px;flex:none", text: "T" + i }), el("span", { "class": "grow ell", text: t.type || "–", title: t.preset || "" }),
-          el("span", { "class": "faint mini toolnoz", text: H.unit(t.nozzle, 1, "mm") }), el("span", { "class": "faint mini", style: "width:42px;text-align:right;flex:none", text: t.remainingG === null ? "– g" : Math.round(t.remainingG) + " g" }), where);
+          el("span", { "class": "faint mini toolnoz", text: H.unit(t.nozzle, 2, "mm") }), el("span", { "class": "faint mini", style: "width:42px;text-align:right;flex:none", text: t.remainingG === null ? "– g" : Math.round(t.remainingG) + " g" }), where);
         b.on(function () {
           var a = D.activeTool();
           H.cls(row, "trow" + (a === i ? " on" : ""));
@@ -25,7 +25,7 @@
           where.style.color = a === i ? "var(--org2)" : "var(--tx3)"; where.style.fontWeight = a === i ? "700" : "400";
         });
         rows.push(row);
-      }(i));
+      });
       return rows;
     });
     return W.card("Werkzeuge", "tool", H.t(v, "span", { "class": "sm" }, function () { var a = D.activeTool(); return a === null ? "–" : a < 0 ? "Kopf leer" : "T" + a + " aktiv"; }), list);
@@ -131,7 +131,7 @@
     if (m) out.push([D.printState() === "error" ? "err" : "warn", "Meldung zum Druck", m]);
     var s = D.station();
     if (s.count !== null && s.limit && s.count >= s.limit * 0.9) out.push([s.count >= s.limit ? "err" : "warn", "Prime-Station " + (s.count >= s.limit ? "voll" : "bald voll"), s.count + " von " + s.limit + " Pellets"]);
-    for (var i = 0; i < 8; i++) { var g = D.tool(i).remainingG; if (g !== null && g < 100) out.push(["warn", "T" + i + ": noch " + Math.round(g) + " g", "Spule fast leer"]); }
+    D.nozzleDocks.forEach(function (i) { var g = D.tool(i).remainingG; if (g !== null && g < 100) out.push(["warn", "T" + i + ": noch " + Math.round(g) + " g", "Spule fast leer"]); });
     var job = D.sim() && D.live && D.live.job;
     if (job && job.findings && job.findings.length) job.findings.slice(0, 5).forEach(function (f) { out.push(["err", "Prüfung im Zwilling: " + (f.text || f.kind), String(f.detail || "")]); });
     D.logLines().filter(function (l) { return l.kind === "err"; }).slice(-3).forEach(function (l) { out.push(["err", l.message, H.when(l.time)]); });
@@ -161,12 +161,12 @@
     ])));
     var heads = W.card("Werkzeuge", "tool", el("span", { "class": "sm", text: "laut Slicer" }), H.block(v, { "class": "tablewrap" }, D.toolsKey, function (b) {
       var rows = [];
-      for (var i = 0; i < 8; i++) (function (i) {
+      D.nozzleDocks.forEach(function (i) {
         var t = D.tool(i), state = el("span"), temp = el("td", { "class": "num" });
-        var tr = el("tr", {}, el("td", {}, el("div", { "class": "row", style: "gap:8px" }, W.swatch(b, function () { return t.colour; }), el("b", { text: "T" + i }))), el("td", { text: toolName(t) }), el("td", { "class": "num", text: H.unit(t.nozzle, 1, "mm") }), el("td", { "class": "num", text: t.remainingG === null ? "–" : Math.round(t.remainingG) + " g" }), temp, el("td", {}, state));
+        var tr = el("tr", {}, el("td", {}, el("div", { "class": "row", style: "gap:8px" }, W.swatch(b, function () { return t.colour; }), el("b", { text: "T" + i }))), el("td", { text: toolName(t) }), el("td", { "class": "num", text: H.unit(t.nozzle, 2, "mm") }), el("td", { "class": "num", text: t.remainingG === null ? "–" : Math.round(t.remainingG) + " g" }), temp, el("td", {}, state));
         b.on(function () { var a = D.activeTool(); H.text(temp, W.temp(i)); H.cls(state, "tag " + (a === i ? "org" : "gray")); H.text(state, a === null ? "–" : a === i ? "im Kopf" : "Dock"); });
         rows.push(tr);
-      }(i));
+      });
       return el("table", {}, el("thead", {}, el("tr", {}, el("th", { text: "Platz" }), el("th", { text: "Filament" }), el("th", { "class": "num", text: "Düse" }), el("th", { "class": "num", text: "Rest" }), el("th", { "class": "num", text: "Ist" }), el("th", { text: "" }))), el("tbody", {}, rows));
     }));
     var numbers = W.card("Zahlen", "clock", null, W.bd(W.kv(v, [
@@ -191,7 +191,7 @@
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------
   W.dock = function (i) {
-    var vars = D.val("save_variables", "variables"), nominal = [-175 + 50 * i, -281.5, 520], keys = ["x", "y", "z"];
+    var vars = D.val("save_variables", "variables"), nominal = [-189 + 42 * i, -281.5, 520], keys = ["x", "y", "z"];
     var taught = vars ? keys.map(function (k) { return H.num(vars["d5x_dock_t" + i + "_" + k]); }) : [null, null, null];
     var arr = vars && Array.isArray(vars["d5x_dock_t" + i]) ? vars["d5x_dock_t" + i].map(H.num) : null;
     if (arr && arr.length === 3) taught = arr;
@@ -217,17 +217,17 @@
       H.button(v, { icon: "swap", label: "Köpfe tauschen", title: "Öffnet den Reiter „Werkzeugköpfe“ im Slicer" }, function () { D.open("toolheads_tab"); }), fetch]);
     var slots = H.block(v, { "class": "slots" }, D.toolsKey, function (b) {
       var out = [];
-      for (var i = 0; i < 8; i++) (function (i) {
+      D.nozzleDocks.forEach(function (i) {
         var t = D.tool(i), tag = el("span", { "class": "tag org", text: "Kopf" });
         var col = el("div", { "class": "col" + (t.colour ? "" : " none") });
         if (t.colour) col.style.background = t.colour;
         var card = el("button", { type: "button", "class": "card slot", "data-key": "slot" + i, onclick: function () { ui.tool = i; H.refresh(); } },
           col, el("div", { "class": "in" }, el("div", { "class": "top" }, el("b", { text: "T" + i }), tag),
             el("div", { "class": "muted mini ell", text: t.type || "kein Filament", title: t.preset || "" }),
-            el("div", { "class": "mini ell", text: H.unit(t.nozzle, 1, "mm") + " · " + (t.remainingG === null ? "– g" : Math.round(t.remainingG) + " g") })));
+            el("div", { "class": "mini ell", text: H.unit(t.nozzle, 2, "mm") + " · " + (t.remainingG === null ? "– g" : Math.round(t.remainingG) + " g") })));
         b.on(function () { H.cls(card, "card slot" + (selTool() === i ? " sel" : "")); tag.style.display = D.activeTool() === i ? "" : "none"; H.attr(card, "aria-pressed", selTool() === i ? "true" : "false"); });
         out.push(card);
-      }(i));
+      });
       return out;
     });
     var detail = H.block(v, {}, function () { return [selTool(), D.tool(selTool())]; }, function (b) {
@@ -236,7 +236,7 @@
       var swatch = W.swatch(b, function () { return t.colour; }, "lg");
       return W.card(el("span", { "class": "row" }, swatch, el("span", { text: "T" + i + " · " + (t.type || "kein Filament") })), null, el("span", { "class": "sm", text: t.preset || "" }), W.bd(
         W.kv(b, [
-          ["Farbe", t.colour ? t.colour.toUpperCase() : "–"], ["Material", t.type || "–"], ["Filament-Profil", t.preset || "–"], ["Düse", H.unit(t.nozzle, 1, "mm")],
+          ["Farbe", t.colour ? t.colour.toUpperCase() : "–"], ["Material", t.type || "–"], ["Filament-Profil", t.preset || "–"], ["Düse", H.unit(t.nozzle, 2, "mm")],
           ["Restmenge auf der Spule", t.remainingG === null ? "– (nicht erfasst)" : Math.round(t.remainingG) + " g"],
           ["Temperatur Ist / Soll", function () { var h = D.heater(i); return H.unit(h.temp, 1, "°C") + " / " + H.unit(h.target, 0, "°C"); }],
           ["Platz", function () { var a = D.activeTool(); return a === null ? "–" : a === i ? "im Kopf" : "im Dock"; }],
@@ -264,7 +264,7 @@
       var b = el("button", { type: "button", text: p[0], onclick: function () {
         var list = [["bedI", p[2]], ["bedA", p[2]], ["cham", Math.min(p[3], D.maxTemp("cham"))]];
         var a = D.activeTool();
-        if (p[1] === 0) { for (var i = 0; i < 8; i++) list.push([String(i), 0]); }
+        if (p[1] === 0) { D.nozzleDocks.forEach(function (i) { list.push([String(i), 0]); }); }
         else if (a !== null && a >= 0) list.unshift(["noz", p[1]]);
         D.setTemp(list, p[1] === 0 ? "Alle Heizungen ausschalten?" : "Vorgabe " + p[0] + " setzen?");
       } });
@@ -298,11 +298,11 @@
     ]), el("div", { "class": "sep" }), el("div", { "class": "row" }, el("span", { "class": "muted grow", text: "Kammerlüfter" }), fanOut), fan,
       H.t(v, "div", { "class": "hint" }, function () { return D.connected() && !D.chamberFan() ? "Der Drucker meldet keinen steuerbaren Kammerlüfter." : ""; }))]);
     var rows = [];
-    for (var i = 0; i < 8; i++) (function (i) {
+    D.nozzleDocks.forEach(function (i) {
       var state = el("span"), name = el("td"), sw = W.swatch(v, function () { return D.tool(i).colour; });
       v.on(function () { H.text(name, toolName(D.tool(i))); var h = D.heater(i), a = D.activeTool(); var s = !h.present ? ["gray", "nicht gemeldet"] : h.target > 0 ? ["org", a === i ? "heizt, im Kopf" : "heizt"] : a === i ? ["", "im Kopf, aus"] : ["gray", "aus"]; H.cls(state, "tag " + s[0]); H.text(state, s[1]); });
       rows.push(el("tr", {}, el("td", {}, el("div", { "class": "row", style: "gap:8px" }, sw, el("b", { text: "T" + i }))), name, H.t(v, "td", { "class": "num" }, function () { return W.temp(i); }), el("td", { "class": "num" }, W.tin(v, String(i), "Düse T" + i)), el("td", {}, state)));
-    }(i));
+    });
     var table = W.card("Alle acht Köpfe", "tool", null, el("div", { "class": "tablewrap" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", { text: "Werkzeug" }), el("th", { text: "Filament" }), el("th", { "class": "num", text: "Ist" }), el("th", { "class": "num", text: "Soll" }), el("th", { text: "Zustand" }))), el("tbody", {}, rows))));
     table.style.marginTop = "14px";
     return el("div", {}, head, top, el("div", { "class": "grid tmp2 start" }, chart, box), table);

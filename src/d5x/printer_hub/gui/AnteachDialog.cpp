@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - anteach assistant (AP2, B13).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "AnteachDialog.hpp"
+#include <algorithm>
 #include "HubText.hpp"
 
 #include "libslic3r/Utils.hpp"
@@ -82,7 +83,7 @@ struct MotionBundle
 };
 
 const char *STEP_NAMES[AnteachDialog::S_COUNT] = {"Safety and dry run",        "Homing",          "Head 0 deg, bed in park pose",
-                                                  "Docks T0-T7",               "Prime station: purge", "Prime station: silicone wiper",
+                                                  "Docks T0-T3 / T6-T9",               "Prime station: purge", "Prime station: silicone wiper",
                                                   "Tool offsets",              "Check all points", "Save"};
 
 const char *STEP_TEXT[AnteachDialog::S_COUNT] = {
@@ -100,7 +101,7 @@ const char *STEP_TEXT[AnteachDialog::S_COUNT] = {
     "Move to the reference mark, align the nozzle of the mounted tool and take it over for this tool. Change the tool "
     "at the printer and repeat for every tool. Offsets are relative to the reference tool T0.",
     "Checks every point (taught, else nominal) in the digital twin without moving.",
-    "Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T7 "
+    "Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T3 / T6-T9 "
     "and _PRIME_STATION).",
 };
 
@@ -297,7 +298,7 @@ void AnteachDialog::log(const wxString &line)
 std::vector<std::string> AnteachDialog::step_points(int step) const
 {
     switch (step) {
-    case S_DOCKS: return {"dock_t0", "dock_t1", "dock_t2", "dock_t3", "dock_t4", "dock_t5", "dock_t6", "dock_t7"};
+    case S_DOCKS: return {"dock_t0", "dock_t1", "dock_t2", "dock_t3", "dock_t6", "dock_t7", "dock_t8", "dock_t9"};
     case S_PURGE: return {"prime_in", "purge", "bin_check"};
     case S_WIPER: return {"wiper_start", "wiper_end", "brush_start", "brush_end"};
     case S_OFFSETS: return {"cal_ref"};
@@ -358,12 +359,13 @@ void AnteachDialog::show_step(int step)
 
 void AnteachDialog::select_tool(int tool)
 {
-    if (tool < 0 || tool >= 8)
+    if (!is_nozzle_dock(tool))
         return;
     show_step(S_DOCKS);
-    if (tool < m_points->GetItemCount()) {
-        m_points->SetItemState(tool, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
-        m_points->EnsureVisible(tool);
+    const long row = std::find(nozzle_docks.begin(), nozzle_docks.end(), tool) - nozzle_docks.begin();
+    if (row < m_points->GetItemCount()) {
+        m_points->SetItemState(row, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
+        m_points->EnsureVisible(row);
     }
 }
 
@@ -383,7 +385,7 @@ void AnteachDialog::fill_points()
         ++row;
     }
     if (m_step == S_OFFSETS) {
-        for (int t = 0; t < 8; ++t) {
+        for (int t : nozzle_docks) {
             const ToolOffset &o = m_data.tool_offsets[size_t(t)];
             m_points->InsertItem(row, wxString::Format("T%d", t) + (t == m_data.reference_tool ? " (" + tr("reference") + ")" : wxString()));
             m_points->SetItem(row, 1, "");
@@ -601,11 +603,11 @@ void AnteachDialog::do_teach(bool tool_offset)
         }
         const Vec3 pos{st->value.pos(0), st->value.pos(1), st->value.pos(2)};
         const int  tool = st->value.tool;
+        if (!is_nozzle_dock(tool)) {
+            log(tr("No tool reported by the printer."));
+            return;
+        }
         if (tool_offset) {
-            if (tool < 0 || tool > 7) {
-                log(tr("No tool reported by the printer."));
-                return;
-            }
             m_data.teach_tool(tool, pos, now_iso8601());
             log(wxString::Format("T%d ", tool) + tr("taken over at the calibration point") + ": " + vec_text(pos));
             autosave();

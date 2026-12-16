@@ -17,6 +17,18 @@ namespace Slic3r {
 namespace D5X {
 namespace hub {
 
+// Physical dock numbers. Orca stores only the eight filament slots.
+inline constexpr int dock_count = 10;
+inline constexpr std::array<int, 8> nozzle_docks{{0, 1, 2, 3, 6, 7, 8, 9}};
+inline constexpr bool is_nozzle_dock(long long t)
+{
+    for (int id : nozzle_docks)
+        if (id == t)
+            return true;
+    return false;
+}
+
+
 // Why a request failed. "offline" = nothing answers at that address (refused, unreachable,
 // unknown host); "timeout" = something accepted the connection but did not answer in time.
 enum class ErrorKind {
@@ -108,8 +120,8 @@ struct ObjectNames
     std::string bed_inner{"heater_bed"};
     std::string bed_outer{"heater_generic bed_outer"};
     std::string chamber{"heater_generic chamber"};
-    std::array<std::string, 8> tools{{"extruder", "extruder1", "extruder2", "extruder3",
-                                      "extruder4", "extruder5", "extruder6", "extruder7"}};
+    std::array<std::string, dock_count> tools{{"extruder", "extruder1", "extruder2", "extruder3",
+                                      "extruder4", "extruder5", "extruder6", "extruder7", "extruder8", "extruder9"}};
 
     // All objects the hub subscribes to (Moonraker ignores names Klipper does not know).
     std::vector<std::string> subscription() const;
@@ -128,7 +140,7 @@ struct PrinterStatus
     double      print_duration{0.0};
     // heaters
     HeaterState                bed_inner, bed_outer, chamber;
-    std::array<HeaterState, 8> tools{};
+    std::array<HeaterState, dock_count> tools{};
     std::string                active_extruder; // toolhead.extruder
     // motion: toolhead.position = [X, Y, Z, E, A, B, P, Q] (AP9 K2, I3: X Y Z = TCP in world coordinates)
     std::vector<double> position;

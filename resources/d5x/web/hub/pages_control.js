@@ -119,14 +119,14 @@
     ])));
     var fetch = W.card("Werkzeug holen", "tool", null, H.block(v, { "class": "bd toolbtns" }, D.toolsKey, function (b) {
       var out = [];
-      for (var i = 0; i < 8; i++) (function (i) {
+      D.nozzleDocks.forEach(function (i) {
         var t = D.tool(i);
         var btn = H.button(b, { cls: "sm", key: "get" + i, label: "T" + i, reason: function () { return D.locked() || (D.activeTool() === i ? "T" + i + " ist schon im Kopf" : null); } }, function () { D.changeTool(i); });
         btn.insertBefore(W.swatch(b, function () { return t.colour; }), btn.firstChild);
         btn.firstChild.style.cssText += ";width:11px;height:11px";
         b.on(function () { btn.classList.toggle("on", D.activeTool() === i); });
         out.push(btn);
-      }(i));
+      });
       return out;
     }));
     var station = W.card("Prime-Station", "drop", null, W.bd(W.kv(v, [

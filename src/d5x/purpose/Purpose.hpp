@@ -32,9 +32,9 @@ struct Head
     bool        fitted   = true;  // a nozzle is fitted and the head is in its dock
 };
 
-// A3: 1 x 1.0 (T0, infill), 6 x 0.5 (T1..T6), 1 x 0.25 (T7, details). Brass nozzles (AP1-F4). Profile default only.
+// DTC (5X) 2026-12-15: T0 0.25, T1-T3/T6-T8 0.5, T4 empty, T5 pen, T9 1.0.
 std::vector<Head> default_heads();
-// 10 docks (JETZT2 assumption 2026-12-10): T0 pen (not fitted for filament), T1 1.0, T2..T7 0.5, T8 0.25, T9 0.5 reserve.
+// Compatibility name for the same ten docks.
 std::vector<Head> default_heads_10();
 
 // What a purpose would like to print with. material/colour empty = any.
@@ -70,10 +70,10 @@ constexpr double kShowFrom = 0.80; // A5
 // A1/A5/A6: one assignment per need. Below kShowFrom the assignment is Neutral (no proposal, grey in the GUI).
 std::vector<Assignment> propose(const std::vector<Head> &heads, const std::vector<Need> &needs, double show_from = kShowFrom);
 
-// A1: Tom's click. tool < 0 confirms the proposal, otherwise it changes it. Returns false for an unknown head.
+// A1: Tom's click. tool < 0 confirms the proposal, otherwise it changes it. Reject unknown, missing and non-printing heads.
 bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Head> &heads, int tool = -1);
 
-// The Orca options to write, 1-based filament ids ("outer_wall_filament_id" = "3" for T2). Neutral ones are left out.
+// The Orca options to write, 1-based filament ids ("outer_wall_filament_id" = "3" for T2). T6-T9 map to 5-8. Skip neutral and non-printing docks.
 std::vector<std::pair<std::string, std::string>> to_options(const std::vector<Assignment> &list);
 
 // A4: is a tool change inside a layer worth it? forced = colour or material demands it (always yes).

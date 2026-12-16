@@ -1,7 +1,7 @@
 // D5XSlicer (DTC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
-// Points taught with the anteach assistant: the eight INDX dock positions (T0..T7), the purge
+// Points taught with the anteach assistant: the eight INDX dock positions (T0..T3, T6..T9), the purge
 // (waste) position of the prime station, start and end of the silicone wiper, a reference point for
 // the tool offsets, plus the measured position of every tool at that reference point.
 // All coordinates are world coordinates (I3: X Y Z = TCP) with the bed in its park pose
@@ -42,7 +42,7 @@ struct MachineNominal
         Vec3        tip{0, 0, 0}; // nozzle tip with the tool in the dock (I1 tools[i].dock: x, y, z_tip)
         std::string source;
     };
-    std::array<Dock, 8> docks{};
+    std::array<Dock, dock_count> docks{};
     double              dock_pitch{42.0};
     double              dock_safe_dx{125.0}; // approach distance in +Y (I1 docks.safe_dx, CAD v15)
     double              chamber_temp_max{55.0};
@@ -68,7 +68,7 @@ struct TwinCheckInfo
 
 struct AnteachPoint
 {
-    std::string id; // dock_t0..dock_t7, purge, wiper_start, wiper_end, cal_ref
+    std::string id; // dock_t0..dock_t3, dock_t6..dock_t9, purge, wiper_start, wiper_end, cal_ref
     PointKind   kind{PointKind::dock};
     int         tool{-1}; // dock: tool number
     Vec3        nominal{0, 0, 0};
@@ -101,7 +101,7 @@ public:
     static AnteachData defaults(const MachineNominal &m);
 
     std::vector<AnteachPoint> points;
-    std::array<ToolOffset, 8> tool_offsets{};
+    std::array<ToolOffset, dock_count> tool_offsets{};
     int                       reference_tool{0}; // offsets are relative to this tool (AP2-F7)
     std::string               created, updated;
     std::string               machine, cad_revision, i1_schema_version;

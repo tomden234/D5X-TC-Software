@@ -17,6 +17,7 @@ function de(v, d) { if (v == null || !isFinite(v)) return '–'; return Number(v
 function dur(s) { if (s == null || !isFinite(s) || s < 0) return '–'; s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min'; }
 function clock(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 // ---- data adapter: live from the hub (window.H.D), otherwise demo values ----
+var nozzleDocks = LIVE ? D.nozzleDocks : [0, 1, 2, 3, 6, 7, 8, 9];
 var demo = { t: 0 };
 var A = {
   conn: function () { return LIVE ? D.connected() : true; },
@@ -31,7 +32,7 @@ var A = {
   rest: function () { return LIVE ? D.remaining() : 8040; },
   fin: function () { return LIVE ? D.finishAt() : new Date(Date.now() + 8040000); },
   active: function () { return LIVE ? D.activeTool() : 2; },
-  tool: function (i) { return LIVE ? D.tool(i) : { index: i, colour: ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#ffffff', '#333333', '#ff8a2a', '#8e24aa'][i], type: ['PLA', 'PETG', 'PLA', 'PLA', 'PLA+', 'ABS', 'PETG', 'TPU'][i], nozzle: [0.4, 0.4, 0.4, 0.4, 0.6, 0.4, 1.0, 0.25][i], remainingG: 800 - i * 90 }; },
+  tool: function (i) { return LIVE ? D.tool(i) : { index: i, colour: ['#e53935', '#1e88e5', '#fdd835', '#43a047', null, null, '#ffffff', '#333333', '#ff8a2a', '#8e24aa'][i], type: ['PLA', 'PETG', 'PLA', 'PLA', null, null, 'PLA+', 'ABS', 'PETG', 'TPU'][i], nozzle: [0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0][i], remainingG: 800 - i * 90 }; },
   heater: function (k) { if (LIVE) return D.heater(k); var m = { noz: [212, 215], bedI: [60, 60], cham: [38, 0] }[k] || [k == '2' ? 212 : 24, k == '2' ? 215 : 0]; return { temp: m[0], target: m[1], present: true }; },
   pos: function () { return LIVE ? D.position() : [12, -40.5, 38.2]; },
   light: function () { return LIVE ? D.lightOn() : false; },
@@ -69,11 +70,11 @@ function tmpLine(label, key) { return h('div', { cls: 'f1' }, h('div', { cls: 's
 var NAV = [['⌂', 'Start'], ['⛭', 'Köpfe'], ['✥', 'Bewegung'], ['♨', 'Temp'], ['⚠', 'Meldungen'], ['⚙', 'Mehr'], ['▤', 'Dateien'], ['◍', 'Filament'], ['⌖', 'Kalibrieren']];
 var PG = [];
 function toolList() { var l = h('div', { css: 'width:100%;display:flex;flex-direction:column;gap:6px' });
-  for (var i = 0; i < 8; i++) (function (i) { var r = h('div', { cls: 'row', css: 'align-items:center;padding:5px 8px;border-radius:8px;border:1px solid var(--line)' }, h('b', { text: 'T' + i, css: 'width:28px' }), swatch(i), txt('span', 'f1', function () { var t = A.tool(i); return (t.type || 'leer') + (t.nozzle ? ' · ' + de(t.nozzle, 2) + ' mm' : ''); }), txt('span', 'sm', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : ''; }), txt('span', 'tag', function () { return A.active() === i ? 'im Einsatz' : ''; }));
-    bind(r, function (e) { e.style.borderColor = A.active() === i ? 'var(--org)' : 'var(--line)'; }); l.appendChild(r); })(i); return l; }
+  nozzleDocks.forEach(function (i) { var r = h('div', { cls: 'row', css: 'align-items:center;padding:5px 8px;border-radius:8px;border:1px solid var(--line)' }, h('b', { text: 'T' + i, css: 'width:28px' }), swatch(i), txt('span', 'f1', function () { var t = A.tool(i); return (t.type || 'leer') + (t.nozzle ? ' · ' + de(t.nozzle, 2) + ' mm' : ''); }), txt('span', 'sm', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : ''; }), txt('span', 'tag', function () { return A.active() === i ? 'im Einsatz' : ''; }));
+    bind(r, function (e) { e.style.borderColor = A.active() === i ? 'var(--org)' : 'var(--line)'; }); l.appendChild(r); }); return l; }
 
 function pauseBtn() { var p = btn('', '', function () { if (LIVE) D.pauseResume(); }, function () { return !A.printing(); }); bind(p, function (e) { var t = A.paused() ? '▶ Weiter' : '⏸ Pause'; if (e.textContent !== t) e.textContent = t; }); return p; }
-function headsList() { var l = h('div'); for (var i = 0; i < 8; i++) (function (i) { l.appendChild(bind(h('div', { cls: 'row', css: 'align-items:center;padding:4px 0;border-bottom:1px solid var(--line)' }, h('b', { text: 'T' + i, css: 'width:24px' }), swatch(i), txt('span', 'f1', function () { var t = A.tool(i); return (t.type || 'leer') + (t.nozzle ? ' · ' + de(t.nozzle, 2) + ' mm' : ''); }), txt('span', 'sm', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : ''; }), txt('span', 'tag', function () { return A.active() === i ? 'Einsatz' : ''; })), function (e) { e.style.color = A.active() === i ? 'var(--org)' : ''; })); })(i); return l; }
+function headsList() { var l = h('div'); nozzleDocks.forEach(function (i) { l.appendChild(bind(h('div', { cls: 'row', css: 'align-items:center;padding:4px 0;border-bottom:1px solid var(--line)' }, h('b', { text: 'T' + i, css: 'width:24px' }), swatch(i), txt('span', 'f1', function () { var t = A.tool(i); return (t.type || 'leer') + (t.nozzle ? ' · ' + de(t.nozzle, 2) + ' mm' : ''); }), txt('span', 'sm', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : ''; }), txt('span', 'tag', function () { return A.active() === i ? 'Einsatz' : ''; })), function (e) { e.style.color = A.active() === i ? 'var(--org)' : ''; })); }); return l; }
 function tmp(label, key) { return h('div', { cls: 'f1' }, h('div', { cls: 'sm', text: label }), txt('div', 'm', function () { var x = A.heater(key); return x.present ? de(x.temp, 0) + ' °C' : '–'; }), txt('div', 'sm', function () { var x = A.heater(key); return x.target ? 'Soll ' + de(x.target, 0) : 'aus'; })); }
 // Start (Runde 2, Variante 1): Auftrag + Köpfe | Kameras | Temperaturen + Knöpfe
 PG[0] = function () {
@@ -92,13 +93,13 @@ PG[0] = function () {
 // Köpfe (Variante 2): acht kleine Karten
 PG[1] = function () {
   var g = h('div', { cls: 'g2', css: 'grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;height:100%' });
-  for (var i = 0; i < 8; i++) (function (i) {
+  nozzleDocks.forEach(function (i) {
     var c = h('div', { cls: 'card' }, h('div', { cls: 'row', css: 'align-items:center' }, h('span', { cls: 'big', css: 'font-size:18px', text: 'T' + i }), swatch(i), h('span', { css: 'flex:1' }), txt('span', 'tag', function () { return A.active() === i ? 'Einsatz' : ''; })),
       txt('div', '', function () { var t = A.tool(i); return (t.type || 'kein Filament') + (t.nozzle ? ' · ' + de(t.nozzle, 2) + ' mm' : ''); }),
       txt('div', 'sm', function () { var x = A.heater(String(i)); return (x.present ? de(x.temp, 0) + ' °C' + (x.target ? ' → ' + de(x.target, 0) : '') : '–') + ' · Dock ' + (i + 1); }),
       h('div', { cls: 'bar', css: 'margin-top:6px' }, bind(h('i'), function (e) { var t = A.tool(i); e.style.width = Math.max(0, Math.min(100, (t.remainingG || 0) / 10)) + '%'; e.style.background = t.colour || 'var(--pet)'; })),
       txt('div', 'sm', function () { var t = A.tool(i); return t.remainingG != null ? de(t.remainingG, 0) + ' g übrig' : ''; }));
-    bind(c, function (e) { e.style.borderColor = A.active() === i ? 'var(--org)' : ''; e.style.opacity = A.tool(i).type ? '1' : '.5'; }); g.appendChild(c); })(i);
+    bind(c, function (e) { e.style.borderColor = A.active() === i ? 'var(--org)' : ''; e.style.opacity = A.tool(i).type ? '1' : '.5'; }); g.appendChild(c); });
   return g;
 };
 var step = 10;
@@ -176,8 +177,8 @@ PG[6] = function () {
 // Filament: acht Köpfe, Werkzeug holen
 PG[7] = function () {
   var t = h('table', { cls: 'tbl' }, h('tr', {}, h('th', { text: 'Kopf' }), h('th', { text: 'Farbe' }), h('th', { text: 'Material' }), h('th', { text: 'Düse' }), h('th', { text: 'Rest' }), h('th', { text: 'Temp' }), h('th', { text: '' })));
-  for (var i = 0; i < 8; i++) (function (i) { t.appendChild(h('tr', {}, h('td', {}, h('b', { text: 'T' + i })), h('td', {}, swatch(i)), txt('td', '', function () { return A.tool(i).type || 'leer'; }), txt('td', '', function () { var n = A.tool(i).nozzle; return n ? de(n, 2) + ' mm' : '–'; }), txt('td', '', function () { var g = A.tool(i).remainingG; return g != null ? de(g, 0) + ' g' : '–'; }), txt('td', '', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : '–'; }),
-    h('td', {}, btn('Werkzeug holen', 'sml', function () { var w = A.locked(); if (w) return note(this_root, w); gcode('T' + i, 'Werkzeug T' + i); }, function () { return A.locked(); })))); })(i);
+  nozzleDocks.forEach(function (i) { t.appendChild(h('tr', {}, h('td', {}, h('b', { text: 'T' + i })), h('td', {}, swatch(i)), txt('td', '', function () { return A.tool(i).type || 'leer'; }), txt('td', '', function () { var n = A.tool(i).nozzle; return n ? de(n, 2) + ' mm' : '–'; }), txt('td', '', function () { var g = A.tool(i).remainingG; return g != null ? de(g, 0) + ' g' : '–'; }), txt('td', '', function () { var x = A.heater(String(i)); return x.present ? de(x.temp, 0) + ' °C' : '–'; }),
+    h('td', {}, btn('Werkzeug holen', 'sml', function () { var w = A.locked(); if (w) return note(this_root, w); gcode('T' + i, 'Werkzeug T' + i); }, function () { return A.locked(); })))); });
   return h('div', { cls: 'card', css: 'height:100%;overflow:auto' }, h('div', { cls: 'sm', text: 'Filament und Düsen der acht Köpfe. Zuweisen und ACE-Steuerung folgen, sobald der Materialspeicher angebunden ist.' }), t);
 };
 // Kalibrieren: häufige Abläufe, alle mit Rückfrage

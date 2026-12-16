@@ -72,27 +72,31 @@ const char *option_key(Kind k)
     }
 }
 
+namespace {
+// Orca only counts extruders. The empty dock T4 and pen T5 have no filament.
+constexpr int filament_id(int dock)
+{
+    if (dock >= 0 && dock <= 3)
+        return dock + 1;
+    if (dock >= 6 && dock <= 9)
+        return dock - 1;
+    return 0;
+}
+} // namespace
+
 std::vector<Head> default_heads()
 {
-    std::vector<Head> h;
-    h.push_back({0, 1.0, "PLA", "#FFFFFF", true});
-    for (int t = 1; t <= 6; ++t)
-        h.push_back({t, 0.5, "PLA", "#FFFFFF", true});
-    h.push_back({7, 0.25, "PLA", "#FFFFFF", true});
-    return h;
+    std::vector<Head> heads;
+    for (int dock = 0; dock < 10; ++dock) {
+        if (dock == 4 || dock == 5)
+            heads.push_back({dock, 0.0, dock == 5 ? "PEN" : "", "#000000", false});
+        else
+            heads.push_back({dock, dock == 0 ? 0.25 : dock == 9 ? 1.0 : 0.5, "PLA", "#FFFFFF", true});
+    }
+    return heads;
 }
 
-std::vector<Head> default_heads_10()
-{
-    std::vector<Head> h;
-    h.push_back({0, 0.0, "PEN", "#000000", false}); // pen tool, never proposed for filament
-    h.push_back({1, 1.0, "PLA", "#FFFFFF", true});
-    for (int t = 2; t <= 7; ++t)
-        h.push_back({t, 0.5, "PLA", "#FFFFFF", true});
-    h.push_back({8, 0.25, "PLA", "#FFFFFF", true});
-    h.push_back({9, 0.5, "PLA", "#FFFFFF", true}); // reserve / runout spare
-    return h;
-}
+std::vector<Head> default_heads_10() { return default_heads(); }
 
 std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, const std::string &material, const std::string &colour,
                                 bool prefer_small)
@@ -100,7 +104,7 @@ std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, c
     std::optional<int> best;
     double best_d = 1e9, best_n = 0.0;
     for (const Head &h : heads) {
-        if (!h.fitted)
+        if (!h.fitted || !filament_id(h.tool))
             continue;
         if (!material.empty() && family(h.material) != family(material))
             continue;
@@ -163,20 +167,19 @@ bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Hea
     for (Assignment &a : list) {
         if (a.kind != kind)
             continue;
+        const int dock = tool < 0 ? a.tool : tool;
+        auto it = std::find_if(heads.begin(), heads.end(), [&](const Head &h) { return h.tool == dock; });
+        if (!filament_id(dock) || it == heads.end() || !it->fitted)
+            return false;
         if (tool < 0) {
-            if (a.tool < 0)
-                return false;
             a.state = State::Confirmed;
             return true;
         }
-        auto it = std::find_if(heads.begin(), heads.end(), [&](const Head &h) { return h.tool == tool; });
-        if (it == heads.end())
-            return false;
         a.tool    = tool;
         a.state   = State::Changed;
         a.exact   = a.wanted_nozzle <= 0.0 || std::abs(it->nozzle - a.wanted_nozzle) < 1e-6;
-        a.warning = it->fitted ? std::string() : "T" + std::to_string(tool) + " ist nicht bestückt.";
-        if (it->fitted && !a.exact) { // A6 stays visible after a click on a head with another nozzle
+        a.warning.clear();
+        if (!a.exact) { // A6 stays visible after a click on a head with another nozzle
             char buf[200];
             std::snprintf(buf, sizeof buf, "%s: T%d hat %.2f mm statt %.2f mm.", kind_label_de(kind), tool, it->nozzle, a.wanted_nozzle);
             a.warning = buf;
@@ -190,8 +193,8 @@ std::vector<std::pair<std::string, std::string>> to_options(const std::vector<As
 {
     std::vector<std::pair<std::string, std::string>> o;
     for (const Assignment &a : list)
-        if (a.tool >= 0 && a.state != State::Neutral && *option_key(a.kind))
-            o.emplace_back(option_key(a.kind), std::to_string(a.tool + 1)); // Orca: 1-based filament id
+        if (filament_id(a.tool) && a.state != State::Neutral && *option_key(a.kind))
+            o.emplace_back(option_key(a.kind), std::to_string(filament_id(a.tool))); // Orca: 1-based filament id
     return o;
 }
 
