@@ -1,6 +1,12 @@
 #include "libslic3r/libslic3r.h"
 #include "GCodeViewer.hpp"
 #include "d5x/ToolDockIds.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/purpose/ToolEvents.hpp"
+#include <cstdlib>
+#include <mutex>
+#include <sstream>
+#endif
 
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Print.hpp"
@@ -1147,7 +1153,7 @@ void GCodeViewer::SequentialView::render_overlay(const bool has_render_path, flo
         gcode_window.render(legend_height + 2, std::max(10.f, (float)canvas_height - 40), (float)canvas_width - (float)right_margin, gcode_id);
 }
 
-GCodeViewer::GCodeViewer()
+GCodeViewer::GCodeViewer() : m_gcode_result(nullptr)
 {
     m_moves_slider  = new IMSlider(0, 0, 0, 100, wxSL_HORIZONTAL);
     m_layers_slider = new IMSlider(0, 0, 0, 100, wxSL_VERTICAL);
@@ -1946,6 +1952,7 @@ void GCodeViewer::reset()
     //BBS: should also reset the result id
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": current result id %1% ")%m_last_result_id;
     m_last_result_id = -1;
+    m_gcode_result = nullptr;
     m_belt_layer_zs.clear();
     //BBS: add only gcode mode
     m_only_gcode_in_preview = false;
@@ -2701,7 +2708,7 @@ void GCodeViewer::enable_moves_slider(bool enable) const
 
 void GCodeViewer::update_moves_slider(bool set_to_max)
 {
-    if (m_gcode_result->moves.empty())
+    if (!m_gcode_result || m_gcode_result->moves.empty())
         return;
 
     const libvgcode::Interval& range = m_viewer.get_view_enabled_range();
@@ -4048,6 +4055,98 @@ void GCodeViewer::render_legend_color_arr_recommen(float window_padding)
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(1);
 }
+
+#ifdef D5X_ENABLE
+namespace {
+void render_dtc_tool_events(const GCodeProcessorResult* result, unsigned int result_id, double estimated_seconds)
+{
+    using namespace D5X::Purpose;
+    if (!result || !ImGui::TreeNode("Werkzeugablauf"))
+        return;
+
+    // Read the G-code once per sliced result, only when this section is open.
+    struct CachedEvents
+    {
+        unsigned int result_id = 0;
+        std::string filename;
+        std::vector<ToolEvent> items;
+        bool readable = false;
+    };
+    static CachedEvents cached;
+    if (cached.result_id != result_id) {
+        CachedEvents loaded;
+        loaded.result_id = result_id;
+        {
+            std::unique_lock<std::mutex> lock(result->result_mutex, std::try_to_lock);
+            if (!lock || result->id != result_id) {
+                ImGui::TextUnformatted("Druckvorschau wird aktualisiert");
+                ImGui::TreePop();
+                return;
+            }
+            loaded.filename = result->filename;
+        }
+        boost::nowide::ifstream file(result->filename, std::ios::binary);
+        if (file) {
+            std::ostringstream gcode;
+            gcode << file.rdbuf();
+            if (!file.bad()) {
+                loaded.items = parse_events(gcode.str());
+                loaded.readable = true;
+            }
+        }
+        cached = std::move(loaded);
+    }
+
+    if (cached.items.empty()) {
+        ImGui::TextUnformatted(cached.readable ? "Keine Ereignisse im G-Code" : "G-Code für Ablauf nicht verfügbar");
+        ImGui::TreePop();
+        return;
+    }
+
+    ImGui::TextUnformatted("Geschätzter Ablauf");
+    double total = std::max(estimated_seconds, 1.0);
+    for (const ToolEvent& item : cached.items)
+        total = std::max(total, item.t_s + item.dur_s);
+
+    const float width = std::max(ImGui::GetContentRegionAvail().x, ImGui::CalcTextSize("Geschätzter Ablauf").x);
+    const float height = ImGui::GetTextLineHeight();
+    ImGui::InvisibleButton("##DtcToolTimeline", ImVec2(width, height));
+    const ImVec2 origin = ImGui::GetItemRectMin();
+    auto* plot = ImGui::GetWindowDrawList();
+    plot->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), ImGui::GetColorU32(ImGuiCol_FrameBg), 2.0f);
+    for (const ToolEvent& item : cached.items) {
+        const float fraction = static_cast<float>(std::clamp(item.t_s / total, 0.0, 1.0));
+        const float x = origin.x + fraction * (width - 2.0f);
+        const auto rgb = std::strtoul(event_colour(item.kind) + 1, nullptr, 16);
+        const float y = origin.y + (static_cast<int>(item.kind) % 3) * height / 3.0f;
+        plot->AddRectFilled(ImVec2(x, y), ImVec2(x + 2.0f, y + height / 3.0f),
+                            IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255));
+    }
+
+    if (ImGui::BeginChild("##DtcToolEvents", ImVec2(width, 7.0f * ImGui::GetTextLineHeightWithSpacing()), false)) {
+        ImGuiListClipper visible;
+        visible.Begin(static_cast<int>(cached.items.size()));
+        while (visible.Step()) {
+            for (int i = visible.DisplayStart; i < visible.DisplayEnd; ++i) {
+                const ToolEvent& item = cached.items[i];
+                const std::string time = short_time(get_time_dhms(item.t_s));
+                std::string label = time + "  " + event_label_de(item.kind);
+                if (item.from >= 0)
+                    label += "  T" + std::to_string(item.from);
+                if (item.to >= 0 && item.to != item.from)
+                    label += (item.from >= 0 ? " → T" : "  T") + std::to_string(item.to);
+                ImGui::TextUnformatted(label.c_str());
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("G-Code-Zeile %llu%s", static_cast<unsigned long long>(item.line),
+                                      item.predicted ? " · vom Drucker erwartet" : "");
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::TreePop();
+}
+} // namespace
+#endif
 
 void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canvas_height, int right_margin)
 {
@@ -5615,6 +5714,9 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                 ImGui::ProgressBar(static_cast<float>(seconds / extrusion_time), ImVec2(100.0f, 0.0f), "");
             }
         }
+#ifdef D5X_ENABLE
+        render_dtc_tool_events(m_gcode_result, m_last_result_id, time_mode.time);
+#endif
     }
 
     auto show_mode_button = [this, &imgui, can_show_mode_button](const std::string& label, libvgcode::ETimeMode mode) {

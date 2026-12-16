@@ -25,6 +25,9 @@ add_subdirectory(theme)
 add_subdirectory(speed)
 # 1.3-1.5 (12-09): nozzle and colour per purpose, support interface pairs, tool change events.
 add_subdirectory(purpose)
+if (TARGET libslic3r_gui)
+    target_link_libraries(libslic3r_gui d5x_purpose)
+endif ()
 
 # AP0 only provides the scaffold: d5x_core is not linked into the OrcaSlicer executable yet.
 # The first work package that calls into it links it with one marked line, listed in docs/d5x/UPSTREAM.md.
