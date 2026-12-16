@@ -37,9 +37,23 @@
     return H.de(Math.acos(Math.max(-1, Math.min(1, n[2] / (Math.hypot(n[0], n[1], n[2]) || 1)))) * 180 / Math.PI, 1) + "°";
   }
   W.tiltText = tiltText; W.headTilt = headTilt;
+  function cameraError() {
+    if (!D.connected()) return "";
+    if (D.klippy() !== "ready") return D.val("webhooks", "state_message") || D.klippyText();
+    if (D.printState() === "error") return D.val("print_stats", "message") || "Der Druck wurde wegen eines Fehlers gestoppt.";
+    return "";
+  }
   P.uebersicht = function (v) {
+    var status = el("div", { style: "display:none", role: "status", "aria-live": "polite" });
+    v.on(function () {
+      var error = cameraError();
+      status.style.display = error ? "" : "none";
+      H.cls(status, error ? "note err" : "");
+      H.text(status, error ? "Fehler · " + error : "");
+    });
     return el("div", { "class": "grid ov start" },
       el("div", { "class": "grid" },
+        status,
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, W.tempsCard(v), toolsCard(v),
