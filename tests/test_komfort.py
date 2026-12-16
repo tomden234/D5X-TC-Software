@@ -96,8 +96,8 @@ def test_vorheizen(p):
 
 
 def test_stift_und_reserve_ohne_fach_abgelehnt(p):
-    """Aufgabe 5 (10 Docks): T0 Stift und T9 Reserve haben kein ACE-Fach."""
-    for h in (0, 9):
+    """Belegung 10.12.: T8 (leer) und T9 (Stift) haben kein ACE-Fach."""
+    for h in (8, 9):
         with pytest.raises(Exception, match='kein ACE-Fach'):
             p.gcode('D5X_FILAMENT_WECHSEL HEAD=%d TEMP=230' % h)
     assert p.objects['d5x_filament_wechsel'].state == 'BEREIT'

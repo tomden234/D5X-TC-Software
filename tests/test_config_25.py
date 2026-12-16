@@ -99,7 +99,9 @@ def p(tmp_path):
 
 
 def test_print_start_without_station_warns(p):
-    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1')
+    with pytest.raises(CommandError, match='Messpunkt'):    # Messprotokoll 15.12.: nicht still weiterlaufen
+        p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1')
+    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1 SKIP_XY_CHECK=1')
     assert not any(l.startswith('NOZZLE_XY_CHECK') for l in p.log)
     assert any('nicht eingemessen' in r for r in p.responses)
     assert p.objects['d5x_ace'].active_head == 1
@@ -125,7 +127,7 @@ def test_print_start_flow(p):
 
 
 def test_print_end_keeps_motors_and_heaters_off(p):
-    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1')   # 10 Docks: T0 = Stift
+    p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=1 SKIP_XY_CHECK=1')   # 10 Docks: T0-T7 Duesen, T8 leer, T9 Stift
     p.gcode('PRINT_END')
     assert p.targets['extruder'] == 0 and p.targets['heater_bed'] == 0
     assert p.targets['heater_generic bed_zone2'] == 0
@@ -172,3 +174,37 @@ def test_licht_und_notaus(tmp_path):
     pins.clear()
     pr.gcode('D5X_NOTAUS')
     assert pins == [('M112', 1.0)]
+
+
+def test_print_start_rejects_non_nozzle_tool(p):
+    # Messprotokoll 15.12.: T9 (Stift) / T8 (leer) sind keine Duesen -> Abbruch vor dem Heizen
+    for t in (8, 9):
+        with pytest.raises(CommandError, match='keine Duese'):
+            p.gcode('PRINT_START BED=60 EXTRUDER=220 TOOL=%d SKIP_XY_CHECK=1' % t)
+
+
+def test_purge_goes_via_z40_not_z5(p):
+    p.gcode('G28')
+    p.gcode('G1 Z520')
+    p.log.clear()
+    p.gcode('_D5X_PURGE')
+    zs = [l for l in p.log if l.startswith('G1 Z')]
+    assert zs and zs[0].startswith('G1 Z40')
+
+
+GCODE_DIR = os.path.join('C:/dev/D5XSlicer', 'docs', 'd5x', 'testgcode')
+
+
+@pytest.mark.skipif(not os.path.isdir(GCODE_DIR), reason='Slicer-Test-G-Codes nicht vorhanden')
+@pytest.mark.parametrize('name', ['test_T0_einfarbig', 'test_T0_T1_zweifarbig', 'test_T3_T7_fein'])
+def test_slicer_testgcode_runs_in_macros(p, name):
+    """Messprotokoll 15.12.: die vom Slicer-Profil erzeugten Test-G-Codes laufen durch PRINT_START (kein Abbruch bei T0)."""
+    for c in ('SET_PRINT_STATS_INFO', 'D5X_PRIME_STATION'):
+        p.commands.setdefault(c, lambda g, c=c: p.responses.append(c))
+    p.gcode('G28')
+    p.gcode('NOZZLE_XY_CHECK CALIBRATE=1')
+    lines = [l.split(';')[0].strip() for l in open(os.path.join(GCODE_DIR, name + '.gcode'), encoding='utf-8')]
+    for l in lines:
+        if l and not l.startswith(('G1', 'G90', 'M83')):
+            p.gcode(l)
+    assert any(r == 'D5X_ERROR_DETECT_START' for r in p.responses)

@@ -13,7 +13,7 @@
 # Lizenz: GNU GPL v3.
 import math
 
-N_TOOLS = 10          # 10 Docks (CAD v18); T0 = Stift ohne Duese, wird nicht gemessen
+N_TOOLS = 10          # 10 Docks (CAD v18); T9 = Stift, T8 leer: ohne Duese, werden nicht gemessen
 
 
 def classify(dev, ok_limit=0.05, fix_limit=0.15):
@@ -47,7 +47,7 @@ class D5xDuesenXY(object):
         self.ok_limit = config.getfloat('ok_limit', 0.05, above=0.0)
         self.fix_limit = config.getfloat('fix_limit', 0.15, above=0.0)
         self.check_every = config.getint('check_every', 10, minval=1)
-        self.reference_tool = config.getint('reference_tool', 1, minval=0, maxval=N_TOOLS - 1)
+        self.reference_tool = config.getint('reference_tool', 0, minval=0, maxval=N_TOOLS - 1)
         self.pause_macro = config.get('pause_macro', 'D5X_PAUSE_PARK')
         self.notify_macro = config.get('notify_macro', '_D5X_NOTIFY')
         self.results = [None] * N_TOOLS

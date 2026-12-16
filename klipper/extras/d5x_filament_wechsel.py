@@ -61,7 +61,7 @@ class FilamentWechsel(object):
 
     def _pfad(self, h):
         # Aufgabe 5 (10 Docks): ein Wert je Werkzeug T0..T9. Alte Fassung mit einem Wert je ACE-Fach
-        # (8 Werte) wird auf die Werkzeuge mit Fach verteilt; ohne Fach (T0 Stift, T9 Reserve) = 0.
+        # (8 Werte) wird auf die Werkzeuge mit Fach verteilt; ohne Fach (T8 leer, T9 Stift) = 0.
         lanes = self._ace().lanes
         if len(self.path_len) != len(lanes):
             werte = iter(self.path_len)
@@ -130,7 +130,7 @@ class FilamentWechsel(object):
         lanes = self._ace().lanes
         head = gcmd.get_int('HEAD', minval=0, maxval=len(lanes) - 1)
         if lanes[head] is None:
-            raise gcmd.error('T%d hat kein ACE-Fach (Stift/Reserve): Filament dort von Hand wechseln' % head)
+            raise gcmd.error('T%d hat kein ACE-Fach (T8 leer / T9 Stift): dort gibt es kein Filament zu wechseln' % head)
         self.head = head
         self.temp = gcmd.get_float('TEMP', self.temp_default, minval=150.0, maxval=320.0)
         self.do_unload = bool(gcmd.get_int('ENTLADEN', 1))

@@ -30,8 +30,8 @@ def sim(tmp_path):
                 overrides={'d5x_ace': {'state_file': str(tmp_path / 'h.json')}})
     tc = FakeToolsCalibrate(p)
     random.seed(1)
-    # Aufgabe 5, 10 Docks: T0 Stift (nicht gemessen), T1 Referenz, T2..T9 mit Versatz
-    tc.true_off = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] + [[random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), random.uniform(-0.1, 0.1)] for _ in range(8)]
+    # Belegung 10.12.: T0 Referenz, T1..T7 mit Versatz; T8 leer und T9 Stift werden nicht gemessen
+    tc.true_off = [[0.0, 0.0, 0.0]] + [[random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), random.uniform(-0.1, 0.1)] for _ in range(9)]
     p.start()
     p.gcode('G28\nM83')
     p.gcode('NOZZLE_XY_CHECK CALIBRATE=1')
@@ -40,23 +40,25 @@ def sim(tmp_path):
 
 def test_calibrate_all(sim):
     p, tc = sim
-    assert tc.count == 9                              # T1..T9, Stift T0 nicht
-    assert 'd5x_offset_t0' not in p.save_vars
-    for t in range(1, 10):
+    assert tc.count == 8                              # T0..T7, T8 leer und T9 Stift nicht
+    assert 'd5x_offset_t8' not in p.save_vars and 'd5x_offset_t9' not in p.save_vars
+    for t in range(1, 8):
         o = p.save_vars['d5x_offset_t%d' % t]
-        assert o['x'] == pytest.approx(tc.true_off[t][0] - tc.true_off[1][0], abs=1e-4)
-        assert o['y'] == pytest.approx(tc.true_off[t][1] - tc.true_off[1][1], abs=1e-4)
-    assert p.save_vars['d5x_pin']['x'] == pytest.approx(194.0)   # Station CAD v18
-    # aktives Werkzeug T9: Versatz = Grundversatz + gemessen
-    assert p.offset[1] == pytest.approx(50.0 + tc.true_off[9][1], abs=1e-4)
+        assert o['x'] == pytest.approx(tc.true_off[t][0] - tc.true_off[0][0], abs=1e-4)
+        assert o['y'] == pytest.approx(tc.true_off[t][1] - tc.true_off[0][1], abs=1e-4)
+    assert p.save_vars['d5x_pin']['x'] == pytest.approx(-97.5)   # Station CAD v20
+    # aktives Werkzeug T7 (zuletzt gemessen): Versatz = Grundversatz + gemessen
+    assert p.offset[1] == pytest.approx(50.0 + tc.true_off[7][1], abs=1e-4)
 
 
 def test_stift_wird_nicht_gemessen(sim):
     p, tc = sim
     with pytest.raises(Exception, match='Stift'):
-        p.gcode('NOZZLE_XY_CHECK T=0')
+        p.gcode('NOZZLE_XY_CHECK T=9')
     with pytest.raises(Exception, match='Stift'):
-        p.gcode('T0')
+        p.gcode('NOZZLE_XY_CHECK T=8')
+    with pytest.raises(Exception, match='Stift'):
+        p.gcode('T9')
 
 
 @pytest.mark.parametrize('drift,status', [(0.03, 'ok'), (0.10, 'korrigiert'), (0.30, 'zu_gross')])
@@ -104,7 +106,7 @@ def test_collision_resume_checks_all(sim):
     assert p.objects['d5x_duesen_xy'].need_check
     p.gcode('RESUME')
     assert not p.is_paused
-    assert tc.count == n0 + 9                     # alle Werkzeuge mit Duese: T1..T9
+    assert tc.count == n0 + 8                     # alle Werkzeuge mit Duese: T0..T7
     assert p.objects['d5x_ace'].active_head == 2
     gp = p.gcode_position()
     assert (gp[0], gp[1], gp[2]) == pytest.approx((20.0, 30.0, 3.0), abs=1e-6)

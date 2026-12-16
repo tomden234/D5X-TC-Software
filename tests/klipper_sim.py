@@ -171,7 +171,7 @@ class _SaveVars(object):
 class FakeToolsCalibrate(object):
     """Ersatz fuer [tools_calibrate]: liefert die 'wahre' Duesenmitte am Pin.
     true_off[t]: tatsaechlicher Versatz des Werkzeugs t (mm), pin: Pin-Lage (Kinematik)."""
-    def __init__(self, printer, pin=(194.0, -151.6, 33.0)):   # Station CAD v18 (Aufgabe 5)
+    def __init__(self, printer, pin=(-97.5, -226.1, 33.0)):   # Station CAD v20
         self.p = printer
         self.pin = pin
         self.true_off = [[0.0, 0.0, 0.0] for _ in range(10)]   # 10 Docks

@@ -104,7 +104,7 @@ def sim(tmp_path):
         p.gcode('D5X_HEAD_SET HEAD=3 MATERIAL=PLA COLOR=FF0000\n'
                 'D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=ff0000\n'
                 'D5X_HEAD_SET HEAD=2 MATERIAL=PETG COLOR=000000\n'
-                'D5X_HEAD_SET HEAD=1 MATERIAL=PLA COLOR=FF0000')   # T1: gleiche Farbe, aber Duese 1,0
+                'D5X_HEAD_SET HEAD=0 MATERIAL=PLA COLOR=FF0000')   # T0: gleiche Farbe, aber Duese 1,0
         p.save_vars['d5x_offset_t5'] = {'x': 0.12, 'y': -0.08, 'z': 0.02}
         p.save_vars['d5x_offset_t2'] = {'x': -0.05, 'y': 0.03, 'z': 0.0}
         p.reactor.advance(1.0)
@@ -214,7 +214,7 @@ def test_runout_spare_disabled(sim):
 
 def test_runout_other_nozzle_is_no_spare(sim):
     p, ace = sim()
-    p.gcode('D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=00FF00')   # T5 nicht mehr passend; T0 hat Duese 1,0
+    p.gcode('D5X_HEAD_SET HEAD=5 MATERIAL=PLA COLOR=00FF00')   # T5 nicht mehr passend; T0 hat Duese 1,0 (Belegung 10.12.: T0-T7 Duesen)
     p.gcode('T3')
     mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 5.0)
@@ -360,33 +360,43 @@ def test_stumme_ace_gilt_nach_zeitueberschreitung_als_getrennt(sim):
 # ------------------------------------------------------------------ Aufgabe 5: 10 Docks
 def test_zehn_docks_zuordnung():
     lanes = A.parse_lane_map(A.DEFAULT_LANES)
-    assert len(lanes) == 10 and lanes[0] is None and lanes[9] is None      # T0 Stift, T9 Reserve
-    assert lanes[1] == (0, 0) and lanes[4] == (0, 3) and lanes[5] == (1, 0) and lanes[8] == (1, 3)
-    assert [float(x) for x in A.DEFAULT_NOZZLES.split(',')] == [0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0.5]
+    assert len(lanes) == 10 and lanes[8] is None and lanes[9] is None      # T8 leer, T9 Stift
+    assert lanes[0] == (0, 0) and lanes[3] == (0, 3) and lanes[4] == (1, 0) and lanes[7] == (1, 3)
+    assert [float(x) for x in A.DEFAULT_NOZZLES.split(',')] == [1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0, 0]
+    assert A.DEFAULT_PEN_TOOL == 9 and A.DEFAULT_EMPTY_TOOLS == '8'
 
 
 def test_alte_zustandsdatei_wird_umgezaehlt():
-    alt = {'heads': [dict(material='M%d' % i) for i in range(8)]}       # alte Zaehlung: Kopf 0 = 1,0-Duese
+    alt = {'heads': [dict(material='M%d' % i) for i in range(8)]}       # Version 1: 8 Koepfe T0-T7
     neu = A.migrate_heads(alt, 10)
-    assert neu[0] is None and neu[9] is None
-    assert neu[1]['material'] == 'M0' and neu[8]['material'] == 'M7'
-    assert A.migrate_heads({'version': 2, 'heads': [{'material': 'X'}] * 10}, 10)[0] == {'material': 'X'}
+    assert neu[8] is None and neu[9] is None
+    assert neu[0]['material'] == 'M0' and neu[7]['material'] == 'M7'
+    # Version 2 (T0 Stift, T1-T8 Duesen, T9 Reserve): T1-T8 rutschen auf T0-T7
+    v2 = {'version': 2, 'heads': [dict(material='S')] + [dict(material='V%d' % i) for i in range(1, 9)] + [dict(material='R')]}
+    neu = A.migrate_heads(v2, 10)
+    assert neu[0]['material'] == 'V1' and neu[7]['material'] == 'V8' and neu[8] is None and neu[9] is None
+    assert A.migrate_heads({'version': 3, 'heads': [{'material': 'X'}] * 10}, 10)[0] == {'material': 'X'}
 
 
 def test_reserve_und_stift_ohne_fach(sim):
     p, ace = sim()
     st = p.status()['d5x_ace']
-    assert st['lanes'][0] is None and st['lanes'][9] is None and st['lanes'][1] == [0, 0]
-    assert st['lane_state'][0] == 'none' and st['empty'][9] is False
-    p.gcode('T9')                                    # Reserve: Wechsel geht, keine Foerderhilfe
-    assert ace.active_head == 9 and '_INDX_GRAB T=9' in p.log
+    assert st['lanes'][8] is None and st['lanes'][9] is None and st['lanes'][0] == [0, 0]
+    assert st['lane_state'][9] == 'none' and st['empty'][9] is False
+    assert st['pen_tool'] == 9 and st['empty_tools'] == [8]
+    assert st['heads'][8]['nozzle'] == 0 and st['heads'][9]['nozzle'] == 0 and st['heads'][8]['enabled'] is False
     with pytest.raises(Exception, match='kein ACE-Fach'):
         p.gcode('D5X_ACE_FEED HEAD=9 LENGTH=10')
+    with pytest.raises(Exception, match='kein ACE-Fach'):
+        p.gcode('D5X_ACE_FEED HEAD=8 LENGTH=10')
     p.gcode('T3')
     assert ace.active_head == 3
     assert not any('nicht abgeschaltet' in r for r in p.responses)
-    with pytest.raises(Exception, match='Stift'):
-        p.gcode('T0')
+    with pytest.raises(Exception, match='Stift'):          # T9 = Stift: nur ueber d5x_pen.cfg
+        p.gcode('T9')
+    with pytest.raises(Exception, match='leer'):           # T8 = leeres Dock
+        p.gcode('T8')
+    assert ace.active_head == 3
 
 
 def test_kein_ersatz_auf_getrennter_ace(sim):
@@ -400,10 +410,11 @@ def test_kein_ersatz_auf_getrennter_ace(sim):
     assert ace.alert['reason'] == 'runout'
 
 
-def test_reserve_t9_als_fester_ersatz(sim):
-    p, ace = sim(spare_T3='T9')
+def test_stift_und_leeres_dock_nie_ersatz(sim):
+    p, ace = sim(spare_T3='T8, T9')              # selbst fest eingetragen: kein Ersatz (Stift/leer ohne Duese)
     p.gcode('D5X_HEAD_SET HEAD=9 MATERIAL=PLA COLOR=FF0000')
+    p.gcode('D5X_HEAD_SET HEAD=8 MATERIAL=PLA COLOR=FF0000')
     p.gcode('T3')
     mock_fach(ace, 3, 'set_remaining', 1.0)
     extrude(p, 10.0)
-    assert ace.remap[3] == 9 and ace.active_head == 9 and not p.is_paused
+    assert ace.remap[3] == 3 and p.is_paused
