@@ -1,4 +1,4 @@
-# D5X-TC: a pose beyond the bed tilt limit must abort with an error (I3 3.1)
+# DTC: a pose beyond the bed tilt limit must abort with an error (I3 3.1)
 CONFIG d5x.cfg
 DICTIONARY atmega2560.dict
 SHOULD_FAIL

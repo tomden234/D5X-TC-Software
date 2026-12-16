@@ -1,6 +1,6 @@
-# D5X-TC: Python layer of the I3 module (extras/d5x_kinematics.py) with fakes
+# DTC: Python layer of the I3 module (extras/d5x_kinematics.py) with fakes
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests the command parser, the F conversion (TCP speed relative to the

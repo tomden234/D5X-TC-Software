@@ -1,4 +1,4 @@
-; D5X-TC simulator test for scripts/d5x/run_sim.py (not an I3 test path):
+; DTC simulator test for scripts/d5x/run_sim.py (not an I3 test path):
 ; the bed sliders stay idle for more than 2**32 MCU ticks (268 s at 16 MHz)
 ; while the head moves, then the bed tilts. The first bed step after the
 ; pause is a single far step whose 32-bit interval is truncated; run_sim.py

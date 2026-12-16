@@ -1,4 +1,4 @@
-; D5X-TC I3 v0.1 test path (generated with the digital twin)
+; DTC I3 v0.1 test path (generated with the digital twin)
 G28
 G90
 M83

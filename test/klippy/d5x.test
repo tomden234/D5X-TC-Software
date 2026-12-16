@@ -1,4 +1,4 @@
-# D5X-TC: I3 G-code with the hexapod delta + 3-PRS bed kinematics
+# DTC: I3 G-code with the hexapod delta + 3-PRS bed kinematics
 CONFIG d5x.cfg
 DICTIONARY atmega2560.dict
 

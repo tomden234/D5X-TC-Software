@@ -1,6 +1,6 @@
-# D5X-TC: the example printer.cfg only uses options the D5X code knows
+# DTC: the example printer.cfg only uses options the D5X code knows
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import configparser

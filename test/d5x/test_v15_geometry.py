@@ -1,6 +1,6 @@
-# D5X-TC: CAD v15 geometry (3 carriages, towers_center) of the C kinematics
+# DTC: CAD v15 geometry (3 carriages, towers_center) of the C kinematics
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Defaults of d5x_geometry.py = CAD v15 = default machine of the twin."""

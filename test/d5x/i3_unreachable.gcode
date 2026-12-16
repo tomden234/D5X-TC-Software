@@ -1,4 +1,4 @@
-; D5X-TC I3 v0.1 test: valid start, then poses the firmware must reject (no partial motion)
+; DTC I3 v0.1 test: valid start, then poses the firmware must reject (no partial motion)
 G28
 G90
 D5X_TILT ON

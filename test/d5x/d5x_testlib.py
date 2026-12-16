@@ -1,6 +1,6 @@
-# D5X-TC test helpers: build kin_d5x.c stand-alone and load the geometry
+# DTC test helpers: build kin_d5x.c stand-alone and load the geometry
 #
-# Copyright (C) 2026  D5X-TC project (Hendrik Schuster, Tom Denner)
+# Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Builds klippy/chelper/kin_d5x.c + trapq.c into a small shared library with

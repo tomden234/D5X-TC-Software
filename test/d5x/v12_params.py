@@ -1,4 +1,4 @@
-# D5X-TC: geometry of CAD v12 (6 carriages, tilt machine) as explicit parameters.
+# DTC: geometry of CAD v12 (6 carriages, tilt machine) as explicit parameters.
 # The defaults of d5x_geometry.py are CAD v15 since 2026-12-05; the C-kinematics
 # tests against the archived v12 tilt twin (d5x_machine_v12_tilt.json) and the
 # v12 tooling use these values.
