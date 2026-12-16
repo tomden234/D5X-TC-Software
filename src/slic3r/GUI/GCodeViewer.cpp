@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "GCodeViewer.hpp"
+#include "d5x/ToolDockIds.hpp"
 
 #include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Print.hpp"
@@ -1710,6 +1711,7 @@ void GCodeViewer::load_as_gcode(const GCodeProcessorResult& gcode_result, const 
     m_last_belt_show_designed = m_belt_show_designed;
     m_gcode_result = &gcode_result;
     m_move_type_counts.fill(0);
+    m_extrusion_time_by_slot = {};
     for (auto& move_type_times : m_move_type_times)
         move_type_times.fill(0.0f);
     m_move_type_distances.fill(0.0f);
@@ -1717,6 +1719,11 @@ void GCodeViewer::load_as_gcode(const GCodeProcessorResult& gcode_result, const 
         if (move.internal_only)
             continue;
 
+        if (move.type == EMoveType::Extrude && move.extruder_id < m_extrusion_time_by_slot.size()) {
+            auto& tool_times = m_extrusion_time_by_slot[move.extruder_id];
+            for (size_t mode = 0; mode < tool_times.size(); ++mode)
+                tool_times[mode] += move.time[mode];
+        }
         const size_t move_type = static_cast<size_t>(move.type);
         if (move_type < m_move_type_counts.size()) {
             ++m_move_type_counts[move_type];
@@ -1876,12 +1883,18 @@ void GCodeViewer::load_as_preview(libvgcode::GCodeInputData&& data)
     m_support_masses.clear();
 
     m_move_type_counts.fill(0);
+    m_extrusion_time_by_slot = {};
     for (auto& move_type_times : m_move_type_times)
         move_type_times.fill(0.0f);
     m_move_type_distances.fill(0.0f);
     const size_t normal_time_mode_idx = static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal);
     for (size_t i = 0; i < data.vertices.size(); ++i) {
         const libvgcode::PathVertex& vertex = data.vertices[i];
+        if (vertex.type == libvgcode::EMoveType::Extrude && vertex.extruder_id < m_extrusion_time_by_slot.size()) {
+            auto& tool_times = m_extrusion_time_by_slot[vertex.extruder_id];
+            for (size_t mode = 0; mode < tool_times.size(); ++mode)
+                tool_times[mode] += vertex.times[mode];
+        }
         const size_t move_type = static_cast<size_t>(vertex.type);
         if (move_type < m_move_type_counts.size()) {
             ++m_move_type_counts[move_type];
@@ -1948,6 +1961,7 @@ void GCodeViewer::reset()
     m_filament_diameters = std::vector<float>();
     m_filament_densities = std::vector<float>();
     m_move_type_counts.fill(0);
+    m_extrusion_time_by_slot = {};
     for (auto& move_type_times : m_move_type_times)
         move_type_times.fill(0.0f);
     m_move_type_distances.fill(0.0f);
@@ -5582,6 +5596,26 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
     imgui.text(total_str + ":");
     ImGui::SameLine(max_len);
     imgui.text(short_time(get_time_dhms(time_mode.time)));
+
+    const auto* presets = wxGetApp().preset_bundle;
+    const auto* model = presets ? presets->printers.get_edited_preset().config.opt<ConfigOptionString>("printer_model") : nullptr;
+    if (model && model->value == D5X::printer_model) {
+        double extrusion_time = 0.0;
+        for (const auto& times : m_extrusion_time_by_slot)
+            extrusion_time += times[current_time_mode];
+        if (extrusion_time > 0.0) {
+            ImGui::Spacing();
+            imgui.text("Extrusionszeit je Werkzeug");
+            for (size_t slot = 0; slot < D5X::print_docks.size(); ++slot) {
+                const double seconds = m_extrusion_time_by_slot[slot][current_time_mode];
+                if (seconds <= 0.0)
+                    continue;
+                imgui.text("T" + std::to_string(D5X::dock_for_slot(int(slot))) + "  " + short_time(get_time_dhms(seconds)));
+                ImGui::SameLine();
+                ImGui::ProgressBar(static_cast<float>(seconds / extrusion_time), ImVec2(100.0f, 0.0f), "");
+            }
+        }
+    }
 
     auto show_mode_button = [this, &imgui, can_show_mode_button](const std::string& label, libvgcode::ETimeMode mode) {
         if (can_show_mode_button(mode)) {

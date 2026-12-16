@@ -91,6 +91,7 @@ public:
     // Prefix of the toolchange G-code line, to be used by the CoolingBuffer to separate sections of the G-code
     // printed with the same extruder.
     std::string toolchange_prefix() const;
+    int firmware_tool_id(int filament_slot) const;
     std::string toolchange(unsigned int filament_id, int nozzle_id);
     std::string set_speed(double F, const std::string &comment = std::string(), const std::string &cooling_marker = std::string());
     // SoftFever NOTE: the returned speed is mm/minute
@@ -299,6 +300,7 @@ private:
 
     //SoftFever
     bool            m_is_bbl_printers = false;
+    bool            m_uses_dtc_docks = false;
 
     enum class Acceleration {
         Travel,

@@ -1,4 +1,6 @@
 #include "GCodeWriter.hpp"
+#include "Exception.hpp"
+#include "d5x/ToolDockIds.hpp"
 #include "Config.hpp"
 #include "Extruder.hpp"
 #include "Geometry.hpp"
@@ -105,6 +107,7 @@ bool GCodeWriter::supports_separate_travel_acceleration(GCodeFlavor flavor)
 void GCodeWriter::apply_print_config(const PrintConfig &print_config)
 {
     this->config.apply(print_config, true);
+    m_uses_dtc_docks = print_config.printer_model.value == D5X::printer_model && print_config.gcode_flavor == gcfKlipper;
 
     // Some machine limits are stride-2 (normal, silent) pairs, here we extract the value that will be used,
     // which is always normal mode at the moment
@@ -369,7 +372,7 @@ std::string GCodeWriter::set_temperature(unsigned int temperature, bool wait, in
         // translation lives here and not there.
         tool = imex_physical_heater_for(this->config.is_imex.value, this->config.physical_extruder_map, tool);
     }
-    return set_temperature(temperature, this->config.gcode_flavor, wait, tool);
+    return set_temperature(temperature, this->config.gcode_flavor, wait, firmware_tool_id(tool));
 }
 
 // BBS
@@ -800,6 +803,16 @@ std::string GCodeWriter::toolchange_prefix() const
            FLAVOR_IS(gcfSailfish)  ? "M108 T" : "T";
 }
 
+int GCodeWriter::firmware_tool_id(int filament_slot) const
+{
+    if (!m_uses_dtc_docks || filament_slot < 0)
+        return filament_slot;
+    const int dock = D5X::dock_for_slot(filament_slot);
+    if (dock < 0)
+        throw SlicingError("DTC (5X): no nozzle dock for filament slot " + std::to_string(filament_slot + 1));
+    return dock;
+}
+
 std::string GCodeWriter::toolchange(unsigned int filament_id, int nozzle_id)
 {
     // set the new extruder
@@ -821,7 +834,7 @@ std::string GCodeWriter::toolchange(unsigned int filament_id, int nozzle_id)
         if (m_is_bbl_printers && !config.manual_filament_change)
             gcode << "M1020 S" << filament_id << " H" << nozzle_id;
         else
-            gcode << this->toolchange_prefix() << filament_id;
+            gcode << this->toolchange_prefix() << firmware_tool_id(filament_id);
         if (GCodeWriter::full_gcode_comment)
             gcode << " ; change extruder";
         gcode << "\n";

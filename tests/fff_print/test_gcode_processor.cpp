@@ -2,6 +2,7 @@
 
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
+#include "libslic3r/GCodeWriter.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -20,6 +21,41 @@
 
 using namespace Slic3r;
 using Catch::Matchers::WithinAbs;
+
+TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "[GCodeProcessor][GCodeWriter][DTC]")
+{
+    FullPrintConfig config;
+    config.printer_model.value = "DTC (5X)";
+    config.gcode_flavor = gcfKlipper;
+    config.single_extruder_multi_material.value = false;
+    config.filament_diameter.values.resize(8, 1.75);
+
+    GCodeWriter writer;
+    writer.apply_print_config(config);
+    writer.set_extruders({0, 1, 2, 3, 4, 5, 6, 7});
+    GCodeProcessor processor;
+    processor.apply_config(config);
+    processor.process_buffer("G90\nM83\nG1 X0 Y0 Z0.2 F3000\n");
+
+    const std::vector<int> docks{0, 1, 2, 3, 6, 7, 8, 9};
+    for (size_t slot = 0; slot < docks.size(); ++slot) {
+        const auto swap = writer.toolchange(static_cast<unsigned>(slot), static_cast<int>(slot));
+        const auto tool = "T" + std::to_string(docks[slot]);
+        CHECK(swap.rfind(tool + "\n", 0) == 0 || swap.rfind(tool + " ;", 0) == 0);
+        CHECK(writer.set_temperature(210, false, static_cast<int>(slot)).find("S210 " + tool + " ;") != std::string::npos);
+        processor.process_buffer(swap + "G1 X" + std::to_string(10 + slot * 5) + " Y5 E0.5 F1200\n");
+    }
+    std::vector<int> slots;
+    for (const auto& move : processor.get_result().moves)
+        if (move.type == EMoveType::Extrude)
+            slots.push_back(move.extruder_id);
+    CHECK(slots == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7});
+
+    config.printer_model.value = "Other Klipper printer";
+    writer.apply_print_config(config);
+    CHECK(writer.firmware_tool_id(4) == 4);
+    CHECK(writer.firmware_tool_id(7) == 7);
+}
 
 namespace {
 

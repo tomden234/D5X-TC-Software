@@ -23,6 +23,7 @@
 #include "libslic3r/I18N.hpp"
 #include "libslic3r_version.h"
 #include "GCodeProcessor.hpp"
+#include "d5x/ToolDockIds.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1529,6 +1530,13 @@ void GCodeProcessor::run_post_process()
             // invalid T<n> command, such as the "TIMELAPSE_TAKE_FRAME" gcode, just ignore
             return;
         }
+        const bool uses_dtc_docks = m_flavor == gcfKlipper && m_printer_model == D5X::printer_model;
+        const int dock = tool_number;
+        if (uses_dtc_docks) {
+            tool_number = D5X::slot_for_dock(dock);
+            if (tool_number < 0 || static_cast<std::size_t>(tool_number) >= m_filament_nozzle_temp.size())
+                return;
+        }
         if (cmd.size() >= 2) {
             if (tool_number != -1) {
                 if (tool_number < 0 || (int)m_filament_nozzle_temp.size() <= tool_number) {
@@ -1547,7 +1555,7 @@ void GCodeProcessor::run_post_process()
                 export_line.insert_lines(
                     backtrace, cmd,
                     // line inserter
-                    [tool_number, this, &current_layer_id](unsigned int id, const std::vector<float>& time_diffs) {
+                    [tool_number, dock, uses_dtc_docks, this, &current_layer_id](unsigned int id, const std::vector<float>& time_diffs) {
                         // Orca: use the locally-tracked layer index (current_layer_id) rather than
                         // the stale m_layer_id from the analysis pass. current_layer_id == 0 means
                         // we haven't reached the first ;LAYER_CHANGE marker yet (e.g. tool change
@@ -1577,14 +1585,15 @@ void GCodeProcessor::run_post_process()
                             out += " S" + std::to_string(temperature) + "\n";
                             return out;
                         } else {
-                            const int real_tool = tool_number < m_physical_extruder_map.size() ? m_physical_extruder_map[tool_number] : tool_number;
+                            const int real_tool = uses_dtc_docks ? dock :
+                                (tool_number < m_physical_extruder_map.size() ? m_physical_extruder_map[tool_number] : tool_number);
                             std::string comment = "preheat T" + std::to_string(real_tool) +
                                                 " time: " + std::to_string((int) std::round(time_diffs[0])) + "s";
                             return GCodeWriter::set_temperature(temperature, this->m_flavor, false, real_tool, comment);
                         }
                     },
                     // line replacer
-                    [this, tool_number](const std::string& line) {
+                    [this, tool_number, dock, uses_dtc_docks](const std::string& line) {
                         if (GCodeReader::GCodeLine::cmd_is(line, "M104")) {
                             GCodeReader::GCodeLine gline;
                             GCodeReader reader;
@@ -1592,7 +1601,9 @@ void GCodeProcessor::run_post_process()
 
                             float val;
                             if (gline.has_value('T', val) && gline.raw().find("cooldown") != std::string::npos) {
-                                if (static_cast<int>(val) == (tool_number < m_physical_extruder_map.size() ? m_physical_extruder_map[tool_number] : tool_number))
+                                const int real_tool = uses_dtc_docks ? dock :
+                                    (tool_number < m_physical_extruder_map.size() ? m_physical_extruder_map[tool_number] : tool_number);
+                                if (static_cast<int>(val) == real_tool)
                                     return std::string("; removed M104\n");
                             }
                         }
@@ -3727,6 +3738,7 @@ void GCodeProcessor::reset()
     m_e_local_positioning_type = EPositioningType::Absolute;
     m_extruder_offsets = std::vector<Vec3f>(MIN_EXTRUDERS_COUNT, Vec3f::Zero());
     m_flavor = gcfRepRapSprinter;
+    m_printer_model.clear();
     m_nozzle_volume = std::vector<float>(MAXIMUM_EXTRUDER_NUMBER, 0.f);
 
     m_start_position = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -7181,6 +7193,14 @@ void GCodeProcessor::process_T(const std::string_view command, int nozzle_id)
                 BOOST_LOG_TRIVIAL(error) << "Invalid T command (" << command << ").";
         }
         else {
+            if (m_flavor == gcfKlipper && m_printer_model == D5X::printer_model) {
+                const int slot = D5X::slot_for_dock(eid);
+                if (slot < 0) {
+                    BOOST_LOG_TRIVIAL(error) << "DTC (5X): invalid print dock (" << command << ").";
+                    return;
+                }
+                eid = static_cast<unsigned>(slot);
+            }
             if (eid >= m_result.filaments_count) {
                 BOOST_LOG_TRIVIAL(error) << "Invalid T command (" << command << ").";
                 return;
