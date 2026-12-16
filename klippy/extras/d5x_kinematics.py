@@ -63,7 +63,9 @@ class D5XKinematicsModule:
             if len(off) != 3:
                 raise config.error("tool_offset_t%d needs x, y, z" % (t,))
             self.tool_offsets[t] = off
-        self.active_tool = config.getint("initial_tool", 3, minval=0, maxval=7)
+        self.active_tool = config.getint("initial_tool", 3, minval=0, maxval=9)
+        if self.active_tool == 4:
+            raise config.error("initial_tool T4 is an empty dock")
         self.tool_known = False
         # test/debug only: file for D5X_DUMP_TRAPQ (simulator comparison)
         self.dump_path = config.get("debug_trapq_dump", None)
@@ -152,7 +154,7 @@ class D5XKinematicsModule:
             tool = int(saved)
         except (TypeError, ValueError):
             return
-        if 0 <= tool <= 9:
+        if 0 <= tool <= 9 and tool != 4:
             self._apply_tool_offset(tool)
             self.tool_known = True
 
@@ -434,6 +436,8 @@ class D5XKinematicsModule:
 
     def cmd_D5X_SET_TOOL(self, gcmd, words=()):
         tool = gcmd.get_int("T", minval=0, maxval=9)
+        if tool == 4:
+            raise gcmd.error("T4 is an empty dock")
         toolhead = self.toolhead
         toolhead.flush_step_generation()
         # keep the motors where they are: recompute the TCP from the joints
