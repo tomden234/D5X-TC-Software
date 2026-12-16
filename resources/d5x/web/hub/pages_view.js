@@ -43,6 +43,30 @@
     if (D.printState() === "error") return D.val("print_stats", "message") || "Der Druck wurde wegen eines Fehlers gestoppt.";
     return "";
   }
+  function printerCard(v) {
+    var fill = el("i");
+    var progress = el("div", { "class": "bar", role: "progressbar", "aria-label": "Druckfortschritt" }, fill);
+    v.on(function () {
+      var value = D.connected() ? D.progress() : null;
+      var percent = value === null ? null : Math.floor(Math.max(0, Math.min(1, value)) * 100);
+      fill.style.width = (percent === null ? 0 : percent) + "%";
+      H.attr(progress, "aria-valuenow", percent);
+    });
+    function temperature(key) {
+      return function () {
+        var heater = D.heater(key);
+        return D.connected() && heater.present ? H.unit(heater.temp, 0, "°C") : "–";
+      };
+    }
+    return W.card("DTC (5X)", "printer",
+      H.t(v, "span", { "class": "sm" }, function () { return D.connected() ? D.stateText() : "Nicht verbunden"; }),
+      W.bd(W.kv(v, [
+        ["Fortschritt", function () { return D.connected() ? W.pct() : "–"; }],
+        ["Düse", temperature("noz")],
+        ["Druckbett", temperature("bedI")]
+      ]), progress));
+  }
+
   P.uebersicht = function (v) {
     var status = el("div", { style: "display:none", role: "status", "aria-live": "polite" });
     v.on(function () {
@@ -56,7 +80,7 @@
         status,
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
-      el("div", { "class": "grid" }, W.tempsCard(v), toolsCard(v),
+      el("div", { "class": "grid" }, printerCard(v), W.tempsCard(v), toolsCard(v),
         W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
   };
 
