@@ -14,3 +14,24 @@
 - Profil-Version D5X.json hochzaehlen, wenn die Profil-Aenderungen eingecheckt sind
 - Tests: pytest fehlt auf dem PC, tests/d5x/*.py wurden nicht gelaufen (teils altes Schema)
 - Ankreuzseite Slicer-Look: https://claude.ai/artifact/7gdHiVFKuwp6bGgyx6WKua (gewaehlt: A, B, A, A, A)
+
+## Sicherung Laptop 16.12.2026
+Alle Zweige liegen unter `sicherung-2026-12-16/...`; `main`, `twin-code` und `klipper-configs` wurden nicht veraendert.
+
+| Repo | Zweig (unter sicherung-2026-12-16/) | Commit | Inhalt |
+|---|---|---|---|
+| D5XSlicer | hendrik | a93d7ea | aktueller Slicer-Stand + Test-G-Code (Belegung 15.12.), plus diese Notiz |
+| D5XSlicer | wip-purpose-10-docks | 8cc900d | Purpose-Koepfe nach Belegung 10.12. (ueberholt, nicht uebernehmen ohne Anpassung) |
+| D5XSlicer | ap11-mehrduesen, ap3-theme, ap4-farbwerkzeuge, vor-purpose4 | 7cdd3d2, 340844a, 3d745e7, 9ce99cf | bisher nur lokal |
+| D5X-TC-Software | d5x-jetzt | dc8cd63 | Klipper-Module, Handy-App, Android-Projekt (vorher ohne GitHub) |
+| D5X-TC-Software | klipper-delta-v15, klipper-ap10-wip | 854016b, 5cd168b | Firmware-Zweig, AP10-WIP |
+| D5X-TC-Software | twin-vor-twinlag, twin-vor-v18 | 0791663, 1575ac0 | alte Zwischenstaende Twin |
+
+Twin: `twin-code` war schon aktuell (fea02de).
+
+Tests 16.12.: d5x-jetzt 88 passed; Purpose 47 + 55 ok (nur die zwei Testprogramme mit g++). Kein Slicer-Build.
+Firmware-Tests test/d5x laufen unter Windows nicht (fcntl fehlt).
+
+### Offen
+- Duesenbelegung uneinheitlich: d5x-jetzt und wip-purpose nutzen den 10.12. (T9 Stift), Profil/Test-G-Code den 15.12. (T5 Stift, T9 1,0).
+- Entscheiden, ob die Sicherungszweige nach main / klipper-configs uebernommen werden.
