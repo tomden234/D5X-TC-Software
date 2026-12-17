@@ -586,12 +586,12 @@ function fWalk(p) {
   }
   return fptr;
 }
-function stepTowardPose(from, to, dt, maxFraction = 1) {
+function stepTowardPose(from, to, dt, maxSpeed) {
   const displacement = to.map((v, i) => v - from[i]);
   const distance = Math.hypot(...displacement);
   if (distance < 0.001) return to;
-  // Bound a visual correction even if the data stream or rendering has stalled.
-  const fraction = Math.min(maxFraction, 900 * Math.min(dt, 0.04) / distance);
+  // A virtual MCU can deliver step batches after a host scheduling delay.
+  const fraction = Math.min(1, maxSpeed * Math.min(dt, 0.025) / distance);
   return from.map((v, i) => v + displacement[i] * fraction);
 }
 function followSample(dt) {
@@ -604,9 +604,12 @@ function followSample(dt) {
   }
   const exact = poseAt();
   if (exact) {
-    glide = glide ? stepTowardPose(glide, exact.p, dt) : exact.p;
-    const w = fWalk(exact.p);
-    shownTool = exact.tool ?? (last.tool_known ? last.tool : shownTool);
+    const limit = last.state === 'printing' ? 1000 : 330;
+    glide = glide ? stepTowardPose(glide, exact.p, dt, limit) : exact.p;
+    const w = fWalk(glide);
+    if (Math.hypot(...glide.map((v, i) => v - exact.p[i])) <= 3) {
+      shownTool = exact.tool ?? (last.tool_known ? last.tool : shownTool);
+    }
     return {p: glide, tool: shownTool, seg: w ? w.i : (tl && last.key === tl.key ? last.seg : -1),
       frac: w ? w.f : 1, step: 0, speed: last.speed || 0, kind: 0, t: 0};
   }
