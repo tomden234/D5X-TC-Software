@@ -134,6 +134,18 @@ def scan_axis(measure, center, recenter=0.5, max_rounds=3):
 # ====================================================================
 # Klipper-Teil (ohne Geraet ungetestet)
 # ====================================================================
+def simulated_trace(plan, coil_center):
+    # Model the frequency peak and a small transport delay of the samples.
+    duration = plan['t1'] - plan['t0']
+    times = [i / 400.0 for i in range(math.floor(duration * 400) + 1)]
+    values = []
+    for t in times:
+        distance = trapezoid_s(t - 0.008, plan['L'], plan['v'], plan['a'])
+        position = plan['start'] + plan['dir'] * distance
+        values.append(3000000 + 30000 * math.exp(-((position - coil_center) / 0.75) ** 2))
+    return times, values
+
+
 class D5xEddyXY(object):
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -142,7 +154,14 @@ class D5xEddyXY(object):
             from . import ldc1612
         except ImportError:
             ldc1612 = None
-        self.sensor = ldc1612.LDC1612(config) if ldc1612 else None
+        self.simulation = config.getboolean('simulation', False)
+        if self.simulation and not config.getsection('d5x_instant').getboolean('sim_probe', False):
+            raise config.error('d5x_eddy_xy: simulation requires [d5x_instant] sim_probe')
+        self.sim_center = {
+            'X': config.getfloat('sim_center_x'),
+            'Y': config.getfloat('sim_center_y'),
+        } if self.simulation else {}
+        self.sensor = ldc1612.LDC1612(config) if ldc1612 and not self.simulation else None
         self.sweep = {'X': config.getfloat('sweep_x', 6.0), 'Y': config.getfloat('sweep_y', 12.0)}
         self.speeds = (config.getfloat('speed_slow', 20.0), config.getfloat('speed_fast', 30.0))
         self.rest = config.getfloat('rest_time', 0.35)
@@ -152,7 +171,7 @@ class D5xEddyXY(object):
         self.last = None
         if self.sensor is not None:
             self.sensor.add_client(self._on_samples)
-        self.gcode.register_command('D5X_EDDY_XY_SCAN', self.cmd_SCAN,
+        self.gcode.register_command('DX_EDDY_XY_SCAN', self.cmd_SCAN,
                                     desc='Duese ueber der Spule vermessen (X und Y), Ergebnis an D5X_XY_EVAL SOURCE=eddy')
 
     def _on_samples(self, msg):
@@ -184,7 +203,7 @@ class D5xEddyXY(object):
         return out
 
     def cmd_SCAN(self, gcmd):
-        if self.sensor is None:
+        if self.sensor is None and not self.simulation:
             raise gcmd.error('ldc1612 nicht verfuegbar')
         toolhead = self.printer.lookup_object('toolhead')
         cx = gcmd.get_float('X')
@@ -197,21 +216,29 @@ class D5xEddyXY(object):
 
             def measure(c, axis=axis, other=other):
                 self.samples = []
-                self.collecting = True
-                plan = self._sweep(axis, c, other, z)
-                self.collecting = False
+                self.collecting = not self.simulation
+                try:
+                    plan = self._sweep(axis, c, other, z)
+                finally:
+                    self.collecting = False
                 data = []
                 for p in plan:
-                    pts = [(t - p['t0'], f) for t, f in self.samples if p['t0'] <= t <= p['t1']]
-                    data.append(dict(p, ts=[q[0] for q in pts], vals=[q[1] for q in pts]))
+                    if self.simulation:
+                        times, values = simulated_trace(p, self.sim_center[axis])
+                    else:
+                        pts = [(t - p['t0'], f) for t, f in self.samples if p['t0'] <= t <= p['t1']]
+                        times, values = [q[0] for q in pts], [q[1] for q in pts]
+                    data.append(dict(p, ts=times, vals=values))
                 return data
             res[axis] = scan_axis(measure, center)
             if res[axis]['confidence'] < self.min_conf:
                 raise gcmd.error('Spule %s: Signal unsicher (%.2f)' % (axis, res[axis]['confidence']))
         self.last = res
         pos = toolhead.get_position()
-        gcmd.respond_info('Eddy: X %.4f Y %.4f (Verzoegerung %.1f ms / %.1f ms)' % (
+        gcmd.respond_info(('D5X Simulation Wirbelstrom: ' if self.simulation else 'D5X Wirbelstrom: ') + 'X %.4f Y %.4f (Verzoegerung %.1f ms / %.1f ms)' % (
             res['X']['center'], res['Y']['center'], res['X']['delay'] * 1e3, res['Y']['delay'] * 1e3))
+        if self.simulation:
+            return
         self.gcode.run_script_from_command('D5X_XY_EVAL T=%d SOURCE=eddy MODE=%s X=%.5f Y=%.5f Z=%.4f' % (
             gcmd.get_int('T'), gcmd.get('MODE', 'check'), res['X']['center'], res['Y']['center'], pos[2]))
 
