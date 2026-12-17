@@ -530,7 +530,7 @@ let exactAt = 0, glide = null, poseBuf = [], poseOff = null, posePolling = false
 async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
   try {
     const r = await (await fetch('/phantom/pose', {cache: 'no-store'})).json();
-    if (r.now != null && r.s.length) {
+    if (last?.tcp && r.now != null && r.s.length) {
       const o = r.now - performance.now() / 1000;
       poseOff = poseOff == null || Math.abs(o - poseOff) > 1 ? o : poseOff + (o - poseOff) * 0.05;
       for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push(p);
@@ -595,6 +595,10 @@ function fWalk(p) {
   return fptr;
 }
 function followSample(dt) {      // smooth position from the motor steps, else glide between the positions Klipper reports
+  if (!last.tcp) {
+    poseBuf = []; poseOff = null; glide = null; exactAt = 0;
+    return {p: model?.kin.refTcp || IDLE, tool: -1, seg: -1, frac: 1, step: 0, speed: 0, kind: 0, t: 0};
+  }
   if (!posePolling) { posePolling = true; posePoll(); }
   const exact = poseAt();
   if (exact) { exactAt = performance.now(); glide = exact; const w = fWalk(exact); return {p: exact, tool: carried(exact), seg: w ? w.i : (tl && last.key === tl.key ? last.seg : -1), frac: w ? w.f : 1, step: 0, speed: last.speed || 0, kind: 0, t: 0}; }
@@ -612,13 +616,14 @@ function followHead() {
 }
 function followUi(tcp, carried) {
   const L = last, run = L.state === 'printing';
-  const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
+  const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : !L.tcp ? ['Unreferenziert', '--p-change'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')';
-  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer'];
+  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [L.tcp ? (carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer') : 'Position unbekannt'];
   for (const [nm, lab] of [['extruder', 'Düse'], ['heater_bed', 'Bett']]) { const h = tp.find(x => x.name === nm); if (h) det.push(lab + ' ' + f1(h.temperature) + (h.target ? '/' + f1(h.target) : '')); }
   if (L.tcp) det.push('X ' + fmt(L.tcp[0], 1) + ' Y ' + fmt(L.tcp[1], 1) + ' Z ' + fmt(L.tcp[2], 1));
-  det.push(fmt(L.speed || 0, 0) + ' mm/s'); setText('stepnext', det.join(' · '));
-  setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(L.speed || 0, 0));
+  if (L.tcp) det.push(fmt(L.speed || 0, 0) + ' mm/s');
+  setText('stepnext', det.join(' · '));
+  setText('height', L.tcp ? fmt(tcp[2], 2) : '–'); setText('speedv', L.tcp ? fmt(L.speed || 0, 0) : '–');
   setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
   setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
   setText('layer', L.layer != null ? L.layer + (L.layers ? '/' + L.layers : '') : '–');

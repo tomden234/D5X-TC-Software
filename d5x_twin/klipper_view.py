@@ -286,7 +286,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
     # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
-    poses = {"s": [], "off": None}
+    poses = {"s": [], "off": None, "position_known": False}
 
     def pose_reader():
         while True:
@@ -297,6 +297,9 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                         if len(parts) != 4:
                             continue
                         t, x, y, z = (float(v) for v in parts)
+                        # The motor stream publishes unreferenced coordinates at startup.
+                        if not poses["position_known"] or not np.isfinite((t, x, y, z)).all() or z < -1.0:
+                            continue
                         off = time.time() - t
                         poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
                         s = poses["s"]
@@ -312,7 +315,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     @app.get("/phantom/pose")
     def pose():
         s, off = list(poses["s"]), poses["off"]
-        if not s or off is None:
+        if not poses["position_known"] or not s or off is None:
             return {"now": None, "s": []}
         return {"now": time.time() - off, "s": s[-40:]}
 
@@ -471,6 +474,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         used = ps.get("print_duration") or 0.0
         info = ps.get("info") or {}
         ready = (st.get("webhooks") or {}).get("state")
+        homed = (st.get("toolhead") or {}).get("homed_axes") or ""
+        position_known = ready == "ready" and all(axis in homed for axis in "xyz")
+        poses["position_known"] = position_known
+        if not position_known:
+            poses["s"], poses["off"] = [], None
+            tcp = None
         # what the printer is doing right now, in words (the twin shows it instead of a bare "printing")
         ex, bd = st.get("extruder") or {}, st.get("heater_bed") or {}
         ex_cold = ex.get("target", 0) > 0 and ex.get("temperature", 0) < ex["target"] - 2.5
@@ -510,8 +519,6 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             if heat_txt:
                 parts.append(heat_txt)
             parts.append("Kopf trägt T%d" % tool if tool >= 0 else "Kopf leer")
-            if "xyz" not in ((st.get("toolhead") or {}).get("homed_axes") or "xyz"):
-                parts.append("Position noch nicht referenziert")
             activity = " · ".join(parts)
         elif state == "printing":
             phase = "Drucken"
@@ -532,6 +539,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 pass
         else:
             phase, activity = "", ""
+        if ready == "ready" and not position_known:
+            phase, activity = "Unreferenziert", "Kopfposition unbekannt. Die 3D-Ansicht zeigt die CAD-Referenzpose."
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "seg": seg, "colors": colours, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "speed": mr.get("live_velocity", 0.0),
