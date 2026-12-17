@@ -523,6 +523,10 @@ class MCU_endstop:
 
     def home_wait(self, home_end_time):
         self._dispatch.wait_end(home_end_time)
+        printer = self._mcu.get_printer()
+        if printer.is_shutdown():
+            # The MCU may already reject a synchronous trsync query.
+            raise printer.command_error("Homing aborted: printer is shut down")
         self._home_cmd.send([self._oid, 0, 0, 0, 0, 0, 0, 0])
         res = self._dispatch.stop()
         if res >= MCU_trsync.REASON_COMMS_TIMEOUT:

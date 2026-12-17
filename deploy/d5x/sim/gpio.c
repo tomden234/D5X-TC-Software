@@ -7,10 +7,15 @@
 // The wiring of the virtual machine is read from $D5X_SIM_RIG:
 //   axis   <step_gpio> <dir_gpio> <stop_gpio> <steps_to_endstop>
 //   heater <heater_gpio> <analog_channel> <gain_K> <tau_s>
-//   probe  <probe_gpio>   (bed probe: Klipper's d5x_instant writes 1 into /dev/shm/d5x_probe while the
-//                          nozzle touches the simulated bed)
-//   xyprobe <gpio>       (separate XY contact pin from /dev/shm/d5x_xy_probe)
+//   probe  <probe_gpio>  (bed probe from ~/.dtc-sim/bed_probe)
+//   xyprobe <gpio>      (separate contact pin from ~/.dtc-sim/xy_probe)
 
+#include <fcntl.h>
+#include <limits.h>
+#include <stdint.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdio.h> // fopen
 #include <stdlib.h> // getenv
 #include <time.h> // clock_gettime
@@ -35,6 +40,8 @@ static struct gpio_line gpio_lines[MAX_GPIO_LINES];
 struct sim_axis { int dir_pin; long pos, trigger; };
 static struct sim_axis axes[16];
 static int axis_count;
+static int64_t *tower_steps;
+static char simulation_paths[3][PATH_MAX];
 
 struct sim_heater { int pin, adc; double gain, tau, temp, last; };
 static struct sim_heater heaters[8];
@@ -46,6 +53,53 @@ now_s(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+static void
+load_simulation_paths(void)
+{
+    const char *home = getenv("HOME");
+    if (!home)
+        return;
+    char dir[PATH_MAX];
+    int written = snprintf(dir, sizeof(dir), "%s/.dtc-sim", home);
+    if (written < 0 || (size_t)written >= sizeof(dir))
+        return;
+    mkdir(dir, 0700);
+    const char *names[] = {"bed_probe", "xy_probe", "tower_steps"};
+    for (int i = 0; i < 3; i++)
+        if (snprintf(simulation_paths[i], sizeof(simulation_paths[i]), "%s/%s",
+                     dir, names[i]) >= (int)sizeof(simulation_paths[i]))
+            simulation_paths[i][0] = 0;
+}
+
+// Signed distance in steps from each carriage to its own upper endstop.
+static void
+load_tower_positions(void)
+{
+    if (axis_count != 3)
+        return;
+    int fd = open(simulation_paths[2], O_RDWR | O_CREAT, 0600);
+    if (fd < 0)
+        return;
+    struct stat st;
+    size_t size = 3 * sizeof(*tower_steps);
+    int reuse = !fstat(fd, &st) && (size_t)st.st_size == size;
+    if (!reuse && ftruncate(fd, size)) {
+        close(fd);
+        return;
+    }
+    void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (map == MAP_FAILED)
+        return;
+    tower_steps = map;
+    for (int i = 0; i < axis_count; i++) {
+        struct sim_axis *a = &axes[i];
+        if (reuse && tower_steps[i] >= -97 && tower_steps[i] <= 100000)
+            a->pos = a->trigger - tower_steps[i];
+        tower_steps[i] = a->trigger - a->pos;
+    }
 }
 
 static void
@@ -82,6 +136,8 @@ load_rig(void)
         }
     }
     fclose(f);
+    load_simulation_paths();
+    load_tower_positions();
 }
 
 // Simulation only: the twin writes a factor into /tmp/d5x_heat_x to let the heaters warm up faster
@@ -155,6 +211,9 @@ set_line(struct gpio_line *line, int val)
         // hard stop 2 mm behind the switch, like the real carriage
         if (a->pos > a->trigger + 97)
             a->pos = a->trigger + 97;
+        if (tower_steps)
+            __atomic_store_n(&tower_steps[line->step_axis - 1], a->trigger - a->pos,
+                             __ATOMIC_RELAXED);
     }
     if (line->is_heater) {
         if (val)
@@ -223,8 +282,7 @@ probe_state(int channel)
     if (t - checked[i] < .0005)
         return state[i];
     checked[i] = t;
-    const char *path = i == 0 ? "/dev/shm/d5x_probe" : "/dev/shm/d5x_xy_probe";
-    FILE *f = fopen(path, "r");
+    FILE *f = fopen(simulation_paths[i], "r");
     state[i] = 0;
     if (f) {
         state[i] = fgetc(f) == '1';

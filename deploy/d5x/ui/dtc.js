@@ -79,6 +79,7 @@ async function poll() {
     }
     watchState(ps);
     const ready = P.webhooks?.state === 'ready';
+    if (!ready) abortMotion();
     const st = !ready ? ['Klipper: ' + (P.webhooks?.state || '?'), 'bad'] : {printing: ['druckt', 'ok'], paused: ['pausiert', 'warn'], complete: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], error: ['Fehler', 'bad']}[ps.state] || (busy ? ['arbeitet: ' + busy.label, 'warn'] : P.idle_timeout?.state === 'Printing' ? ['arbeitet …', 'warn'] : ['bereit', 'ok']);
     $('#state').textContent = T(st[0]); $('#state').className = 'pill ' + st[1];
     document.body.classList.toggle('busy', !!(busy || machineBusy()));
@@ -220,6 +221,7 @@ const light = (name = 'light_chamber') => run(fetch('/instant/pin?name=' + name 
 let busy = null;
 const machineBusy = () => P.idle_timeout?.state === 'Printing' && !['printing', 'paused'].includes(P.print_stats?.state);
 const busyText = () => busy ? busy.label : machineBusy() ? 'eine Aktion' : '';
+function abortMotion() { if (busy) { busy.controller.abort(); setBusy(null); } }
 function setBusy(b) { busy = b; document.body.classList.toggle('busy', !!(b || machineBusy())); const st = $('#state'); if (b && st) { st.textContent = T('arbeitet: ') + b.label; st.className = 'pill warn'; } }
 async function motion(script, label, completion = null) {
   if (busy || machineBusy()) return toast(T('Drucker arbeitet gerade') + ' (' + busyText() + '). ' + T('Bitte warten bis fertig, oder Notaus.'), true);
@@ -228,10 +230,12 @@ async function motion(script, label, completion = null) {
   if (P.print_stats?.state === 'printing' && !/^(M10[67]|M104|M140|M141|SET_PIN|SET_FAN|TURN_OFF_HEATERS|SET_HEATER)/.test(script)) {
     return toast(label + ': ' + T('geht nicht während des Drucks.') + ' ' + T('Erst pausieren: dann fährt der Kopf sicher weg und es geht wieder.'), true);
   }
-  setBusy({label, since: Date.now()});
+  const action = {label, since: Date.now(), controller: new AbortController()};
+  setBusy(action);
   toast(label + ': ' + T('gestartet'));
   try {
-    await post('printer/gcode/script?script=' + encodeURIComponent(script));
+    const options = {method: 'POST', signal: action.controller.signal};
+    await api('printer/gcode/script?script=' + encodeURIComponent(script), options);
     if (completion) {
       const log = (await api('server/gcode_store?count=80')).gcode_store;
       const confirmed = log.some(e => e.type === 'response' && e.message.trim() === 'echo: ' + completion);
@@ -239,8 +243,8 @@ async function motion(script, label, completion = null) {
     }
     toast(label + ': ' + T('fertig'));
   }
-  catch (e) { toast(label + ': ' + e.message, true); }
-  finally { setBusy(null); }
+  catch (e) { if (!action.controller.signal.aborted) toast(label + ': ' + e.message, true); }
+  finally { if (busy === action) setBusy(null); }
 }
 const NOZZLES = [0,1,2,3,6,7,8,9];
 const MACROS = [['Kalibrieren', 'DX_CALIBRATE'], ['Selbsttest', 'DX_SELFTEST'], ['Filament rein', 'DX_FILAMENT_IN'], ['Filament raus', 'DX_FILAMENT_OUT'], ['Licht', 'LICHT'], ['Kopf parken', 'DX_KOPF_HALT'], ['Düse reinigen', 'DX_DUESE_REINIGEN'], ['Bett-Mesh messen', 'DX_CAL_MESH']];
@@ -607,7 +611,10 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('#nav')) nav.classList.remove('open');
   const t = e.target.closest('button,[data-open],tr[data-file],tr[data-cfg]'); if (!t) return;
   const d = t.dataset;
-  if (t.id === 'estop') return run(post('printer/emergency_stop'), 'Notaus ausgelöst');
+  if (t.id === 'estop') {
+    abortMotion();
+    return run(post('printer/emergency_stop'), 'Notaus ausgelöst');
+  }
   if (t.id === 'restart') return run(post('printer/firmware_restart'), 'Neustart läuft, dauert etwa 20 Sekunden');
   if (d.open) return openViewer(d.open);
   if (d.offsets !== undefined) return busy || machineBusy() ? toast('Drucker arbeitet gerade.', true) : nozzleOffsets();

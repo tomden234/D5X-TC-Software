@@ -9,11 +9,15 @@ import json
 import logging
 import math
 import os
+import struct
 
 import chelper
+from klippy import mathutil
 
-PROBE_FILE = "/dev/shm/d5x_probe"
-XY_PROBE_FILE = "/dev/shm/d5x_xy_probe"
+SIM_PATH = os.path.expanduser("~/.dtc-sim")
+PROBE_FILE = os.path.join(SIM_PATH, "bed_probe")
+XY_PROBE_FILE = os.path.join(SIM_PATH, "xy_probe")
+SIM_TOWERS = os.path.join(SIM_PATH, "tower_steps")
 
 
 class D5XInstant:
@@ -21,6 +25,9 @@ class D5XInstant:
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self._ref = {}
+        self._stopped = False
+        self._pose_cache = None
+        self._last_towers = None
         self._trusted = False          # tower positions known (homed, or last known position restored)
         self._probe_timer = None
         self._probe_state = None
@@ -31,7 +38,11 @@ class D5XInstant:
         self._lastpos_file = config.get("lastpos_file", os.path.join(os.path.dirname(cfg_dir), "d5x_lastpos.json"))
         self.printer.register_event_handler("klippy:ready", self._ready)
         self.printer.register_event_handler("homing:home_rails_end", self._take_ref)
-        if config.getboolean("sim_probe", False):
+        self.sim_probe = config.getboolean("sim_probe", False)
+        self.printer.register_event_handler("klippy:shutdown", self._freeze_pose)
+        if self.sim_probe:
+            self.printer.register_event_handler("gcode:command_error", self._probe_end)
+            self.printer.register_event_handler("klippy:disconnect", self._probe_end)
             self.printer.register_event_handler("homing:homing_move_begin", self._probe_begin)
             self.printer.register_event_handler("homing:homing_move_end", self._probe_end)
             self._crash_check_from = 0.0
@@ -82,34 +93,94 @@ class D5XInstant:
         mcu = self.printer.lookup_object("mcu")
         now = self.printer.get_reactor().monotonic()
         print_time = mcu.estimated_print_time(now)
+        if self._stopped:
+            web_request.send(dict(self._pose_cache or {}, known=False, held=True))
+            return
         zc, tcp = self._motor_pose(toolhead, print_time)
-        self._remember(zc, now, kin)
+        known = self._trusted and tcp is not None and all(math.isfinite(v) for v in tcp) and tcp[2] >= -1
         kt = self.printer.lookup_object("d5x_kinematics")
         saved = self.printer.lookup_object("save_variables", None)
         variables = saved.allVariables if saved is not None else {}
-        carried = kt.active_tool if kt.tool_known and not variables.get("dx_tool_docked", 0) else -1
-        web_request.send({"t": now, "print_time": print_time, "tcp": tcp, "known": self._trusted,
-                          "tool": carried, "towers": [round(v, 4) for v in zc]})
+        carried = (kt.active_tool if not variables.get("dx_tool_docked", 0) else -1) if kt.tool_known else None
+        payload = {"t": now, "print_time": print_time, "tcp": tcp if known else None,
+                   "known": known, "tool": carried, "homing": kin.homing,
+                   "towers": [round(v, 4) for v in zc]}
+        if known:
+            self._pose_cache, self._last_towers = payload, zc
+            self._remember(zc, now, kin)
+        web_request.send(payload)
+
+    def _freeze_pose(self, *args):
+        self._stopped = True
+        if not self.sim_probe:
+            return
+        self._clear_probes()
+        if self._last_towers is not None:
+            kin = self.printer.lookup_object("toolhead").get_kinematics()
+            self._save_towers(self._last_towers, kin)
 
     def _motor_pose(self, toolhead, print_time):
         kin = toolhead.get_kinematics()
         if not self._ref:
             self._take_ref()
-        zc = []
-        for rail in kin.head_rails:
-            stepper = rail.get_steppers()[0]
-            name = stepper.get_name()
-            zc.append(stepper.get_past_mcu_position(print_time) * stepper.get_step_dist()
-                      - self._ref.get(name, stepper._mcu_position_offset))
+        zc = self._sim_towers(kin) if self.sim_probe else None
+        if zc is None:
+            if getattr(self, "_uses_virtual_towers", False):
+                return [], None
+            zc = []
+            for rail in kin.head_rails:
+                stepper = rail.get_steppers()[0]
+                name = stepper.get_name()
+                zc.append(stepper.get_past_mcu_position(print_time) * stepper.get_step_dist()
+                          - self._ref.get(name, stepper._mcu_position_offset))
         tcp = None
         try:
-            seed = kin.pose_from_position(toolhead.get_position())
-            result, _ = kin.geo.head_fk(kin._arm_heights(zc), seed[:3] + seed[5:7] + [0.0])
-            if result is not None:
-                tcp = [float(v) for v in result[:3]]
-        except Exception:
+            if kin.carriage_count == 3:
+                tcp = self._level_head_pose(kin.geo, zc)
+            else:
+                seed = kin.pose_from_position(toolhead.get_position())
+                result, _ = kin.geo.head_fk(kin._arm_heights(zc), seed[:3] + seed[5:7] + [0.0])
+                if result is not None:
+                    tcp = [float(v) for v in result[:3]]
+        except (ValueError, ZeroDivisionError):
             pass
         return zc, tcp
+
+    @staticmethod
+    def _level_head_pose(geo, zc):
+        # The three-carriage head remains level. The lower intersection of
+        # its three arm spheres is unique; the six-axis Newton solver could
+        # otherwise pick a different pose when G28 changes its position seed.
+        params = geo.params
+        ox, oy, oz = getattr(geo, "tool_offset", (0.0, 0.0, 0.0))
+        centers = []
+        for arm, height in zip((0, 2, 4), zc):
+            i = 2 * arm
+            centers.append([
+                geo.carriage_xy[i] - params["effector_joints"][i] + ox,
+                geo.carriage_xy[i + 1] - params["effector_joints"][i + 1] + oy,
+                height - params["joint_plane_height"] + oz,
+            ])
+        # trilateration selects the intersection along the negative normal.
+        baseline = mathutil.matrix_sub(centers[1], centers[0])
+        third = mathutil.matrix_sub(centers[2], centers[0])
+        if mathutil.matrix_cross(baseline, third)[2] < 0:
+            centers[1], centers[2] = centers[2], centers[1]
+        return mathutil.trilateration(centers, [params["arm_length"] ** 2] * 3)
+
+    @staticmethod
+    def _sim_towers(kin):
+        if len(kin.head_rails) != 3:
+            return None
+        try:
+            with open(SIM_TOWERS, "rb") as f:
+                dist = struct.unpack("<3q", f.read(24))
+        except (OSError, struct.error):
+            return None
+        if any(d < -97 or d > 100000 for d in dist):
+            return None
+        return [r.get_homing_info().position_endstop - d * r.get_steppers()[0].get_step_dist()
+                for r, d in zip(kin.head_rails, dist)]
 
     def _take_ref(self, *args):
         kin = self.printer.lookup_object("toolhead").get_kinematics()
@@ -125,13 +196,22 @@ class D5XInstant:
     # The virtual board starts its carriages at the same place (sim/make_rig.py reads "sim_steps").
     def _ready(self, *args):
         self._take_ref()
+        if not self.sim_probe:
+            return
+        os.makedirs(SIM_PATH, mode=0o700, exist_ok=True)
+        self._clear_probes()
+        kin = self.printer.lookup_object("toolhead").get_kinematics()
+        towers = self._sim_towers(kin)
+        self._uses_virtual_towers = towers is not None
+        if self._uses_virtual_towers:
+            self._saved, self._trusted = towers, True
+            return
         try:
             with open(self._lastpos_file) as f:
                 saved = json.load(f)
             towers = [float(v) for v in saved["towers"]]
         except (OSError, ValueError, KeyError, TypeError):
             return
-        kin = self.printer.lookup_object("toolhead").get_kinematics()
         rails = getattr(kin, "head_rails", [])
         if len(towers) != len(rails):
             return
@@ -151,6 +231,9 @@ class D5XInstant:
             return
         if self._saved is not None and max(abs(a - b) for a, b in zip(zc, self._saved)) < 0.2:
             return
+        self._save_towers(zc, kin)
+
+    def _save_towers(self, zc, kin):
         steps = []
         for rail, z in zip(kin.head_rails, zc):
             s = rail.get_steppers()[0]
@@ -167,23 +250,38 @@ class D5XInstant:
 
     # ------------------------------------------------------------------ simulated bed probe
     # Simulation only (sim_probe: True): while a probing move runs, compare the nozzle height
-    # with a slightly uneven simulated bed and tell the virtual board (file /dev/shm/d5x_probe).
+    # with the simulated bed and signal the virtual board in its state directory.
     def _probe_begin(self, hmove):
         if self._probe_timer is not None or not any(name == "probe" for _, name in hmove.endstops):
             return
         endstop = next(endstop for endstop, name in hmove.endstops if name == "probe")
-        self._probe_file = XY_PROBE_FILE if getattr(endstop, "axis", None) in ("x", "y", "z") else PROBE_FILE
+        axis = getattr(endstop, "axis", None)
+        self._probe_file = XY_PROBE_FILE if axis in ("x", "y", "z") else PROBE_FILE
+        if self._probe_file == XY_PROBE_FILE:
+            self._probe_axis = "xyz".index(axis)
+            self._probe_start = hmove.toolhead.get_position()[self._probe_axis]
+            self._probe_armed = False
         self._probe_state = None
         self._probe_write(0)
         # Previous moves (including wiping and homing) cannot trigger a new touch.
         self._probe_after = hmove.toolhead.get_last_move_time()
+        self._probe_deadline = self.reactor.monotonic() + 12.0
         self._probe_timer = self.reactor.register_timer(self._probe_tick, self.reactor.NOW)
 
     def _probe_end(self, *args):
         if self._probe_timer is not None:
             self.reactor.unregister_timer(self._probe_timer)
             self._probe_timer = None
-        self._probe_write(0)
+            self._probe_write(0)
+
+    def _clear_probes(self):
+        self._probe_end()
+        for path in (PROBE_FILE, XY_PROBE_FILE):
+            try:
+                with open(path, "w") as f:
+                    f.write("0")
+            except OSError:
+                logging.exception("Failed to clear virtual probe %s", path)
 
     def _probe_write(self, v):
         if v != self._probe_state:
@@ -242,6 +340,10 @@ class D5XInstant:
         return eventtime + 0.05
 
     def _probe_tick(self, eventtime):
+        if self._probe_file == XY_PROBE_FILE and eventtime >= self._probe_deadline:
+            self._probe_end()
+            self.printer.invoke_shutdown("DTC-Simulation: Kontaktpin-Tastschritt nach 12 Sekunden abgebrochen")
+            return self.reactor.NEVER
         toolhead = self.printer.lookup_object("toolhead")
         mcu = self.printer.lookup_object("mcu")
         print_time = mcu.estimated_print_time(eventtime)
@@ -252,7 +354,14 @@ class D5XInstant:
                 _, tcp = self._motor_pose(toolhead, print_time)
                 if tcp is not None:
                     x, y, z = tcp
-                    if z <= 33.0 and math.hypot(x + 97.5, y + 226.1) <= 2.0:
+                    contact = z <= 33.0 and math.hypot(x + 97.5, y + 226.1) <= 2.0
+                    if not self._probe_armed:
+                        # Under VM scheduling load the previous move may
+                        # still be at the pin despite the host print clock.
+                        self._probe_armed = not contact and abs(
+                            tcp[self._probe_axis] - self._probe_start
+                        ) < 0.8
+                    elif contact:
                         self._probe_write(1)
                         logging.info("DTC virtual pin contact at %.3f,%.3f,%.3f", x, y, z)
             return eventtime + 0.003

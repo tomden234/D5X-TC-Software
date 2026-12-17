@@ -158,20 +158,17 @@ class ToolsCalibrate:
             samples=1,
         )
 
-        toolhead.manual_move(
-            [None, None, downPos[2] + self.lift_z], self.lift_speed
-        )
-        toolhead.manual_move([center_x, center_y, None], self.travel_speed)
-        center_z = self.probe_multi_axis.run_probe("z-", gcmd, speed_ratio=0.5)[
-            2
-        ]
-        # Now redo X and Y, since we have a more accurate center.
-        center_x, center_y = self.calibrate_xy(
-            toolhead,
-            [center_x, center_y, center_z],
-            gcmd,
-            self.spread,
-        )
+        center_z = downPos[2]
+        if not gcmd.get_int("QUICK", 0, minval=0, maxval=1):
+            toolhead.manual_move(
+                [None, None, center_z + self.lift_z], self.lift_speed
+            )
+            toolhead.manual_move([center_x, center_y, None], self.travel_speed)
+            center_z = self.probe_multi_axis.run_probe("z-", gcmd, speed_ratio=0.5)[2]
+            # Repeat XY at the refined Z for precision hardware calibration.
+            center_x, center_y = self.calibrate_xy(
+                toolhead, [center_x, center_y, center_z], gcmd, self.spread
+            )
 
         # rest above center
         position[0] = center_x
@@ -318,6 +315,8 @@ class PrinterProbeMultiAxis:
 
     def _probe(self, speed, axis, sense, max_distance, gcmd):
         phoming = self.printer.lookup_object("homing")
+        if self.station_xy_travel:
+            self.printer.lookup_object("toolhead").wait_moves()
         pos = self._get_target_position(axis, sense, max_distance)
         try:
             epos = phoming.probing_move(self.mcu_probe[axis], pos, speed, gcmd)
