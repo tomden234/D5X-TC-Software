@@ -20,7 +20,7 @@ def known_options():
         names |= set(re.findall(
             r'\.get(?:float|int|boolean|choice)?\(\s*"([a-z0-9_]+)"', text))
         names |= set(re.findall(r'_floatlist\(cfg, "([a-z0-9_]+)"', text))
-    names |= {"tool_offset_t%d" % t for t in range(8)}
+    names |= {"tool_offset_t%d" % t for t in range(10)}
     return names
 
 
