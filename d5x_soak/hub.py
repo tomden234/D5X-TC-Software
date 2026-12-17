@@ -57,7 +57,7 @@ HELP = {
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
     "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
-    "DX_CAL_MESH": "Bettnetz messen (erst einmal in der Mitte aufsetzen)", "DX_CAL_STATUS": "Stand der Maschinenkalibrierung",
+    "DX_DUESE_REINIGEN": "Düse reinigen und hinten mittig halten", "DX_CAL_MESH": "Bettnetz mit eingesetzter Düse messen", "DX_CAL_STATUS": "Stand der Maschinenkalibrierung",
     "DX_REALISM": "Toleranzen/Störungen (Annahmen) anzeigen oder MODE=ideal|realistic",
     "D5X_FAULT": "Fehler einspielen: ID=<fall> [TRIGGER=toolchange] [FORCE=1] [DELAY=<s>, Vorgabe 15] (Fehlersimulation)", "D5X_FAULT_CLEAR": "Fehler zurücksetzen: [ID=<nummer>]",
 }
@@ -939,6 +939,18 @@ class Hub:
     c_dx_wipe_purge = c_dx_prime_station
     c__prime_station = c_dx_prime_station
 
+    def c_dx_duese_reinigen(self, par):
+        self._need_idle("DX_DUESE_REINIGEN")
+        self._need_homed()
+
+        def build(b, s):
+            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+                raise GcodeError("Düsenreinigung braucht eine eingesetzte Düse")
+            b.wipe(0, "wipe")
+            b.leave_station((0.0, 150.0, 150.0))
+
+        self.motion(build)
+
     def c_dx_park_bed(self, par):
         self.info("D5X_PARK_BED: das Bett steht fest (CAD v15), nichts zu tun")
 
@@ -1059,7 +1071,8 @@ class Hub:
         self.machine_calibration(["bed", "mesh"] if not self.mcal.get("bed") else ["mesh"])
 
     def c_dx_calibrate(self, par):
-        self.machine_calibration(list(self.MCAL_STEPS))
+        steps = list(self.MCAL_STEPS) if _num(par, "FULL", 0) else ["rim", "mesh"]
+        self.machine_calibration(steps)
 
     def c_dx_cal_status(self, par):
         m = self.mcal
@@ -1073,6 +1086,7 @@ class Hub:
             raise GcodeError("DX_CALIBRATE: es läuft schon eine Kalibrierung")
         with self.lock:
             def build(b, s):
+                prepared = False
                 for st in steps:
                     start = len(b.P)
                     if st in ("t1", "t2", "t3"):
@@ -1081,17 +1095,23 @@ class Hub:
                         b.cal_top_all()
                     elif st == "rim":
                         b.rim()
-                    elif st == "bed":
-                        if b.tool < 0:
-                            b.pick_tool(0, "start", "Kalibrierung: ")
-                        b.leave_station((0.0, -120.0, 20.0))
-                        b.center_touch("Düse auf dem Bett kalibrieren: aufsetzen", 3)
-                    elif st == "mesh":
-                        b.leave_station((0.0, -120.0, 20.0))
-                        b.center_touch("Netz: einmal in der Mitte aufsetzen")
-                        b.bed_probe(None)
+                    elif st in ("bed", "mesh"):
+                        if not prepared:
+                            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+                                b.change(0)
+                            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+                                raise GcodeError("Bettmessung braucht eine eingerastete Düse")
+                            b.wipe(0, "wipe")
+                            b.leave_station((0.0, -120.0, 65.0))
+                            prepared = True
+                        if st == "bed":
+                            b.center_touch("Düse auf dem Bett kalibrieren: aufsetzen", 3)
+                        else:
+                            b.bed_probe(None)
                     s.events.append((start, lambda st=st: self._mcal_begin(st)))
                     s.events.append((len(b.P), lambda st=st: self._mcal_result(st)))
+                b.lift_clear()
+                b.leave_station((0.0, 150.0, 150.0))
                 s.events.append((len(b.P), self._mcal_done))
 
             self.mcal.update(running=True, via_top="top" in steps)
