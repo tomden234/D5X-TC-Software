@@ -1,4 +1,7 @@
 #include "OptionsGroup.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/FavouriteOptions.hpp"
+#endif
 #include "Plater.hpp"
 #include "SettingsIndex.hpp"
 #include "GUI_App.hpp"
@@ -930,6 +933,13 @@ void ConfigOptionsGroup::Show(const bool show)
 
 bool ConfigOptionsGroup::is_visible(ConfigOptionMode mode)
 {
+#ifdef D5X_ENABLE
+    if (mode == comSimple && config_type() == Preset::TYPE_PRINT)
+        for (const auto& line : m_lines)
+            for (const auto& option : line.get_options())
+                if (line.toggle_visible && D5X::Theme::show_simple_favourite(mode, config_type(), option.opt_id))
+                    return true;
+#endif
     if (m_options_mode.empty())
         return true;
     if (m_options_mode.size() == 1)
@@ -972,7 +982,14 @@ bool ConfigOptionsGroup::update_visibility(ConfigOptionMode mode)
     Line* line          = &m_lines.front();
     size_t line_opt_end = line->get_options().size();
     for (auto opt_mode : m_options_mode) {
-        const bool show = opt_mode <= mode && line->toggle_visible;
+        bool show_for_mode = opt_mode <= mode;
+#ifdef D5X_ENABLE
+        const auto& options = line->get_options();
+        show_for_mode = show_for_mode || std::any_of(options.begin(), options.end(), [&](const Option& option) {
+            return D5X::Theme::show_simple_favourite(mode, config_type(), option.opt_id);
+        });
+#endif
+        const bool show = show_for_mode && line->toggle_visible;
         if (--line_opt_end == 0) {
             ++line;
             line_opt_end = line->get_options().size();

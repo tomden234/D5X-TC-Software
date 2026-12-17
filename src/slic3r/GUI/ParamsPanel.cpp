@@ -10,6 +10,12 @@
 #ifdef D5X_ENABLE
 #include "d5x/speed/gui/SpeedBar.hpp" // D5X: speed bar
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: sidebar tabs
+#include "d5x/theme/gui/FavouriteOptions.hpp"
+#include <wx/button.h>
+#include <wx/radiobox.h>
+#include <wx/choicdlg.h>
+#include <wx/dataview.h>
+#include <wx/srchctrl.h>
 #endif
 #include "Tab.hpp"
 #include "MainFrame.hpp"
@@ -49,6 +55,131 @@ namespace GUI {
 
 namespace
 {
+#ifdef D5X_ENABLE
+void choose_simple_favourites(wxWindow* parent)
+{
+    using namespace D5X::Theme;
+    auto* config = wxGetApp().app_config;
+    if (!config)
+        return;
+
+    wxArrayString choices;
+    wxArrayInt selected;
+    const auto saved = config->get(favourite_settings_key);
+    for (const auto& setting : favourite_settings) {
+        if (has_favourite(saved, setting.key))
+            selected.Add(static_cast<int>(choices.size()));
+        choices.Add(wxString::FromUTF8(setting.label));
+    }
+    wxMultiChoiceDialog dialog(parent, wxString::FromUTF8("Zusätzliche Einstellungen im Einfach-Modus anzeigen"),
+                               wxString::FromUTF8("Eigene Favoriten"), choices);
+    dialog.SetSelections(selected);
+    wxGetApp().UpdateDlgDarkUI(&dialog);
+    if (dialog.ShowModal() != wxID_OK)
+        return;
+
+    std::string value = "|";
+    const auto indices = dialog.GetSelections();
+    for (int index : indices)
+        value += std::string(favourite_settings[static_cast<std::size_t>(index)].key) + '|';
+    config->set(favourite_settings_key, value);
+    if (auto* tab = wxGetApp().get_tab(Preset::TYPE_PRINT))
+        tab->update_mode();
+}
+
+void show_process_library(wxWindow* parent)
+{
+    const auto* bundle = wxGetApp().preset_bundle;
+    if (!bundle)
+        return;
+
+    wxDialog dialog(parent, wxID_ANY, wxString::FromUTF8("Profilbibliothek"), wxDefaultPosition,
+                    wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+    auto* layout = new wxBoxSizer(wxVERTICAL);
+    auto* controls = new wxBoxSizer(wxHORIZONTAL);
+    auto* search = new wxSearchCtrl(&dialog, wxID_ANY);
+    search->SetDescriptiveText(wxString::FromUTF8("Druckprofil suchen"));
+    search->SetName(wxString::FromUTF8("Druckprofil suchen"));
+    search->ShowCancelButton(true);
+    const wxString scopes[] = {wxString::FromUTF8("Alle passenden"), wxString::FromUTF8("System"),
+                               wxString::FromUTF8("Eigene"), wxString::FromUTF8("Projekt")};
+    auto* filter = new wxRadioBox(&dialog, wxID_ANY, wxString::FromUTF8("Profilquelle"),
+                                  wxDefaultPosition, wxDefaultSize, 4, scopes, 4, wxRA_SPECIFY_COLS);
+    filter->SetSelection(0);
+
+    const int gap = dialog.FromDIP(10);
+    controls->Add(search, 1, wxEXPAND);
+    layout->Add(controls, 0, wxEXPAND | wxALL, gap);
+    layout->Add(filter, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, gap);
+    auto* list = new wxDataViewListCtrl(&dialog, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                        wxDV_SINGLE | wxDV_NO_HEADER);
+    list->AppendTextColumn(wxString::FromUTF8("Druckprofil"), wxDATAVIEW_CELL_INERT, dialog.FromDIP(430));
+    list->SetName(wxString::FromUTF8("Kompatible Druckprofile"));
+    list->SetMinSize(dialog.FromDIP(wxSize(450, 250)));
+    layout->Add(list, 1, wxEXPAND | wxLEFT | wxRIGHT, gap);
+    auto* status = new wxStaticText(&dialog, wxID_ANY, wxEmptyString);
+    layout->Add(status, 0, wxLEFT | wxRIGHT | wxTOP, gap);
+    auto* actions = dialog.CreateButtonSizer(wxOK | wxCANCEL);
+    layout->Add(actions, 0, wxEXPAND | wxALL, gap);
+
+    auto* accept = dialog.FindWindow(wxID_OK);
+    if (accept)
+        static_cast<wxButton*>(accept)->SetLabel(wxString::FromUTF8("Übernehmen"));
+    std::vector<std::string> rows;
+    const auto refresh = [&] {
+        const auto old_selection = list->GetSelectedRow();
+        const auto previous = old_selection == wxNOT_FOUND ? bundle->prints.get_selected_preset().name
+                                                           : rows[static_cast<std::size_t>(old_selection)];
+        const wxString query = search->GetValue().Strip(wxString::both).Lower();
+        const int scope = filter->GetSelection();
+        list->Freeze();
+        list->DeleteAllItems();
+        rows.clear();
+        for (const Preset& preset : bundle->prints.get_presets()) {
+            if (!preset.is_visible || !preset.is_compatible || preset.is_default)
+                continue;
+            if ((scope == 1 && !preset.is_system) || (scope == 2 && !preset.is_user()) ||
+                (scope == 3 && !preset.is_project_embedded))
+                continue;
+            const wxString name = wxString::FromUTF8(preset.name);
+            if (!query.empty() && !name.Lower().Contains(query))
+                continue;
+            wxVector<wxVariant> cells;
+            cells.push_back(wxVariant(name));
+            list->AppendItem(cells);
+            rows.push_back(preset.name);
+            if (previous == preset.name)
+                list->SelectRow(static_cast<unsigned>(rows.size() - 1));
+        }
+        list->Thaw();
+        status->SetLabel(rows.empty() ? wxString::FromUTF8("Keine passenden Druckprofile")
+                                     : rows.size() == 1 ? wxString::FromUTF8("1 Druckprofil")
+                                                        : wxString::Format("%zu Druckprofile", rows.size()));
+        if (accept)
+            accept->Enable(list->GetSelectedRow() != wxNOT_FOUND);
+    };
+
+    search->Bind(wxEVT_TEXT, [&](wxCommandEvent&) { refresh(); });
+    search->Bind(wxEVT_SEARCHCTRL_CANCEL_BTN, [&](wxCommandEvent&) { search->Clear(); });
+    filter->Bind(wxEVT_RADIOBOX, [&](wxCommandEvent&) { refresh(); });
+    list->Bind(wxEVT_DATAVIEW_SELECTION_CHANGED, [&](wxDataViewEvent&) {
+        if (accept) accept->Enable(list->GetSelectedRow() != wxNOT_FOUND);
+    });
+    list->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, [&](wxDataViewEvent&) {
+        if (list->GetSelectedRow() != wxNOT_FOUND)
+            dialog.EndModal(wxID_OK);
+    });
+    dialog.SetSizerAndFit(layout);
+    dialog.SetMinSize(dialog.GetSize());
+    wxGetApp().UpdateDlgDarkUI(&dialog);
+    refresh();
+    search->SetFocus();
+    if (dialog.ShowModal() == wxID_OK && list->GetSelectedRow() != wxNOT_FOUND)
+        if (auto* tab = wxGetApp().get_tab(Preset::TYPE_PRINT))
+            tab->select_preset(rows[static_cast<std::size_t>(list->GetSelectedRow())]);
+}
+#endif
+
 int mode_to_selection(ConfigOptionMode mode)
 {
 #ifdef D5X_ENABLE
@@ -465,6 +596,14 @@ void ParamsPanel::create_layout()
         m_mode_sizer->Add(m_mode_icon   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()));
         m_mode_sizer->Add(m_mode_view   , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::WideSpacing()));
 #endif
+#ifdef D5X_ENABLE
+        auto* library = new ScalableButton(m_top_panel, wxID_ANY, "search", wxEmptyString, wxDefaultSize,
+                                           wxDefaultPosition, wxBU_EXACTFIT | wxNO_BORDER, true);
+        library->SetName(wxString::FromUTF8("Profilbibliothek"));
+        library->SetToolTip(wxString::FromUTF8("Profilbibliothek öffnen"));
+        library->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { show_process_library(this); });
+        m_mode_sizer->Add(library, 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()));
+#endif
         m_mode_sizer->Add(m_setting_btn , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::WideSpacing()));
         m_mode_sizer->Add(m_compare_btn , 0, wxALIGN_CENTER | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
         //m_mode_sizer->Add( m_search_btn, 0, wxALIGN_CENTER );
@@ -476,7 +615,15 @@ void ParamsPanel::create_layout()
         m_d5x_speed_rescale                  = d5x_speed.rescale;
         auto *d5x_rows = new wxBoxSizer(wxVERTICAL);
         d5x_rows->Add(m_mode_sizer, 0, wxEXPAND);
-        d5x_rows->Add(m_mode_view, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
+        auto* mode_and_favourites = new wxBoxSizer(wxHORIZONTAL);
+        mode_and_favourites->Add(m_mode_view, 1, wxALIGN_CENTER_VERTICAL);
+        auto* favourites = new wxButton(m_top_panel, wxID_ANY, wxString::FromUTF8("Favoriten"),
+                                        wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        favourites->SetToolTip(wxString::FromUTF8("Zusätzliche Einstellungen für Einfach auswählen"));
+        favourites->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { choose_simple_favourites(this); });
+        mode_and_favourites->Add(favourites, 0, wxLEFT | wxALIGN_CENTER_VERTICAL,
+                                 FromDIP(SidebarProps::ElementSpacing()));
+        d5x_rows->Add(mode_and_favourites, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
         d5x_rows->Add(d5x_speed.window, 0, wxEXPAND | wxALL, FromDIP(SidebarProps::TitlebarMargin()));
         m_top_panel->SetSizer(d5x_rows);
 #else

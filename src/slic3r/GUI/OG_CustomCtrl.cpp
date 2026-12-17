@@ -1,4 +1,7 @@
 #include "OG_CustomCtrl.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/theme/gui/FavouriteOptions.hpp"
+#endif
 #include "OptionsGroup.hpp"
 #include "OptionStateRegistry.hpp"
 #include "MarkdownTip.hpp"
@@ -786,7 +789,15 @@ void OG_CustomCtrl::CtrlLine::update_visibility(ConfigOptionMode mode)
     }
 
     const ConfigOptionMode& line_mode = option_set.front().opt.mode;
-    is_visible = og_line.toggle_visible && line_mode <= mode;
+    bool show_for_mode = line_mode <= mode;
+#ifdef D5X_ENABLE
+    if (const auto* group = dynamic_cast<const ConfigOptionsGroup*>(ctrl->opt_group)) {
+        show_for_mode = show_for_mode || std::any_of(option_set.begin(), option_set.end(), [&](const Option& option) {
+            return D5X::Theme::show_simple_favourite(mode, group->config_type(), option.opt_id);
+        });
+    }
+#endif
+    is_visible = og_line.toggle_visible && show_for_mode;
 
     if (draw_just_act_buttons)
         return;

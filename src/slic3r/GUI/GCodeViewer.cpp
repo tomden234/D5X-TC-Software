@@ -4134,7 +4134,7 @@ void render_dtc_tool_events(const GCodeProcessorResult* result, unsigned int res
                 if (item.from >= 0)
                     label += "  T" + std::to_string(item.from);
                 if (item.to >= 0 && item.to != item.from)
-                    label += (item.from >= 0 ? " → T" : "  T") + std::to_string(item.to);
+                    label += (item.from >= 0 ? " auf T" : "  T") + std::to_string(item.to);
                 ImGui::TextUnformatted(label.c_str());
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("G-Code-Zeile %llu%s", static_cast<unsigned long long>(item.line),

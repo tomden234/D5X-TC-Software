@@ -13,6 +13,8 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/DeviceCore/DevManager.h"
+#include "slic3r/GUI/DeviceManager.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
@@ -385,7 +387,16 @@ void PrinterHubPanel::push_state()
     if (!m_page_ready || GUI::wxGetApp().preset_bundle == nullptr)
         return;
     try {
-        const json        state = state_message(state_info());
+        json state = state_message(state_info());
+        json devices = json::array();
+        if (auto* manager = GUI::wxGetApp().getDeviceManager()) {
+            for (const auto& entry : manager->get_my_machine_list("bbl")) {
+                if (auto* machine = entry.second)
+                    devices.push_back({{"name", machine->get_dev_name()},
+                                       {"connected", machine->is_online() && machine->is_connected()}});
+            }
+        }
+        state["bambuPrinters"] = std::move(devices);
         const std::string text  = state.dump(-1, ' ', true, json::error_handler_t::replace);
         if (text == m_last_state)
             return;

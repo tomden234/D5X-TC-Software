@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - see DetailOverlay.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "DetailOverlay.hpp"
+#include "d5x/ToolDockIds.hpp"
 
 #include "d5x/segmentation/SegmentPaint.hpp"
 #include "d5x/toolheads/Relief.hpp"
@@ -458,6 +459,11 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         return;
     const auto *nozzles = bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
     const auto *colours = bundle->project_config.option<ConfigOptionStrings>("filament_colour");
+    const auto* model_name = bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
+    const auto tool_number = [model_name](int slot) {
+        const int dock = D5X::dock_for_slot(slot);
+        return model_name && model_name->value == D5X::printer_model && dock >= 0 ? dock : slot + 1;
+    };
     if (!nozzles || nozzles->values.size() < 2) // not a multi tool printer
         return;
     std::vector<Tool> tools;
@@ -601,7 +607,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             const int cur = tool_of(g, &mine);
             d.chosen    = mine ? cur : -1;
             if (cur >= 0)
-                std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 %s T%d", g.detail, mine ? "gew\xC3\xA4hlt" : "Vorschlag", cur + 1);
+                std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 %s T%d", g.detail, mine ? "gew\xC3\xA4hlt" : "Vorschlag", tool_number(cur));
             else if (d.suggested >= 0 && !g.sure)
                 std::snprintf(b, sizeof b, "Strich %.1f mm \xC2\xB7 unsicher, bitte w\xC3\xA4hlen", g.detail);
             else
@@ -806,13 +812,92 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "feinste Strichbreite %.2f mm", finest);
         ImGui::Spacing();
     }
-    // the details themselves are listed once, in the Filament tab next to the filaments (tool per detail)
-    if (!groups.empty()) {
-        int assigned = 0;
-        for (const Group &g : groups)
-            assigned += tool_of(g) >= 0;
-        ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Details (%d)", int(groups.size()));
-        ImGui::TextColored(ImVec4(.65f, .72f, .72f, 1.f), "%d mit Werkzeug, Auswahl im Filament-Tab", assigned);
+    // A row selects the matching numbered marker. Tool choices stay pending until applied below.
+    static bool assistant_open = false;
+    if (g_info.empty())
+        assistant_open = false;
+    else {
+        ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Düsenvorschläge (%d)", int(g_info.size()));
+        if (ImGui::Button(assistant_open ? "Assistent schließen" : "Assistent öffnen")) {
+            assistant_open = !assistant_open;
+            if (assistant_open && g_selected < 0)
+                detail_select(0);
+            canvas.set_as_dirty();
+        }
+
+        if (assistant_open) {
+            if (g_selected < 0)
+                detail_select(0);
+            const int row = g_selected;
+            const auto& detail = g_info[static_cast<size_t>(row)];
+            ImGui::Text("Detail %d von %d", row + 1, int(g_info.size()));
+            ImGui::TextWrapped("%s", detail.title.c_str());
+            const int suggested = detail.suggested;
+            const bool fits = suggested >= 0 && suggested < int(tools.size()) &&
+                              tools[static_cast<size_t>(suggested)].nozzle <= detail.detail_mm * .5 + 1e-6;
+            if (fits) {
+                const std::string accept = "T" + std::to_string(tool_number(suggested)) + " übernehmen";
+                if (ImGui::Button(accept.c_str())) {
+                    detail_set_choice(row, suggested);
+                    if (row + 1 < int(g_info.size()))
+                        detail_select(row + 1);
+                    else
+                        assistant_open = false;
+                    canvas.set_as_dirty();
+                }
+                ImGui::SameLine();
+            } else {
+                ImGui::TextUnformatted("Keine passende Düse gefunden");
+            }
+            if (ImGui::Button(row + 1 < int(g_info.size()) ? "Weiter" : "Beenden")) {
+                if (row + 1 < int(g_info.size()))
+                    detail_select(row + 1);
+                else
+                    assistant_open = false;
+                canvas.set_as_dirty();
+            }
+        }
+
+        const float list_height = std::min(float(g_info.size()), 4.f) * (ImGui::GetFrameHeightWithSpacing() + 2.f);
+        if (ImGui::BeginChild("##D5XNozzleSuggestions", ImVec2(0.f, list_height), false)) {
+            for (int row = 0; row < int(g_info.size()); ++row) {
+                const auto& detail = g_info[static_cast<size_t>(row)];
+                const int slot = detail.chosen >= 0 ? detail.chosen : detail.suggested;
+                const bool valid = slot >= 0 && slot < int(tools.size());
+                const std::string choice = valid ? "T" + std::to_string(tool_number(slot)) : "Wählen";
+                ImGui::PushID(row);
+                const std::string label = std::to_string(row + 1) + "  " + detail.title;
+                if (ImGui::Selectable(label.c_str(), g_selected == row, 0, ImVec2(width * .62f, 0.f))) {
+                    detail_select(row);
+                    canvas.set_as_dirty();
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", detail.sub.c_str());
+                ImGui::SameLine(width * .66f);
+                ImGui::SetNextItemWidth(width * .26f);
+                if (ImGui::BeginCombo("##Tool", choice.c_str())) {
+                    if (ImGui::Selectable("Automatischer Vorschlag", detail.chosen < 0)) {
+                        detail_set_choice(row, -1);
+                        detail_select(row);
+                        canvas.set_as_dirty();
+                    }
+                    for (int i = 0; i < int(tools.size()); ++i) {
+                        const double nozzle = tools[static_cast<size_t>(i)].nozzle;
+                        const bool fits = nozzle <= detail.detail_mm * .5 + 1e-6;
+                        char name[80];
+                        std::snprintf(name, sizeof(name), "T%d  %.2g mm%s", tool_number(i), nozzle, fits ? "" : " (zu grob)");
+                        if (ImGui::Selectable(name, detail.chosen == i)) {
+                            detail_set_choice(row, i);
+                            detail_select(row);
+                            canvas.set_as_dirty();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndChild();
     }
     if (ImGui::Button("Werkzeuge zuweisen (einf\xC3\xA4rben)"))
         wxGetApp().CallAfter([tools, finest, paints]() { apply_purposes(tools, finest, paints); });

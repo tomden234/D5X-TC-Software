@@ -40,7 +40,14 @@
   function cameraError() {
     if (!D.connected()) return "";
     if (D.klippy() !== "ready") return D.val("webhooks", "state_message") || D.klippyText();
-    if (D.printState() === "error") return D.val("print_stats", "message") || "Der Druck wurde wegen eines Fehlers gestoppt.";
+    var state = D.printState();
+    if (state === "error") return D.val("print_stats", "message") || "Der Druck wurde wegen eines Fehlers gestoppt.";
+    if (state !== "printing" && state !== "paused") return "";
+    var sim = D.sim() && D.watch && D.watch.obico;
+    if (sim && sim.level === "fehler") return (sim.text || "Kamera meldet einen Druckfehler") + " (Simulation)";
+    var detection = D.obj("d5x_fehlererkennung");
+    if (detection && detection.active && detection.last_action === "pause" && state === "paused")
+      return "Druck wegen einer Meldung der Fehlererkennung pausiert.";
     return "";
   }
   function printerCard(v) {
@@ -67,6 +74,18 @@
       ]), progress));
   }
 
+  function deviceOverview(v) {
+    var bambuPrinters = function () { return D.st && Array.isArray(D.st.bambuPrinters) ? D.st.bambuPrinters : []; };
+    var bambu = H.block(v, {}, bambuPrinters, function () {
+      var printers = bambuPrinters();
+      var rows = printers.length ? printers.map(function (p) {
+        return W.setrow(p.name || "Bambu Lab", "", el("span", { "class": p.connected ? "tag ok" : "tag gray", text: p.connected ? "Verbunden" : "Nicht verbunden" }));
+      }) : [el("div", { "class": "muted", text: "Kein Bambu-Gerät verfügbar" })];
+      return W.card("Bambu Lab", "printer", null, W.bd(rows));
+    });
+    return el("section", { "class": "grid", "aria-label": "Geräte" }, printerCard(v), bambu);
+  }
+
   P.uebersicht = function (v) {
     var status = el("div", { style: "display:none", role: "status", "aria-live": "polite" });
     v.on(function () {
@@ -80,7 +99,7 @@
         status,
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
-      el("div", { "class": "grid" }, printerCard(v), W.tempsCard(v), toolsCard(v),
+      el("div", { "class": "grid" }, deviceOverview(v), W.tempsCard(v), toolsCard(v),
         W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
   };
 
