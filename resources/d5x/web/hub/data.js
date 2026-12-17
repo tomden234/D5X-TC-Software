@@ -141,10 +141,14 @@
   D.nozzleDocks = [0, 1, 2, 3, 6, 7, 8, 9];
   // tool on the head: 0..9, -1 = empty, null = unknown
   D.activeTool = function () {
-    var l = live();
-    if (l && D.printing() && H.num(l.tool) !== null) return l.tool;
+    var known = D.val("d5x_kinematics", "tool_known");
+    var saved = D.val("save_variables", "variables") || {};
+    if (known === false) return null;
+    if (H.num(saved.dx_tool_docked) === 1) return -1;
     var t = H.num(D.val("d5x_kinematics", "tool"));
     if (t !== null) return t;
+    var l = live();
+    if (l && l.follow && H.num(l.tool) !== null) return l.tool;
     var m = /^extruder(\d?)$/.exec(D.val("toolhead", "extruder") || "");
     return m ? Number(m[1] || 0) : null;
   };

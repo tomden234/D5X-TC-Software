@@ -330,6 +330,8 @@ void StatusModel::derive()
     s.has_d5x      = dk.is_object() && !dk.empty();
     if (s.has_d5x) {
         s.tool = dk.contains("tool") && dk["tool"].is_number() ? dk["tool"].get<int>() : -1;
+        if (dk.contains("tool_known") && !boolean(dk, "tool_known"))
+            s.tool = -1;
         if (dk.contains("dry_run")) {
             s.dry_run_known = dk["dry_run"].is_boolean() || dk["dry_run"].is_number();
             s.dry_run       = boolean(dk, "dry_run");
@@ -341,6 +343,8 @@ void StatusModel::derive()
     const json &sv = get("save_variables"); // AP13 pellet counter
     if (sv.contains("variables") && sv["variables"].is_object()) {
         const json &v   = sv["variables"];
+        if (num(v, "dx_tool_docked", 0.0) == 1.0)
+            s.tool = -1;
         s.station_count = long(num(v, "d5x_station_count", -1.0));
         s.station_limit = long(num(v, "d5x_station_limit", 10000.0));
     }

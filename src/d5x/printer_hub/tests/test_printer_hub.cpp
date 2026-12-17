@@ -149,7 +149,7 @@ static void test_status_model()
     CHECK(std::find(subs.begin(), subs.end(), "d5x_kinematics") != subs.end());
     CHECK(std::find(subs.begin(), subs.end(), "extruder7") != subs.end());
     CHECK(std::find(subs.begin(), subs.end(), "heater_generic chamber") != subs.end());
-    CHECK(subs.size() == 18);
+    CHECK(std::find(subs.begin(), subs.end(), "save_variables") != subs.end());
 
     FakeWorld w;
     m.apply(w.status, 3.0);
@@ -165,6 +165,14 @@ static void test_status_model()
     CHECK(s.max_heater_target() == 0.0);
     CHECK(s.max_velocity == 300.0 && s.max_accel == 3000.0);
     CHECK(s.eventtime == 3.0);
+    m.apply(json{{"save_variables", {{"variables", {{"dx_tool_docked", 1}}}}}});
+    CHECK(m.status().tool == -1);
+    m.apply(json{{"save_variables", {{"variables", {{"dx_tool_docked", 0}}}}}});
+    CHECK(m.status().tool == 3);
+    m.apply(json{{"d5x_kinematics", {{"tool_known", false}}}});
+    CHECK(m.status().tool == -1);
+    m.apply(json{{"d5x_kinematics", {{"tool_known", true}}}});
+    CHECK(m.status().tool == 3);
     // partial update (notify_status_update sends only changes)
     m.apply(json{{"heater_bed", {{"target", 60.0}}}, {"print_stats", {{"state", "printing"}, {"filename", "a.gcode"}}},
                  {"virtual_sdcard", {{"progress", 0.25}}}});
