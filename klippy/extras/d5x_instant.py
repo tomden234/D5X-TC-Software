@@ -82,25 +82,34 @@ class D5XInstant:
         mcu = self.printer.lookup_object("mcu")
         now = self.printer.get_reactor().monotonic()
         print_time = mcu.estimated_print_time(now)
+        zc, tcp = self._motor_pose(toolhead, print_time)
+        self._remember(zc, now, kin)
+        kt = self.printer.lookup_object("d5x_kinematics")
+        saved = self.printer.lookup_object("save_variables", None)
+        variables = saved.allVariables if saved is not None else {}
+        carried = kt.active_tool if kt.tool_known and not variables.get("dx_tool_docked", 0) else -1
+        web_request.send({"t": now, "print_time": print_time, "tcp": tcp, "known": self._trusted,
+                          "tool": carried, "towers": [round(v, 4) for v in zc]})
+
+    def _motor_pose(self, toolhead, print_time):
+        kin = toolhead.get_kinematics()
         if not self._ref:
             self._take_ref()
         zc = []
         for rail in kin.head_rails:
-            s = rail.get_steppers()[0]
-            name = s.get_name()
-            zc.append(s.get_past_mcu_position(print_time) * s.get_step_dist()
-                      - self._ref.get(name, s._mcu_position_offset))
+            stepper = rail.get_steppers()[0]
+            name = stepper.get_name()
+            zc.append(stepper.get_past_mcu_position(print_time) * stepper.get_step_dist()
+                      - self._ref.get(name, stepper._mcu_position_offset))
         tcp = None
         try:
             seed = kin.pose_from_position(toolhead.get_position())
-            res, it = kin.geo.head_fk(kin._arm_heights(zc), seed[:3] + seed[5:7] + [0.0])
-            if res is not None:
-                tcp = [float(v) for v in res[:3]]
+            result, _ = kin.geo.head_fk(kin._arm_heights(zc), seed[:3] + seed[5:7] + [0.0])
+            if result is not None:
+                tcp = [float(v) for v in result[:3]]
         except Exception:
-            tcp = None
-        self._remember(zc, now, kin)
-        web_request.send({"t": now, "print_time": print_time, "tcp": tcp, "known": self._trusted,
-                          "towers": [round(v, 4) for v in zc]})
+            pass
+        return zc, tcp
 
     def _take_ref(self, *args):
         kin = self.printer.lookup_object("toolhead").get_kinematics()
@@ -236,6 +245,17 @@ class D5XInstant:
         toolhead = self.printer.lookup_object("toolhead")
         mcu = self.printer.lookup_object("mcu")
         print_time = mcu.estimated_print_time(eventtime)
+        if self._probe_file == XY_PROBE_FILE:
+            # Short lateral strokes may still be in the active move queue.
+            # Read executed motor steps instead of waiting for trapq history.
+            if print_time > self._probe_after and not self._probe_state:
+                _, tcp = self._motor_pose(toolhead, print_time)
+                if tcp is not None:
+                    x, y, z = tcp
+                    if z <= 33.0 and math.hypot(x + 97.5, y + 226.1) <= 2.0:
+                        self._probe_write(1)
+                        logging.info("DTC virtual pin contact at %.3f,%.3f,%.3f", x, y, z)
+            return eventtime + 0.003
         ffi_main, ffi_lib = chelper.get_ffi()
         data = ffi_main.new("struct pull_move[1]")
         count = ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, self._probe_after, print_time)
@@ -244,11 +264,7 @@ class D5XInstant:
             t = max(0.0, min(m.move_t, print_time - m.print_time))
             d = (m.start_v + 0.5 * m.accel * t) * t
             x, y, z = m.start_x + m.x_r * d, m.start_y + m.y_r * d, m.start_z + m.z_r * d
-            if self._probe_file == XY_PROBE_FILE:
-                contact = z <= 33.0 and math.hypot(x + 97.5, y + 226.1) <= 2.0
-            else:
-                contact = z <= self.bed_surface(x, y)
-            self._probe_write(int(contact))
+            self._probe_write(int(z <= self.bed_surface(x, y)))
         return eventtime + 0.002
 
 

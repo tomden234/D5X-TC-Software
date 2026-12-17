@@ -105,3 +105,18 @@ textarea.editor{width:100%;height:60vh;font:13px/1.4 Consolas,monospace;white-sp
 @media (min-width:901px){#burger{display:none}}
 /* one action at a time: motion buttons locked while the printer works (light, pause, stop, emergency stop stay) */
 body.busy [data-tool],body.busy [data-move],body.busy [data-e],body.busy [data-macro]:not([data-macro="LICHT"]){opacity:.45;cursor:not-allowed}
+
+
+.tool-empty{display:flex;align-items:center;justify-content:center;min-width:0;border:2px solid var(--ln);border-radius:var(--rad);background:var(--pn);text-align:center}
+.tool-empty i{border:2px dashed var(--mu);background:transparent}
+.offset-toolbar,.offset-method{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.offset-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.offset-tool{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:4px;padding:8px;border:1px solid var(--ln);border-radius:var(--rad);cursor:pointer}
+.offset-tool:has(input:checked){border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,var(--pn))}
+.offset-tool input{margin:0;accent-color:var(--ac)}
+.offset-tool small{grid-column:1/-1;color:var(--mu)}
+.offset-tool .offset-measured{color:var(--fg)}
+.offset-footer{justify-content:flex-end;margin-top:12px}
+.offset-footer button:disabled{opacity:.5;cursor:default}
+body.busy [data-offsets]{opacity:.45;cursor:not-allowed}
+@media(max-width:440px){.offset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -384,7 +384,7 @@ def instant_server():
                 self.wfile.write(json.dumps(out or {"error": "unknown camera"}).encode())
                 return
             if self.path.startswith("/posestream"):
-                # about 30 head positions a second as text lines "t x y z" (t: Klipper's clock); the twin reads them
+                # about 30 head positions a second as text lines "t x y z [tool]" (t: Klipper's clock); the twin reads them
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain")
                 self.send_header("Cache-Control", "no-store")
@@ -393,8 +393,10 @@ def instant_server():
                     while True:
                         t0 = time.monotonic()
                         r = klippy_call("d5x/pose", {}, timeout=2).get("result") or {}
-                        if r.get("tcp"):
+                        if r.get("tcp") and r.get("known", True):
                             line = "%.4f %.3f %.3f %.3f" % (r["t"], *r["tcp"])
+                            if r.get("tool") is not None:
+                                line += " %d" % r["tool"]
                             self.wfile.write(line.encode() + b"\n")
                             self.wfile.flush()
                         time.sleep(max(0.0, 0.033 - (time.monotonic() - t0)))

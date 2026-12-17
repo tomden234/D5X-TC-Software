@@ -67,7 +67,7 @@ const OBJECTS = ['webhooks', 'print_stats', 'idle_timeout', 'virtual_sdcard', 'd
   'd5x_kinematics', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
 let P = {}, meta = {}, metaName = '', lastState = null;
 const printing = () => ['printing', 'paused'].includes(P.print_stats?.state);
-const activeTool = () => Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);
+const activeTool = () => P.d5x_kinematics?.tool_known === false || Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);
 
 async function poll() {
   try {
@@ -221,7 +221,7 @@ let busy = null;
 const machineBusy = () => P.idle_timeout?.state === 'Printing' && !['printing', 'paused'].includes(P.print_stats?.state);
 const busyText = () => busy ? busy.label : machineBusy() ? 'eine Aktion' : '';
 function setBusy(b) { busy = b; document.body.classList.toggle('busy', !!(b || machineBusy())); const st = $('#state'); if (b && st) { st.textContent = T('arbeitet: ') + b.label; st.className = 'pill warn'; } }
-async function motion(script, label) {
+async function motion(script, label, completion = null) {
   if (busy || machineBusy()) return toast(T('Drucker arbeitet gerade') + ' (' + busyText() + '). ' + T('Bitte warten bis fertig, oder Notaus.'), true);
   // While printing, nothing that moves the head or changes the tool is sent: it would run between two print lines.
   // Paused is fine (the head is parked, Resume brings it back). Lights, fans and temperatures never move anything.
@@ -230,7 +230,15 @@ async function motion(script, label) {
   }
   setBusy({label, since: Date.now()});
   toast(label + ': ' + T('gestartet'));
-  try { await post('printer/gcode/script?script=' + encodeURIComponent(script)); toast(label + ': ' + T('fertig')); }
+  try {
+    await post('printer/gcode/script?script=' + encodeURIComponent(script));
+    if (completion) {
+      const log = (await api('server/gcode_store?count=80')).gcode_store;
+      const confirmed = log.some(e => e.type === 'response' && e.message.trim() === 'echo: ' + completion);
+      if (!confirmed) throw new Error('Klipper hat den Abschluss nicht bestätigt. Details stehen in der Konsole.');
+    }
+    toast(label + ': ' + T('fertig'));
+  }
   catch (e) { toast(label + ': ' + e.message, true); }
   finally { setBusy(null); }
 }
@@ -300,7 +308,7 @@ function toolsHtml() {
   const act = activeTool(), e = P.extruder || {};
   const types = matList(meta.filament_type), cols = meta.filament_colors?.length ? meta.filament_colors : meta.extruder_colors || [];
   return '<div class="tools">' + Array.from({length: 10}, (_, t) => {
-    if (t === 4) return '<div class="tool fixed" title="T4: leerer Wechselplatz"><i class="empty"></i><b>T4</b><small>leer</small><small>zum Tauschen</small></div>';
+    if (t === 4) return '<div class="tool tool-empty" title="T4: leerer Wechselplatz"><i aria-hidden="true"></i><b>T4</b><small>Wechselplatz</small><small>Leer</small></div>';
     const slot = NOZZLES.indexOf(t);
     const color = /^#[0-9a-f]{6}$/i.test(cols[slot]) ? cols[slot] : PALETTE[slot];
     const icon = t === 5 ? '<i class="pen">&#9998;</i>' : `<i style="background:${color}"></i>`;
@@ -314,28 +322,51 @@ function nozzleOffsets() {
   const m = $('#modal'), sv = P.save_variables?.variables || {};
   const hasPin = Boolean(P.tools_calibrate), hasEddy = Boolean(P.d5x_eddy_xy);
   const measured = t => [
-    sv.dx_sim_xy_pin?.[t] ? 'Kontaktpin ✓' : '',
+    sv.dx_sim_xy_pin?.[t] ? 'Pin ✓' : '',
     sv.dx_sim_xy_eddy?.[t] ? 'Wirbelstrom ✓' : '',
   ].filter(Boolean).join(' · ');
-  m.innerHTML = `<div><h3>Düsenversatz kalibrieren</h3>
-    <p>Düsen auswählen. T4 ist leer, T5 ist der Stift.</p>
-    <div class="row fill">${NOZZLES.map(t => `<label><input type="checkbox" name="offset-tool" value="${t}"${activeTool() === t ? ' checked' : ''}> T${t}${measured(t) ? ` <small>(${measured(t)})</small>` : ''}</label>`).join('')}</div>
-    <label>Messmethode <select id="offset-method"><option value="PIN"${hasPin ? '' : ' disabled'}>Kontaktpin</option><option value="EDDY"${hasEddy ? '' : ' disabled'}>Wirbelstromsensor</option><option value="BOTH"${hasPin && hasEddy ? '' : ' disabled'}>Kontaktpin und Wirbelstromsensor</option><option value="K3">Betttaster und K3-Kamerafahrt</option></select></label>
-    <div class="row" style="justify-content:flex-end"><button data-o="all">Alle auswählen</button><button data-o="cancel">Abbrechen</button><button class="primary" data-o="start">Ausgewählte kalibrieren</button></div></div>`;
+  m.innerHTML = `<div class="offset-dialog" role="dialog" aria-modal="true" aria-labelledby="offset-title">
+    <h3 id="offset-title">Düsenversatz kalibrieren</h3>
+    <div class="offset-toolbar"><strong>Düsen</strong><button data-o="all">Alle auswählen</button></div>
+    <div class="offset-grid">${NOZZLES.map((t, i) => `<label class="offset-tool">
+      <input type="checkbox" name="offset-tool" value="${t}"${activeTool() === t ? ' checked' : ''}>
+      <span class="dot" style="background:${PALETTE[i]}"></span><b>T${t}</b>
+      <small>${activeTool() === t ? 'Im Kopf' : 'Im Dock'}</small>
+      ${measured(t) ? `<small class="offset-measured">${measured(t)}</small>` : ''}
+    </label>`).join('')}</div>
+    <label class="offset-method">Messmethode <select id="offset-method">
+      <option value="PIN"${hasPin ? '' : ' disabled'}>Kontaktpin</option>
+      <option value="EDDY"${hasEddy ? '' : ' disabled'}>Wirbelstromsensor</option>
+      <option value="BOTH"${hasPin && hasEddy ? '' : ' disabled'}>Beide Sensoren</option>
+      <option value="K3">Betttaster und K3-Kamerafahrt</option>
+    </select></label>
+    <div class="row offset-footer"><button data-o="cancel">Abbrechen</button><button class="primary" data-o="start"></button></div>
+  </div>`;
+  const boxes = [...m.querySelectorAll('[name="offset-tool"]')];
+  const start = m.querySelector('[data-o="start"]');
+  const update = () => {
+    const n = boxes.filter(c => c.checked).length;
+    start.disabled = !n;
+    start.textContent = n === 1 ? '1 Düse kalibrieren' : n + ' Düsen kalibrieren';
+  };
   m.hidden = false;
+  update();
+  boxes.forEach(c => c.addEventListener('change', update));
   m.onclick = e => {
     const action = e.target.dataset.o;
-    if (action === 'all') m.querySelectorAll('[name="offset-tool"]').forEach(c => { c.checked = true; });
+    if (action === 'all') { boxes.forEach(c => { c.checked = true; }); update(); }
     if (action === 'cancel' || e.target === m) m.hidden = true;
     if (action !== 'start') return;
     if (['printing', 'paused'].includes(P.print_stats?.state)) return toast('Düsenversatz nur im Leerlauf.', true);
-    const tools = [...m.querySelectorAll('[name="offset-tool"]:checked')].map(e => Number(e.value)).filter(t => NOZZLES.includes(t));
+    const tools = boxes.filter(c => c.checked).map(c => Number(c.value)).filter(t => NOZZLES.includes(t));
     const method = m.querySelector('#offset-method').value;
-    if (!tools.length) return toast('Mindestens eine Düse auswählen.', true);
-    if (!['K3','PIN','EDDY','BOTH'].includes(method)) return;
+    if (!tools.length || !['K3','PIN','EDDY','BOTH'].includes(method)) return;
+    const request = crypto.randomUUID().replaceAll('-', '');
     m.hidden = true;
-    motion('DX_DUESENVERSATZ TOOLS=' + tools.join(',') + ' METHOD=' + method, 'Düsenversatz');
+    motion('DX_DUESENVERSATZ TOOLS=' + tools.join(',') + ' METHOD=' + method + ' REQUEST=' + request,
+      'Düsenversatz', 'DX_OFFSET_DONE ' + request);
   };
+  (boxes.find(c => c.checked) || boxes[0]).focus();
 }
 
 const tempsHtml = () => '<table>' + HEATERS.filter(h => P[h[0]]).map(([obj, name, label, col]) => `<tr><td><span class="dot" style="background:${col}"></span>${label}</td><td><b>${(P[obj].temperature || 0).toFixed(1)}°</b></td><td><button data-temp="${name}" data-now="${P[obj].target || 0}">Ziel ${Math.round(P[obj].target || 0)}°</button></td></tr>`).join('') + `</table><div class="row" style="margin:8px 0"><button data-macro="TURN_OFF_HEATERS" data-label="Abkühlen">${T('Abkühlen')}</button></div>`;
@@ -579,7 +610,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'estop') return run(post('printer/emergency_stop'), 'Notaus ausgelöst');
   if (t.id === 'restart') return run(post('printer/firmware_restart'), 'Neustart läuft, dauert etwa 20 Sekunden');
   if (d.open) return openViewer(d.open);
-  if (d.offsets !== undefined) return nozzleOffsets();
+  if (d.offsets !== undefined) return busy || machineBusy() ? toast('Drucker arbeitet gerade.', true) : nozzleOffsets();
   if (d.macro) return d.macro === 'LICHT' ? light() : motion(d.macro, T(d.label));
   if (d.job) return job(d.job);
   if (d.print !== undefined) return startPrint(d.print);
