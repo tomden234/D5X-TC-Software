@@ -286,39 +286,48 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
     # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
-    poses = {"s": [], "off": None, "position_known": False}
+    poses = {"s": [], "off": None, "last": None, "generation": 0}
 
     def pose_reader():
         while True:
             try:
                 with urllib.request.urlopen(klipper.url + "/instant/posestream", timeout=10) as r:
+                    poses["s"], poses["off"] = [], None
+                    poses["generation"] += 1
                     for raw in r:
                         parts = raw.split()
                         if len(parts) not in (4, 5):
                             continue
                         t, x, y, z = (float(v) for v in parts[:4])
                         sample_tool = int(parts[4]) if len(parts) == 5 else None
-                        # The motor stream publishes unreferenced coordinates at startup.
-                        if not poses["position_known"] or not np.isfinite((t, x, y, z)).all() or z < -1.0:
+                        # The firmware includes only referenced motor samples. They
+                        # can be valid during G28, before homed_axes becomes xyz.
+                        if not np.isfinite((t, x, y, z)).all() or z < -1.0:
                             continue
                         off = time.time() - t
                         poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
                         s = poses["s"]
+                        if s and (t <= s[-1][0] or t - s[-1][0] > 0.6):
+                            s = poses["s"] = []
+                            poses["generation"] += 1
                         s.append((t, x, y, z, sample_tool))
+                        poses["last"] = (time.monotonic(), s[-1])
                         while s and s[0][0] < t - 2.0:
                             s.pop(0)
             except (OSError, ValueError):
-                poses["s"], poses["off"] = [], None
-                time.sleep(2)
+                pass
+            poses["s"], poses["off"] = [], None
+            time.sleep(0.25)
 
     threading.Thread(target=pose_reader, daemon=True).start()
 
     @app.get("/phantom/pose")
     def pose():
         s, off = list(poses["s"]), poses["off"]
-        if not poses["position_known"] or not s or off is None:
-            return {"now": None, "s": []}
-        return {"now": time.time() - off, "s": s[-40:]}
+        generation = poses["generation"]
+        if not s or off is None:
+            return {"now": None, "s": [], "generation": generation}
+        return {"now": time.time() - off, "s": s[-40:], "generation": generation}
 
     # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
     rep: dict = {}
@@ -453,7 +462,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         # moves ahead of the executed position seen by Klipper's motion report.
         live_position = mr.get("live_position")
         tcp = live_position[:3] if live_position is not None else None
-        tool = -1 if not dk.get("tool_known", True) or int(sv.get("dx_tool_docked", 0)) == 1 else int(dk.get("tool", -1))
+        tool_known = "tool" in dk and bool(dk.get("tool_known", True))
+        tool = -1 if not tool_known or int(sv.get("dx_tool_docked", 0)) == 1 else int(dk["tool"])
         key, seg, colours = None, -1, None
         if name and name in klipper.jobs and state in ("printing", "paused", "complete", "cancelled"):
             _, offsets, colours = klipper.jobs[name]
@@ -479,11 +489,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         info = ps.get("info") or {}
         ready = (st.get("webhooks") or {}).get("state")
         homed = (st.get("toolhead") or {}).get("homed_axes") or ""
-        position_known = ready == "ready" and all(axis in homed for axis in "xyz")
-        poses["position_known"] = position_known
-        if not position_known:
-            poses["s"], poses["off"] = [], None
-            tcp = None
+        referenced = ready == "ready" and all(axis in homed for axis in "xyz")
+        last_motor = poses["last"]
+        fresh_motor = last_motor is not None and time.monotonic() - last_motor[0] < 0.6
+        if not referenced:
+            tcp = list(last_motor[1][1:4]) if ready == "ready" and fresh_motor else None
+        held_tcp = list(last_motor[1][1:4]) if last_motor is not None else None
+        if not tool_known and last_motor is not None and last_motor[1][4] is not None:
+            tool = last_motor[1][4]
         # what the printer is doing right now, in words (the twin shows it instead of a bare "printing")
         ex, bd = st.get("extruder") or {}, st.get("heater_bed") or {}
         ex_cold = ex.get("target", 0) > 0 and ex.get("temperature", 0) < ex["target"] - 2.5
@@ -543,11 +556,13 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 pass
         else:
             phase, activity = "", ""
-        if ready == "ready" and not position_known:
-            phase, activity = "Unreferenziert", "Kopfposition unbekannt. Die 3D-Ansicht zeigt die CAD-Referenzpose."
+        if ready == "ready" and not referenced:
+            phase = "Referenzfahrt" if moving else "Unreferenziert"
+            activity = "G28 referenziert den Kopf" if moving else "Referenzfahrt erforderlich (G28)"
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
-                "key": key, "seg": seg, "colors": colours, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "speed": mr.get("live_velocity", 0.0),
+                "key": key, "seg": seg, "colors": colours, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
+                "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
