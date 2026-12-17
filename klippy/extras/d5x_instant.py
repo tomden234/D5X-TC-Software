@@ -32,7 +32,9 @@ class D5XInstant:
         if config.getboolean("sim_probe", False):
             self.printer.register_event_handler("homing:homing_move_begin", self._probe_begin)
             self.printer.register_event_handler("homing:homing_move_end", self._probe_end)
+            self._crash_check_from = 0.0
             self.printer.register_event_handler("klippy:ready", self._crash_guard_start)
+            self.printer.register_event_handler("homing:home_rails_end", self._crash_guard_after_homing)
         webhooks = self.printer.lookup_object("webhooks")
         webhooks.register_endpoint("d5x/pin", self._handle_pin)
         webhooks.register_endpoint("d5x/pose", self._handle_pose)
@@ -187,6 +189,11 @@ class D5XInstant:
         if getattr(self, "_crash_timer", None) is None:
             self._crash_timer = self.reactor.register_timer(self._crash_tick, self.reactor.NOW + 2.0)
 
+    def _crash_guard_after_homing(self, *args):
+        # The homing move can start at an artificial coordinate. Its history
+        # must not be evaluated again once the axes have a physical reference.
+        self._crash_check_from = self.printer.lookup_object("toolhead").print_time
+
     def _crash_tick(self, eventtime):
         if self._probe_timer is not None or not self._trusted:       # probing moves touch the bed on purpose
             return eventtime + 0.1
@@ -195,11 +202,14 @@ class D5XInstant:
             return eventtime + 0.25
         try:
             toolhead = self.printer.lookup_object("toolhead")
+            kin = toolhead.get_kinematics()
+            if kin.homing or kin.get_status(eventtime)["homed_axes"] != "xyz":
+                return eventtime + 0.05
             mcu = self.printer.lookup_object("mcu")
             print_time = mcu.estimated_print_time(eventtime)
             ffi_main, ffi_lib = chelper.get_ffi()
             data = ffi_main.new("struct pull_move[1]")
-            if ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, 0.0, print_time):
+            if ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, self._crash_check_from, print_time):
                 m = data[0]
                 t = max(0.0, min(m.move_t, print_time - m.print_time))
                 d = (m.start_v + 0.5 * m.accel * t) * t
