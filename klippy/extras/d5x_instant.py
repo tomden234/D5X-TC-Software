@@ -157,9 +157,14 @@ class D5XInstant:
     # ------------------------------------------------------------------ simulated bed probe
     # Simulation only (sim_probe: True): while a probing move runs, compare the nozzle height
     # with a slightly uneven simulated bed and tell the virtual board (file /dev/shm/d5x_probe).
-    def _probe_begin(self, *args):
-        if self._probe_timer is None:
-            self._probe_timer = self.reactor.register_timer(self._probe_tick, self.reactor.NOW)
+    def _probe_begin(self, hmove):
+        if self._probe_timer is not None or not any(name == "probe" for _, name in hmove.endstops):
+            return
+        self._probe_state = None
+        self._probe_write(0)
+        # Previous moves (including wiping and homing) cannot trigger a new touch.
+        self._probe_after = hmove.toolhead.get_last_move_time()
+        self._probe_timer = self.reactor.register_timer(self._probe_tick, self.reactor.NOW)
 
     def _probe_end(self, *args):
         if self._probe_timer is not None:
@@ -229,7 +234,7 @@ class D5XInstant:
         print_time = mcu.estimated_print_time(eventtime)
         ffi_main, ffi_lib = chelper.get_ffi()
         data = ffi_main.new("struct pull_move[1]")
-        count = ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, 0.0, print_time)
+        count = ffi_lib.trapq_extract_old(toolhead.get_trapq(), data, 1, self._probe_after, print_time)
         if count:
             m = data[0]
             t = max(0.0, min(m.move_t, print_time - m.print_time))
