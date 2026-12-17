@@ -131,17 +131,17 @@ def test_werkzeuge_und_temperatur(page, phantom):
     page.wait_for_selector(".wz >> nth=9")
     assert page.locator(".wz").count() == 10 and page.locator(".wz.an").count() == 1
     shot(page, "04_werkzeuge.png")
-    page.click(".wz >> nth=5")
+    page.click(".wz[data-t='6']")
     page.fill("dialog input", "190")
     page.click("dialog button[value=ja]")
     import json
     deadline = time.time() + 10
     while time.time() < deadline:
-        st = json.loads(http(phantom + "/printer/objects/query?extruder5=target"))
-        if st["result"]["status"]["extruder5"]["target"] == 190:
+        st = json.loads(http(phantom + "/printer/objects/query?extruder6=target"))
+        if st["result"]["status"]["extruder6"]["target"] == 190:
             break
         time.sleep(0.3)
-    assert st["result"]["status"]["extruder5"]["target"] == 190
+    assert st["result"]["status"]["extruder6"]["target"] == 190
 
 
 def test_licht_hell_dunkel_und_testmeldung(page):
@@ -159,7 +159,12 @@ def test_licht_hell_dunkel_und_testmeldung(page):
 
 
 def test_stopp_mit_rueckfrage_und_verlauf(page):
+    # Start a fresh print once any earlier job has finished.
     page.click("nav.unten button[data-id=uebersicht]")
+    page.wait_for_selector("#zst.standby, #zst.complete, #zst.cancelled", timeout=120000)
+    page.click("nav.unten button[data-id=dateien]")
+    page.click("li:has-text('demo_app.gcode') button.k-pe")
+    page.click("dialog button[value=ja]")
     page.wait_for_selector("#zst.printing", timeout=30000)
     page.click("#stopp")
     page.click("dialog button[value=nein]")

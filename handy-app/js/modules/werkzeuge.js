@@ -27,7 +27,7 @@ export default {
         <small>${esc(temp)}</small>
         <small>${stift || kein ? '' : esc(k.material || '')}${!stift && !kein && k.nozzle ? ' · ' + t('werkzeuge.duese', {d: k.nozzle}) : ''}</small>
         <small>${an ? '● ' + t('werkzeuge.aktiv') : ''}${leer[i] ? '⚠ ' + t('werkzeuge.leer') : ''}</small></button>`);
-      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis')) : kein ? toast(t('werkzeuge.kein_hinweis')) : setTemp({id: n, name: `T${i}`, soll});
+      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis', {n: i})) : kein ? toast(t('werkzeuge.kein_hinweis', {n: i})) : setTemp({id: n, name: `T${i}`, soll});
       return b;
     }));
   },

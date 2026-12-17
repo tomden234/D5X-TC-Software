@@ -42,33 +42,33 @@ def test_zehn_werkzeuge_stift_und_leer(page):
     assert "kein Werkzeug" in t4 and "°C" not in t4                              # T4 = leeres Dock
     assert "°C" in page.locator(".wz[data-t='0']").inner_text()                  # T0 = Düse
     page.click(".wz[data-t='4']")
-    page.wait_for_selector(".toast:has-text('kein Werkzeug')", timeout=3000)
+    page.wait_for_selector(".toast:has-text('T4: kein Werkzeug')", timeout=3000)
     page.click(".wz[data-t='5']")
-    page.wait_for_selector(".toast:has-text('Stift')", timeout=3000)
+    page.wait_for_selector(".toast:has-text('T5 ist der Stift')", timeout=3000)
     assert page.locator("dialog").count() == 0                     # kein Temperatur-Dialog für den Stift
     shot(page, "08_werkzeuge_10.png")
 
 
 def test_temperatur_grenzen_und_rueckfrage_ueber_260(page, phantom):
     gehe(page, "werkzeuge")
-    page.wait_for_selector(".wz[data-t='5']")
-    page.click(".wz[data-t='5']"); page.fill("dialog input", "999"); page.click("dialog button[value=ja]")
+    page.wait_for_selector(".wz[data-t='6']")
+    page.click(".wz[data-t='6']"); page.fill("dialog input", "999"); page.click("dialog button[value=ja]")
     page.wait_for_selector(".toast:has-text('höchstens 300')", timeout=3000)
-    page.click(".wz[data-t='5']"); page.fill("dialog input", "-5"); page.click("dialog button[value=ja]")
+    page.click(".wz[data-t='6']"); page.fill("dialog input", "-5"); page.click("dialog button[value=ja]")
     page.wait_for_selector(".toast:has-text('Ungültiger Wert')", timeout=3000)
-    page.click(".wz[data-t='5']"); page.fill("dialog input", "270"); page.click("dialog button[value=ja]")
+    page.click(".wz[data-t='6']"); page.fill("dialog input", "270"); page.click("dialog button[value=ja]")
     page.wait_for_selector("dialog:has-text('260')", timeout=3000)   # zweite Rückfrage
     page.click("dialog button[value=nein]")
     page.wait_for_timeout(800)
-    assert target(phantom, "extruder5") not in (270, 999)
-    page.click(".wz[data-t='5']"); page.fill("dialog input", "270"); page.click("dialog button[value=ja]")
+    assert target(phantom, "extruder6") not in (270, 999)
+    page.click(".wz[data-t='6']"); page.fill("dialog input", "270"); page.click("dialog button[value=ja]")
     page.wait_for_selector("dialog:has-text('260')", timeout=3000)
     page.click("dialog button[value=ja]")
     deadline = time.time() + 10
-    while time.time() < deadline and target(phantom, "extruder5") != 270:
+    while time.time() < deadline and target(phantom, "extruder6") != 270:
         time.sleep(0.3)
-    assert target(phantom, "extruder5") == 270
-    page.click(".wz[data-t='5']"); page.fill("dialog input", "0"); page.click("dialog button[value=ja]")
+    assert target(phantom, "extruder6") == 270
+    page.click(".wz[data-t='6']"); page.fill("dialog input", "0"); page.click("dialog button[value=ja]")
 
 
 # ------------------------------------------------------------------ Licht-Kanäle
