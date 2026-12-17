@@ -43,6 +43,8 @@ def test_mode_and_address_guard(tmp_path, monkeypatch):
 def test_no_module_talks_to_moonraker():
     for f in Path(config.__file__).parent.glob("*.py"):
         t = f.read_text(encoding="utf-8")
+        if f.name != "klipper_view.py":
+            assert "klipper_view" not in t, f
         assert "d5x_twin.live" not in t and "import requests" not in t and "urllib.request" not in t and "httpx" not in t, f
 
 
