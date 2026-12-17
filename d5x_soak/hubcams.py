@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Camera calibration of the three cameras K1-K3 for the hub: /d5x/cameras, on top of d5x_camera (AP14).
+"""Camera calibration of the four cameras K1-K4 for the hub: /d5x/cameras, on top of d5x_camera (AP14).
 
 SIMULATION: the 3D scene behind the live pictures has no calibration boards. The boards pictures are therefore
 computed by AP14's ray caster (d5x_camera.render) for a "true" camera that sits a little beside the CAD pose; the
@@ -70,7 +70,10 @@ def true_camera(c: dict) -> dict:
     shift, tilt, roll = OFFSET[c["id"]]
     R = cad.rotation(n["nominal"]["look"], n["nominal"]["down_deg"] + tilt, roll)
     C = n["C"] + np.array(shift)
-    return {"K": cad.K_from_fov(SIZE, c["hfov"] * 1.012), "dist": DIST, "R": R, "t": -R @ C, "C": C, "size": SIZE}
+    # The overhead camera sees the bed from over a metre away. Its small projected
+    # targets need finer sampling in the simulated images for a stable pose fit.
+    size = (2560, 1440) if c["id"] == "K1" else SIZE
+    return {"K": cad.K_from_fov(size, c["hfov"] * 1.012), "dist": DIST, "R": R, "t": -R @ C, "C": C, "size": size}
 
 
 class CameraCalibration:
@@ -245,9 +248,9 @@ class CameraCalibration:
                    f"(gegen die simulierte wahre Lage {pos_err:.1f} mm / {ang_err:.2f}°)")
         result = store.tolist({
             "simulated": True, "error_px": round(err, 3), "summary": summary, "image": f"/d5x/cameras/{cid}/image",
-            "intrinsics": {"rms_px": round(lens["rms_px"], 3), "pictures": lens["used"], "size": list(SIZE),
+            "intrinsics": {"rms_px": round(lens["rms_px"], 3), "pictures": lens["used"], "size": list(lens["size"]),
                            "fx": round(float(lens["K"][0][0]), 1), "fy": round(float(lens["K"][1][1]), 1),
-                           "hfov_deg": round(math.degrees(2 * math.atan(SIZE[0] / 2 / float(lens["K"][0][0]))), 2)},
+                           "hfov_deg": round(math.degrees(2 * math.atan(lens["size"][0] / 2 / float(lens["K"][0][0]))), 2)},
             "extrinsics": {"position_mm": np.round(pose["C"], 1), "reprojection_px": round(err, 3), "delta_mm": np.round(pose["delta_mm"], 1),
                            "delta_deg": round(pose["delta_deg"], 2), "angles": {k: round(v, 2) for k, v in pose["angles"].items()},
                            "boards": pose["seen"]},
