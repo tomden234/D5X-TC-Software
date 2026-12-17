@@ -13,6 +13,7 @@ import os
 import chelper
 
 PROBE_FILE = "/dev/shm/d5x_probe"
+XY_PROBE_FILE = "/dev/shm/d5x_xy_probe"
 
 
 class D5XInstant:
@@ -23,6 +24,7 @@ class D5XInstant:
         self._trusted = False          # tower positions known (homed, or last known position restored)
         self._probe_timer = None
         self._probe_state = None
+        self._probe_file = PROBE_FILE
         self._last = None              # last pose sample (towers, monotonic time) for the idle save
         self._saved = None
         cfg_dir = os.path.dirname(self.printer.get_start_args().get("config_file", "") or ".")
@@ -160,6 +162,8 @@ class D5XInstant:
     def _probe_begin(self, hmove):
         if self._probe_timer is not None or not any(name == "probe" for _, name in hmove.endstops):
             return
+        endstop = next(endstop for endstop, name in hmove.endstops if name == "probe")
+        self._probe_file = XY_PROBE_FILE if getattr(endstop, "axis", None) in ("x", "y", "z") else PROBE_FILE
         self._probe_state = None
         self._probe_write(0)
         # Previous moves (including wiping and homing) cannot trigger a new touch.
@@ -175,7 +179,7 @@ class D5XInstant:
     def _probe_write(self, v):
         if v != self._probe_state:
             self._probe_state = v
-            with open(PROBE_FILE, "w") as f:
+            with open(self._probe_file, "w") as f:
                 f.write("1" if v else "0")
 
     @staticmethod
@@ -240,7 +244,11 @@ class D5XInstant:
             t = max(0.0, min(m.move_t, print_time - m.print_time))
             d = (m.start_v + 0.5 * m.accel * t) * t
             x, y, z = m.start_x + m.x_r * d, m.start_y + m.y_r * d, m.start_z + m.z_r * d
-            self._probe_write(1 if z <= self.bed_surface(x, y) else 0)
+            if self._probe_file == XY_PROBE_FILE:
+                contact = z <= 33.0 and math.hypot(x + 97.5, y + 226.1) <= 2.0
+            else:
+                contact = z <= self.bed_surface(x, y)
+            self._probe_write(int(contact))
         return eventtime + 0.002
 
 

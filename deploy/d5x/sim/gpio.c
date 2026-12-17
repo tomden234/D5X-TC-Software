@@ -9,6 +9,7 @@
 //   heater <heater_gpio> <analog_channel> <gain_K> <tau_s>
 //   probe  <probe_gpio>   (bed probe: Klipper's d5x_instant writes 1 into /dev/shm/d5x_probe while the
 //                          nozzle touches the simulated bed)
+//   xyprobe <gpio>       (separate XY contact pin from /dev/shm/d5x_xy_probe)
 
 #include <stdio.h> // fopen
 #include <stdlib.h> // getenv
@@ -69,7 +70,9 @@ load_rig(void)
             gpio_lines[a].step_axis = axis_count + 1;
             gpio_lines[c].stop_axis = axis_count + 1;
             axis_count++;
-        } else if (sscanf(line, "probe %d", &a) == 1) {
+        } else if (sscanf(line, "xyprobe %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
+            gpio_lines[a].is_probe = 2;
+        } else if (sscanf(line, "probe %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
             gpio_lines[a].is_probe = 1;
         } else if (sscanf(line, "heater %d %d %lf %lf", &a, &b, &gain, &tau)
                    == 4 && heater_count < 8) {
@@ -211,28 +214,30 @@ gpio_in_reset(struct gpio_in g, int8_t pull_up)
 }
 
 static uint8_t
-probe_state(void)
+probe_state(int channel)
 {
-    static uint8_t v;
-    static double checked;
+    static uint8_t state[2];
+    static double checked[2];
+    int i = channel - 1;
     double t = now_s();
-    if (t - checked < .0005)
-        return v;
-    checked = t;
-    FILE *f = fopen("/dev/shm/d5x_probe", "r");
-    v = 0;
+    if (t - checked[i] < .0005)
+        return state[i];
+    checked[i] = t;
+    const char *path = i == 0 ? "/dev/shm/d5x_probe" : "/dev/shm/d5x_xy_probe";
+    FILE *f = fopen(path, "r");
+    state[i] = 0;
     if (f) {
-        v = fgetc(f) == '1';
+        state[i] = fgetc(f) == '1';
         fclose(f);
     }
-    return v;
+    return state[i];
 }
 
 uint8_t
 gpio_in_read(struct gpio_in g)
 {
     if (g.line->is_probe)
-        return probe_state();
+        return probe_state(g.line->is_probe);
     if (!g.line->stop_axis)
         return 0;
     struct sim_axis *a = &axes[g.line->stop_axis - 1];

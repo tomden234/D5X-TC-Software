@@ -64,7 +64,7 @@ darkQuery.addEventListener('change', applyLook);
 const matList = v => { if (Array.isArray(v)) return v.map(String); let t = String(v || '').trim(); if (t.startsWith('[')) { try { return JSON.parse(t).map(String); } catch (e) { t = t.replace(/[\[\]"']/g, ''); } } return t ? t.split(/[;,]/).map(x => x.trim()) : []; };
 const matText = v => { const l = matList(v); return l.length ? [...new Set(l.filter(Boolean))].join(' / ') : '–'; };
 const OBJECTS = ['webhooks', 'print_stats', 'idle_timeout', 'virtual_sdcard', 'display_status', 'motion_report', 'toolhead', 'extruder', 'heater_bed', 'heater_generic chamber',
-  'd5x_kinematics', 'save_variables', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
+  'd5x_kinematics', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
 let P = {}, meta = {}, metaName = '', lastState = null;
 const printing = () => ['printing', 'paused'].includes(P.print_stats?.state);
 const activeTool = () => Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);
@@ -234,8 +234,9 @@ async function motion(script, label) {
   catch (e) { toast(label + ': ' + e.message, true); }
   finally { setBusy(null); }
 }
-const MACROS = [['Kalibrieren', 'DX_CALIBRATE'], ['Selbsttest', 'DX_SELFTEST'], ['Filament rein', 'DX_FILAMENT_IN'], ['Filament raus', 'DX_FILAMENT_OUT'], ['Licht', 'LICHT'], ['Kopf parken', '_PARK_HEAD'], ['Düse reinigen', '_PRIME_STATION FORCE=1'], ['Bett-Mesh messen', 'DX_CAL_MESH']];
-const macroButtons = () => MACROS.map(([n, g]) => `<button data-macro="${g}" data-label="${n}">${T(n)}</button>`).join('') + '<button data-macro="G28" data-label="Nullpunkt">⌂ G28</button>';
+const NOZZLES = [0,1,2,3,6,7,8,9];
+const MACROS = [['Kalibrieren', 'DX_CALIBRATE'], ['Selbsttest', 'DX_SELFTEST'], ['Filament rein', 'DX_FILAMENT_IN'], ['Filament raus', 'DX_FILAMENT_OUT'], ['Licht', 'LICHT'], ['Kopf parken', 'DX_KOPF_HALT'], ['Düse reinigen', 'DX_DUESE_REINIGEN'], ['Bett-Mesh messen', 'DX_CAL_MESH']];
+const macroButtons = () => MACROS.map(([n, g]) => `<button data-macro="${g}" data-label="${n}">${T(n)}</button>`).join('') + '<button data-offsets>Düsenversatz kalibrieren</button><button data-macro="G28" data-label="Nullpunkt">⌂ G28</button>';
 async function job(what) {
   if (what === 'cancel' && S.askStop && !await ask('Druck abbrechen?', 'Der laufende Druck wird beendet.', 'Stopp')) return;
   if (what !== 'cancel') return run(post('printer/print/' + what), what === 'pause' ? 'Pause angefordert' : '');
@@ -296,12 +297,47 @@ function jobHtml() {
   <div class="row fill">${printing() ? `<button class="primary" data-job="${ps.state === 'paused' ? 'resume' : 'pause'}">${T(ps.state === 'paused' ? 'Weiter' : 'Pause')}</button><button class="danger" data-job="cancel">${T('Stopp')}</button>` : `<button class="primary" data-print="${esc(ps.filename)}">${T('Nochmal drucken')}</button>`}</div>`;
 }
 function toolsHtml() {
-  const act = activeTool(), e = P.extruder || {}, types = matList(meta.filament_type), cols = meta.filament_colors?.length ? meta.filament_colors : meta.extruder_colors || [];
-  return '<div class="tools">' + PALETTE.map((c, i) => `<button class="tool${i === act ? ' on' : ''}" data-tool="${i}"><i style="background:${/^#[0-9a-f]{6}$/i.test(cols[i]) ? cols[i] : c}"></i><b>T${i}</b><small>${esc(types[i] || '')}</small><small>${i === act ? Math.round(e.temperature || 0) + '° · ' + T('im Kopf') : T('im Dock')}</small></button>`).join('')
-    + '<div class="tool fixed" title="T8: bleibt leer, Wechselplatz"><i class="empty"></i><b>T8</b><small>leer</small><small>zum Tauschen</small></div>'
-    + `<div class="tool fixed${act === 9 ? ' on' : ''}" title="T9: Plotter-Stift"><i class="pen">&#9998;</i><b>T9</b><small>Stift</small><small>${act === 9 ? T('im Kopf') : T('im Dock')}</small></div>`
-    + '</div>';
+  const act = activeTool(), e = P.extruder || {};
+  const types = matList(meta.filament_type), cols = meta.filament_colors?.length ? meta.filament_colors : meta.extruder_colors || [];
+  return '<div class="tools">' + Array.from({length: 10}, (_, t) => {
+    if (t === 4) return '<div class="tool fixed" title="T4: leerer Wechselplatz"><i class="empty"></i><b>T4</b><small>leer</small><small>zum Tauschen</small></div>';
+    const slot = NOZZLES.indexOf(t);
+    const color = /^#[0-9a-f]{6}$/i.test(cols[slot]) ? cols[slot] : PALETTE[slot];
+    const icon = t === 5 ? '<i class="pen">&#9998;</i>' : `<i style="background:${color}"></i>`;
+    const detail = t === 5 ? 'Stift' : esc(types[slot] || '');
+    const state = t === act ? (t === 5 ? '' : Math.round(e.temperature || 0) + '° · ') + T('im Kopf') : T('im Dock');
+    return `<button class="tool${act === t ? ' on' : ''}" data-tool="${t}">${icon}<b>T${t}</b><small>${detail}</small><small>${state}</small></button>`;
+  }).join('') + '</div>';
 }
+
+function nozzleOffsets() {
+  const m = $('#modal'), sv = P.save_variables?.variables || {};
+  const hasPin = Boolean(P.tools_calibrate), hasEddy = Boolean(P.d5x_eddy_xy);
+  const measured = t => [
+    sv.dx_sim_xy_pin?.[t] ? 'Kontaktpin ✓' : '',
+    sv.dx_sim_xy_eddy?.[t] ? 'Wirbelstrom ✓' : '',
+  ].filter(Boolean).join(' · ');
+  m.innerHTML = `<div><h3>Düsenversatz kalibrieren</h3>
+    <p>Düsen auswählen. T4 ist leer, T5 ist der Stift.</p>
+    <div class="row fill">${NOZZLES.map(t => `<label><input type="checkbox" name="offset-tool" value="${t}"${activeTool() === t ? ' checked' : ''}> T${t}${measured(t) ? ` <small>(${measured(t)})</small>` : ''}</label>`).join('')}</div>
+    <label>Messmethode <select id="offset-method"><option value="PIN"${hasPin ? '' : ' disabled'}>Kontaktpin</option><option value="EDDY"${hasEddy ? '' : ' disabled'}>Wirbelstromsensor</option><option value="BOTH"${hasPin && hasEddy ? '' : ' disabled'}>Kontaktpin und Wirbelstromsensor</option><option value="K3">Betttaster und K3-Kamerafahrt</option></select></label>
+    <div class="row" style="justify-content:flex-end"><button data-o="all">Alle auswählen</button><button data-o="cancel">Abbrechen</button><button class="primary" data-o="start">Ausgewählte kalibrieren</button></div></div>`;
+  m.hidden = false;
+  m.onclick = e => {
+    const action = e.target.dataset.o;
+    if (action === 'all') m.querySelectorAll('[name="offset-tool"]').forEach(c => { c.checked = true; });
+    if (action === 'cancel' || e.target === m) m.hidden = true;
+    if (action !== 'start') return;
+    if (['printing', 'paused'].includes(P.print_stats?.state)) return toast('Düsenversatz nur im Leerlauf.', true);
+    const tools = [...m.querySelectorAll('[name="offset-tool"]:checked')].map(e => Number(e.value)).filter(t => NOZZLES.includes(t));
+    const method = m.querySelector('#offset-method').value;
+    if (!tools.length) return toast('Mindestens eine Düse auswählen.', true);
+    if (!['K3','PIN','EDDY','BOTH'].includes(method)) return;
+    m.hidden = true;
+    motion('DX_DUESENVERSATZ TOOLS=' + tools.join(',') + ' METHOD=' + method, 'Düsenversatz');
+  };
+}
+
 const tempsHtml = () => '<table>' + HEATERS.filter(h => P[h[0]]).map(([obj, name, label, col]) => `<tr><td><span class="dot" style="background:${col}"></span>${label}</td><td><b>${(P[obj].temperature || 0).toFixed(1)}°</b></td><td><button data-temp="${name}" data-now="${P[obj].target || 0}">Ziel ${Math.round(P[obj].target || 0)}°</button></td></tr>`).join('') + `</table><div class="row" style="margin:8px 0"><button data-macro="TURN_OFF_HEATERS" data-label="Abkühlen">${T('Abkühlen')}</button></div>`;
 let step = 10;
 const moveHtml = () => { const p = P.motion_report?.live_position || [0, 0, 0]; return `<p class="muted">X ${p[0].toFixed(1)} · Y ${p[1].toFixed(1)} · Z ${p[2].toFixed(1)}</p>
@@ -543,6 +579,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'estop') return run(post('printer/emergency_stop'), 'Notaus ausgelöst');
   if (t.id === 'restart') return run(post('printer/firmware_restart'), 'Neustart läuft, dauert etwa 20 Sekunden');
   if (d.open) return openViewer(d.open);
+  if (d.offsets !== undefined) return nozzleOffsets();
   if (d.macro) return d.macro === 'LICHT' ? light() : motion(d.macro, T(d.label));
   if (d.job) return job(d.job);
   if (d.print !== undefined) return startPrint(d.print);

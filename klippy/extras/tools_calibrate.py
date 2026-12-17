@@ -283,6 +283,8 @@ class PrinterProbeMultiAxis:
         self.gcode_move = self.printer.load_object(config, "gcode_move")
 
         # Multi-sample support (for improved accuracy)
+        self.station_xy_travel = config.getboolean("station_xy_travel", False)
+        self.z_probe_distance = config.getfloat("z_probe_distance", 999999.0, above=0.0)
         self.sample_count = config.getint("samples", 1, minval=1)
         self.sample_retract_dist = config.getfloat(
             "sample_retract_dist", 2.0, above=0.0
@@ -345,6 +347,13 @@ class PrinterProbeMultiAxis:
             raise self.gcode.error(
                 "Tools calibrate only works with cartesian kinematics"
             )
+        if axis in (Axis.X, Axis.Y) and self.station_xy_travel:
+            # D5X station is outside the printable cylinder. The kinematics
+            # still validates the complete move, including joint and collision limits.
+            pos[axis] += sense * max_distance
+            return pos
+        if axis == Axis.Z:
+            max_distance = min(max_distance, self.z_probe_distance)
         if sense > 0:
             pos[axis] = min(
                 pos[axis] + max_distance, kin_status["axis_maximum"][axis]
