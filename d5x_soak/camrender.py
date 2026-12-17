@@ -115,6 +115,9 @@ class Renderer:
                 "--use-angle=d3d11", "--ignore-gpu-blocklist", "--mute-audio", "--disable-extensions", "--disable-background-networking",
                 "--disable-component-update", "--disable-sync", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                 "--remote-debugging-port=0", "--window-size=800,600", self.url.rstrip("/") + "/?renderer=kameras"]
+        if sys.platform == "win32" and Path(self.exe).name.casefold() == "msedge.exe":
+            # Keep Edge from replacing the process tracked by the Windows job object.
+            args.insert(1, "--edge-skip-compat-layer-relaunch")
         self.started = time.time()
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.release = _kill_with_parent(self.proc)
