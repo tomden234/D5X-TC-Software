@@ -944,6 +944,27 @@ class MCURestartHelper:
         serialport, baud = self._conn_helper.get_serialport()
         serialhdl.cheetah_reset(serialport, self._reactor)
 
+    def _restart_virtual_pty(self, serialport):
+        # Linux config_reset re-executes the virtual MCU and replaces its PTY
+        # symlink. Wait for that handoff before closing the original serial queue.
+        try:
+            previous_link = os.lstat(serialport).st_mtime_ns
+        except OSError:
+            previous_link = None
+        for _ in range(2):
+            self._conn_helper.force_local_shutdown()
+            self._reactor.pause(self._reactor.monotonic() + 0.1)
+            self._config_reset_cmd.send()
+            deadline = self._reactor.monotonic() + 1.5
+            while self._reactor.monotonic() < deadline:
+                self._reactor.pause(self._reactor.monotonic() + 0.05)
+                try:
+                    if os.lstat(serialport).st_mtime_ns != previous_link:
+                        return
+                except OSError:
+                    pass
+        logging.warning("DTC virtual MCU %s did not reopen its PTY after reset", self._name)
+
     def _restart_via_command(self):
         if (
             self._reset_cmd is None and self._config_reset_cmd is None
@@ -955,9 +976,13 @@ class MCURestartHelper:
         if self._reset_cmd is None:
             # Attempt reset via config_reset command
             logging.info("Attempting MCU '%s' config_reset command", self._name)
-            self._conn_helper.force_local_shutdown()
-            self._reactor.pause(self._reactor.monotonic() + 0.015)
-            self._config_reset_cmd.send()
+            serialport, _ = self._conn_helper.get_serialport()
+            if serialport.startswith("/tmp/klipper_sim_"):
+                self._restart_virtual_pty(serialport)
+            else:
+                self._conn_helper.force_local_shutdown()
+                self._reactor.pause(self._reactor.monotonic() + 0.015)
+                self._config_reset_cmd.send()
         else:
             # Attempt reset via reset command
             logging.info("Attempting MCU '%s' reset command", self._name)
