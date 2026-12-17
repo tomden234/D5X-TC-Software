@@ -294,16 +294,17 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 with urllib.request.urlopen(klipper.url + "/instant/posestream", timeout=10) as r:
                     for raw in r:
                         parts = raw.split()
-                        if len(parts) != 4:
+                        if len(parts) not in (4, 5):
                             continue
-                        t, x, y, z = (float(v) for v in parts)
+                        t, x, y, z = (float(v) for v in parts[:4])
+                        sample_tool = int(parts[4]) if len(parts) == 5 else None
                         # The motor stream publishes unreferenced coordinates at startup.
                         if not poses["position_known"] or not np.isfinite((t, x, y, z)).all() or z < -1.0:
                             continue
                         off = time.time() - t
                         poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
                         s = poses["s"]
-                        s.append((t, x, y, z))
+                        s.append((t, x, y, z, sample_tool))
                         while s and s[0][0] < t - 2.0:
                             s.pop(0)
             except (OSError, ValueError):
@@ -448,8 +449,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         sv = (st.get("save_variables") or {}).get("variables") or {}
         mr = st.get("motion_report") or {}
         state, name = ps.get("state", "standby"), ps.get("filename") or ""
-        tcp = dk.get("tcp_world") or (mr.get("live_position") or [0, 0, 250])[:3]
-        tool = -1 if int(sv.get("dx_tool_docked", 0)) == 1 else int(dk.get("tool", -1))
+        # tcp_world reports the queued toolhead target, which can be several
+        # moves ahead of the executed position seen by Klipper's motion report.
+        live_position = mr.get("live_position")
+        tcp = live_position[:3] if live_position is not None else None
+        tool = -1 if not dk.get("tool_known", True) or int(sv.get("dx_tool_docked", 0)) == 1 else int(dk.get("tool", -1))
         key, seg, colours = None, -1, None
         if name and name in klipper.jobs and state in ("printing", "paused", "complete", "cancelled"):
             _, offsets, colours = klipper.jobs[name]
