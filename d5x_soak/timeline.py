@@ -328,11 +328,11 @@ class Builder:
 
     def enter_station(self):
         p0 = self.station[0]
-        if abs(self.pos[1] - p0[1]) < 1.0 and self.pos[2] <= 45.0:
+        if math.hypot(self.pos[0] - p0[0], self.pos[1] - p0[1]) < 1.0 and self.pos[2] <= 45.0:
             return
         self.lift_clear()
         z = max(self.z_safe, 80.0)
-        self.move((p0[0], self.approach_y, z))
+        self.move((p0[0], p0[1], z))
         self.move(p0, 120.0)
 
     def leave_station(self, to=None):
@@ -379,7 +379,9 @@ class Builder:
             tag = f"Düsen-XY-Prüfung T{t}" + (f" (automatisch nach {XY_EVERY} Wechseln)" if auto else "")
             self.step(f"{tag}: Anfahrt", "change")
             self.lift_clear()
-            self.move((px, self.approach_y, max(hz, self.pos[2])), V_TOOL)
+            z_travel = max(40.0, self.pos[2])
+            self.move((self.pos[0], self.pos[1], z_travel), V_DOCK_NEAR)
+            self.move((px, py, z_travel), V_TOOL)
             self.move((px, py, hz), V_DOCK_NEAR)
             self.step(f"{tag}: {what} antasten (Z, +X, −X, +Y, −Y)", "change")
             for _t, x, y, z, _ev in duesen_xy.keyframes(cfg, (0.0, 0.0)):
@@ -389,7 +391,8 @@ class Builder:
                     self.dwell(0.15)
             self.step(f"{tag}: Versatz bewerten und speichern", "change")
             self.dwell(0.4)
-            self.move((px, self.approach_y, self.pos[2]), V_DOCK_NEAR)
+            self.move((px, py, z_travel), V_DOCK_NEAR)
+            self.move((px, self.approach_y, z_travel), V_DOCK_NEAR)
 
     def pause_park(self, label: str, seconds: float = 5.0):
         """PAUSE / M600 / M601 in the file: lift, park in front (end_park_y of macros.cfg), wait. The real machine

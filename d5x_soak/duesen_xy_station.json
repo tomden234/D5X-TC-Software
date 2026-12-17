@@ -1,5 +1,5 @@
 {
-  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage CAD v20 (10.12.2026, anbau19): vorn links direkt rechts neben der Reinigung (Mitte r 246, phi -111, gemeinsame Grundplatte), Pin D 3 Oberkante z 33, Spule z 20; alte Lage oben an den Docks kollidiert mit 10 Docks.",
+  "_info": "DTC (5X) Twin-Patch Duesen-XY-Station (Aufgabe 2.2, F5). Koordinaten: Bett-Koordinaten der Duesenspitze in mm (Bettmitte 0/0, Front = -y, z 0 = Druckflaeche). Lage CAD v21 Bau 7 (15.12.2026, anbau19): vorn links direkt rechts neben der Reinigung (Mitte r 246, phi -111, gemeinsame Grundplatte), Pin D 3 Oberkante z 33, Spule z 20; alte Lage oben an den Docks kollidiert mit 10 Docks.",
   "station": {
     "name": "Duesen-XY-Station",
     "base": {"type": "box", "center": [-88.2, -229.7, 7.0], "size": [70.0, 70.0, 32.0], "color": "#2e7d32"},

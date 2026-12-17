@@ -521,13 +521,33 @@
     "wipe_z": 23.0,
     "path": [
       [
-        -144.3,
-        -204.7,
+        -198.5,
+        -148.6,
         40.0
       ],
       [
-        -144.3,
-        -204.7,
+        -198.5,
+        -148.6,
+        23.0
+      ],
+      [
+        -186.0,
+        -161.5,
+        23.0
+      ],
+      [
+        -196.4,
+        -150.8,
+        23.0
+      ],
+      [
+        -186.0,
+        -161.5,
+        23.0
+      ],
+      [
+        -175.6,
+        -172.3,
         23.0
       ],
       [
@@ -541,33 +561,18 @@
         23.0
       ],
       [
-        -186.0,
-        -161.5,
+        -158.9,
+        -189.6,
         23.0
       ],
       [
-        -198.5,
-        -148.6,
-        23.0
-      ],
-      [
-        -175.6,
-        -172.3,
-        23.0
-      ],
-      [
-        -198.5,
-        -148.6,
-        23.0
-      ],
-      [
-        -198.5,
-        -148.6,
+        -158.9,
+        -189.6,
         40.0
       ]
     ],
     "cup_litre": 1.5,
-    "source": "CAD v20 (10.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben"
+    "source": "CAD v21 Bau 7 (15.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben"
   },
   "cameras": [
     {
