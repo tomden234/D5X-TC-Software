@@ -44,7 +44,7 @@ class D5XInstant:
             self.printer.register_event_handler("gcode:command_error", self._probe_end)
             self.printer.register_event_handler("klippy:disconnect", self._probe_end)
             self.printer.register_event_handler("homing:homing_move_begin", self._probe_begin)
-            self.printer.register_event_handler("homing:homing_move_end", self._probe_end)
+            self.printer.register_event_handler("homing:homing_move_end", self._probe_move_end)
             self._crash_check_from = 0.0
             self.printer.register_event_handler("klippy:ready", self._crash_guard_start)
             self.printer.register_event_handler("homing:home_rails_end", self._crash_guard_after_homing)
@@ -267,6 +267,14 @@ class D5XInstant:
         self._probe_after = hmove.toolhead.get_last_move_time()
         self._probe_deadline = self.reactor.monotonic() + 12.0
         self._probe_timer = self.reactor.register_timer(self._probe_tick, self.reactor.NOW)
+
+    def _probe_move_end(self, hmove):
+        if self._probe_timer is not None:
+            # The trapq still contains the commanded probe descent, including
+            # its unexecuted tail beyond the trigger. Resume collision checks
+            # with the first move queued after the probe.
+            self._crash_check_from = hmove.toolhead.get_last_move_time()
+        self._probe_end()
 
     def _probe_end(self, *args):
         if self._probe_timer is not None:

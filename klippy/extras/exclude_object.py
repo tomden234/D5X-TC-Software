@@ -5,6 +5,7 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
+from collections import deque
 import json
 import logging
 
@@ -68,7 +69,6 @@ class ExcludeObject:
             self.max_position_excluded = 0
             self.extruder_adj = 0
             self.initial_extrusion_moves = 5
-            self.last_position = [0.0, 0.0, 0.0, 0.0]
 
             self.get_position()
             self.last_position_extruded[:] = self.last_position
@@ -95,8 +95,12 @@ class ExcludeObject:
     def _reset_state(self):
         self.objects = []
         self.excluded_objects = []
+        self.excluded_at = {}
         self.current_object = None
         self.in_excluded_region = False
+        self.printed_height = {}
+        self.planned_height = {}
+        self.deposition = deque()
 
     def _reset_file(self):
         self._reset_state()
@@ -115,8 +119,7 @@ class ExcludeObject:
     def get_position(self):
         pos = self.next_transform.get_position()
         offset = self._get_extrusion_offsets(len(pos))
-        for i in range(len(pos)):
-            self.last_position[i] = pos[i] + offset[i]
+        self.last_position = [coordinate + delta for coordinate, delta in zip(pos, offset)]
         return list(self.last_position)
 
     def _normal_move(self, newpos, speed):
@@ -131,6 +134,11 @@ class ExcludeObject:
             # to get the state of the extruder
             self.initial_extrusion_moves -= 1
 
+        # Only a positive extrusion with XY motion inside a named object
+        # can advance that object's printed height.
+        depositing = (self.current_object is not None
+                      and newpos[3] > self.last_position[3]
+                      and newpos[:2] != self.last_position[:2])
         self.last_position[:] = newpos
         self.last_position_extruded[:] = self.last_position
         self.max_position_extruded = max(self.max_position_extruded, newpos[3])
@@ -166,6 +174,14 @@ class ExcludeObject:
         for i in range(len(newpos)):
             tx_pos[i] = newpos[i] - offset[i]
         self.next_transform.move(tx_pos, speed)
+        if depositing:
+            name = self.current_object
+            height = round(newpos[2] - self.gcode_move.base_position[2], 4)
+            if height > self.planned_height.get(name, 0.0):
+                self.planned_height[name] = height
+                pending = self.deposition
+                self.toolhead.register_lookahead_callback(
+                    lambda end: pending.append((end, name, height)))
 
     def _ignore_move(self, newpos, speed):
         offset = self._get_extrusion_offsets(len(newpos))
@@ -201,10 +217,17 @@ class ExcludeObject:
         )
 
     def get_status(self, eventtime=None):
+        if eventtime is not None and self.deposition and not self.printer.is_shutdown():
+            _, executed, _ = self.toolhead.check_busy(eventtime)
+            while self.deposition and self.deposition[0][0] <= executed:
+                _, name, height = self.deposition.popleft()
+                self.printed_height[name] = height
         status = {
             "objects": self.objects,
             "excluded_objects": self.excluded_objects,
+            "excluded_at": dict(self.excluded_at),
             "current_object": self.current_object,
+            "printed_height": dict(self.printed_height),
         }
         return status
 
@@ -231,6 +254,7 @@ class ExcludeObject:
         name = gcmd.get("NAME").upper()
         if not any(obj["name"] == name for obj in self.objects):
             self._add_object_definition({"name": name})
+        self._register_transform()
         self.current_object = name
         self.was_excluded_at_start = self._test_in_excluded_region()
 
@@ -264,6 +288,7 @@ class ExcludeObject:
 
             else:
                 self.excluded_objects = []
+                self.excluded_at.clear()
 
         elif name:
             if name.upper() not in self.excluded_objects:
@@ -318,12 +343,16 @@ class ExcludeObject:
         self.gcode.respond_info("Excluding object {}".format(name.upper()))
         if name not in self.excluded_objects:
             self.excluded_objects = sorted(self.excluded_objects + [name])
+            sd = self.printer.lookup_object("virtual_sdcard", None)
+            if sd is not None:
+                self.excluded_at[name] = sd.get_file_position()
 
     def _unexclude_object(self, name):
         self.gcode.respond_info("Unexcluding object {}".format(name.upper()))
         if name in self.excluded_objects:
             excluded_objects = list(self.excluded_objects)
             excluded_objects.remove(name)
+            self.excluded_at.pop(name, None)
             self.excluded_objects = sorted(excluded_objects)
 
     def _list_objects(self, gcmd):
