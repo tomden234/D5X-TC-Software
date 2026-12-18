@@ -230,7 +230,7 @@
       ["Schicht", function () { if (!D.printState() || D.printState() === "standby") return "–"; var l = D.layer(); return (l.cur === null ? "–" : l.cur) + " / " + (l.total === null ? "–" : l.total); }],
       ["Kopf-Z", function () { var p = D.position(); return D.layer().cur > 0 && p ? H.unit(p[2], 1, "mm") : "–"; }],
       ["Laufzeit", function () { return H.dur(D.elapsed()); }],
-      ["Rest", function () { return H.dur(D.remaining()); }],
+      ["Rest", function () { var r = D.remaining(); return r >= 1 ? H.dur(r) : "–"; }],
       ["Fertig um", function () { var f = D.finishAt(); return f ? H.clock(f) + " Uhr" : "–"; }],
       ["Filament verbraucht", function () { var f = H.num(D.val("print_stats", "filament_used")); return f === null || D.printState() === "standby" ? "–" : H.unit(f / 1000, 2, "m"); }],
       ["Spülungen (Zähler)", function () { var s = D.station(); return s.count === null ? "–" : s.count + " Pellets"; }],

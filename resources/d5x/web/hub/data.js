@@ -122,7 +122,7 @@
   };
   D.finishAt = function () {
     var r = D.remaining(), l = live();
-    if (r === null || D.printState() === "paused") return null;
+    if (!(r >= 1) || D.printState() === "paused") return null;
     if (l && H.num(l.time_scale)) r = r / l.time_scale;
     return new Date(Date.now() + r * 1000);
   };
@@ -226,6 +226,8 @@
     if (type === "command") return "cmd";
     if (/^\s*!!/.test(msg) || /\berror\b|\bfehler\b/i.test(msg)) return "err";
     if (/warn|achtung/i.test(msg)) return "wrn";
+    if (/^(?:\/\/\s*)?probe at\s+-?[\d.]+\s*,\s*-?[\d.]+\s+is z=/i.test(msg)
+        || /^\s*(?:B|T\d*):\s*-?[\d.]+\s*\//.test(msg)) return "measurement";
     return "info";
   }
   function localLine(msg, kind) { D.local.push({ time: Date.now() / 1000, message: msg, kind: kind }); if (D.local.length > 200) D.local.shift(); H.refresh(); }

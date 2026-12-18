@@ -108,9 +108,11 @@
     if (!D.connected()) return "Keine Verbindung zum Drucker.";
     var p = D.printState();
     if (!p || p === "standby") return "Der Drucker wartet auf einen Auftrag.";
-    var l = D.layer(), pos = D.position(), t = D.activeTool(), parts = [];
+    var l = D.layer(), t = D.activeTool(), parts = [];
     parts.push("Schicht " + (l.cur === null ? "–" : l.cur) + " / " + (l.total === null ? "–" : l.total));
-    if (l.cur > 0 && pos) parts.push("Kopf-Z " + H.de(pos[2], 1) + " mm");
+    var heights = D.parts ? D.parts().map(function (p) { return p.done; }) : [];
+    var printed = Math.max(0, ...heights);
+    if (printed > 0) parts.push("Gedruckt bis " + H.de(printed, 2) + " mm");
     parts.push("Werkzeug " + (t === null ? "–" : t < 0 ? "keins" : "T" + t));
     if (D.sim() && D.live && D.live.step && D.printing()) parts.push(D.live.step.label);
     return parts.join(" · ");
@@ -125,6 +127,7 @@
     var eta = H.t(v, "div", { "class": "muted mini" }, function () {
       if (!D.printing()) return "";
       var r = D.remaining(), f = D.finishAt();
+      if (!(r >= 1)) return "";
       return "Rest " + H.dur(r) + (f ? " · fertig " + H.clock(f) : "") + (D.sim() && D.live ? " (Wiedergabe " + H.de(D.live.time_scale, 0) + "×)" : "");
     });
     var buttons = H.block(v, { "class": "row wrap", style: "margin-top:12px" }, function () { return [D.printing(), D.printState() === "paused", !!D.chamberFan(), D.lights().length]; }, function (b) {

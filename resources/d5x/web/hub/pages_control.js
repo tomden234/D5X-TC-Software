@@ -3,7 +3,7 @@
   "use strict";
   var H = window.H, D = H.D, W = H.W, el = H.el, P = H.pages;
   var ui = H.ui;
-  ui.step = 10; ui.logFilter = "alle"; ui.histFilter = "alle"; ui.cmds = []; ui.cmdText = "";
+  ui.step = 10; ui.logFilter = "overview"; ui.histFilter = "alle"; ui.cmds = []; ui.cmdText = "";
   var RADIUS = 210, APPROACH_Y = -156.5;
 
   // ---------- Bewegung ----------
@@ -138,7 +138,7 @@
   };
 
   // ---------- Konsole ----------
-  var FILTERS = [["alle", "Alle"], ["cmd", "Befehle"], ["info", "Info"], ["wrn", "Warnung"], ["err", "Fehler"]];
+  var FILTERS = [["overview", "Übersicht"], ["measurement", "Messwerte"], ["alle", "Alle"], ["cmd", "Befehle"], ["info", "Info"], ["wrn", "Warnung"], ["err", "Fehler"]];
   W.logPane = function (v, filter, empty, props) {
     var box = el("div", props), last = "";
     box.setAttribute("role", "log");
@@ -179,7 +179,7 @@
       return b;
     }));
     var head = W.heading("Konsole", "Klipper-Befehle und Meldungen", [seg, H.button(v, { icon: "x", label: "Leeren", title: "Leert nur die Anzeige" }, function () { D.logClear = Date.now() / 1000; D.local = []; var l = D.log[D.log.length - 1]; if (l) D.logClear = Math.max(D.logClear, l.time); H.refresh(); })]);
-    var pane = W.logPane(v, function (l) { return ui.logFilter === "alle" || l.kind === ui.logFilter; }, function () { return !D.connected() ? "Nicht verbunden." : "Keine Zeilen."; }, { "class": "console" });
+    var pane = W.logPane(v, function (l) { return ui.logFilter === "alle" || (ui.logFilter === "overview" ? l.kind !== "measurement" : l.kind === ui.logFilter); }, function () { return !D.connected() ? "Nicht verbunden." : "Keine Zeilen."; }, { "class": "console" });
     var missing = H.block(v, {}, function () { return !!(D.connected() && D.logErr); }, function () {
       return D.connected() && D.logErr ? el("div", { "class": "note warn", text: "Der Drucker liefert kein Konsolen-Protokoll (/server/gcode_store). Hier stehen nur die von hier gesendeten Befehle und Fehler." }) : null;
     });
