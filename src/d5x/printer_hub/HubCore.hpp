@@ -6,6 +6,8 @@
 // into Orca's libslic3r_gui (see CMakeLists.txt in this folder).
 #pragma once
 
+#include "../ToolDockIds.hpp"
+
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -19,7 +21,7 @@ namespace hub {
 
 // Physical dock numbers. Orca stores only the eight filament slots.
 inline constexpr int dock_count = 10;
-inline constexpr std::array<int, 8> nozzle_docks{{0, 1, 2, 3, 6, 7, 8, 9}};
+inline constexpr auto nozzle_docks = print_docks;
 inline constexpr bool is_nozzle_dock(long long t)
 {
     for (int id : nozzle_docks)

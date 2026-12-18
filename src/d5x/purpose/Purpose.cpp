@@ -1,5 +1,6 @@
 // D5XSlicer (DTC) - 1.3/1.4 nozzle and colour per purpose. License: AGPL-3.0, see LICENSE.txt.
 #include "Purpose.hpp"
+#include "../ToolDockIds.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -76,11 +77,7 @@ namespace {
 // Orca only counts extruders. The empty dock T4 and pen T5 have no filament.
 constexpr int filament_id(int dock)
 {
-    if (dock >= 0 && dock <= 3)
-        return dock + 1;
-    if (dock >= 6 && dock <= 9)
-        return dock - 1;
-    return 0;
+    return slot_for_dock(dock) + 1;
 }
 } // namespace
 
