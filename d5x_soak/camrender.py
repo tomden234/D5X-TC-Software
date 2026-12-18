@@ -118,6 +118,9 @@ class Renderer:
         if sys.platform == "win32" and Path(self.exe).name.casefold() == "msedge.exe":
             # Keep Edge from replacing the process tracked by the Windows job object.
             args.insert(1, "--edge-skip-compat-layer-relaunch")
+        if os.environ.get("D5X_RENDER_SOFTWARE") == "1":      # no graphics card: the CPU draws (slow)
+            args[args.index("--enable-gpu"):args.index("--ignore-gpu-blocklist") + 1] = [
+                "--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
         self.started = time.time()
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.release = _kill_with_parent(self.proc)
