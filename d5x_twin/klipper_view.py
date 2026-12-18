@@ -585,6 +585,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             activity = (("Wartet: " + heat_txt) if heat_txt else
                         "Druckt" + (", Lage %s/%s" % (info.get("current_layer"), info.get("total_layer")) if info.get("total_layer") else "") if moving
                         else "Kurze Pause im Ablauf (Werkzeugwechsel oder Warten)")
+        elif state == "complete" and not moving:
+            phase, activity = "Fertig", ""
         elif (st.get("idle_timeout") or {}).get("state") == "Printing":
             # a macro runs outside a print (calibration, tool change, wipe ...): Klipper does one thing at a time
             phase = "Aktion"
