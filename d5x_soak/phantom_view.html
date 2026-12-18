@@ -528,19 +528,19 @@ async function loadFollow(key) {
   loading = '';
 }
 let glide = null, shownTool = -1, poseBuf = [], poseOff = null, posePolling = false, poseGeneration = null;
-let poseCursor = null, resumeSpeed = null;
+let poseCursor = null, resumeSpeed = null, renderedPath = null;
 async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
   try {
     const response = await fetch('/phantom/pose', {cache: 'no-store'});
     if (!response.ok) return;
     const r = await response.json();
     if (r.generation !== poseGeneration) {
-      poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null;
+      poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null; renderedPath = null;
     }
     if (last?.klippy === 'ready' && r.now != null && r.s.length) {
       const o = r.now - performance.now() / 1000;
       poseOff = poseOff == null ? o : poseOff + Math.max(-0.02, Math.min(0.02, (o - poseOff) * 0.05));
-      for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push(p);
+      for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push([...p.slice(0, 6), r.key]);
       const lim = poseBuf[poseBuf.length - 1][0] - 2; while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
     }
   } catch (x) { }
@@ -553,15 +553,16 @@ function poseAt(dt) {
   const goal = performance.now() / 1000 + poseOff - 0.75, b = poseBuf;
   const tq = poseCursor = poseCursor == null ? goal : Math.max(poseCursor, Math.min(goal, poseCursor + 1.2 * dt));
   if (tq - b[b.length - 1][0] > 0.2) return null;
-  if (tq <= b[0][0]) return {p: b[0].slice(1, 4), tool: b[0][4]};
+  const at = p => ({p: p.slice(1, 4), tool: p[4], path: p[5], key: p[6]});
+  if (tq <= b[0][0]) return at(b[0]);
   for (let i = b.length - 1; i > 0; i--) if (b[i - 1][0] <= tq) {
-    if (tq >= b[i][0]) return {p: b[i].slice(1, 4), tool: b[i][4]};
+    if (tq >= b[i][0]) return at(b[i]);
     const span = b[i][0] - b[i - 1][0];
     if (span > 0.8 || b[i - 1][4] !== b[i][4] && span > 0.15) return null;
     const k = (tq - b[i - 1][0]) / span;
-    return {p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k), tool: b[i - 1][4]};
+    return {...at(b[i - 1]), p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k)};
   }
-  return {p: b[b.length - 1].slice(1, 4), tool: b[b.length - 1][4]};
+  return at(b[b.length - 1]);
 }
 let fptr = {key: '', i: -1, f: 0};
 // The printed line grows with the head: the segment under the nozzle is drawn up to the nozzle, everything before it in full
@@ -591,6 +592,24 @@ function fWalk(p) {
   }
   return fptr;
 }
+function timedPath(sample, nozzle) {
+  if (!sample.path || !part.S || sample.key !== tl?.key || sample.key !== last.key || last.job_kind !== 'print') return null;
+  const [job, completed, active] = sample.path;
+  let seg = completed, frac = 1;
+  if (active > completed && active < part.n) {
+    const data = part.S, i = active * 8;
+    const direction = [0, 1, 2].map(j => data[i + 3 + j] - data[i + j]);
+    const lengthSq = direction.reduce((sum, d) => sum + d * d, 0);
+    if (lengthSq > 0) {
+      seg = active;
+      const projection = direction.reduce((sum, d, j) => sum + (nozzle[j] - data[i + j]) * d, 0);
+      frac = Math.min(1, Math.max(0, projection / lengthSq));
+    }
+  }
+  if (renderedPath?.key === sample.key && renderedPath.job === job &&
+      (seg < renderedPath.seg || seg === renderedPath.seg && frac < renderedPath.frac)) return renderedPath;
+  return renderedPath = {key: sample.key, job, seg, frac};
+}
 function stepTowardPose(from, to, dt, maxSpeed) {
   const displacement = to.map((v, i) => v - from[i]);
   const distance = Math.hypot(...displacement);
@@ -604,16 +623,19 @@ function followSample(dt) {
   if (last.klippy !== 'ready') {
     poseBuf = []; poseOff = null; poseCursor = null; resumeSpeed = 0;
     shownTool = last.tool ?? shownTool;
+    const path = renderedPath?.key === last.key ? renderedPath : null;
     return {p: glide || last.held_tcp || model?.kin.refTcp || IDLE, tool: shownTool,
-      seg: -1, frac: 1, step: 0, speed: 0, kind: 0, t: 0};
+      seg: path?.seg ?? -1, frac: path?.frac ?? 1, step: 0, speed: 0, kind: 0, t: 0};
   }
   const exact = poseAt(dt);
   if (exact) {
     const limit = last.state === 'printing' ? 1000 : 330;
     if (resumeSpeed !== null) resumeSpeed = Math.min(limit, resumeSpeed + 2000 * Math.min(dt, 0.025));
     glide = glide ? stepTowardPose(glide, exact.p, dt, resumeSpeed ?? limit) : exact.p;
-    const w = fWalk(glide);
-    if (Math.hypot(...glide.map((v, i) => v - exact.p[i])) <= 3) {
+    const detached = Math.hypot(...glide.map((v, i) => v - exact.p[i])) > 3;
+    const path = detached && renderedPath?.key === exact.key ? renderedPath : timedPath(exact, glide);
+    const w = path ? {i: path.seg, f: path.frac} : fWalk(glide);
+    if (!detached) {
       shownTool = exact.tool ?? (last.tool_known ? last.tool : shownTool);
       resumeSpeed = null;
     }
@@ -627,8 +649,10 @@ function followSample(dt) {
   }
   // With no new motor samples, hold the last frame. A queued G28 target
   // is never a substitute for positions observed during the reference move.
+  const path = renderedPath?.key === last.key ? renderedPath : null;
   return {p: glide || model?.kin.refTcp || IDLE, tool: shownTool,
-    seg: tl && last.key === tl.key ? last.seg : -1, frac: 1, step: 0, speed: 0, kind: 0, t: 0};
+    seg: path?.seg ?? (tl && last.key === tl.key ? last.seg : -1), frac: path?.frac ?? 1,
+    step: 0, speed: 0, kind: 0, t: 0};
 }
 let headDone = false;
 function followHead() {

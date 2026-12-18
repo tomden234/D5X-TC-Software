@@ -306,10 +306,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 with urllib.request.urlopen(klipper.url + "/instant/posestream", timeout=10) as r:
                     for raw in r:
                         parts = raw.split()
-                        if len(parts) not in (4, 5):
+                        if len(parts) not in (4, 5, 8):
                             continue
                         t, x, y, z = (float(v) for v in parts[:4])
-                        sample_tool = int(parts[4]) if len(parts) == 5 else None
+                        sample_tool = int(parts[4]) if len(parts) >= 5 and parts[4] != b"-2" else None
+                        toolpath_clock = tuple(map(int, parts[5:])) if len(parts) == 8 else None
                         # The firmware includes only referenced motor samples. They
                         # can be valid during G28, before homed_axes becomes xyz.
                         if not np.isfinite((t, x, y, z)).all() or z < -1.0:
@@ -323,7 +324,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                             poses["generation"] += 1
                         off = time.monotonic() - t
                         poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
-                        s.append((t, x, y, z, sample_tool))
+                        s.append((t, x, y, z, sample_tool, toolpath_clock))
                         poses["last"] = (time.monotonic(), s[-1])
                         while s and s[0][0] < t - 2.0:
                             s.pop(0)
@@ -339,7 +340,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         generation = poses["generation"]
         if not s or off is None:
             return {"now": None, "s": [], "generation": generation}
-        return {"now": time.monotonic() - off, "s": s, "generation": generation}
+        job = next(iter(klipper.jobs), None)
+        if job in klipper.jobs:
+            offsets = klipper.jobs[job][1]
+            s = [(*p[:5], [p[5][0], bisect.bisect_right(offsets, p[5][1]) - 1,
+                           bisect.bisect_right(offsets, p[5][2]) - 1 if p[5][2] else -1])
+                 if p[5] is not None else p for p in s]
+        else:
+            s = [p[:5] for p in s]
+        return {"now": time.monotonic() - off, "s": s, "generation": generation, "key": job}
 
     # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
     rep: dict = {}
@@ -527,6 +536,19 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     "Bett heizt auf %d° (jetzt %d°)" % (bd["target"], bd["temperature"]) if bd_cold else "")
         if state == "paused":
             phase, activity = "Pause", "Druck ist pausiert"
+        elif state == "printing" and info.get("dtc_phase"):
+            phase = "Druckende"
+            step = info["dtc_phase"]
+            messages = {"lift": "Kopf hebt vom Druckteil ab",
+                        "filament_retract": "Fährt zur Station und zieht das Filament zurück",
+                        "park": "Fährt in Parkposition",
+                        "dock": "Legt die Düse im Dock ab"}
+            if step == "filament_cool" and ex.get("target", 0) > 0:
+                target, current = ex["target"], ex.get("temperature", 0)
+                verb = "kühlt auf" if current > target + 1 else "wartet auf"
+                activity = "Düse %s %.0f °C (jetzt %.0f °C)" % (verb, target, current)
+            else:
+                activity = messages.get(step, "Bereitet den Filamentrückzug vor")
         elif (state == "printing" and tool == 5 and name in klipper.jobs and len(klipper.jobs[name][0])
               and seg >= int((klipper.jobs[name][0][:, 7] == 4).sum())):
             # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
@@ -584,7 +606,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
-                "progress": progress, "remaining_s": smooth_rest(name, progress, used),
+                "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
                 "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": False,
