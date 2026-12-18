@@ -551,6 +551,8 @@ class ToolHead:
         if last_move is not None:
             last_move.limit_next_junction_speed(speed)
 
+    deposition_observer = None
+
     def move(self, newpos, speed):
         move = Move(self, self.commanded_pos, newpos, speed)
         if not move.move_d:
@@ -561,6 +563,8 @@ class ToolHead:
             if move.axes_d[e_index + 3]:
                 ea.check_move(move, e_index + 3)
         self.commanded_pos[:] = move.end_pos
+        if self.deposition_observer is not None:
+            self.deposition_observer(move)
         want_flush = self.lookahead.add_move(move)
         if want_flush:
             self._process_lookahead(lazy=True)

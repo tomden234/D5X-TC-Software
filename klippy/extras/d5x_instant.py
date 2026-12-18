@@ -5,6 +5,7 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
 
+import collections
 import json
 import logging
 import math
@@ -25,6 +26,11 @@ class D5XInstant:
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self._ref = {}
+        self._deposition = collections.deque()
+        self._deposited_offset = 0
+        self._job = 0
+        self._history_check = 0.0
+        self.printer.register_event_handler('virtual_sdcard:load_file', self._reset_toolpath)
         self._stopped = False
         self._pose_cache = None
         self._last_towers = None
@@ -83,6 +89,48 @@ class D5XInstant:
         reactor = printer.get_reactor()
         reactor.register_callback(lambda e: printer.request_exit("restart"), reactor.monotonic() + 0.3)
 
+    def _reset_toolpath(self):
+        self._deposition.clear()
+        self._deposited_offset = 0
+        self._job += 1
+
+    def _record_deposition(self, move):
+        if move.axes_d[3] <= 0 or not any(move.axes_d[:2]):
+            return
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        if sd is None or sd.d5x_deposition_line is None:
+            return
+        line = sd.d5x_deposition_line
+        line["unscheduled"] = line.get("unscheduled", 0) + 1
+        offset, job = sd.get_file_position(), self._job
+
+        def scheduled(end):
+            if self._job == job:
+                # The bed mesh can split one G-code line into several moves.
+                if "start" not in line:
+                    line["start"] = end - move.accel_t - move.cruise_t - move.decel_t
+                    line["offset"] = offset
+                    self._deposition.append(line)
+                line["end"] = end
+                line["unscheduled"] -= 1
+                now = self.reactor.monotonic()
+                if now >= self._history_check:
+                    self._history_check = now + 0.25
+                    mcu = self.printer.lookup_object("mcu")
+                    self._toolpath_at(mcu.estimated_print_time(now))
+
+        move.timing_callbacks.append(scheduled)
+
+    def _toolpath_at(self, print_time):
+        while self._deposition:
+            line = self._deposition[0]
+            if line["start"] > print_time:
+                break
+            if line["end"] > print_time or line["unscheduled"] or not line.get("dispatched"):
+                return (self._job, self._deposited_offset, line["offset"])
+            self._deposited_offset = self._deposition.popleft()["offset"]
+        return (self._job, self._deposited_offset, 0)
+
     def _handle_pose(self, web_request):
         """Head position from where the motors really are right now (step history), so single tower
         moves (calibration with FORCE_MOVE) are seen too. For the twin, polled about 30 times a second.
@@ -104,6 +152,7 @@ class D5XInstant:
         carried = (kt.active_tool if not variables.get("dx_tool_docked", 0) else -1) if kt.tool_known else None
         payload = {"t": now, "print_time": print_time, "tcp": tcp if known else None,
                    "known": known, "tool": carried, "homing": kin.homing,
+                   "toolpath": self._toolpath_at(print_time),
                    "towers": [round(v, 4) for v in zc]}
         if known:
             self._pose_cache, self._last_towers = payload, zc
@@ -195,6 +244,7 @@ class D5XInstant:
     # position (saved when the machine stood still) and homing starts from there instead of jumping.
     # The virtual board starts its carriages at the same place (sim/make_rig.py reads "sim_steps").
     def _ready(self, *args):
+        self.printer.lookup_object("toolhead").deposition_observer = self._record_deposition
         self._take_ref()
         if not self.sim_probe:
             return

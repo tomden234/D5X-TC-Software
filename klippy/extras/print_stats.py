@@ -93,6 +93,11 @@ class PrintStats:
     )
 
     def cmd_SET_PRINT_STATS_INFO(self, gcmd):
+        phase = gcmd.get("DTC_PHASE", None)
+        if phase is not None:
+            if phase not in ("lift", "filament_cool", "filament_retract", "park", "dock"):
+                raise gcmd.error("Unknown DTC print end phase: %s" % phase)
+            self.dtc_phase = phase
         total_layer = gcmd.get_int(
             "TOTAL_LAYER", self.info_total_layer, minval=0
         )
@@ -122,6 +127,7 @@ class PrintStats:
         self.init_duration = 0.0
         self.info_total_layer = None
         self.info_current_layer = None
+        self.dtc_phase = None
         self.printer.send_event("print_stats:reset")
 
     def get_status(self, eventtime):
@@ -148,6 +154,7 @@ class PrintStats:
             "info": {
                 "total_layer": self.info_total_layer,
                 "current_layer": self.info_current_layer,
+                "dtc_phase": self.dtc_phase,
             },
         }
 

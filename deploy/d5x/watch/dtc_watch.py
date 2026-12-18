@@ -402,7 +402,10 @@ def instant_server():
                             r = klippy_request(connection, "d5x/pose", {}).get("result") or {}
                             if r.get("tcp") and r.get("known", True):
                                 line = "%.4f %.3f %.3f %.3f" % (r["t"], *r["tcp"])
-                                if r.get("tool") is not None:
+                                if r.get("toolpath") is not None:
+                                    carried = r.get("tool")
+                                    line += " %d %d %d %d" % ((carried if carried is not None else -2), *r["toolpath"])
+                                elif r.get("tool") is not None:
                                     line += " %d" % r["tool"]
                                 self.wfile.write(line.encode() + b"\n")
                                 self.wfile.flush()

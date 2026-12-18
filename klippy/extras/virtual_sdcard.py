@@ -6,9 +6,11 @@
 import io
 import logging
 import os
+import re
 import sys
 
 VALID_GCODE_EXTS = ["gcode", "g", "gco"]
+D5X_LINEAR_MOVE = re.compile(r"^\s*G0?[01](?=[A-Z\s;]|$)", re.IGNORECASE)
 
 
 DEFAULT_ERROR_GCODE = """
@@ -33,6 +35,7 @@ class VirtualSD:
         self.reactor = self.printer.get_reactor()
         self.must_pause_work = self.cmd_from_sd = False
         self.next_file_position = 0
+        self.d5x_deposition_line = None
         self.work_timer = None
         # Error handling
         gcode_macro = self.printer.load_object(config, "gcode_macro")
@@ -321,9 +324,11 @@ class VirtualSD:
             else:
                 next_file_position = self.file_position + len(line) + 1
             self.next_file_position = next_file_position
+            line_clock = self.d5x_deposition_line = {} if D5X_LINEAR_MOVE.match(line) else None
             try:
                 self.gcode.run_script(line)
             except self.gcode.error as e:
+                self.d5x_deposition_line = None
                 error_message = str(e)
                 try:
                     self.gcode.run_script(self.on_error_gcode.render())
@@ -333,6 +338,10 @@ class VirtualSD:
             except:
                 logging.exception("virtual_sdcard dispatch")
                 break
+            finally:
+                if line_clock is not None:
+                    line_clock["dispatched"] = True
+                self.d5x_deposition_line = None
             self.cmd_from_sd = False
             self.file_position = self.next_file_position
             # Do we need to skip around?
