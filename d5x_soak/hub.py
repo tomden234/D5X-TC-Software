@@ -478,7 +478,7 @@ class Hub:
                 self.take_head()
             self.session = None
             if self.cal_running:
-                self.info(f"D5X Kalibrierung (Simulation) abgebrochen: {why}")
+                self.info(f"DTC (5X) Kalibrierung (Simulation) abgebrochen: {why}")
             self.cal_running, self.cal_current, self.cal_pending = False, -1, 0
             self.mcal.update(running=False, step=None)
 
@@ -878,7 +878,7 @@ class Hub:
         if m in ("ideal", "realistic"):
             self.real.set_mode(m)
         r = self.real
-        self.info(f"D5X Toleranzen (Annahmen, nicht gemessen): {r.mode}, Werkzeugwechsel {r.tc_count}, davon Klemmfehler {r.tc_fail}")
+        self.info(f"DTC (5X) Toleranzen (Annahmen, nicht gemessen): {r.mode}, Werkzeugwechsel {r.tc_count}, davon Klemmfehler {r.tc_fail}")
 
     def tool_change(self, t: int):
         pr = self.pr
@@ -918,7 +918,7 @@ class Hub:
 
         def build(b, s):
             b.self_test()
-            s.events.append((len(b.P), lambda: self.info("D5X Selbsttest (Simulation): Bewegungen abgefahren, nichts gemessen")))
+            s.events.append((len(b.P), lambda: self.info("DTC (5X) Selbsttest (Simulation): Bewegungen abgefahren, nichts gemessen")))
 
         self.motion(build)
 
@@ -1025,12 +1025,12 @@ class Hub:
             self.cal_pending += len(tools)
             if self.cal_current < 0:
                 self.cal_current = tools[0]
-            self.info(f"D5X Kalibrierung Werkzeugversatz (Simulation): {', '.join(f'T{t}' for t in tools)}")
+            self.info(f"DTC (5X) Kalibrierung Werkzeugversatz (Simulation): {', '.join(f'T{t}' for t in tools)}")
             self.motion(build)
 
     def _cal_begin(self, t: int):
         self.cal_current = t
-        self.info(f"D5X Kalibrierung T{t} (Simulation): Werkzeug holen, Bettmitte antasten, vor Kamera K3 fahren")
+        self.info(f"DTC (5X) Kalibrierung T{t} (Simulation): Werkzeug holen, Bettmitte antasten, vor Kamera K3 fahren")
 
     def _cal_result(self, t: int):
         """Invented offsets: a fixed 'true' offset per tool slot plus some measuring noise. Nothing is measured."""
@@ -1043,13 +1043,13 @@ class Hub:
                                                 indent=1, ensure_ascii=False), encoding="utf-8")
         self.info(f"action:d5x_tool_offset T={t}")
         o = self.offsets[str(t)]
-        self.info(f"D5X Kalibrierung T{t} (Simulation): Versatz X{o['x']:+.3f} Y{o['y']:+.3f} Z{o['z']:+.3f} mm, simulierter Wert, nicht gemessen")
+        self.info(f"DTC (5X) Kalibrierung T{t} (Simulation): Versatz X{o['x']:+.3f} Y{o['y']:+.3f} Z{o['z']:+.3f} mm, simulierter Wert, nicht gemessen")
 
     def _cal_done(self):
         self.cal_pending = max(0, self.cal_pending - 1)
         if not self.cal_pending:
             self.cal_running, self.cal_current = False, -1
-            self.info("D5X Kalibrierung Werkzeugversatz (Simulation) fertig")
+            self.info("DTC (5X) Kalibrierung Werkzeugversatz (Simulation) fertig")
 
     # ------------------------------------------------------------------ machine calibration: towers on top, nozzle on the bed, mesh
     MCAL_STEPS = ("top", "t1", "t2", "t3", "rim", "bed", "mesh")
@@ -1079,7 +1079,7 @@ class Hub:
 
     def c_dx_cal_status(self, par):
         m = self.mcal
-        self.info("D5X Maschinenkalibrierung (Simulation): oben " + ("ok" if m.get("top") else "offen") + ", Düse/Bett " +
+        self.info("DTC (5X) Maschinenkalibrierung (Simulation): oben " + ("ok" if m.get("top") else "offen") + ", Düse/Bett " +
                   ("ok" if m.get("bed") else "offen") + ", Netz " + ("ok" if m.get("mesh") else "offen"))
 
     def machine_calibration(self, steps: list[str]):
@@ -1118,7 +1118,7 @@ class Hub:
                 s.events.append((len(b.P), self._mcal_done))
 
             self.mcal.update(running=True, via_top="top" in steps)
-            self.info("D5X Maschinenkalibrierung (Simulation): " + ", ".join(steps))
+            self.info("DTC (5X) Maschinenkalibrierung (Simulation): " + ", ".join(steps))
             self.motion(build)
 
     MCAL_TEXT = {"t1": "Turm 1 allein oben antasten", "t2": "Turm 2 allein oben antasten", "t3": "Turm 3 allein oben antasten",
@@ -1126,7 +1126,7 @@ class Hub:
 
     def _mcal_begin(self, st: str):
         self.mcal["step"] = st
-        self.info(f"D5X Kalibrierung (Simulation): {self.MCAL_TEXT[st]}")
+        self.info(f"DTC (5X) Kalibrierung (Simulation): {self.MCAL_TEXT[st]}")
 
     def _mcal_result(self, st: str):
         """Invented numbers: nothing is measured. Real values come from the Klipper macros of the real printer."""
@@ -1140,7 +1140,7 @@ class Hub:
                 spread = round(max(offs) - min(offs), 3)
                 m["top"] = {"spread_mm": spread, "ok": spread <= RL.TOL["tower_spread_ok_mm"] or not self.real.on, "time": now}
                 if not m["top"]["ok"]:
-                    self.info(f"D5X Kalibrierung (Simulation): WARNUNG Türme {spread} mm auseinander (Grenze {RL.TOL['tower_spread_ok_mm']} mm, Annahme), bitte wiederholen")
+                    self.info(f"DTC (5X) Kalibrierung (Simulation): WARNUNG Türme {spread} mm auseinander (Grenze {RL.TOL['tower_spread_ok_mm']} mm, Annahme), bitte wiederholen")
         elif st == "top":
             m["top"] = None                      # judged after the three single touches
         elif st == "bed":
@@ -1149,12 +1149,12 @@ class Hub:
         elif st == "mesh":
             m["mesh"] = {**self.real.bed_mesh(37, self.pr.heaters["heater_bed"]["temperature"] - 24.0), "time": now}
         self._mcal_save()
-        self.info(f"D5X Kalibrierung (Simulation): {self.MCAL_TEXT[st]} fertig, simulierter Wert, nicht gemessen")
+        self.info(f"DTC (5X) Kalibrierung (Simulation): {self.MCAL_TEXT[st]} fertig, simulierter Wert, nicht gemessen")
 
     def _mcal_done(self):
         self.mcal.update(running=False, step=None)
         self._mcal_save()
-        self.info("D5X Maschinenkalibrierung (Simulation) fertig")
+        self.info("DTC (5X) Maschinenkalibrierung (Simulation) fertig")
 
     def _mcal_save(self):
         try:
