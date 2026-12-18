@@ -645,6 +645,7 @@ class CameraFeeds:
     def __init__(self):
         self.frames: dict[str, tuple[bytes, float, int]] = {}
         self.asked = 0.0
+        self.tcp: dict[str, str] = {}                # head position each picture was drawn with
         self.full_until = 0.0                        # a snapshot was asked for (calibration, Obico): full size for a while
         self.cond = threading.Condition()
 
@@ -839,6 +840,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         if not data.startswith(b"\xff\xd8"):
             raise HTTPException(400, "kein JPEG")
         feeds.put(cid, data)
+        feeds.tcp[cid] = request.query_params.get("tcp", "")
         return {"ok": True}
 
     ids = {c["id"] for c in cams}
@@ -864,7 +866,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         if not f:
             raise HTTPException(503, no_picture())
         return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame-Age": f"{time.time() - f[1]:.2f}",
-                                                              "X-D5X-Simulation": "1"})
+                                                              "X-D5X-Simulation": "1", "X-D5X-Tcp": feeds.tcp.get(cid, "")})
 
     @app.get("/phantom/camera/{cid}.mjpg")
     @app.get("/webcam/{cid}/stream")

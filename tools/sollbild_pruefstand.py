@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 PARTS = {"TEIL_A": (-60.0, -20.0), "TEIL_B": (25.0, 30.0), "TEIL_C": (30.0, -70.0)}
-SIZE, HEIGHT, LAYER = 34.0, 12.0, 0.2
+SIZE, HEIGHT, LAYER = 34.0, 18.0, 0.2
 
 
 def gcode() -> str:
@@ -104,16 +104,15 @@ def record(a):
             if state in ("complete", "error", "cancelled") or layer >= a.bis:
                 break
             if a.fehler and not injected and layer >= a.ab:
-                r, _ = call(a.port, "/phantom/faults/inject", json.dumps({"id": a.fehler, "force": True}).encode())
+                r, _ = call(a.port, "/phantom/faults/inject", json.dumps({"id": a.fehler, "force": True, "delay": 0}).encode())
                 injected, fault_at = True, layer
                 print("Fehler eingespielt in Schicht", layer, r.decode()[:200], flush=True)
             if layer >= 1 and layer >= last + a.alle:
                 name = f"{len(frames):04d}.jpg"
-                if snapshot(a.port, a.cam, out / name):
-                    raw, _ = call(a.port, "/printer/objects/query?toolhead")
-                    tcp = json.loads(raw)["result"]["status"]["toolhead"]["position"][:3]
+                tcp = snapshot(a.port, a.cam, out / name)
+                if tcp:
                     faults, _ = call(a.port, "/phantom/faults")
-                    frames.append({"file": name, "layer": layer, "tcp": tcp, "faults": json.loads(faults)["state"].get("faults", [])[:3]})
+                    frames.append({"file": name, "layer": layer, "tcp": tcp, "faults": [{k: x.get(k) for k in ("id", "state", "progress")} for x in json.loads(faults)["state"].get("active", [])]})
                     last = layer
                     (out / "frames.json").write_text(json.dumps({"cam": a.cam, "fault": a.fehler, "fault_layer": a.ab if a.fehler else None,
                                                                  "frames": frames}), encoding="utf-8")
@@ -127,16 +126,17 @@ def record(a):
             srv.kill()
 
 
-def snapshot(port, cam, path: Path, tries=1) -> bool:
+def snapshot(port, cam, path: Path, tries=1):
+    """-> head position drawn in the picture ([x, y, z]), or None without a picture."""
     for _ in range(tries):
         try:
-            data, _ = call(port, f"/phantom/camera/{cam}.jpg?wait=15")
+            data, head = call(port, f"/phantom/camera/{cam}.jpg?wait=15")
             path.write_bytes(data)
-            return True
+            return [float(v) for v in (head.get("X-D5X-Tcp") or "").split(",") if v]
         except OSError as err:
             print("kein Bild:", err, flush=True)
             time.sleep(2)
-    return False
+    return None
 
 
 def evaluate(folder: Path, debug=False) -> dict:
@@ -195,7 +195,7 @@ def main():
     r.add_argument("ordner")
     r.add_argument("--fehler")
     r.add_argument("--ab", type=int, default=30, help="Fehler ab dieser Schicht")
-    r.add_argument("--bis", type=int, default=60)
+    r.add_argument("--bis", type=int, default=90)
     r.add_argument("--alle", type=int, default=2, help="ein Bild alle n Schichten")
     r.add_argument("--cam", default="K2")
     r.add_argument("--port", type=int, default=7199)

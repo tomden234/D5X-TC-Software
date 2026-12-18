@@ -987,7 +987,7 @@ function camUpload(c) {       // read the picture back and hand it to the servic
   if (c.busy || performance.now() - c.up < 30) return;
   gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPx);   // already top-down: the pass draws flipped
   camCtx.putImageData(new ImageData(camPx, CW, CH), 0, 0); c.up = performance.now(); c.busy = true;
-  camCanvas.toBlob(b => { if (!b) { c.busy = false; return; } fetch('/phantom/camera/' + c.id + '/frame', {method: 'POST', body: b}).catch(() => {}).finally(() => { c.busy = false; }); }, 'image/jpeg', 0.8);
+  camCanvas.toBlob(b => { if (!b) { c.busy = false; return; } fetch('/phantom/camera/' + c.id + '/frame' + (c.tcp ? '?tcp=' + c.tcp.map(v => v.toFixed(2)).join(',') : ''), {method: 'POST', body: b}).catch(() => {}).finally(() => { c.busy = false; }); }, 'image/jpeg', 0.8);
 }
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
@@ -999,7 +999,7 @@ function cameraStep(tn, tcp, carried, s, W, H) {
   const c = cams[camSlot % cams.length]; if (c.busy || tn - c.up < 30) { camSlot++; return; }     // render only what can be uploaded now
   camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
   const fm = last && last.faults && last.faults.cam && last.faults.cam[c.id];     // fault simulation: a frozen camera sends its old picture again
-  if (fm !== 'freeze' || !c.fr) camRender(c, tcp, carried, s, tn, fm);
+  if (fm !== 'freeze' || !c.fr) { camRender(c, tcp, carried, s, tn, fm); c.tcp = [tcp[0], tcp[1], tcp[2]]; }   // head position in this picture
   camUpload(c);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
 }
