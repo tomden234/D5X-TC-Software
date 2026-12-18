@@ -428,7 +428,41 @@ function lineVao(S) {
   [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null); return {vao, buf};
 }
-function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S}; }
+function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S, lod: buildLod(S)}; }
+// While the camera moves (view "auto" at every tool change, view "kopf" always) the cached line picture cannot be used and
+// every printed segment was drawn again in each frame: with 60 000 segments about 1 picture per second, the "extreme"
+// stutter. A coarse copy merges up to k touching segments of the same tool and height into one (k so that at most
+// LOD_MAX rows remain); the main view draws that copy for the old lines while it moves and the exact lines again as soon
+// as it stands still. The simulated cameras (pictures for the fault detection) always get the exact lines. ?lod=0 = off.
+const LOD_MAX = 12000, LOD_ON = Q.get('lod') !== '0';
+function buildLod(S) {
+  const n = S.length / 8, k = Math.ceil(n / LOD_MAX);
+  if (!LOD_ON || k < 2) return null;
+  const rows = [], ends = [], near = (a, b) => Math.abs(a - b) < 1e-3;
+  for (let i = 0; i < n;) {
+    const o = 8 * i; let j = i;
+    if (S[o + 2] > -1e4)                                 // skipped rows (applySkips) stay single and hidden
+      while (j - i + 1 < k && j + 1 < n) {
+        const a = 8 * j, b = a + 8;
+        if (S[b + 2] < -1e4 || S[b + 7] !== S[o + 7] || !near(S[b + 2], S[o + 2]) || !near(S[b], S[a + 3]) || !near(S[b + 1], S[a + 4])) break;
+        j++;
+      }
+    const e = 8 * j;
+    rows.push(S[o], S[o + 1], S[o + 2], S[e + 3], S[e + 4], S[e + 5], S[o + 6], S[o + 7]); ends.push(j + 1);
+    i = j + 1;
+  }
+  const L = new Float32Array(rows), v = lineVao(L);
+  return {vao: v.vao, buf: v.buf, n: L.length / 8, ends: Int32Array.from(ends)};
+}
+function dropLod(p) { if (p && p.lod) { gl.deleteVertexArray(p.lod.vao); gl.deleteBuffer(p.lod.buf); p.lod = null; } }
+function drawCoarse(lo) {           // coarse rows that end before lo, then the exact rest; returns the rows drawn
+  const L = part.lod; let a = 0, b = L.n;
+  while (a < b) { const m = (a + b) >> 1; if (L.ends[m] <= lo) a = m + 1; else b = m; }
+  if (a) { gl.bindVertexArray(L.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, a); }
+  const done = a ? L.ends[a - 1] : 0;
+  drawRange(done, lo);
+  return a + lo - done;
+}
 // Hide only extrusion that belongs to the skipped G-code object.
 let skipKey = '';
 function applySkips(list) {
@@ -450,9 +484,10 @@ function applySkips(list) {
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, part.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, S);
+  if (part.lod) { dropLod(part); part.lod = buildLod(S); }       // the coarse copy hides the skipped rows as well
   for (const c of lineCaches.values()) c.end = 0;
 }
-function dropPart() { if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); } for (const c of lineCaches.values()) c.end = 0; }
+function dropPart() { if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); } dropLod(part); for (const c of lineCaches.values()) c.end = 0; }
 function drawRange(a, b) {         // lines a..b-1; WebGL2 has no base instance, so the attribute pointers are moved
   if (b <= a) return;
   gl.bindVertexArray(part.vao);
@@ -485,7 +520,11 @@ function drawLines(lo, VP, cacheOk) {
   const calm = c.end > 0 || sameView(VP, c.prev, W, H);              // a new picture only once the camera has (nearly) stopped
   c.prev = Float32Array.from(VP);
   const want = calm ? Math.floor(Math.max(0, lo - LINE_KEEP) / LINE_STEP) * LINE_STEP : 0;
-  if (!want) { c.end = 0; drawRange(0, lo); linesDrawn = lo; return; }
+  if (!want) {
+    c.end = 0;
+    if (part.lod && cacheFor === 'main' && !calm && lo > LINE_KEEP + LINE_STEP) { linesDrawn = drawCoarse(lo); return; }   // moving: coarse copy
+    drawRange(0, lo); linesDrawn = lo; return;
+  }
   if (!c.end) c.vp = Float32Array.from(VP);
   const back = gl.getParameter(gl.FRAMEBUFFER_BINDING);
   const key = partId + '|' + colors.join() + '|' + theme;
