@@ -84,7 +84,7 @@ def test_machine_calibration_runs_in_order(app):
         c.post("/phantom/speed?x=100")
         c.post("/printer/gcode/script", json={"script": "G28"})
         until(lambda: not hub.manual_motion(), 120.0)
-        r = c.post("/printer/gcode/script", json={"script": "DX_CALIBRATE"})
+        r = c.post("/printer/gcode/script", json={"script": "DX_CALIBRATE FULL=1"})   # seit 17.12. (11838a3): ohne FULL=1 nur Kreis + Netz
         assert r.status_code == 200
         until(lambda: hub.mcal["running"] or hub.mcal["mesh"], 30.0)
         until(lambda: not hub.mcal["running"], 400.0)
