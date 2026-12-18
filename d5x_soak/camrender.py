@@ -100,7 +100,8 @@ class Renderer:
             self.since = now
         with self.lock:
             if self.running():
-                if now - self.feeds.asked > self.IDLE_STOP or (wanted and now - max(self._newest(), self.started) > self.GIVE_UP):
+                asked = self.feeds.last_asked() if hasattr(self.feeds, "last_asked") else self.feeds.asked
+                if now - asked > self.IDLE_STOP or (wanted and now - max(self._newest(), self.started) > self.GIVE_UP):
                     self._stop()
                 return
             # an open device page delivers by itself; give it a moment before a browser is started

@@ -82,3 +82,54 @@ def test_guard_pauses_once_and_warns_when_blind():
     g.tick(91, True)
     g.tick(200, False)
     assert len(warned) == 2
+    assert len(paused) == 1                                  # already stopped: no second pause
+
+
+def test_guard_blind_pauses_after_seconds_or_layers():
+    paused, warned = [], []
+    g = sb.Guard(paused.append, warned.append, timeout=30, pause_after=120, warn_layers=2, pause_layers=3)
+    g.tick(0, True, layer=20)
+    g.tick(10, False, layer=21)
+    assert not warned and not paused                        # one layer without a picture: still waiting
+    g.tick(12, False, layer=22)
+    assert len(warned) == 1 and not paused                  # two blind layers: warning (fast playback)
+    g.tick(14, False, layer=23)
+    assert len(paused) == 1 and "ohne Bild" in paused[0]    # three blind layers: the print stops, even after 14 s
+    g2p, g2w = [], []
+    g2 = sb.Guard(g2p.append, g2w.append, timeout=30, pause_after=120)
+    g2.tick(0, True, layer=5)
+    g2.tick(31, False, layer=5)
+    assert len(g2w) == 1 and not g2p                         # slow print: 30 s blind = warning
+    g2.tick(121, False, layer=5)
+    assert len(g2p) == 1                                     # 120 s blind = pause
+    g3p = []
+    g3 = sb.Guard(g3p.append, lambda m: None, timeout=30, pause_after=120)
+    g3.tick(0, True, layer=5)
+    g3.tick(500, False, printing=False, layer=9)             # paused/idle does not count as blind
+    g3.tick(501, False, layer=9)
+    assert not g3p
+
+
+def test_monitor_reuses_the_edge_picture():
+    cam, parts = sb.Camera(CAM), sb.parse_gcode(gcode())
+    soll = sb.expected(cam, parts, 20)
+    img, hidden = picture(soll["A"][0]), np.zeros_like(soll["A"][0])
+    a, b = sb.PartMonitor(), sb.PartMonitor()
+    near = sb.grow(sb.edges(img), 2)
+    for _ in range(9):
+        assert a.add(img, soll, hidden, 20) == b.add(img, soll, hidden, 20, near=near)
+    assert a.base == b.base and a.base["A"] > 0.45
+
+
+def test_only_the_monitored_camera_is_rendered():
+    from pathlib import Path
+
+    from d5x_soak.phantom import CameraFeeds
+    f = CameraFeeds()
+    assert not f.wanted() and f.wanted_ids() == []
+    f.want_cam("K2")
+    assert f.wanted() and f.wanted_ids() == ["K2"]
+    f.want()                                                 # a webcam stream or the watch asks for all
+    assert f.wanted_ids() is None
+    page = (Path(sb.__file__).parent / "phantom_view.html").read_text(encoding="utf-8")
+    assert "last.cams_ids" in page and "pool[camSlot % pool.length]" in page

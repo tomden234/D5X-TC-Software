@@ -996,7 +996,11 @@ function cameraStep(tn, tcp, carried, s, W, H) {
   const f = parseFloat($('fps').dataset.f || '60');
   const rate = clock.rate >= 50 ? 2 : 1, slow = f < 25 ? 4 : f < 40 ? 2 : 1;
   if (tn < camNext) return;
-  const c = cams[camSlot % cams.length]; if (c.busy || tn - c.up < 30) { camSlot++; return; }     // render only what can be uploaded now
+  // the server may name the cameras it needs (Soll-Bild: only K2); then only those take the slots, not one in four
+  const ids = last && Array.isArray(last.cams_ids) && last.cams_ids.length ? last.cams_ids : null;
+  const pool = ids ? cams.filter(k => ids.includes(k.id)) : cams;
+  if (!pool.length) return;
+  const c = pool[camSlot % pool.length]; if (c.busy || tn - c.up < 30) { camSlot++; return; }     // render only what can be uploaded now
   camSlot++; camNext = tn + camMs * rate * slow; if (!c.s) c.s = 1 + c.k * 1.45;
   const fm = last && last.faults && last.faults.cam && last.faults.cam[c.id];     // fault simulation: a frozen camera sends its old picture again
   if (fm !== 'freeze' || !c.fr) { camRender(c, tcp, carried, s, tn, fm); c.tcp = [tcp[0], tcp[1], tcp[2]]; }   // head position in this picture
