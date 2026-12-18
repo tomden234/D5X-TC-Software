@@ -267,7 +267,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     klipper = Klipper(moonraker)
     cams = camera_list(kin.m.raw)
     # K4 watches the tool dock from its left end along the row (assumption of the camera hand-over, exact place from CAD later);
-    # only the Klipper twin has it, the detection (dtc-watch) keeps to K1..K3
+    # only the Klipper twin adds it here; the fault catalogue lets K4 see the dock faults (dock_ooze, tc_dock_miss, tc_wrong_tool)
     if not any(c["id"] == "K4" for c in cams):      # machine file has K4 since 09.12.; a second one made the picture jump between two places
         cams.append({"id": "K4", "role": "Werkzeugbahnhof", "lens": "Arducam B0201", "pos": [0.0, -150.0, 330.0],
                      "target": [0.0, -281.5, 500.0], "hfov": 85.0, "k": 0.08, "size": [1920, 1080]})
