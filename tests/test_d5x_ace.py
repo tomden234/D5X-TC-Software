@@ -165,14 +165,12 @@ def test_runout_no_spare_pause_park_cooldown_resume(sim):
     assert v['reason'] == 'runout' and v['head'] == 2
     gp = p.gcode_position()
     assert gp[0] == pytest.approx(0.0) and gp[1] == pytest.approx(190.0) and gp[2] == pytest.approx(25.2)
-    assert p.targets['extruder'] == 215 and p.targets['heater_bed'] == 60
+    # Wahl 18.12. (Frage 3 A): Duese sofort auf 150 C, Bett bleibt warm, auch nach langer Pause
+    assert p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
     assert any(m == 'd5x_notify' and kw['level'] == 'error' for m, kw in p.remote_calls)
-    # E4: nach 2 min alles runter (Duese und Bett), nicht vorher
-    p.reactor.advance(118.0)
-    assert p.targets['extruder'] == 215
-    p.reactor.advance(3.0)
-    assert p.targets['extruder'] == 0 and p.targets['heater_bed'] == 0
-    assert p.macros['_D5X_PAUSE_VARS']['variables']['cooled'] is True
+    p.reactor.advance(121.0)                                 # alte Regel: nach 2 min alles aus - jetzt nicht mehr
+    assert p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
+    assert p.macros['_D5X_PAUSE_VARS']['variables']['cooled'] is False
     # Fortsetzen geht nicht, solange das Fach leer ist
     p.gcode('RESUME')
     assert p.is_paused
@@ -183,7 +181,7 @@ def test_runout_no_spare_pause_park_cooldown_resume(sim):
     p.gcode('RESUME')
     assert not p.is_paused and p.print_state == 'printing'
     assert p.targets['extruder'] == 215 and p.targets['heater_bed'] == 60
-    assert 'M190 S60.0' in p.log
+    assert 'M109 S215.0' in p.log                            # Duese wieder auf Drucktemperatur
     gp = p.gcode_position()
     assert gp[0] == pytest.approx(31.0) and gp[1] == pytest.approx(-40.0) and gp[2] == pytest.approx(5.2)
     assert p.offset[0] == pytest.approx(-0.05)              # Versatz von T2 bleibt
