@@ -22,7 +22,7 @@ import numpy as np
 from .cad_import import default_cache_dir
 from .geometry import reference_state
 
-VERSION = 6
+VERSION = 7
 # material: colour, specular strength, shininess
 MATERIALS = {
     "profile": ("#4a4f57", 0.35, 28), "alu": ("#aeb4bc", 0.55, 42), "steel": ("#d3d7dc", 0.85, 70), "dark": ("#2a2d32", 0.18, 14),
@@ -239,7 +239,9 @@ def build(cache: str | Path, kin, log=None, cad: str = "v15") -> bytes:
         fn = cache / "bodies" / f"arm_end_{n}.npz"
         if fn.exists():
             z = np.load(fn)
-            col.add(("arm", "alu", j), *reduce(z["full_v"], z["full_f"], 900))
+            # Decimation collapses thin socket walls into spikes. The six
+            # CAD end meshes are small enough to keep their original faces.
+            col.add(("arm", "alu", j), z["full_v"], z["full_f"])
     return pack(col, kin, cad, bool(tool_solids))
 
 

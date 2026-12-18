@@ -304,8 +304,6 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         while True:
             try:
                 with urllib.request.urlopen(klipper.url + "/instant/posestream", timeout=10) as r:
-                    poses["s"], poses["off"] = [], None
-                    poses["generation"] += 1
                     for raw in r:
                         parts = raw.split()
                         if len(parts) not in (4, 5):
@@ -316,20 +314,22 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                         # can be valid during G28, before homed_axes becomes xyz.
                         if not np.isfinite((t, x, y, z)).all() or z < -1.0:
                             continue
-                        off = time.time() - t
-                        poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
                         s = poses["s"]
-                        if s and (t <= s[-1][0] or t - s[-1][0] > 0.6):
+                        if s and t <= s[-1][0]:
+                            if s[-1][0] - t <= 0.25:
+                                continue
                             s = poses["s"] = []
+                            poses["off"] = None
                             poses["generation"] += 1
+                        off = time.monotonic() - t
+                        poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
                         s.append((t, x, y, z, sample_tool))
                         poses["last"] = (time.monotonic(), s[-1])
                         while s and s[0][0] < t - 2.0:
                             s.pop(0)
             except (OSError, ValueError):
                 pass
-            poses["s"], poses["off"] = [], None
-            time.sleep(0.25)
+            time.sleep(0.1)
 
     threading.Thread(target=pose_reader, daemon=True).start()
 
@@ -339,7 +339,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         generation = poses["generation"]
         if not s or off is None:
             return {"now": None, "s": [], "generation": generation}
-        return {"now": time.time() - off, "s": s[-40:], "generation": generation}
+        return {"now": time.monotonic() - off, "s": s, "generation": generation}
 
     # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
     rep: dict = {}
