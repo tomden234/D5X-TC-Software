@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -21,19 +22,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 PARTS = {"TEIL_A": (-60.0, -20.0), "TEIL_B": (25.0, 30.0), "TEIL_C": (30.0, -70.0)}
 SIZE, HEIGHT, LAYER = 34.0, 18.0, 0.2
+LAST_LAYER = 55                  # a series print is judged up to this layer
 
 
-def gcode() -> str:
-    out = ["M82", "G90", "M104 S215", "M140 S60", "G28", "T1", "M109 S215"]
-    for n, (x, y) in PARTS.items():
+def gcode(parts=PARTS, tool=1) -> str:
+    out = ["M82", "G90", "M104 S215", "M140 S60", "G28", f"T{tool}", "M109 S215"]
+    for n, (x, y) in parts.items():
         h = SIZE / 2
         poly = json.dumps([[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]]).replace(" ", "")
         out.append(f"EXCLUDE_OBJECT_DEFINE NAME={n} CENTER={x},{y} POLYGON={poly}")
-    out += [f"PRINT_START PRINT_MIN=-80,-90 PRINT_MAX=50,50", "G92 E0"]
+    xs, ys = zip(*parts.values())
+    out += [f"PRINT_START PRINT_MIN={min(xs) - SIZE},{min(ys) - SIZE} PRINT_MAX={max(xs) + SIZE},{max(ys) + SIZE}", "G92 E0"]
     e = 0.0
     for k in range(1, int(round(HEIGHT / LAYER)) + 1):
         out += [f";LAYER_CHANGE", f"SET_PRINT_STATS_INFO CURRENT_LAYER={k}", f"G1 Z{k * LAYER:.2f} F3000"]
-        for n, (x, y) in PARTS.items():
+        for n, (x, y) in parts.items():
             out.append(f"EXCLUDE_OBJECT_START NAME={n}")
 
             def go(px, py, ex=True):
@@ -62,6 +65,14 @@ def call(port: int, path: str, data: bytes | None = None, ctype="application/jso
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers={"Content-Type": ctype} if data else {})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(), r.headers
+
+
+def upload(port: int, text: str):
+    """Sends the file to the printer and starts it."""
+    b = "----d5xsollbild"
+    body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="teile.gcode"\r\n\r\n{text}\r\n'
+            f'--{b}\r\nContent-Disposition: form-data; name="print"\r\n\r\ntrue\r\n--{b}--\r\n').encode()
+    call(port, "/server/files/upload", body, f"multipart/form-data; boundary={b}", timeout=120)
 
 
 def layer_now(port: int) -> tuple[int, str]:
@@ -93,10 +104,7 @@ def record(a):
         call(a.port, "/phantom/faults/config", json.dumps({"monitors": off}).encode())
         # empty plate first (reference of the foreign-filament check)
         snapshot(a.port, a.cam, out / "leer.jpg", tries=40)
-        b = "----d5xsollbild"
-        body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="teile.gcode"\r\n\r\n{text}\r\n'
-                f'--{b}\r\nContent-Disposition: form-data; name="print"\r\n\r\ntrue\r\n--{b}--\r\n').encode()
-        call(a.port, "/server/files/upload", body, f"multipart/form-data; boundary={b}", timeout=120)
+        upload(a.port, text)
         frames, injected, last = [], False, -1
         end = time.time() + a.max_s
         while time.time() < end:
@@ -188,6 +196,104 @@ def evaluate(folder: Path, debug=False) -> dict:
     return {"ordner": folder.name, "fehler": meta["fault"], "fehler_ab": meta["fault_layer"], "bilder": len(rows),
             "erster_alarm_schicht": first_alarm, "zeilen": rows}
 
+def trial_parts(seed: int) -> dict:
+    """Three parts at random places, far enough apart and inside the bed."""
+    import random
+
+    rg = random.Random(seed)
+    while True:
+        p = {n: (round(rg.uniform(-85, 85), 1), round(rg.uniform(-85, 85), 1)) for n in PARTS}
+        v = list(p.values())
+        if all(math.dist(a, b) > SIZE * 1.6 for i, a in enumerate(v) for b in v[i + 1:]):
+            return p
+
+
+def trial(out: Path, seed: int, kind: str, port: int, tempo: float, max_s=1200) -> dict:
+    """One print with the live check switched on: does the printer pause, and when?"""
+    import random
+
+    rg = random.Random(seed * 7 + 1)
+    folder = out / f"{kind}_{seed}"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = gcode(trial_parts(seed), rg.choice((0, 1, 2, 3)))
+    at = rg.randint(16, 24) if kind != "gut" else None
+    res = {"seed": seed, "fehler": None if kind == "gut" else kind, "ab": at, "alarm": None, "alarm_schicht": None, "ende": None}
+    env = dict(os.environ, D5X_RENDER_SOFTWARE="1", D5X_SOLLBILD="1", D5X_TWIN_DATA=str(folder / "daten"), PYTHONPATH=str(ROOT))
+    log = open(folder / "dienst.log", "w", encoding="utf-8")
+    srv = subprocess.Popen([sys.executable, "-m", "d5x_soak", "phantom", "--port", str(port), "--time-scale", str(tempo),
+                            "--dir", str(folder / "phantom")], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                           creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+    try:
+        for _ in range(120):
+            try:
+                call(port, "/phantom/cameras")
+                break
+            except OSError:
+                time.sleep(1)
+        raw, _ = call(port, "/phantom/faults")
+        off = {k: False for k in json.loads(raw)["state"].get("monitors", {})}
+        call(port, "/phantom/faults/config", json.dumps({"monitors": off}).encode())
+        if not snapshot(port, "K2", folder / "leer.jpg", tries=40):
+            raise OSError("kein Kamerabild")
+        upload(port, text)
+        injected, end = False, time.time() + max_s
+        while time.time() < end:
+            time.sleep(0.5)
+            layer, state = layer_now(port)
+            st = json.loads(call(port, "/phantom/sollbild")[0])
+            res.update(bilder=st.get("pictures"), warnungen=st.get("warnings"), programmfehler=st.get("error"))
+            if st.get("found"):
+                raw, _ = call(port, "/printer/objects/query?pause_resume")
+                res.update(alarm=st["found"], alarm_schicht=st.get("found_layer"),
+                           pausiert=json.loads(raw)["result"]["status"].get("pause_resume", {}).get("is_paused"))
+                snapshot(port, "K2", folder / "fund.jpg")
+                res["ende"] = "pausiert"
+                break
+            if at and not injected and layer >= at:
+                call(port, "/phantom/faults/inject", json.dumps({"id": kind, "force": True, "delay": 0}).encode())
+                injected = True
+            if state in ("complete", "error", "cancelled") or layer >= LAST_LAYER:
+                res["ende"] = state
+                break
+        else:
+            res["ende"] = "zeit"
+        res["eingespielt"], res["letzte_schicht"] = injected, layer
+    except OSError as err:
+        res["ende"] = f"abbruch: {err}"
+    finally:
+        srv.terminate()
+        try:
+            srv.wait(15)
+        except subprocess.TimeoutExpired:
+            srv.kill()
+    return res
+
+
+def series(a):
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+
+    out = Path(a.ordner)
+    out.mkdir(parents=True, exist_ok=True)
+    ports = Queue()
+    for i in range(a.parallel):
+        ports.put(a.port - i)
+    jobs = [(s, k) for s in range(a.start, a.start + a.n) for k in a.arten.split(",")]
+
+    def one(job):
+        port = ports.get()
+        try:
+            res = trial(out, job[0], job[1], port, a.tempo)
+        finally:
+            ports.put(port)
+        with open(out / "ergebnisse.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(res, ensure_ascii=False) + "\n")
+        print(time.strftime("%H:%M:%S"), json.dumps(res, ensure_ascii=False), flush=True)
+
+    with ThreadPoolExecutor(a.parallel) as pool:
+        list(pool.map(one, jobs))
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -204,7 +310,18 @@ def main():
     w = sub.add_parser("werten")
     w.add_argument("ordner", nargs="+")
     w.add_argument("--bilder", action="store_true", help="Soll-Umriss und Kopf-Maske als Bilder speichern")
+    s = sub.add_parser("serie", help="viele Drucke mit Soll-Bild am laufenden Drucker")
+    s.add_argument("ordner")
+    s.add_argument("--n", type=int, default=10, help="Drucke je Art")
+    s.add_argument("--start", type=int, default=1)
+    s.add_argument("--arten", default="gut,part_detach,spaghetti")
+    s.add_argument("--parallel", type=int, default=2)
+    s.add_argument("--port", type=int, default=7199)
+    s.add_argument("--tempo", type=float, default=2.0, help="2 = etwa ein Bild je 8 s Druckzeit")
     a = ap.parse_args()
+    if a.cmd == "serie":
+        series(a)
+        return
     if a.cmd == "aufnehmen":
         record(a)
         return

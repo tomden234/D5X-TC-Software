@@ -839,8 +839,8 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         data = await request.body()
         if not data.startswith(b"\xff\xd8"):
             raise HTTPException(400, "kein JPEG")
-        feeds.put(cid, data)
         feeds.tcp[cid] = request.query_params.get("tcp", "")
+        feeds.put(cid, data)
         return {"ok": True}
 
     ids = {c["id"] for c in cams}
@@ -894,6 +894,18 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "age_s": {c: (round(time.time() - f[1], 2) if (f := feeds.frames.get(c)) else None) for c in sorted(ids)}}
 
     watch = hub.watch = Watch(hub, feeds, data)
+
+    sollbild = None
+    if os.environ.get("D5X_SOLLBILD") == "1":          # expected-picture check: pauses the print on a finding
+        from .sollbild_live import Monitor
+
+        want = os.environ.get("D5X_SOLLBILD_CAM", "K2")
+        sollbild = Monitor(hub, feeds, next(c for c in cams if c["id"] == want), kin, ph.gdir)
+        sollbild.start()
+
+    @app.get("/phantom/sollbild")
+    def sollbild_state():
+        return dict(sollbild.info, active=True) if sollbild else {"active": False}
 
     @app.get("/phantom/watch")
     def watch_state():
