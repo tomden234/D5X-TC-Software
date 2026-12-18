@@ -31,7 +31,7 @@ from d5x_soak.phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
-OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "d5x_kinematics",
+OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "exclude_object", "d5x_kinematics",
            "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber")
 
 
@@ -56,10 +56,11 @@ def smooth_rest(name, progress: float, used: float) -> float:
     return max(_REST["rest"] - (used - _REST["used"]), 0.0)
 
 
-def parse_toolpath(text: str):
+def parse_toolpath(text: str, object_ranges=None):
     """(float32 rows x0 y0 z0 x1 y1 z1 index tool, byte offset of every row, filament colours)."""
     pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
     colours = None
+    object_name, object_start = None, 0
     pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of tool T5
     for line in text.splitlines(keepends=True):
         at += len(line.encode("utf-8"))
@@ -69,7 +70,12 @@ def parse_toolpath(text: str):
         if not code:
             continue
         cmd = code[0].upper()
-        if cmd in ("M82", "M83"):
+        if object_ranges is not None and cmd in ("EXCLUDE_OBJECT_START", "EXCLUDE_OBJECT_END"):
+            if object_name and object_start < len(rows):
+                object_ranges.setdefault(object_name, []).append((object_start, len(rows)))
+            object_name = code[1][5:].upper() if cmd == "EXCLUDE_OBJECT_START" and len(code) > 1 and code[1].upper().startswith("NAME=") else None
+            object_start = len(rows)
+        elif cmd in ("M82", "M83"):
             rel_e = cmd == "M83"
         elif re.fullmatch(r"T[0-9]", cmd):
             tool = int(cmd[1])
@@ -105,7 +111,11 @@ def parse_toolpath(text: str):
                 rows.append((*pos, *new, len(rows), tool))
                 offsets.append(at)
             pos = new
+    if object_ranges is not None and object_name and object_start < len(rows):
+        object_ranges.setdefault(object_name, []).append((object_start, len(rows)))
     if pen_rows:
+        if object_ranges is not None:
+            object_ranges.clear()
         # a sheet of paper under the drawing: bounding box plus margin, cut at the bed circle, as parallel rows
         pen = np.asarray(rows, np.float32).reshape(-1, 8)
         x0, x1 = float(min(pen[:, 0].min(), pen[:, 3].min())) - PAPER_MARGIN, float(max(pen[:, 0].max(), pen[:, 3].max())) + PAPER_MARGIN
@@ -208,7 +218,9 @@ class Klipper:
     def toolpath(self, name: str):
         if name not in self.jobs:
             text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
-            self.jobs = {name: parse_toolpath(text)}      # only the current file is kept
+            object_ranges = {}
+            rows, offsets, colours = parse_toolpath(text, object_ranges)
+            self.jobs = {name: (rows, offsets, colours, object_ranges)}
             del text
         return self.jobs[name]
 
@@ -464,18 +476,27 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         tcp = live_position[:3] if live_position is not None else None
         tool_known = "tool" in dk and bool(dk.get("tool_known", True))
         tool = -1 if not tool_known or int(sv.get("dx_tool_docked", 0)) == 1 else int(dk["tool"])
-        key, seg, colours = None, -1, None
+        key, seg, colours, excluded = None, -1, None, []
         if name and name in klipper.jobs and state in ("printing", "paused", "complete", "cancelled"):
-            _, offsets, colours = klipper.jobs[name]
+            _, offsets, colours, object_ranges = klipper.jobs[name]
             key = name
             pos = (st.get("virtual_sdcard") or {}).get("file_position", 0)
             seg = bisect.bisect_right(offsets, pos) - 1
+            objects = st.get("exclude_object") or {}
+            cuts = objects.get("excluded_at", {})
+            printed = objects.get("printed_height", {})
+            for obj in objects.get("excluded_objects", []):
+                cut = bisect.bisect_right(offsets, cuts[obj]) if obj in cuts else 0
+                done = printed.get(obj, 0.0)
+                excluded.append({"name": obj, "from": cut,
+                                 "height": None if obj in cuts else done,
+                                 "ranges": object_ranges.get(obj, [])})
         elif name and state in ("printing", "paused", "complete"):
             klipper.toolpath_async(name)
         if state == "printing":
             hidden["name"] = None
         elif name and hidden["name"] == name:
-            key, seg, colours = None, -1, None
+            key, seg, colours, excluded = None, -1, None, []
         job_kind = ""
         if key and key in klipper.jobs and len(klipper.jobs[key][0]):
             job_kind = "plot" if bool((klipper.jobs[key][0][:, 7] == 5).any()) else "print"
@@ -561,7 +582,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             activity = "G28 referenziert den Kopf" if moving else "Referenzfahrt erforderlich (G28)"
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
-                "key": key, "seg": seg, "colors": colours, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
+                "key": key, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),

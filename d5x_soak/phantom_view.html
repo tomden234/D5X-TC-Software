@@ -429,23 +429,24 @@ function lineVao(S) {
   gl.bindVertexArray(null); return {vao, buf};
 }
 function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S}; }
-// Parts skipped in the printer hub (Klipper EXCLUDE_OBJECT): from the segment of the skip on, nothing inside the
-// part's outline is printed, so those lines are moved out of sight. Earlier layers stay.
+// Hide only extrusion that belongs to the skipped G-code object.
 let skipKey = '';
-function inOutline(x, y, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
 function applySkips(list) {
-  list = (list || []).filter(e => Array.isArray(e.polygon) && e.polygon.length > 2);
-  const key = partId + '|' + list.map(e => e.name + '@' + e.seg).join();
+  list = (list || []).filter(e => e.ranges.length);
+  const key = partId + '|' + JSON.stringify(list);
   if (!part.S || !part.vao || key === skipKey) return;
   skipKey = key;
-  if (!list.length) return;
-  const S = part.S, n = S.length / 8; let changed = false;
-  for (const e of list) for (let i = 0; i < n; i++) {
-    const o = 8 * i;
-    if (S[o + 6] < e.seg || S[o + 2] < -1e4) continue;
-    if (inOutline((S[o] + S[o + 3]) / 2, (S[o + 1] + S[o + 4]) / 2, e.polygon)) { S[o + 3] = S[o]; S[o + 4] = S[o + 1]; S[o + 2] = S[o + 5] = -1e5; changed = true; }
+  if (!part.original && !list.length) return;
+  if (!part.original) part.original = part.S.slice();
+  const S = part.S;
+  S.set(part.original);
+  for (const e of list) for (const [start, end] of e.ranges) {
+    for (let i = Math.max(start, e.from); i < end; i++) {
+      const o = 8 * i;
+      if (e.height !== null && S[o + 5] <= e.height + 0.0001) continue;
+      S[o + 3] = S[o]; S[o + 4] = S[o + 1]; S[o + 2] = S[o + 5] = -1e5;
+    }
   }
-  if (!changed) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, part.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, S);
   for (const c of lineCaches.values()) c.end = 0;
 }
