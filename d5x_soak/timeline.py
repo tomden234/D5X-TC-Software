@@ -54,6 +54,7 @@ V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10
 V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
 XY_EVERY = 10              # cloud d5x_duesen_xy.cfg check_every: the tool just picked after every 10th change
 PARK_Y = 150.0             # cloud macros.cfg end_park_y
+STATION_CLEAR_Z = 40.0     # out of the cleaning station straight up to here (D5X_PRIME_STATION exit_z 40), Frage 8
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
 # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
 MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
@@ -337,11 +338,26 @@ class Builder:
         self.move((p0[0], p0[1], z))
         self.move(p0, 120.0)
 
+    def at_station(self, margin: float = 25.0) -> bool:
+        """Head over the cleaning station (inside the box around its path, low). Frage 8 (18.12.): the old test
+        `y < -240` belonged to the station of CAD v18; the station of CAD v21 Bau 7 lies at y -149..-190, so the head
+        left it diagonally, the nozzle still at wiping height, through wiper and lip."""
+        if not self.station:
+            return False
+        xs = [p[0] for p in self.station]
+        ys = [p[1] for p in self.station]
+        x, y, z = self.pos
+        return (min(xs) - margin <= x <= max(xs) + margin and min(ys) - margin <= y <= max(ys) + margin
+                and z < STATION_CLEAR_Z)
+
     def leave_station(self, to=None):
-        """Away from the station towards the bed, high enough above the part; `to` = point to travel on to."""
+        """Away from the station towards the bed, high enough above the part; `to` = point to travel on to.
+        Out of the station only straight up (to STATION_CLEAR_Z or above the part), then sideways."""
         x, y, z = self.pos
         zs = max(self.z_safe, to[2] if to else 0.0)
-        if y < -240.0:
+        if self.at_station():
+            self.move((x, y, max(z, STATION_CLEAR_Z, self.z_safe)), 60.0)
+        elif y < -240.0:
             self.move((x, y, max(z, 40.0)), 60.0)
             self.move((x, -232.0 if zs < 300.0 else self.approach_y, max(zs, 40.0)), 150.0)
         if to is not None:

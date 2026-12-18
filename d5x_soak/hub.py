@@ -891,7 +891,8 @@ class Hub:
                 if t == 5:
                     return
                 b.wipe(0.0, "wipe")                       # _TOOLCHANGE calls _PRIME_STATION (no filament in the simulation)
-                b.move((b.pos[0], -156.5, max(b.pos[2], 80.0)), 150.0)
+                b.leave_station()                         # Frage 8: erst senkrecht aus der Station, dann seitlich
+                b.move((b.pos[0], b.pos[1], max(b.pos[2], 80.0)), 150.0)
             else:
                 self.info(f"T{t} ist schon auf dem Kopf")
 
