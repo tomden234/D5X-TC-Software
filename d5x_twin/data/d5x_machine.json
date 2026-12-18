@@ -590,7 +590,7 @@
       "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks",
-      "source": "CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
     },
     {
       "name": "K2",
@@ -607,7 +607,7 @@
       "hfov_deg": 80.0,
       "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
       "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
-      "source": "CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
     },
     {
       "name": "K3",
@@ -639,7 +639,7 @@
       "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "tool station: all 10 tools in their docks, nozzle tips",
-      "source": "CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
     }
   ]
 }
