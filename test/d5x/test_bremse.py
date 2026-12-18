@@ -1,0 +1,58 @@
+"""Offline template check of the tower brakes (d5x_bremse.cfg): release before homing, close before the drivers go
+off, brakes fall in on a Klipper shutdown, and a lost 24 V supply saves the print state and stops."""
+import ast
+import configparser
+from collections import namedtuple
+from pathlib import Path
+
+import jinja2
+
+Coord = namedtuple("Coord", "x y z e")
+BASE = Path(__file__).resolve().parents[2] / "config/d5x"
+
+
+def cfg():
+    c = configparser.RawConfigParser()
+    c.read([str(BASE / "d5x_bremse.cfg")], encoding="utf-8")
+    return c
+
+
+def render(name, params=None, printer=None):
+    c = cfg()
+    sec = "gcode_macro " + name
+    var = {k[9:]: ast.literal_eval(v.split("#")[0].strip()) for k, v in c.items(sec) if k.startswith("variable_")}
+    gcode = "\n".join(l.split("#")[0] for l in c.get(sec, "gcode").splitlines())
+    env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
+    text = env.from_string(gcode).render(params=params or {}, rawparams=" ".join(f"{k}={v}" for k, v in (params or {}).items()),
+                                         printer=printer or {}, **var)
+    return [l.strip() for l in text.splitlines() if l.strip()]
+
+
+def test_brakes_fall_in_without_power_and_on_shutdown():
+    c = cfg()
+    assert c.get("output_pin dx_bremse", "value").split("#")[0].strip() == "0"
+    assert c.get("output_pin dx_bremse", "shutdown_value").split("#")[0].strip() == "0"
+
+
+def test_release_before_homing_and_close_before_motors_off():
+    assert render("G28") == ["_DX_BREMSE AUF=1", "_DX_BASE_G28"]
+    assert render("M84") == ["_DX_BREMSE AUF=0", "_DX_BASE_M84"]
+    assert render("M18") == ["M84"]
+    assert render("_DX_BREMSE", {"AUF": "1"}) == ["SET_PIN PIN=dx_bremse VALUE=1", "G4 P150"]
+    assert render("_DX_BREMSE", {"AUF": "0"}) == ["M400", "SET_PIN PIN=dx_bremse VALUE=0", "G4 P150"]
+
+
+def test_power_loss_saves_state_and_stops():
+    printer = {"print_stats": {"state": "printing", "filename": "teil 1.gcode"}, "virtual_sdcard": {"file_position": 12345},
+               "gcode_move": {"gcode_position": Coord(0, 0, 12.4, 0)}, "d5x_kinematics": {"tool": 6}}
+    out = render("_DX_STROMAUSFALL", printer=printer)
+    assert out[-1] == "M112" and "TURN_OFF_HEATERS" in out
+    assert "SAVE_VARIABLE VARIABLE=dx_ausfall_datei VALUE='\"teil 1.gcode\"'" in out
+    assert "SAVE_VARIABLE VARIABLE=dx_ausfall_position VALUE=12345" in out
+    assert "SAVE_VARIABLE VARIABLE=dx_ausfall_z VALUE=12.400" in out
+    idle = render("_DX_STROMAUSFALL", printer=dict(printer, print_stats={"state": "standby", "filename": ""}))
+    assert not any(l.startswith("SAVE_VARIABLE") for l in idle) and idle[-1] == "M112"
+
+
+def test_printer_v15_includes_the_brakes():
+    assert "[include d5x_bremse.cfg]" in (BASE / "printer_v15.cfg").read_text(encoding="utf-8")
