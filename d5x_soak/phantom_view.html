@@ -528,14 +528,14 @@ async function loadFollow(key) {
   loading = '';
 }
 let glide = null, shownTool = -1, poseBuf = [], poseOff = null, posePolling = false, poseGeneration = null;
-let poseCursor = null, resumeSpeed = null, renderedPath = null;
+let poseCursor = null, resumeSpeed = null, renderedPath = null, pathFault = null;
 async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
   try {
     const response = await fetch('/phantom/pose', {cache: 'no-store'});
     if (!response.ok) return;
     const r = await response.json();
     if (r.generation !== poseGeneration) {
-      poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null; renderedPath = null;
+      poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null; renderedPath = null; pathFault = null;
     }
     if (last?.klippy === 'ready' && r.now != null && r.s.length) {
       const o = r.now - performance.now() / 1000;
@@ -595,6 +595,9 @@ function fWalk(p) {
 function timedPath(sample, nozzle) {
   if (!sample.path || !part.S || sample.key !== tl?.key || sample.key !== last.key || last.job_kind !== 'print') return null;
   const [job, completed, active] = sample.path;
+  if (pathFault && (pathFault.key !== sample.key || pathFault.job !== job)) pathFault = null;
+  const prior = renderedPath?.key === sample.key && renderedPath.job === job ? renderedPath : null;
+  if (pathFault?.confirmed) return prior || {key: sample.key, job, seg: -1, frac: 0};
   let seg = completed, frac = 1;
   if (active > completed && active < part.n) {
     const data = part.S, i = active * 8;
@@ -604,10 +607,16 @@ function timedPath(sample, nozzle) {
       seg = active;
       const projection = direction.reduce((sum, d, j) => sum + (nozzle[j] - data[i + j]) * d, 0);
       frac = Math.min(1, Math.max(0, projection / lengthSq));
+      const gap = Math.hypot(...direction.map((d, j) => data[i + j] + frac * d - sample.p[j]));
+      if (gap > 3) {
+        const since = pathFault?.since ?? performance.now();
+        pathFault = {key: sample.key, job, since, confirmed: performance.now() - since >= 350};
+        return prior || {key: sample.key, job, seg: completed, frac: 1};
+      }
+      pathFault = null;
     }
   }
-  if (renderedPath?.key === sample.key && renderedPath.job === job &&
-      (seg < renderedPath.seg || seg === renderedPath.seg && frac < renderedPath.frac)) return renderedPath;
+  if (prior && (seg < prior.seg || seg === prior.seg && frac < prior.frac)) return prior;
   return renderedPath = {key: sample.key, job, seg, frac};
 }
 function stepTowardPose(from, to, dt, maxSpeed) {
@@ -662,9 +671,10 @@ function followHead() {
 }
 function followUi(tcp, carried) {
   const L = last, run = L.state === 'printing';
-  const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : !L.referenced ? [L.phase_label || 'Unreferenziert', '--p-change'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
+  const pathInvalid = pathFault?.confirmed && pathFault.key === L.key;
+  const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : pathInvalid ? ['Positionsabweichung', '--bad'] : !L.referenced ? [L.phase_label || 'Unreferenziert', '--p-change'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')';
-  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [L.tool_known ? (carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer') : (carried >= 0 ? 'Zuletzt Werkzeug T' + carried : 'Werkzeugzustand unbekannt')];
+  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : pathInvalid ? 'Motorposition weicht von der Druckbahn ab. Bahnzeichnung angehalten.' : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [L.tool_known ? (carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer') : (carried >= 0 ? 'Zuletzt Werkzeug T' + carried : 'Werkzeugzustand unbekannt')];
   for (const [nm, lab] of [['extruder', 'Düse'], ['heater_bed', 'Bett']]) { const h = tp.find(x => x.name === nm); if (h) det.push(lab + ' ' + f1(h.temperature) + (h.target ? '/' + f1(h.target) : '')); }
   if (L.tcp) det.push('X ' + fmt(tcp[0], 1) + ' Y ' + fmt(tcp[1], 1) + ' Z ' + fmt(tcp[2], 1));
   if (L.tcp) det.push(fmt(L.speed || 0, 0) + ' mm/s');
