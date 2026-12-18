@@ -432,7 +432,9 @@ function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, 
 // Hide only extrusion that belongs to the skipped G-code object.
 let skipKey = '';
 function applySkips(list) {
-  list = (list || []).filter(e => e.ranges.length);
+  // entries without row ranges (older servers) hide nothing instead of throwing in poll(), which stopped the playback
+  list = (list || []).filter(e => e && Array.isArray(e.ranges) && e.ranges.length)
+    .map(e => ({ranges: e.ranges, from: Number.isFinite(e.from) ? e.from : 0, height: Number.isFinite(e.height) ? e.height : null}));
   const key = partId + '|' + JSON.stringify(list);
   if (!part.S || !part.vao || key === skipKey) return;
   skipKey = key;
@@ -721,7 +723,7 @@ async function poll() {
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
-    applySkips(s.excluded);
+    try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
     panel(s);
   } catch (x) { if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: 'Klipper nicht erreichbar'}; $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }

@@ -1012,7 +1012,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
                 "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
-                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None)} for e in hub.excluded],
+                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None),
+                              **(pl.tl.skip_entry(e["name"], e.get("seg", -1)) if pl and key else {"ranges": [], "from": 0, "height": None})}
+                             for e in hub.excluded],
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "slicer_s", "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}

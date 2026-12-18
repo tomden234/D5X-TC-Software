@@ -196,6 +196,8 @@ class Builder:
         self.heat: list = []                # (segment index, line)
         self.waits: list = []               # (segment index, "bed" | "tool"): the clock holds until the heater is there
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
+        self.obj_ranges: dict = {}          # EXCLUDE_OBJECT name (upper case) -> [[first row, end row), ...] of self.path
+        self.obj = None                     # object of the G-code between EXCLUDE_OBJECT_START and _END
         self.start_end = 0                  # segment index at which the start sequence ends
         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
         self.cal_marks: list = []           # (segment index, tool): the tool has been looked at by K3
@@ -588,12 +590,24 @@ class Builder:
                         heat=[(t_of(s), line) for s, line in self.heat],
                         waits=[(t_of(s), kind) for s, kind in self.waits],
                         path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
-                        cal_tools=list(self.cal_tools))
+                        cal_tools=list(self.cal_tools), obj_ranges={k: [list(r) for r in v] for k, v in self.obj_ranges.items()})
 
 
 class Timeline:
     def __init__(self, **kw):
         self.__dict__.update(kw)
+
+    def skip_entry(self, name: str, seg: int) -> dict:
+        """An object skipped (EXCLUDE_OBJECT) at timeline segment `seg`, in the fields the page's applySkips reads
+        (the same fields as the Klipper-following twin): the object's rows of `path`, the first row not printed yet,
+        height None."""
+        ranges = (getattr(self, "obj_ranges", None) or {}).get(str(name).upper(), [])
+        path = getattr(self, "path", None)
+        if seg is None or seg < 0 or path is None or not len(path):
+            first = 0
+        else:
+            first = int(np.searchsorted(path[:, 6], float(seg), side="left"))
+        return {"ranges": [list(r) for r in ranges], "from": first, "height": None}
 
     def at(self, t: float) -> dict:
         """Position, velocity vector, segment, carried tool and step at time t."""
@@ -730,9 +744,23 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
                 if b.pos != (x0, y0, z0):
                     b.path.append((x0, y0, z0, *b.pos, len(b.P) - 1, max(b.tool, 0)))
                     b.part_top = max(b.part_top, b.pos[2])
+                    if b.obj is not None:                    # rows of this object, for skipping it later
+                        r = b.obj_ranges.setdefault(b.obj, [])
+                        row = len(b.path) - 1
+                        if r and r[-1][1] == row:
+                            r[-1][1] = row + 1
+                        else:
+                            r.append([row, row + 1])
             else:
                 b.move(new, feed, TRAVEL, accel)
             gpos = new
+            continue
+        if s.startswith("EXCLUDE_OBJECT_START"):
+            m = re.search(r"\bNAME=(\S+)", s)
+            b.obj = m.group(1) if m else None
+            continue
+        if s.startswith("EXCLUDE_OBJECT_END"):
+            b.obj = None
             continue
         if re.fullmatch(r"T\d+", s):
             t = int(s[1:])
