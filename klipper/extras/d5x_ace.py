@@ -56,11 +56,14 @@ def norm_color(c):
     return c[:6] if len(c) >= 6 else c
 
 
-def same_filament(a, b, nozzle_tol=0.01):
-    """a, b: dict(material, color, nozzle). Alles muss bekannt und gleich sein."""
+def same_filament(a, b, nozzle_tol=0.01, any_color=False):
+    """a, b: dict(material, color, nozzle). Alles muss bekannt und gleich sein.
+    any_color: Farbe darf abweichen (Wahl 18.12., Frage 4 C: nur wenn fuer den Kopf so eingestellt, z. B. Infill)."""
     ma, mb = (a.get('material') or '').strip().upper(), (b.get('material') or '').strip().upper()
     ca, cb = norm_color(a.get('color')), norm_color(b.get('color'))
-    if not ma or not ca or ma != mb or ca != cb:
+    if not ma or ma != mb:
+        return False
+    if not any_color and (not ca or ca != cb):
         return False
     try:
         return abs(float(a.get('nozzle')) - float(b.get('nozzle'))) <= nozzle_tol
@@ -68,7 +71,7 @@ def same_filament(a, b, nozzle_tol=0.01):
         return False
 
 
-def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None):
+def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None, any_color=False):
     """Ersatzkopf fuer 'head' suchen.
 
     heads:     Liste dict(material, color, nozzle, enabled, spare) je Kopf
@@ -76,11 +79,13 @@ def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None):
     blocked:   Koepfe, die nicht in Frage kommen (z. B. schon Runout)
     explicit:  Liste fester Ersatzkoepfe (aus Config/Slicer) oder None = auto
     remaining_g: optionale Restmenge je Kopf (Spoolman); groesste zuerst
+    any_color: Farbe darf abweichen (Kopf-Einstellung spare='farbe' wirkt genauso), Material und Duese nicht
     Rueckgabe: Kopfnummer oder None.
     """
     h = heads[head]
     if h.get('spare') == 'none':
         return None
+    any_color = any_color or h.get('spare') == 'farbe'
     cands = []
     order = explicit if explicit else [i for i in range(len(heads)) if i != head]
     for i in order:
@@ -88,7 +93,7 @@ def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None):
             continue
         if not heads[i].get('enabled', True):
             continue
-        if not same_filament(h, heads[i]):
+        if not same_filament(h, heads[i], any_color=any_color):
             continue
         cands.append(i)
     if not cands:
@@ -290,6 +295,10 @@ class D5xAce(object):
             v = config.get('spare_T%d' % i, '')
             if v.strip():
                 self.explicit_spares[i] = [int(x.strip().lstrip('Tt')) for x in v.split(',') if x.strip()]
+        # Wahl 18.12. (Frage 4 C): Ersatzkopf automatisch nur bei gleichem Material, gleicher Farbe und Duese.
+        # Andere Farbe nur fuer Koepfe, die hier (oder per D5X_HEAD_SET SPARE=farbe) freigegeben sind,
+        # z. B. ein Infill-Kopf, dessen Farbe man nicht sieht. Sonst Pause + Warnung.
+        self.spare_any_color = [int(x.strip().lstrip('Tt')) for x in config.get('spare_any_color', '').split(',') if x.strip()]
         self._load_state()
         for e in self.empty_tools + ([self.pen_tool] if self.pen_tool >= 0 else []):
             self.heads[e]['nozzle'] = 0.0               # Stift/leer: keine Duese
@@ -321,7 +330,7 @@ class D5xAce(object):
                 ('D5X_ACE_PRINT_START', self.cmd_PRINT_START, 'Runout-Zustand fuer neuen Druck loeschen'),
                 ('D5X_ACE_PENDING', self.cmd_PENDING, 'Offener Werkzeugwechsel nach Pause T= / CLEAR=1'),
                 ('D5X_ACE_ALERT_CLEAR', self.cmd_ALERT_CLEAR, 'Meldung quittieren'),
-                ('D5X_HEAD_SET', self.cmd_HEAD_SET, 'Kopfdaten: HEAD= MATERIAL= COLOR= NOZZLE= SPOOL= SPARE=auto|none ENABLED='),
+                ('D5X_HEAD_SET', self.cmd_HEAD_SET, 'Kopfdaten: HEAD= MATERIAL= COLOR= NOZZLE= SPOOL= SPARE=auto|none|farbe ENABLED='),
                 ('D5X_ACE_DRY', self.cmd_DRY, 'Trocknen UNIT= TEMP= DURATION= (min)'),
                 ('D5X_ACE_DRY_STOP', self.cmd_DRY_STOP, 'Trocknen aus UNIT='),
                 ('D5X_ACE_MOCK', self.cmd_MOCK, 'Nur Mock: HEAD= REMAIN=mm | ERROR=name | REFILL=1'),
@@ -531,13 +540,14 @@ class D5xAce(object):
         blocked = [i for i in range(self.n) if self.runout[i]
                    or (self.lanes[i] is not None and self.lane_now[i] is None)
                    or (self.lanes[i] is None and not (explicit and i in explicit))]
-        return find_spare(h, self.heads, self.empty_list(), blocked, explicit)
+        return find_spare(h, self.heads, self.empty_list(), blocked, explicit, any_color=h in self.spare_any_color)
 
     def _handle_runout(self, h):
         spare = self._spare_for(h)
         if spare is not None:
             self.remap, moved = apply_swap(self.remap, h, spare)
-            msg = 'T%d: Spule leer -> Ersatzkopf T%d (gleiches Material/Farbe/Duese), Druck laeuft weiter' % (h, spare)
+            farbe = norm_color(self.heads[spare].get('color')) != norm_color(self.heads[h].get('color'))
+            msg = 'T%d: Spule leer -> Ersatzkopf T%d (%s), Druck laeuft weiter' % (h, spare, 'gleiches Material/Duese, ANDERE Farbe (freigegeben)' if farbe else 'gleiches Material/Farbe/Duese')
             self._set_alert('swap', h, msg, pause=False, spare=spare)
             if h == self.active_head and self._printing():
                 logical = self.active_logical if self.active_logical >= 0 else h
@@ -662,7 +672,9 @@ class D5xAce(object):
         for key, name in (('material', 'MATERIAL'), ('color', 'COLOR'), ('spare', 'SPARE')):
             v = gcmd.get(name, None)
             if v is not None:
-                d[key] = norm_color(v) if key == 'color' else v.strip()
+                if key == 'spare' and v.strip().lower() not in ('auto', 'none', 'farbe'):
+                    raise gcmd.error('SPARE=auto|none|farbe (farbe: Ersatz auch in anderer Farbe, gleiches Material/Duese)')
+                d[key] = norm_color(v) if key == 'color' else (v.strip().lower() if key == 'spare' else v.strip())
         if gcmd.get('NOZZLE', None) is not None:
             d['nozzle'] = gcmd.get_float('NOZZLE', minval=0.0)   # 0 = Stift
         if gcmd.get('SPOOL', None) is not None:
