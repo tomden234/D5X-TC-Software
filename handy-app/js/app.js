@@ -88,7 +88,7 @@ async function start() {
   if (!conn.gemerkt && !(await erreichbar(conn))) return loginSeite();
   if (!conn.gemerkt) saveConn(Object.assign(conn, {base: conn.base || location.origin, gemerkt: true}));
   app.mr = new Moonraker(loadConn());
-  app.mr.addEventListener('login', () => loginSeite());
+  app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
   rahmen();
   app.mr.addEventListener('online', e => {
     const v = $('#verb'); v.classList.toggle('an', e.detail); v.textContent = t(e.detail ? 'zustand.online' : 'zustand.offline');

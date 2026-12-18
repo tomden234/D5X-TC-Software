@@ -18,6 +18,7 @@ export class Moonraker extends EventTarget {
     this.status = {}; this.online = false; this.retry = 1000; this.subs = null;
   }
 
+  stop() { this.stopped = true; if (this.ws) this.ws.close(); }    // vor neuer Anmeldung: diese Verbindung endgültig beenden
   url(p) { return this.base + p; }
   headers(json) {
     const h = json ? {'Content-Type': 'application/json'} : {};
@@ -63,7 +64,10 @@ export class Moonraker extends EventTarget {
       if (!this.token) await this.refresh();
       try { q = '?token=' + encodeURIComponent(await this.get('/access/oneshot_token')); } catch (e) { q = ''; }
     }
-    const ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/websocket' + q);
+    if (this.stopped) return;
+    let ws;
+    try { ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/websocket' + q); }
+    catch (e) { setTimeout(() => this.connect(), this.retry); this.retry = Math.min(this.retry * 2, 15000); return; }   // ungültige Adresse: später neu
     this.ws = ws;
     ws.onopen = async () => {
       this.retry = 1000;
@@ -90,11 +94,14 @@ export class Moonraker extends EventTarget {
         this.emit('gcode', m.params[0]);
       } else if (m.method === 'notify_klippy_disconnected' || m.method === 'notify_klippy_shutdown') {
         this.emit('klippy', m.method);
+      } else if (m.method === 'notify_klippy_ready') {
+        ws.close();                 // nach FIRMWARE_RESTART (z. B. nach NOT-AUS) neu abonnieren, sonst bleibt der Status stehen
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
       }
     };
     ws.onclose = () => {
+      if (this.stopped) return;                 // abgemeldet: kein Neuversuch, sonst löst jeder Versuch die Anmeldeseite erneut aus
       this.setOnline(false);
       for (const w of this.wait.values()) w.rej(new Error(t('fehler.getrennt')));
       this.wait.clear();
