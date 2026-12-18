@@ -307,18 +307,22 @@ KLIPPY_SOCK = os.path.expanduser(os.environ.get("DTC_KLIPPY_SOCK", "~/printer_da
 INSTANT_PORT = 7126
 
 
+def klippy_request(connection, method, params):
+    connection.sendall(json.dumps({"id": 1, "method": method, "params": params}).encode() + b"\x03")
+    buf = bytearray()
+    while not buf.endswith(b"\x03"):
+        part = connection.recv(4096)
+        if not part:
+            raise ConnectionError("Klipper closed the request socket")
+        buf.extend(part)
+    return json.loads(buf[:-1])
+
+
 def klippy_call(method, params, timeout=5):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
-        c.settimeout(timeout)
-        c.connect(KLIPPY_SOCK)
-        c.sendall(json.dumps({"id": 1, "method": method, "params": params}).encode() + b"")
-        buf = b""
-        while not buf.endswith(b""):
-            part = c.recv(4096)
-            if not part:
-                break
-            buf += part
-    return json.loads(buf.rstrip(b"").decode())
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(timeout)
+        connection.connect(KLIPPY_SOCK)
+        return klippy_request(connection, method, params)
 
 
 def instant_server():
@@ -390,17 +394,20 @@ def instant_server():
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 try:
-                    while True:
-                        t0 = time.monotonic()
-                        r = klippy_call("d5x/pose", {}, timeout=2).get("result") or {}
-                        if r.get("tcp") and r.get("known", True):
-                            line = "%.4f %.3f %.3f %.3f" % (r["t"], *r["tcp"])
-                            if r.get("tool") is not None:
-                                line += " %d" % r["tool"]
-                            self.wfile.write(line.encode() + b"\n")
-                            self.wfile.flush()
-                        time.sleep(max(0.0, 0.033 - (time.monotonic() - t0)))
-                except Exception:
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                        connection.settimeout(2)
+                        connection.connect(KLIPPY_SOCK)
+                        while True:
+                            t0 = time.monotonic()
+                            r = klippy_request(connection, "d5x/pose", {}).get("result") or {}
+                            if r.get("tcp") and r.get("known", True):
+                                line = "%.4f %.3f %.3f %.3f" % (r["t"], *r["tcp"])
+                                if r.get("tool") is not None:
+                                    line += " %d" % r["tool"]
+                                self.wfile.write(line.encode() + b"\n")
+                                self.wfile.flush()
+                            time.sleep(max(0.0, 0.033 - (time.monotonic() - t0)))
+                except (OSError, ValueError):
                     return
             try:
                 if not self.path.startswith("/pose"):
