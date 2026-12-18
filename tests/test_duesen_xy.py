@@ -106,7 +106,7 @@ def test_collision_resume_checks_all(sim):
     assert p.objects['d5x_duesen_xy'].need_check
     p.gcode('RESUME')
     assert not p.is_paused
-    assert tc.count == n0 + 8                     # alle Werkzeuge mit Duese: T0..T7
+    assert tc.count == n0 + 8                     # alle Werkzeuge mit Duese: T0-T3, T6-T9
     assert p.objects['d5x_ace'].active_head == 2
     gp = p.gcode_position()
     assert (gp[0], gp[1], gp[2]) == pytest.approx((20.0, 30.0, 3.0), abs=1e-6)

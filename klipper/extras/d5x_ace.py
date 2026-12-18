@@ -9,8 +9,9 @@
 #   - Transport: echte Schnittstelle (pyserial, nicht blockierend) oder die
 #     virtuelle ACE aus d5x_ace_mock.py (backend: mock).
 #   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug (T0..T3, T6..T9).
-#     10 Docks, Belegung Tom 10.12.2026: T0-T7 Duesen an den 8 ACE-Faechern, T8 leer (kein Werkzeug),
-#     T9 Stift (Duese 0). Werkzeuge ohne Fach ('-' in head_lanes) gibt es auch: T8 und T9. Sie melden nie 'Fach leer'; nur der Kopfsensor
+#     10 Docks, Belegung fest (Tom 15.12.2026): T0 0,25 / T1-T3 0,5 / T4 leer / T5 Stift / T6-T8 0,5 / T9 1,0;
+#     die 8 Duesen haengen an den 8 ACE-Faechern. Werkzeuge ohne Fach ('-' in head_lanes): T4 (leer) und T5 (Stift).
+#     Sie melden nie 'Fach leer'; nur der Kopfsensor
 #     (D5X_RUNOUT) wirkt. Anzahl Werkzeuge = Zahl der Eintraege in head_lanes.
 #   - Runout: Ersatzkopf (gleiches Material, gleiche Farbe, gleiche Duese)
 #     -> sofort wechseln und weiterdrucken; sonst Pause + Park (Makro
