@@ -199,6 +199,7 @@ class Builder:
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
         self.obj_ranges: dict = {}          # EXCLUDE_OBJECT name (upper case) -> [[first row, end row), ...] of self.path
         self.obj = None                     # object of the G-code between EXCLUDE_OBJECT_START and _END
+        self.obj_segs: dict = {}            # EXCLUDE_OBJECT name -> [[first segment, end segment), ...] of its blocks
         self.start_end = 0                  # segment index at which the start sequence ends
         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
         self.cal_marks: list = []           # (segment index, tool): the tool has been looked at by K3
@@ -606,8 +607,8 @@ class Builder:
                         heat=[(t_of(s), line) for s, line in self.heat],
                         waits=[(t_of(s), kind) for s, kind in self.waits],
                         path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
-                        cal_tools=list(self.cal_tools), obj_ranges={k: [list(r) for r in v] for k, v in self.obj_ranges.items()})
-
+                        cal_tools=list(self.cal_tools), obj_ranges={k: [list(r) for r in v] for k, v in self.obj_ranges.items()},
+                        obj_segs={k: [list(r) for r in v] for k, v in self.obj_segs.items()})
 
 class Timeline:
     def __init__(self, **kw):
@@ -774,8 +775,12 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
         if s.startswith("EXCLUDE_OBJECT_START"):
             m = re.search(r"\bNAME=(\S+)", s)
             b.obj = m.group(1) if m else None
+            if b.obj is not None:                     # its block, to drop it when the object is skipped (18.12.)
+                b.obj_segs.setdefault(b.obj.upper(), []).append([len(b.P), len(b.P)])
             continue
         if s.startswith("EXCLUDE_OBJECT_END"):
+            if b.obj is not None and b.obj_segs.get(b.obj.upper()):
+                b.obj_segs[b.obj.upper()][-1][1] = len(b.P)
             b.obj = None
             continue
         if re.fullmatch(r"T\d+", s):

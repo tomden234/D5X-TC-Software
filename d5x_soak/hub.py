@@ -586,6 +586,8 @@ class Hub:
             pl = self.pr.player
             seg = int(pl.tl.at(pl.now())["seg"]) if pl else -1
             self.excluded.append({"name": name, "seg": seg})
+            if getattr(self, "ph", None) is not None:        # 18.12.: the head no longer drives the skipped part
+                self.ph.skip_parts([name])
         self.info(f"Excluding object {name}")
 
     def c_exclude_object_define(self, par):         # only the file defines parts; from the console it is ignored
