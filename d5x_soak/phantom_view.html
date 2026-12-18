@@ -709,6 +709,10 @@ async function poll() {
     const response = await fetch('/phantom/live', {cache: 'no-store'});
     if (!response.ok) throw new Error('Klipper nicht erreichbar');
     const s = await response.json();
+    if (s.follow && last?.follow && s.revision !== last.revision) {
+      dropPart(); tl = null; part = {vao: null, n: 0, seg: null};
+      renderedPath = null; pathFault = null;
+    }
     last = s; camsWanted = !!s.cams_wanted; camSetFull(!!s.cams_full); pruneTubes(faultList());
     const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     document.documentElement.classList.toggle('follow', !!s.follow); document.documentElement.classList.toggle('replay', !!s.replay);

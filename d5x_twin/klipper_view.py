@@ -176,6 +176,7 @@ class Klipper:
         self.lock = threading.Lock()
         self.status: dict = {}
         self.at = 0.0
+        self.print_revision = 0
         self.jobs: dict[str, tuple] = {}      # file name -> toolpath
         self.loading: set[str] = set()        # files being fetched and parsed right now (one worker per file)
         self.load_lock = threading.Lock()
@@ -198,6 +199,16 @@ class Klipper:
             try:
                 st = self._query()
                 with self.lock:
+                    old = self.status.get("print_stats") or {}
+                    new = st.get("print_stats") or {}
+                    name = new.get("filename")
+                    if name and new.get("state") == "printing":
+                        new_run = (old.get("state") not in ("printing", "paused")
+                                   or old.get("filename") != name
+                                   or new.get("total_duration", 0) + 1 < old.get("total_duration", 0))
+                        if new_run:
+                            self.print_revision += 1
+                            self.jobs = {}
                     self.status, self.at = st, time.time()
             except (OSError, ValueError, KeyError):
                 time.sleep(1.0)
@@ -216,13 +227,19 @@ class Klipper:
         return st
 
     def toolpath(self, name: str):
-        if name not in self.jobs:
-            text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
-            object_ranges = {}
-            rows, offsets, colours = parse_toolpath(text, object_ranges)
-            self.jobs = {name: (rows, offsets, colours, object_ranges)}
-            del text
-        return self.jobs[name]
+        with self.lock:
+            cached = self.jobs.get(name)
+            revision = self.print_revision
+        if cached is not None:
+            return cached
+        text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
+        object_ranges = {}
+        rows, offsets, colours = parse_toolpath(text, object_ranges)
+        path = (rows, offsets, colours, object_ranges)
+        with self.lock:
+            if self.print_revision == revision:
+                self.jobs = {name: path}
+        return path
 
     def toolpath_async(self, name: str):
         """Starts loading a toolpath once. The page asks about 30 times a second; before this every ask started another
@@ -340,9 +357,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         generation = poses["generation"]
         if not s or off is None:
             return {"now": None, "s": [], "generation": generation}
-        job = next(iter(klipper.jobs), None)
-        if job in klipper.jobs:
-            offsets = klipper.jobs[job][1]
+        jobs = klipper.jobs
+        job = next(iter(jobs), None)
+        if job in jobs:
+            offsets = jobs[job][1]
             s = [(*p[:5], [p[5][0], bisect.bisect_right(offsets, p[5][1]) - 1,
                            bisect.bisect_right(offsets, p[5][2]) - 1 if p[5][2] else -1])
                  if p[5] is not None else p for p in s]
@@ -486,8 +504,9 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         tool_known = "tool" in dk and bool(dk.get("tool_known", True))
         tool = -1 if not tool_known or int(sv.get("dx_tool_docked", 0)) == 1 else int(dk["tool"])
         key, seg, colours, excluded = None, -1, None, []
-        if name and name in klipper.jobs and state in ("printing", "paused", "complete", "cancelled"):
-            _, offsets, colours, object_ranges = klipper.jobs[name]
+        path = klipper.jobs.get(name)
+        if name and path is not None and state in ("printing", "paused", "complete", "cancelled"):
+            _, offsets, colours, object_ranges = path
             key = name
             pos = (st.get("virtual_sdcard") or {}).get("file_position", 0)
             seg = bisect.bisect_right(offsets, pos) - 1
@@ -507,8 +526,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         elif name and hidden["name"] == name:
             key, seg, colours, excluded = None, -1, None, []
         job_kind = ""
-        if key and key in klipper.jobs and len(klipper.jobs[key][0]):
-            job_kind = "plot" if bool((klipper.jobs[key][0][:, 7] == 5).any()) else "print"
+        if key and len(path[0]):
+            job_kind = "plot" if bool((path[0][:, 7] == 5).any()) else "print"
         heat = [("extruder", "T%d" % max(tool, 0), tool if tool >= 0 else None), ("heater_bed", "Bett", None),
                 ("heater_generic chamber", "Kammer", None)]
         temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
@@ -549,10 +568,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 activity = "Düse %s %.0f °C (jetzt %.0f °C)" % (verb, target, current)
             else:
                 activity = messages.get(step, "Bereitet den Filamentrückzug vor")
-        elif (state == "printing" and tool == 5 and name in klipper.jobs and len(klipper.jobs[name][0])
-              and seg >= int((klipper.jobs[name][0][:, 7] == 4).sum())):
+        elif (state == "printing" and tool == 5 and path is not None and len(path[0])
+              and seg >= int((path[0][:, 7] == 4).sum())):
             # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
-            arr = klipper.jobs[name][0]
+            arr = path[0]
             pap = int((arr[:, 7] == 4).sum())          # the sheet of paper is laid first, it is not a drawn line
             n_rows = len(arr) - pap
             ink = seg - pap if seg >= 0 else seg
@@ -606,7 +625,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             activity = "G28 referenziert den Kopf" if moving else "Referenzfahrt erforderlich (G28)"
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
-                "key": key, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
+                "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
@@ -619,9 +638,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     def toolpath(key: str):
         if rep and key == rep["key"]:
             return Response(rep["tl"].path.tobytes(), media_type="application/octet-stream")
-        if key not in klipper.jobs:
+        path = klipper.jobs.get(key)
+        if path is None:
             raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
-        return Response(klipper.jobs[key][0].tobytes(), media_type="application/octet-stream")
+        return Response(path[0].tobytes(), media_type="application/octet-stream")
 
     heat = {"until": 0.0}
     hidden = {"name": None}      # "Platte leeren": the finished job of this file is taken off the plate (print or drawing + paper)
