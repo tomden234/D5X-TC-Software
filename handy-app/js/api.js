@@ -134,6 +134,7 @@ export function pickObjects(list) {
     print_stats: null, virtual_sdcard: ['progress', 'is_active', 'file_position'], display_status: null,
     toolhead: ['extruder', 'homed_axes', 'position'], heater_bed: ['temperature', 'target', 'power'],
     pause_resume: null, webhooks: null, idle_timeout: ['state'], d5x_ace: null,
+    d5x_kinematics: ['tool', 'tool_known'], save_variables: ['variables'],
     'gcode_macro LICHT': null, 'gcode_macro _D5X_PAUSE_VARS': null, d5x_fehlererkennung: null,
   };
   const out = {};

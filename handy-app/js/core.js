@@ -49,15 +49,22 @@ export function lage(st = app.status) {
   else if (p > 0.01 && dur > 0) rest = dur / p - dur;
   const info = ps.info || {};
   const kopf = (st.toolhead || {}).extruder || 'extruder';
-  const ace = st.d5x_ace || {};
-  const werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
+  const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
+  const docked = Number(st.save_variables?.variables?.dx_tool_docked) === 1;
+  let werkzeug = ace.active_head ?? (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
+  if (kin) {
+    if (kin.tool_known === false || docked) werkzeug = -1;
+    else if (Number.isInteger(kin.tool)) werkzeug = kin.tool;
+  }
   return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
           meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing', pause: zustand === 'paused'};
 }
 export function heizer(st = app.status) {
   const l = lage(st), e = st[l.kopf] || st.extruder || {};
+  const pen = st.d5x_ace?.pen_tool ?? 5;
+  const usable = !st.d5x_kinematics || (l.werkzeug >= 0 && l.werkzeug !== pen && !((st.d5x_ace?.empty_tools ?? [4]).includes(l.werkzeug)));
   const kam = st['heater_generic chamber'] || st['temperature_sensor kammer_unten'] || st['temperature_sensor kammer'] || null;
-  return [{id: l.kopf, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: e.temperature, soll: e.target},
+  return [{id: usable ? l.kopf : null, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: usable ? e.temperature : undefined, soll: usable ? e.target : undefined},
           {id: 'heater_bed', name: t('status.bett'), ist: (st.heater_bed || {}).temperature, soll: (st.heater_bed || {}).target},
           kam ? {id: st['heater_generic chamber'] ? 'chamber' : null, name: t('status.kammer'), ist: kam.temperature, soll: kam.target} : null].filter(Boolean);
 }
