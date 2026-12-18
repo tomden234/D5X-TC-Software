@@ -228,7 +228,7 @@
     }));
     var numbers = W.card("Zahlen", "clock", null, W.bd(W.kv(v, [
       ["Schicht", function () { if (!D.printState() || D.printState() === "standby") return "–"; var l = D.layer(); return (l.cur === null ? "–" : l.cur) + " / " + (l.total === null ? "–" : l.total); }],
-      ["Höhe", function () { var p = D.position(); return p ? H.unit(p[2], 1, "mm") : "–"; }],
+      ["Kopf-Z", function () { var p = D.position(); return D.layer().cur > 0 && p ? H.unit(p[2], 1, "mm") : "–"; }],
       ["Laufzeit", function () { return H.dur(D.elapsed()); }],
       ["Rest", function () { return H.dur(D.remaining()); }],
       ["Fertig um", function () { var f = D.finishAt(); return f ? H.clock(f) + " Uhr" : "–"; }],

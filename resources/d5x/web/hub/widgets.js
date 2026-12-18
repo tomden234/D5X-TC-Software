@@ -110,7 +110,7 @@
     if (!p || p === "standby") return "Der Drucker wartet auf einen Auftrag.";
     var l = D.layer(), pos = D.position(), t = D.activeTool(), parts = [];
     parts.push("Schicht " + (l.cur === null ? "–" : l.cur) + " / " + (l.total === null ? "–" : l.total));
-    parts.push("Z " + (pos ? H.de(pos[2], 1) + " mm" : "–"));
+    if (l.cur > 0 && pos) parts.push("Kopf-Z " + H.de(pos[2], 1) + " mm");
     parts.push("Werkzeug " + (t === null ? "–" : t < 0 ? "keins" : "T" + t));
     if (D.sim() && D.live && D.live.step && D.printing()) parts.push(D.live.step.label);
     return parts.join(" · ");

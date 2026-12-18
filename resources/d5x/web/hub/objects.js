@@ -10,23 +10,21 @@
 
   // ---------- data ----------
   function state() { return D.obj("exclude_object"); }
-  var stops = {};                                   // height where a skipped part stopped (kept while the page is open)
   D.parts = function () {
     var s = state(), m = D.metaNow(), fallback = m ? H.num(m.object_height) : null;
     if (!s || !Array.isArray(s.objects)) return [];
     var skipped = s.excluded_objects || [];
-    var z = D.position() ? H.num(D.position()[2]) : null, st = D.printState();
+    var printed = s.printed_height, complete = D.printState() === "complete";
     return s.objects.map(function (o, i) {
       var h = H.num(o.height !== undefined ? o.height : o.HEIGHT);
+      var height = h !== null && h > 0 ? h : fallback !== null && fallback > 0 ? fallback : null;
+      var excluded = skipped.indexOf(String(o.name)) >= 0;
+      var done = printed ? H.num(printed[o.name]) || 0 : null;
+      if (!printed && complete && !excluded && height !== null) done = height;
+      if (height !== null && done !== null) done = Math.min(height, done);
       return { name: String(o.name), label: D.partLabel(o.name), center: Array.isArray(o.center) ? o.center.map(H.num) : null,
         polygon: Array.isArray(o.polygon) ? o.polygon.filter(function (p) { return Array.isArray(p) && H.num(p[0]) !== null && H.num(p[1]) !== null; }) : [],
-        height: h !== null && h > 0 ? h : fallback !== null && fallback > 0 ? fallback : 10,
-        skipped: skipped.indexOf(String(o.name)) >= 0, current: s.current_object === o.name, no: i + 1 };
-    }).map(function (p) {
-      // height printed so far: all of it when done, up to the nozzle while printing (a skipped part stops where it was)
-      p.done = st === "complete" && !p.skipped ? p.height : z !== null && D.printing() ? Math.max(0, Math.min(p.height, p.skipped && p.stop !== undefined ? p.stop : z)) : 0;
-      if (p.skipped) { var k = p.name; if (stops[k] === undefined && D.printing()) stops[k] = p.done; if (stops[k] !== undefined) p.done = Math.min(p.done, stops[k]); }
-      return p;
+        height: height, done: done, skipped: excluded, current: s.current_object === o.name, no: i + 1 };
     });
   };
   // "3DBENCHY.STL_ID_0_COPY_1" -> "3DBENCHY.STL · Kopie 2"
@@ -47,7 +45,7 @@
   };
 
   // ---------- 3D plate ----------
-  // Parts are drawn as prisms over their outline. Drag turns the view, click picks a part.
+  // Draw the selectable object outlines in their actual plate coordinates.
   var view = { yaw: -0.6, pitch: 0.75 };
   function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888"; }
   // plain orthographic camera: look down at pitch from horizontal, yaw about z
@@ -56,27 +54,11 @@
     var rx = x * cy - y * sy, ry = x * sy + y * cy;
     return [cam.cx + rx * cam.s, cam.cy - (ry * sp + z * cp) * cam.s, ry * cp - z * sp];    // third = depth (larger = farther)
   }
-  function hull(pts) {
-    pts = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-    if (pts.length < 3) return pts;
-    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
-    var lo = [], up = [], i;
-    for (i = 0; i < pts.length; i++) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], pts[i]) <= 0) lo.pop(); lo.push(pts[i]); }
-    for (i = pts.length - 1; i >= 0; i--) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], pts[i]) <= 0) up.pop(); up.push(pts[i]); }
-    return lo.slice(0, -1).concat(up.slice(0, -1));
-  }
   function inside(pt, poly) {
     var c = false;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++)
       if ((poly[i][1] > pt[1]) !== (poly[j][1] > pt[1]) && pt[0] < (poly[j][0] - poly[i][0]) * (pt[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
     return c;
-  }
-  function shade(hex, f) {
-    var m = /^#?([0-9a-f]{6})$/i.exec(hex);
-    if (!m) return hex;
-    var n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-    function c(x) { return Math.max(0, Math.min(255, Math.round(x * f))); }
-    return "rgb(" + c(r) + "," + c(g) + "," + c(b) + ")";
   }
   function poly(ctx, pts) { ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); }
 
@@ -86,16 +68,15 @@
     var hover = null, picked = opts.picked || { name: null }, shapes = [], drag = null;
     // zoom on the parts (with room around them), not on the whole 420 mm bed
     function camera(w, h, parts) {
-      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
-      parts.forEach(function (p) { top = Math.max(top, p.height); p.polygon.forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }); });
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      parts.forEach(function (p) { p.polygon.forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }); });
       var mx = 0, my = 0, r = BED_R;
       if (x0 < x1) { mx = (x0 + x1) / 2; my = (y0 + y1) / 2; r = Math.min(BED_R, Math.max(70, Math.hypot(x1 - x0, y1 - y0) / 2 * 1.35)); }
-      top = Math.min(top, 2 * r);
-      var sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
-      var s = Math.min(w / (2 * r), h / ((2 * r * sp + top * cp) * 1.08));
-      var cam = { yaw: view.yaw, pitch: view.pitch, s: s, cx: w / 2, cy: h / 2 + top * cp * s / 2 };
+      var sp = Math.sin(view.pitch);
+      var s = Math.min(w / (2 * r), h / ((2 * r * sp) * 1.08));
+      var cam = { yaw: view.yaw, pitch: view.pitch, s: s, cx: w / 2, cy: h / 2 };
       var c = proj(cam, mx, my, 0);                                     // centre of the parts in the middle
-      cam.cx += w / 2 - c[0]; cam.cy += h / 2 + top * cp * s / 2 - c[1];
+      cam.cx += w / 2 - c[0]; cam.cy += h / 2 - c[1];
       return cam;
     }
     function draw() {
@@ -132,44 +113,24 @@
       shapes = [];
       var order = parts.filter(function (p) { return p.polygon.length >= 3; }).map(function (p) {
         var c = p.center || [0, 0];
-        return { p: p, depth: proj(cam, c[0], c[1], p.height / 2)[2] };
+        return { p: p, depth: proj(cam, c[0], c[1], 0)[2] };
       }).sort(function (a, b) { return b.depth - a.depth; });
       var badges = [];
       order.forEach(function (o) {
-        var p = o.p, base = p.skipped ? grey : p.name === picked.name ? pet : org, done = p.done;
-        var bottom = p.polygon.map(function (q) { return proj(cam, q[0], q[1], 0); });
-        var mid = p.polygon.map(function (q) { return proj(cam, q[0], q[1], done); });
-        var top = p.polygon.map(function (q) { return proj(cam, q[0], q[1], p.height); });
-        var n = p.polygon.length, area = 0;
-        for (var t = 0; t < n; t++) { var u = p.polygon[t], w2 = p.polygon[(t + 1) % n]; area += u[0] * w2[1] - w2[0] * u[1]; }
-        var turn = area >= 0 ? 1 : -1;                                     // outward normals for either winding
-        function sides(lo, hi, alpha, edge) {
-          for (var i = 0; i < n; i++) {
-            var j = (i + 1) % n, q = [lo[i], lo[j], hi[j], hi[i]];
-            var dx = p.polygon[j][0] - p.polygon[i][0], dy = p.polygon[j][1] - p.polygon[i][1];
-            var nx = dy * turn, ny = -dx * turn, len = Math.hypot(nx, ny) || 1;           
-            var cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw), vy = (nx * syw + ny * cyw) / len;
-            if (vy > 0.02) continue;                                        // faces away from the viewer (view looks to +y)
-            var light = 0.75 + 0.25 * ((nx * cyw - ny * syw) / len);
-            poly(ctx, q); ctx.globalAlpha = alpha; ctx.fillStyle = shade(base, light); ctx.fill(); ctx.globalAlpha = 1;
-            if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 0.7; ctx.stroke(); }
-          }
-        }
-        // printed part solid, the rest as a light ghost
-        if (done > 0.01) sides(bottom, mid, p.skipped ? 0.55 : 1, null);
-        sides(done > 0.01 ? mid : bottom, top, p.skipped ? 0.12 : 0.22, shade(base, 0.9));
-        poly(ctx, top); ctx.globalAlpha = p.skipped ? 0.15 : done >= p.height - 0.01 ? 1 : 0.3; ctx.fillStyle = shade(base, 1.08); ctx.fill(); ctx.globalAlpha = 1;
-        ctx.strokeStyle = p.name === hover || p.name === picked.name ? pet : shade(base, 0.8); ctx.lineWidth = p.name === hover || p.name === picked.name ? 2 : 1; ctx.stroke();
-        if (done > 0.01 && done < p.height - 0.01) { poly(ctx, mid); ctx.fillStyle = shade(base, 1.15); ctx.fill(); ctx.strokeStyle = shade(base, 0.7); ctx.lineWidth = 1; ctx.stroke(); }
-        if (p.skipped) {                                                  // hatch on the top of a skipped part
-          ctx.save(); poly(ctx, done > 0.01 ? mid : top); ctx.clip(); ctx.strokeStyle = err; ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
-          for (var hx = -w; hx < w * 2; hx += 7) { ctx.beginPath(); ctx.moveTo(hx, 0); ctx.lineTo(hx + h, h); ctx.stroke(); }
-          ctx.restore();
-        }
-        // mark of a skipped part, and the part being printed now
-        var c = p.center || [0, 0], tc = proj(cam, c[0], c[1], p.height);
+        var p = o.p, selected = p.name === picked.name || p.name === hover;
+        var base = p.skipped ? err : selected ? pet : org;
+        var outline = p.polygon.map(function (q) { return proj(cam, q[0], q[1], 0); });
+        poly(ctx, outline);
+        ctx.fillStyle = base;
+        ctx.globalAlpha = p.skipped ? 0.18 : p.done > 0 ? 0.76 : 0.22;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = base;
+        ctx.lineWidth = selected ? 2 : 1;
+        ctx.stroke();
+        var c = p.center || [0, 0], tc = proj(cam, c[0], c[1], 0);
         badges.push({ p: p, x: tc[0], y: tc[1] });
-        shapes.push({ name: p.name, hull: hull(bottom.concat(top)), depth: o.depth });
+        shapes.push({ name: p.name, outline: outline, depth: o.depth });
       });
       // number badges over the parts (the same numbers as in the list), on top of everything
       badges.forEach(function (b) {
@@ -188,7 +149,7 @@
     }
     function at(ev) {
       var r = canvas.getBoundingClientRect(), pt = [ev.clientX - r.left, ev.clientY - r.top], best = null;
-      shapes.forEach(function (s) { if (inside(pt, s.hull) && (!best || s.depth < best.depth)) best = s; });
+      shapes.forEach(function (s) { if (inside(pt, s.outline) && (!best || s.depth < best.depth)) best = s; });
       return best ? best.name : null;
     }
     canvas.addEventListener("pointerdown", function (ev) { if (opts.fixed) { drag = { x: ev.clientX, y: ev.clientY, moved: false, fixed: true }; return; } drag = { x: ev.clientX, y: ev.clientY, yaw: view.yaw, pitch: view.pitch, moved: false }; canvas.setPointerCapture(ev.pointerId); });
@@ -221,6 +182,15 @@
     var picked = { name: null }, style = String(D.opt("parts_style", "3d"));
     if (style === "top") { view.pitch = Math.PI / 2; view.yaw = 0; }
     var plate = W.plate(v, { height: style === "compact" ? 340 : 300, picked: picked, fixed: style === "top" });
+    var preview = H.block(v, { "class": "parts-preview" }, function () {
+      return D.thumbUrl(D.filename() || "", D.metaNow());
+    }, function () {
+      var url = D.thumbUrl(D.filename() || "", D.metaNow());
+      if (!url) return;
+      var img = el("img", { alt: "Modellvorschau aus der Druckdatei", loading: "lazy", src: url });
+      img.addEventListener("error", function () { img.parentElement.hidden = true; });
+      return el("figure", {}, img, el("figcaption", { "class": "mini muted", text: "Modellvorschau aus der Druckdatei" }));
+    });
     var list = H.block(v, { "class": "partlist" }, function () { return [D.partsKey(), picked.name, D.printing()]; }, function (b) {
       var parts = D.parts();
       if (style === "compact" && parts.length) parts = parts.filter(function (p) { return p.name === picked.name; });
@@ -229,9 +199,11 @@
       return parts.map(function (p) {
         var bar = el("i"), info = el("small");
         b.on(function () {
-          var q = D.parts().filter(function (x) { return x.name === p.name; })[0] || p, f = q.height ? q.done / q.height : 0;
+          var q = D.parts().filter(function (x) { return x.name === p.name; })[0] || p, f = q.height && q.done !== null ? q.done / q.height : 0;
           bar.style.width = Math.round(f * 100) + "%";
-          H.text(info, H.unit(q.height, 1, "mm") + " hoch · " + (q.skipped ? "bei " + H.unit(q.done, 1, "mm") + " gestoppt" : Math.round(f * 100) + " %" + (q.current && D.printing() ? " · jetzt dran" : "")));
+          var detail = q.done === null ? "Gedruckte Höhe unbekannt" : q.done === 0 ? "Noch nichts gedruckt" :
+            H.unit(q.done, 2, "mm") + " gedruckt" + (q.height ? " · " + Math.round(f * 100) + " %" : "");
+          H.text(info, detail + (q.current && D.printing() && !q.skipped ? " · jetzt dran" : ""));
         });
         var row = el("div", { "class": "setrow partrow" + (p.name === picked.name ? " sel" : "") + (p.skipped ? " off" : ""), "data-key": "part" + p.name, onclick: function () { picked.name = p.name; H.refresh(); } },
           el("span", { "class": "pno" + (p.skipped ? " off" : p.current && D.printing() ? " now" : ""), text: p.skipped ? "✕" : String(p.no) }),
@@ -244,9 +216,9 @@
     return W.card("Teile auf der Platte", "cube", H.t(v, "span", { "class": "sm" }, function () {
       var parts = D.parts(), s = parts.filter(function (p) { return p.skipped; }).length;
       return parts.length ? parts.length + " Teile" + (s ? ", " + s + " übersprungen" : "") + (style === "top" ? " · Klick wählt" : " · ziehen dreht, Klick wählt") : "";
-    }), W.bd(el("div", { "class": "platewrap" }, plate,
+    }), W.bd(el("div", { "class": "parts-layout" }, preview, el("div", { "class": "platewrap" }, plate,
       el("div", { "class": "plegend" }, el("span", {}, el("i", { "class": "lg done" }), "gedruckt"), el("span", {}, el("i", { "class": "lg open" }), "noch offen"), el("span", {}, el("i", { "class": "lg off" }), "übersprungen"),
-        style === "top" ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh")))),
+        style === "top" ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh"))))),
       el("div", { style: "margin-top:10px" }, list)));
   };
 }());

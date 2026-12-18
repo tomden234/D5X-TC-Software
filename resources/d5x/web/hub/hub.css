@@ -314,3 +314,10 @@ td.name { overflow-wrap: anywhere; min-width: 150px; font-weight: 600; }
   #estop { width: 40px; left: 6px; font-size: 0; }
   #estop::before { content: "!"; font-size: 20px; letter-spacing: 0; }
 }
+
+.parts-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.parts-layout > .platewrap { flex: 1 1 340px; min-width: 0; }
+.parts-preview { flex: 1 1 180px; max-width: 300px; }
+.parts-preview:empty { display: none; }
+.parts-preview figure { margin: 0; text-align: center; }
+.parts-preview img { display: block; width: min(100%, 300px); max-height: 200px; object-fit: contain; margin: 0 auto; }
