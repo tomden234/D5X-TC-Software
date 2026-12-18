@@ -1,5 +1,5 @@
 @echo off
-title D5X Modelle auspacken (schonend)
+title DTC (5X) Modelle auspacken (schonend)
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
 

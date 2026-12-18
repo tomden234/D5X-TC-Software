@@ -296,7 +296,7 @@ def oeffne_fenster(url):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Prüfstand Detailerkennung D5X")
+    ap = argparse.ArgumentParser(description="Prüfstand Detailerkennung DTC (5X)")
     ap.add_argument("--stunden", type=float, default=None,
                     help="Laufzeit; wenn angegeben, startet der Lauf sofort (sonst Start im Fenster)")
     ap.add_argument("--kerne", type=int, default=None)

@@ -238,7 +238,7 @@ th{{background:#eef3f5}} table.m td{{text-align:right;min-width:60px}} .kl{{font
 .kacheln{{display:flex;flex-wrap:wrap;gap:12px}} .kachel{{border:1px solid #ccd;border-radius:8px;padding:8px;width:228px;font-size:12px}}
 .gross{{font-size:28px;font-weight:600;color:#0b6e75}}</style></head><body>
 <h1>Prüfstand Detailerkennung – Bericht</h1>
-<p class="kl">DTC · Hendrik Schuster &amp; Tom Denner · Rudolf-Diesel-Fachschule Nürnberg · erstellt {d['zeit']}</p>
+<p class="kl">DTC (5X) · Hendrik Schuster &amp; Tom Denner · Rudolf-Diesel-Fachschule Nürnberg · erstellt {d['zeit']}</p>
 <h2>1 Ergebnis in Kürze</h2>
 <table><tr><th>Kennzahl (Testdaten, nie zum Abstimmen benutzt)</th><th>Standard</th><th>abgestimmt</th></tr>
 <tr><td>Mittlere IoU über alle Klassen (synthetische Teile, exakte Wahrheit)</td><td>{_f(_miou(st))}</td><td><b>{_f(_miou(bt))}</b> (95 %: {_f((bt.get('vertrauen') or {}).get('miou_lo'))} – {_f((bt.get('vertrauen') or {}).get('miou_hi'))})</td></tr>
