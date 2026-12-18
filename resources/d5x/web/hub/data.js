@@ -133,8 +133,12 @@
     return { cur: c, total: t };
   };
   D.position = function () {
-    var p = D.val("motion_report", "live_position") || D.val("toolhead", "position"), l = live();
-    if (l && D.printing() && l.tcp) p = [l.tcp[0], l.tcp[1], l.tcp[2]];
+    // Klipper's motion report comes in on the printer connection. The Twin's
+    // separately polled position can lag behind it during a move.
+    var p = D.val("motion_report", "live_position");
+    var l = live();
+    if (!p && l && D.printing() && l.tcp) p = [l.tcp[0], l.tcp[1], l.tcp[2]];
+    if (!p) p = D.val("toolhead", "position");
     return Array.isArray(p) && H.num(p[0]) !== null ? p : null;
   };
   D.homed = function () { var h = D.val("toolhead", "homed_axes"); return h === null ? null : /x/i.test(h) && /y/i.test(h) && /z/i.test(h); };
