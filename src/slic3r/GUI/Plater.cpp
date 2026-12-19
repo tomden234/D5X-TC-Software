@@ -9375,6 +9375,21 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     };
                     // Untagged files up to 2.3.2 may also come from OrcaSlicer, which only started tagging its 3MFs after it.
                     const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
+#ifdef D5X_ENABLE
+                    // D5X (Tom 2026-12-19): a project made for another printer brings its objects only. The DTC (5X)
+                    // printer and the process stay selected, whatever the "Load behavior" preference says.
+                    bool d5x_foreign_project = false;
+                    if (load_config && !config_loaded.empty()) {
+                        const DynamicPrintConfig &d5x_ours  = wxGetApp().preset_bundle->printers.get_edited_preset().config;
+                        const auto               *d5x_model = config_loaded.option<ConfigOptionString>("printer_model");
+                        if (D5X::is_printer_model(d5x_ours.opt_string("printer_model")) && (d5x_model == nullptr || !D5X::is_printer_model(d5x_model->value))) {
+                            d5x_foreign_project = true;
+                            skip_project_config(_L("The 3MF file was made for another printer. Only the objects are loaded, printer and process stay as they are."));
+                        }
+                    }
+                    if (d5x_foreign_project) {
+                    } else
+#endif
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config
                         skip_project_config(load_type != LoadType::LoadGeometry ? msg_unsupported_geometry : wxString());

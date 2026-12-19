@@ -156,5 +156,6 @@
   "Move to %1% mm head": "Auf %1%-mm-Kopf legen",
   "Process per nozzle size": "Prozess je Düsengröße",
   "%1% mm nozzle": "%1%-mm-Düse",
-  "Process that \"Adjust layer height\" selects when the layer height does not fit this nozzle.": "Prozess, den \"Schichthöhe anpassen\" wählt, wenn die Schichthöhe nicht zu dieser Düse passt."
+  "Process that \"Adjust layer height\" selects when the layer height does not fit this nozzle.": "Prozess, den \"Schichthöhe anpassen\" wählt, wenn die Schichthöhe nicht zu dieser Düse passt.",
+  "The 3MF file was made for another printer. Only the objects are loaded, printer and process stay as they are.": "Die 3MF-Datei ist für einen anderen Drucker gemacht. Es werden nur die Objekte geladen, Drucker und Prozess bleiben wie sie sind."
 }
