@@ -28,6 +28,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailOverlay.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/NozzleFitCheck.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/NozzleFitCheck.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ObjectStrip.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ObjectStrip.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/SpoolBooking.hpp

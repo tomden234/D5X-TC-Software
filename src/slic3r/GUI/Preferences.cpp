@@ -1,6 +1,8 @@
 #include "Preferences.hpp"
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/ColorMode.hpp" // D5X: light / dark like Windows
+#include "d5x/toolheads/NozzleFit.hpp"
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: process per nozzle size
 #endif
 #include "CloudProvider.hpp"
 #include "OptionsGroup.hpp"
@@ -1751,6 +1753,34 @@ void PreferencesDialog::create_items()
 
     auto item_downloads        = create_item_downloads(_L("Downloads folder"), _L("Target folder for downloaded items"));
     g_sizer->Add(item_downloads);
+
+#ifdef D5X_ENABLE
+    { // D5X: process per nozzle size, offered by "Adjust layer height" when the layer height does not fit the nozzle
+        const std::vector<double>      d5x_sizes     = D5X::Toolheads::nozzle_sizes_of_printer();
+        const std::vector<std::string> d5x_processes = D5X::Toolheads::processes_of_printer();
+        if (!d5x_sizes.empty() && !d5x_processes.empty()) {
+            g_sizer->Add(create_item_title(_L("Process per nozzle size")), 1, wxEXPAND);
+            std::vector<wxString> d5x_names;
+            for (const std::string &name : d5x_processes)
+                d5x_names.push_back(wxString::FromUTF8(name));
+            for (double size : d5x_sizes) {
+                const std::string key     = D5X::Toolheads::nozzle_key(size);
+                const std::string current = D5X::Toolheads::process_for_nozzle(*app_config, size);
+                const auto        found   = std::find(d5x_processes.begin(), d5x_processes.end(), current);
+                // TRN %1% nozzle diameter in mm
+                const wxString title = format_wxstr(_L("%1% mm nozzle"), wxString::FromDouble(size, 2));
+                auto [sizer, combo] = create_item_combobox_base(title, _L("Process that \"Adjust layer height\" selects when the layer height does not fit this nozzle."), key, d5x_names,
+                                                                found == d5x_processes.end() ? 0u : unsigned(found - d5x_processes.begin()));
+                combo->GetDropDown().Bind(wxEVT_COMBOBOX, [this, key, d5x_processes](wxCommandEvent &e) {
+                    if (e.GetSelection() >= 0 && size_t(e.GetSelection()) < d5x_processes.size())
+                        app_config->set(key, d5x_processes[size_t(e.GetSelection())]);
+                    e.Skip();
+                });
+                g_sizer->Add(sizer);
+            }
+        }
+    }
+#endif
 
     //// GENERAL > Project
     g_sizer->Add(create_item_title(_L("Project")), 1, wxEXPAND);

@@ -142,8 +142,19 @@
   "approx. = estimated from the last slice": "ca. = geschätzt aus dem letzten Slicing",
   "Last slice with your own speeds: %s. Choose a mode and slice to compare.": "Letztes Slicing mit eigenen Geschwindigkeiten: %s. Zum Vergleichen eine Stufe wählen und slicen.",
   "Filament flow limits the speed (max. %s mm3/s): Sport and Turbo gain little with this filament.": "Der Materialfluss bremst (max. %s mm³/s): Sport und Turbo bringen bei diesem Filament wenig.",
+  "Filament flow limits the speed (max. %s mm3/s): Sport gains little with this filament.": "Der Materialfluss bremst (max. %s mm³/s): Sport bringt mit diesem Filament kaum etwas.",
   "Filament flow limits the speed (max. %s mm3/s): Turbo gains little over Sport.": "Der Materialfluss bremst (max. %s mm³/s): Turbo bringt kaum mehr als Sport.",
   "Add new profile": "Neues Profil hinzufügen",
   "Reset this profile to default": "Profil auf Standard zurücksetzen",
-  "Reset the profile \"%1%\" to its default values?": "Profil \"%1%\" auf die Standardwerte zurücksetzen?"
+  "Reset the profile \"%1%\" to its default values?": "Profil \"%1%\" auf die Standardwerte zurücksetzen?",
+  "The layer height %1% mm cannot be printed with the %2% mm nozzle of:%3%": "Die Schichthöhe %1% mm lässt sich mit der %2%-mm-Düse nicht drucken bei:%3%",
+  "Move to head: the objects are printed with the %1% mm nozzle (filament %2%).": "Auf anderen Kopf legen: Die Objekte werden mit der %1%-mm-Düse gedruckt (Filament %2%).",
+  "Adjust layer height: the process changes to \"%1%\".": "Schichthöhe anpassen: Der Prozess wechselt auf \"%1%\".",
+  "The process per nozzle size is set in the preferences.": "Welcher Prozess zu welcher Düse gehört, steht in den Einstellungen.",
+  "Nozzle and layer height do not fit": "Düse und Schichthöhe passen nicht zusammen",
+  "Adjust layer height": "Schichthöhe anpassen",
+  "Move to %1% mm head": "Auf %1%-mm-Kopf legen",
+  "Process per nozzle size": "Prozess je Düsengröße",
+  "%1% mm nozzle": "%1%-mm-Düse",
+  "Process that \"Adjust layer height\" selects when the layer height does not fit this nozzle.": "Prozess, den \"Schichthöhe anpassen\" wählt, wenn die Schichthöhe nicht zu dieser Düse passt."
 }

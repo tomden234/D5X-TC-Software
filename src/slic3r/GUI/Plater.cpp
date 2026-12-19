@@ -1,6 +1,7 @@
 #include "Plater.hpp"
 #include "d5x/toolheads/gui/DetailPanel.hpp"
 #include "d5x/toolheads/gui/ObjectStrip.hpp"
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -13848,6 +13849,8 @@ void Plater::priv::on_action_slice_plate(SimpleEvent&)
             }
         }
 
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, partplate_list.get_curr_plate_index())) // D5X: asks, changes nothing by itself
+            return;
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();
@@ -13896,6 +13899,8 @@ void Plater::priv::on_action_slice_all(SimpleEvent&)
             }
         }
 
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, -1)) // D5X: asks, changes nothing by itself
+            return;
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();

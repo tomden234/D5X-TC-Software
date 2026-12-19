@@ -1,0 +1,27 @@
+// D5XSlicer (DTC) - question before slicing when the layer height does not fit the nozzle of an object.
+// License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace Slic3r {
+class AppConfig;
+namespace GUI { class Plater; }
+namespace D5X { namespace Toolheads {
+
+// Process stored for a nozzle size ("d5x_process_nozzle_<mm>" in the application settings), else the default.
+std::string process_for_nozzle(const AppConfig &config, double diameter);
+
+// Nozzle sizes of the selected printer, each once, ascending. Empty unless the printer is a DTC (5X).
+std::vector<double> nozzle_sizes_of_printer();
+
+// Names of the processes the selected printer can use (for the choice in the preferences).
+std::vector<std::string> processes_of_printer();
+
+// Called before a plate (plate_idx >= 0) or all plates (-1) are sliced. Returns false when slicing is not to
+// start. Asks with two buttons when an object is printed with a nozzle that cannot print the layer height of
+// the process; nothing is changed without that answer. Printers other than the DTC (5X): always true.
+bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx);
+
+}}} // namespace Slic3r::D5X::Toolheads

@@ -105,7 +105,7 @@ int current_mode()
     const DynamicPrintConfig &edited = bundle->prints.get_edited_preset().config;
     const Limits              limits = current_limits();
     // Standard first: when limits make two modes equal, the saved preset is the better name for it.
-    for (const Mode mode : {Mode::standard, Mode::silent, Mode::sport, Mode::turbo}) {
+    for (const Mode mode : {Mode::standard, Mode::silent, Mode::sport}) { // Turbo is not offered (Tom 2026-12-19)
         bool same = true;
         for (const Key &key : keys()) {
             const ConfigOption *s = saved.option(key.name), *e = edited.option(key.name);
@@ -347,6 +347,7 @@ size_t scene_signature()
 // ---- widgets ------------------------------------------------------------------------------------
 
 constexpr int INFO_LINES = 4;
+constexpr int SHOWN_MODES = 3; // Silent, Standard, Sport; the maths still knows Turbo, the bar does not offer it
 
 wxString duration(double seconds) { return wxString::FromUTF8(format_duration(seconds)); }
 
@@ -436,7 +437,7 @@ private:
     int tile_at(int x) const
     {
         const int width = m_tiles->GetClientSize().x;
-        return width <= 0 ? 0 : std::clamp(x * MODE_COUNT / width, 0, MODE_COUNT - 1);
+        return width <= 0 ? 0 : std::clamp(x * SHOWN_MODES / width, 0, SHOWN_MODES - 1);
     }
 
     // Seconds of a tile; estimated = not the time of a slice in this mode. < 0: none.
@@ -473,16 +474,16 @@ private:
         wxAutoBufferedPaintDC dc(m_tiles);
         dc.SetBackground(wxBrush(StateColor::darkModeColorFor(*wxWHITE)));
         dc.Clear();
-        const wxString names[] = {_L("Silent"), _L("Standard"), _L("Sport"), _L("Turbo")};
+        const wxString names[] = {_L("Silent"), _L("Standard"), _L("Sport")};
         const wxRect   all     = m_tiles->GetClientRect();
         const int      gap     = FromDIP(6);
         const wxColour track   = StateColor::darkModeColorFor(wxColour("#EEEEEE"));
         const wxColour line    = StateColor::darkModeColorFor(wxColour("#CECECE"));
         const wxColour accent  = StateColor::darkModeColorFor(wxColour("#009688"));
         const wxColour text    = StateColor::darkModeColorFor(wxColour("#262E30"));
-        for (int i = 0; i < MODE_COUNT; ++i) {
-            const int    left  = (all.width + gap) * i / MODE_COUNT;
-            const int    right = (all.width + gap) * (i + 1) / MODE_COUNT - gap;
+        for (int i = 0; i < SHOWN_MODES; ++i) {
+            const int    left  = (all.width + gap) * i / SHOWN_MODES;
+            const int    right = (all.width + gap) * (i + 1) / SHOWN_MODES - gap;
             const wxRect cell(left, 0, right - left, all.height);
             const bool   chosen = i == m_mode;
             dc.SetPen(wxPen(chosen ? accent : line, 1));
@@ -606,16 +607,12 @@ private:
 
         double         max_volumetric = m_estimate.max_volumetric;
         const FlowHint flow           = m_has_estimate ? flow_hint(m_estimate.flow_limited) : settings_flow_hint(max_volumetric);
-        if (flow != FlowHint::none) {
-            const wxString limit = wxString::Format("%.0f", max_volumetric);
-            hint = flow == FlowHint::faster_little ?
-                       wxString::Format(_L("Filament flow limits the speed (max. %s mm3/s): Sport and Turbo gain little with this filament."), limit) :
-                       wxString::Format(_L("Filament flow limits the speed (max. %s mm3/s): Turbo gains little over Sport."), limit);
-        }
+        if (flow == FlowHint::faster_little) // the hint about Turbo alone went with the Turbo tile
+            hint = wxString::Format(_L("Filament flow limits the speed (max. %s mm3/s): Sport gains little with this filament."), wxString::Format("%.0f", max_volumetric));
 
         std::ostringstream shown;
         shown << mode;
-        for (int i = 0; i < MODE_COUNT; ++i) {
+        for (int i = 0; i < SHOWN_MODES; ++i) {
             bool         estimated = false;
             const double time      = tile_time(i, estimated);
             shown << ':' << std::llround(time) << estimated;
