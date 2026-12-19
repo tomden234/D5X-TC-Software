@@ -65,11 +65,16 @@ inline int first_filament_for(const std::vector<NozzleLimits> &slots, double lay
 // Key of the nozzle size in the application settings: "d5x_process_nozzle_0.25", "..._0.5", "..._1".
 inline std::string nozzle_key(double diameter)
 {
-    std::string s = std::to_string(std::round(diameter * 100.) / 100.);
-    while (!s.empty() && s.back() == '0')
-        s.pop_back();
-    if (!s.empty() && s.back() == '.')
-        s.pop_back();
+    // Built from integers: std::to_string(double) writes the decimal sign of the current locale, and the German
+    // locale of the slicer turned the keys into "..._0,25" and "..._1,".
+    const long  hundredths = std::lround(diameter * 100.);
+    std::string s          = std::to_string(hundredths / 100);
+    if (hundredths % 100 != 0) {
+        s += '.';
+        s += char('0' + (hundredths % 100) / 10);
+        if (hundredths % 10 != 0)
+            s += char('0' + hundredths % 10);
+    }
     return "d5x_process_nozzle_" + s;
 }
 
