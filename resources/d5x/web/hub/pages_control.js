@@ -333,7 +333,7 @@
         H.button(v, { label: "Trennen", reason: function () { return D.connected() ? null : "Nicht verbunden"; } }, function () { H.send("disconnect"); }),
         H.button(v, { label: "Verbindung testen", reason: function () { return D.hello ? null : "Kein Slicer"; } }, function () { H.request("GET", "/server/info", undefined, 5000).then(function (r) { H.toast(r.ok ? "Verbindung in Ordnung (" + (D.klippyText()) + ")" : "Keine Antwort: " + r.error, r.ok ? "ok" : "error"); }); }),
         H.button(v, { label: "Gerätereiter" }, function () { D.open("device_tab"); }))));
-    var cams = W.card("Kameras", "camera", null, W.bd(["K1", "K2", "K3"].map(function (id) {
+    var cams = W.card("Kameras", "camera", null, W.bd(["K1", "K2", "K3", "K4"].map(function (id) {
       return W.setrow(id + " · " + W.CAMS[id], H.t(v, "small", {}, function () { var c = D.camera(id); return c ? c.stream || c.snapshot : "keine Adresse gemeldet"; }), W.toggle(v, id + " anzeigen", function () { return D.opt("cam_" + id, true); }, function (on) { D.setOpt("cam_" + id, on); }));
     }), W.setrow("Fehlererkennung (Obico)", "Schalter auf der Seite Druckstatus", H.t(v, "span", { "class": "r" }, W.obicoShort)), W.timelapseRow(v)));
     function note(title, sub, key) { return W.setrow(title, sub, W.toggle(v, title, function () { return D.opt(key, true); }, function (on) { D.setOpt(key, on); })); }

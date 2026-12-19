@@ -128,14 +128,14 @@
   }
   P.kameras = function (v) {
     var head = W.heading("Kameras", "3 Kameras gleich groß, K1 als Ausschnitt", [
-      el("div", { "class": "row", style: "gap:6px" }, el("span", { "class": "muted", text: "Standbild:" }), ["K1", "K2", "K3"].map(function (id) {
+      el("div", { "class": "row", style: "gap:6px" }, el("span", { "class": "muted", text: "Standbild:" }), ["K1", "K2", "K3", "K4"].map(function (id) {
         return H.button(v, { key: "snap" + id, icon: "camera", label: id, reason: function () { return D.camera(id) ? null : "Keine Kamera"; } }, function () { snapshot(id); });
       })),
       W.timelapseButton(v),
       H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight)
     ]);
-    var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"));
-    var cards = el("div", { "class": "grid cols3 g12", style: "margin-top:14px;align-items:stretch" }, ["K1", "K2", "K3"].map(function (id) {
+    var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"), W.cam(v, "K4"));
+    var cards = el("div", { "class": "grid cols3 g12", style: "margin-top:14px;align-items:stretch" }, ["K1", "K2", "K3", "K4"].map(function (id) {
       return W.card(id, "camera", W.calTag(v, id), W.bd(
         W.kv(v, [
           ["Aufgabe", function () { var p = camPose(id); return (p && p.role) || (calInfo(id) && calInfo(id).role) || W.CAMS[id]; }],
@@ -308,7 +308,7 @@
           H.button(b, { icon: "check", label: "Kalibrieren" }, function () { H.go("kalibrieren"); })),
         el("div", { "class": "hint", style: "margin-top:8px", text: "Farbe, Material, Düse und Spulen verwaltet der Slicer im Reiter „Werkzeugköpfe“." })));
     });
-    var side = el("div", { "class": "grid" }, W.cam(v, "K2"),
+    var side = el("div", { "class": "grid" }, W.cam(v, "K4"),
       W.card("Detailerkennung", "eye", null, W.bd(el("div", { "class": "muted", text: "Welche Düse für Details und welche für Füllung passt, schlägt der Slicer im Reiter „Werkzeugköpfe“ vor." }),
         el("div", { "class": "row", style: "margin-top:10px" }, H.button(v, { cls: "sm", label: "Vorschläge im Slicer ansehen" }, function () { D.open("toolheads_tab"); })))));
     return el("div", {}, head, slots, el("div", { "class": "grid tl2 start" }, detail, side));

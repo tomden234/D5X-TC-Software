@@ -6,8 +6,9 @@
 
   var CAMS = [
     { id: "K1", role: "Übersicht" },
-    { id: "K2", role: "Docks und Reinigung" },
-    { id: "K3", role: "Erste Schicht" }
+    { id: "K2", role: "Bett und Werkzeug" },
+    { id: "K3", role: "Erste Schicht" },
+    { id: "K4", role: "Werkzeugbahnhof" }
   ];
   var TOOLS = [0, 1, 2, 3, 6, 7, 8, 9];
   // machine calibration (06.12.2026): towers on top, nozzle on the bed, mesh. script = Klipper macro (d5x_calibrate.cfg)

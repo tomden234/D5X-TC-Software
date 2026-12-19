@@ -3,7 +3,7 @@
   "use strict";
   var H = window.H, D = H.D, el = H.el, W = H.W = {};
 
-  W.CAMS = { K1: "Übersicht", K2: "Docks und Reinigung", K3: "erste Schicht" };
+  W.CAMS = { K1: "Übersicht", K2: "Bett und Werkzeug", K3: "erste Schicht", K4: "Werkzeugbahnhof" };   // wie CAD v21 Bau 7 (Wahl 18.12., Frage 5): K2 vorn rechts auf Bett und Werkzeug, K4 am Dockholm
 
   W.heading = function (title, sub, extra) {
     return el("div", { "class": "pagehead" }, el("h1", { text: title }), typeof sub === "string" ? el("span", { "class": "sub2", text: sub }) : sub, el("span", { "class": "spacer" }), extra);
