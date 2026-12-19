@@ -3,6 +3,8 @@
 
 Tom und Hendrik tauschen Nachrichten über GitHub-Issues im privaten Repo `tomden234/D5X-TC-Software`.
 
+**Nachrichten-Automatik: jetzt NICHT einrichten.** Hendrik richtet sie später auf seinem alten Laptop ein, wenn er dir sagt „jetzt einrichten auf meinem alten Laptop“. Das Test-Issue „Prompt gelesen“ und die Fragen an Hendrik (Freigaben aus der Ferne, VM ja/nein) kommen trotzdem gleich am Anfang (Test-Issue nur, wenn `gh` schon da ist).
+
 ## ALLERERSTER SCHRITT (Test, vor allem anderen)
 Sobald du diesen Prompt gelesen hast und `gh` geht: lege SOFORT ein Issue an (`gh issue create -R tomden234/D5X-TC-Software --title "Prompt gelesen, es geht weiter" --body "Kurz: Prompt gelesen, es geht weiter. @tomden234" --label an-tom --assignee tomden234`). Das testet, ob Tom die Push-Nachricht bekommt. Danach arbeitest du normal weiter, ohne auf Antwort zu warten. Geht `gh` nicht: Hendrik sagen, was fehlt.
 
@@ -30,7 +32,7 @@ Frage Hendrik einmal, ob die Regel in `CLAUDE_Regel_Freigabe.md` so gelten soll.
 2. Hendrik erlaubt vorher dauerhaft bestimmte Befehle. Sichere Grundliste: `settings-vorschlag.json` (Lesen/Schreiben im Projektordner, `gh issue ...`, `git status/diff/log`; Löschen, `git push`, curl, winget, pip/npm install gesperrt).
 3. Nach Toms Ja im Issue für ein konkretes Paket schlägst du Hendrik die genaue Zeile vor (z. B. `Bash(pip install <paketname>)`); Hendrik trägt sie selbst ein, danach klappt der Lauf unbeaufsichtigt. Nie pauschal `pip install:*` oder `winget:*` erlauben.
 
-## Einrichtung (erst nach der Antwort auf Frage 1 und Hendriks Ja, Schritte zeigen)
+## Einrichtung (nur auf Hendriks Satz „jetzt einrichten auf meinem alten Laptop“, nach der Antwort auf Frage 1 und Hendriks Ja, Schritte zeigen)
 Reihenfolge: (0) Test-Issue, (1) ERSTE echte Aufgabe: Hendrik die Frage "Darf Tom die Erlauben-Abfragen an deinem PC bestätigen?" stellen und die Antwort als Kommentar ins Test-Issue schreiben (an-tom, zuweisen, erwähnen), (2) Einrichtung:
 1. `gh`, `git`, `claude` vorhanden und `gh auth status` ok? Hat Hendrik Repo-Zugriff? Wenn nein: sagen, was fehlt.
 2. `gh api repos/tomden234/D5X-TC-Software/contents/uebergabe/nachrichtenweg/install.ps1 -H "Accept: application/vnd.github.raw" > $env:TEMP\i.ps1`, dann `powershell -ExecutionPolicy Bypass -File $env:TEMP\i.ps1 -Rolle hendrik -Arbeitsordner "<Hendriks Projektordner>" -Autoren tomden234,<Hendriks GitHub-Name>`. Das Skript zeigt, was es tut, und fragt einmal.
@@ -38,6 +40,8 @@ Reihenfolge: (0) Test-Issue, (1) ERSTE echte Aufgabe: Hendrik die Frage "Darf To
 4. `settings-vorschlag.json` mit Hendrik durchgehen und übernehmen, was er will.
 5. Testlauf: Tom legt ein Test-Issue mit `an-hendrik` an. Beobachten: Claude startet, `status.txt` füllt sich, Antwort kommt mit `an-tom`.
 Hinweis: `nachrichten.ps1` und `install.ps1` sind ungetestet (kein PowerShell in der Entwicklungsumgebung). Beim ersten Lauf Fehlermeldungen prüfen und melden.
+
+Auf dem Laptop muss `claude` angemeldet sein (`claude auth login` bzw. für unbeaufsichtigte Läufe `claude setup-token`), sonst startet der Lauf nicht (am 19.12. bei Tom so passiert).
 
 ## Kosten
 Alle 5 Minuten ein `gh`-Aufruf (kein Modell). Claude läuft nur bei neuem/geändertem `an-hendrik`-Issue. Stand-Meldungen kommen vom Skript, nicht von Claude.

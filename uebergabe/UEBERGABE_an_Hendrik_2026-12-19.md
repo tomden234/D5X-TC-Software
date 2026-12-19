@@ -15,6 +15,8 @@ Nicht geprüft: Aufbau auf einem frischen PC. Simulations-VM (nur für Twin/Klip
 ## Nachrichtenweg mit Tom
 Über GitHub-Issues in diesem Repo: Labels `an-hendrik`, `an-tom`, `freigabe`, `problem`, `fertig`; bei Antworten `tomden234` zuweisen und erwähnen. Ganzer Prompt: `uebergabe/nachrichtenweg/PROMPT_HENDRIK_Nachrichtenweg.md` (dazu check.ps1, Freigabe-Regel, Einstellungs-Vorschlag im selben Ordner).
 
+**Nachrichten-Automatik: jetzt NICHT einrichten.** Hendrik richtet sie später auf seinem alten Laptop ein, wenn er dir sagt „jetzt einrichten auf meinem alten Laptop“. Das Test-Issue „Prompt gelesen“ und die Fragen an Hendrik (Freigaben aus der Ferne, VM ja/nein) kommen trotzdem gleich am Anfang (Test-Issue nur, wenn `gh` schon da ist).
+
 ## Zuerst
 - **Twin ist komplett tot** (Punkte 17, 21 unten): referenziert nicht, keine Wiedergabe mit 5/20/50/100x, Aufheizen überspringen geht nicht. Vollständig fixen.
 - **Slicer hängt und wirkt fragil** (15, 18).
