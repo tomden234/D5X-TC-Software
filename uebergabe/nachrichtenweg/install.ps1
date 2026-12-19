@@ -42,7 +42,10 @@ if ($Rolle -eq "tom") {
 $startF = Join-Path $dir "start.ps1"
 Set-Content -Path $startF -Value $start -Encoding UTF8
 
-$a = New-ScheduledTaskAction -Execute "powershell" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startF`""
+# ueber wscript starten: powershell -WindowStyle Hidden blitzt sonst alle 5 Min kurz als Fenster auf
+$vbs = Join-Path $dir "start.vbs"
+Set-Content -Path $vbs -Encoding Unicode -Value "CreateObject(`"WScript.Shell`").Run `"powershell -NoProfile -ExecutionPolicy Bypass -File `"`"$startF`"`"`", 0, True"
+$a = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$vbs`""
 $t = @(
   (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
   (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
