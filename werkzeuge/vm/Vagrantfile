@@ -1,0 +1,18 @@
+# DTC Klipper simulation VM (echter Klipper-Code fuer den Digitalen Zwilling)
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu-2404-desktop"
+  config.vm.box_check_update = false
+  config.vm.boot_timeout = 600
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+  # only reachable from this PC
+  config.vm.network "forwarded_port", guest: 81, host: 8110, host_ip: "127.0.0.1"
+  config.vm.network "forwarded_port", guest: 7125, host: 7126, host_ip: "127.0.0.1"
+  config.vm.network "forwarded_port", guest: 80, host: 7125, host_ip: "127.0.0.1", id: "drucker-wie-echt"
+  config.vm.provider "virtualbox" do |vb|
+    vb.name = "d5x-klipper-sim"
+    vb.gui = false
+    vb.cpus = 4
+    vb.memory = 4096
+    vb.customize ["modifyvm", :id, "--accelerate-3d", "off"]
+  end
+end

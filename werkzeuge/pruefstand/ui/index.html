@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>DTC Prüfstand Detailerkennung</title>
+<style>
+:root{--petrol:#0b6e75;--petrol2:#08545a;--orange:#f08c00;--bg:#0f1b1f;--karte:#16262b;--rand:#24393f;--text:#e6eef0;--leise:#8fa6ad}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:18px;padding:10px 18px;background:linear-gradient(90deg,var(--petrol2),var(--petrol));}
+header h1{font-size:19px;margin:0;font-weight:600}
+.badge{padding:3px 10px;border-radius:12px;background:rgba(0,0,0,.25);font-size:13px}
+.rest{margin-left:auto;text-align:right}.rest b{font-size:24px;color:#fff}.rest span{display:block;font-size:11px;color:#cfe}
+button{background:var(--orange);color:#111;border:0;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer}
+button.grau{background:#3a5259;color:#eee}
+nav{display:flex;gap:4px;padding:6px 18px 0;background:#0c1619}
+nav a{padding:7px 16px;border-radius:6px 6px 0 0;color:var(--leise);cursor:pointer;text-decoration:none}
+nav a.an{background:var(--karte);color:#fff}
+main{flex:1;display:grid;grid-template-columns:1.25fr 1fr;gap:12px;padding:12px 18px;min-height:0}
+.karte{background:var(--karte);border:1px solid var(--rand);border-radius:10px;padding:12px;min-height:0}
+.spalte{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}.spalte>.karte{flex-shrink:0}
+h2{font-size:14px;margin:0 0 8px;color:var(--leise);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#ansicht{position:relative;display:flex;flex-direction:column}
+canvas#c3d{flex:1;width:100%;min-height:300px;border-radius:8px;background:radial-gradient(#1f343a,#0d171a);cursor:grab}
+.legende span{display:inline-block;margin:6px 8px 0 0;font-size:12px}.legende i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+@keyframes lauf{from{background-position:0 0}to{background-position:40px 0}}.balken.aktiv{background-image:repeating-linear-gradient(135deg,#0c1619 0 10px,#1d3439 10px 20px);background-size:40px 100%;animation:lauf 1s linear infinite}.balken{height:14px;background:#0c1619;border-radius:7px;overflow:hidden}.balken div{height:100%;background:linear-gradient(90deg,var(--petrol),var(--orange));transition:width .5s}
+.zahlen{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.zahl{background:#0f1d21;border-radius:8px;padding:8px}.zahl b{display:block;font-size:22px}.zahl span{font-size:11px;color:var(--leise)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:4px 6px;border-bottom:1px solid var(--rand);text-align:left}
+tr.klick:hover{background:#21383e;cursor:pointer}
+.klbar{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}.klbar .t{width:92px}.klbar .b{flex:1;height:10px;background:#0c1619;border-radius:5px;overflow:hidden}.klbar .b div{height:100%}
+#meld{font-family:Consolas,monospace;font-size:11.5px;color:var(--leise);white-space:pre-wrap;max-height:140px;overflow:auto}
+.unter{font-size:12px;color:var(--leise)}
+.mark label{display:flex;align-items:center;gap:10px;font-size:16px;margin:10px 0;cursor:pointer}
+.mark input[type=checkbox]{width:24px;height:24px;accent-color:var(--orange)}
+.mark input[type=number]{width:80px;font-size:16px;padding:4px;background:#0c1619;color:#fff;border:1px solid var(--rand);border-radius:5px}
+.gespeichert{color:#69db7c;font-size:12px;height:16px}
+.schalter{display:flex;gap:6px;margin-top:6px}.schalter button{padding:4px 10px;font-size:12px}
+.versteckt{display:none!important}
+</style></head><body>
+<header>
+  <h1>DTC Prüfstand · Detailerkennung</h1>
+  <span class="badge" id="phase">…</span>
+  <span class="badge" id="gen"></span>
+  <select id="dauer" title="Laufzeit der Abstimmung" style="padding:6px;border-radius:6px;font-weight:600">
+    <option value="0.1667">10 min</option><option value="0.5">30 min</option><option value="1">1 h</option>
+    <option value="3">3 h</option><option value="6">6 h</option><option value="12" selected>12 h</option></select>
+  <span class="badge" title="Wie viel Rechenleistung der Prüfstand nutzen darf. Gilt ab der nächsten Runde.">CPU
+ <input type="range" id="cpuRegler" min="1" max="28" value="2" style="vertical-align:middle;width:110px"> <b id="cpuWert"></b></span>
+<span class="badge" id="gpuBox" title="Gemessen: ein Modell braucht auf einem CPU-Kern nur ca. 18 ms, verteilt auf tausende kleine Rechenschritte. Auf der Grafikkarte kostet jeder Schritt mehr Startzeit, als er spart, deshalb rechnet der Prüfstand nur auf der CPU.">GPU
+ <input type="range" id="gpuRegler" min="0" max="100" value="0" step="5" style="vertical-align:middle;width:90px" disabled> <b id="gpuWert"></b></span>
+<button id="bStart">▶ Starten</button>
+  <button id="bPause">Pause</button>
+  <button class="grau" id="bStopp" title="Abstimmung beenden, Schlussprüfung und Bericht erstellen">Beenden + Bericht</button>
+  <button class="grau" id="bBericht">Bericht öffnen</button>
+  <div class="rest"><b id="rest">–</b><span>Restdauer</span></div>
+</header>
+<nav><a class="an" data-tab="live">Live</a><a data-tab="mark">Markieren (Wahrheit)</a></nav>
+<main>
+  <div class="karte" id="ansicht">
+    <h2 id="titel3d">Aktuelles Modell</h2>
+    <canvas id="c3d"></canvas>
+    <div class="legende" id="legende"></div>
+    <div class="schalter"><button class="grau" id="bErk">Erkennung</button><button class="grau" id="bWahr">Wahrheit</button>
+      <button class="grau" id="bFolgen">Live folgen</button><span class="unter" id="info3d" style="margin-left:8px"></span></div>
+  </div>
+  <div class="spalte" id="tabLive">
+    <div class="karte"><h2>Fortschritt <span id="fortProz" style="float:right;color:#fff;font-size:20px"></span></h2><div class="balken" id="fortBalken"><div id="fort" style="width:0"></div></div>
+      <div class="unter" id="fortText" style="margin-top:6px"></div></div>
+    <div class="karte"><h2>Bestwerte (Training / <span style="color:var(--orange)">Test</span>)</h2>
+      <div class="zahlen">
+        <div class="zahl"><b id="zGes">–</b><span>Gesamt</span></div>
+        <div class="zahl"><b id="zSyn">–</b><span>Testteile (exakt)</span></div>
+        <div class="zahl"><b id="zMark">–</b><span>Toms Markierungen</span></div>
+        <div class="zahl"><b id="zKons">–</b><span>Konsistenz</span></div>
+      </div>
+      <div class="unter" id="zStd" style="margin-top:6px"></div>
+      <div id="klassen" style="margin-top:8px"></div></div>
+    <div class="karte"><h2>Verlauf</h2><canvas id="cVerlauf" height="150" style="width:100%"></canvas></div>
+    <div class="karte"><h2>Schlechteste Fälle</h2><table id="schlecht"></table></div>
+    <div class="karte"><h2>Meldungen</h2><div id="meld"></div></div>
+  </div>
+  <div class="spalte versteckt" id="tabMark">
+    <div class="karte"><h2>Markieren <span id="markZahl"></span></h2>
+      <div class="unter">Wähle ein Modell, schau es dir links an und hake ab, was wirklich drauf ist. Alles speichert sofort. Ziel: ca. 30 Modelle.</div>
+      <div class="mark" id="markForm" style="margin-top:8px">
+        <div id="markName" style="font-weight:600"></div>
+        <label><input type="checkbox" id="mSchrift"> Schrift vorhanden</label>
+        <label><input type="checkbox" id="mLogo"> Logo / Bild-Relief vorhanden</label>
+        <label><input type="checkbox" id="mRund"> Verrundungen vorhanden</label>
+        <label>Anzahl Löcher <input type="number" id="mLoch" min="0" value="0"></label>
+        <div class="gespeichert" id="gesp"></div>
+        <button id="bNaechstes">Nächstes Modell →</button>
+      </div></div>
+    <div class="karte"><h2>Modelle (★ = Vorschlag)</h2><table id="markListe"></table></div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let KL=[],FA={},status=null,modell=null,zeigeWahr=false,folgen=true,aktId=null,markId=null,liste=[];
+const prozent=v=>v==null?'–':(v*100).toFixed(1)+' %';
+function dauer(s){if(s==null)return'–';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')} min`:`${m} min ${String(s%60).padStart(2,'0')} s`;}
+async function api(p,d){const r=await fetch(p,d?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}:{});return r.json();}
+
+// ---------- 3D-Ansicht (WebGL mit Tiefenpuffer)
+const cv=$('c3d');let rotY=0.6,rotX=-0.9,zieh=false,lx=0,ly=0,zoom=1,auto=true;
+cv.onmousedown=e=>{zieh=true;lx=e.clientX;ly=e.clientY;auto=false};window.onmouseup=()=>zieh=false;
+window.onmousemove=e=>{if(!zieh)return;rotY+=(e.clientX-lx)*0.01;rotX+=(e.clientY-ly)*0.01;lx=e.clientX;ly=e.clientY;zeichne()};
+cv.onwheel=e=>{e.preventDefault();zoom*=e.deltaY<0?1.1:0.9;zeichne()};cv.ondblclick=()=>{auto=true};
+function hex(c){return[parseInt(c.substr(1,2),16)/255,parseInt(c.substr(3,2),16)/255,parseInt(c.substr(5,2),16)/255]}
+let farbTab={};
+const gl=cv.getContext('webgl',{antialias:true});
+const VS='attribute vec3 p;attribute vec3 n;attribute vec3 f;uniform mat3 R;uniform vec3 S;varying vec3 c;'+
+ 'void main(){vec3 q=R*p;gl_Position=vec4(q.x*S.x,q.y*S.y,-q.z*S.z,1.0);vec3 m=normalize(R*n);float l=0.32+0.68*abs(dot(m,normalize(vec3(0.35,0.55,0.75))));c=f*l;}';
+const FS='precision mediump float;varying vec3 c;void main(){gl_FragColor=vec4(c,1.0);}';
+function sh(t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+const puf={p:gl.createBuffer(),n:gl.createBuffer(),f:gl.createBuffer()};let anzahlV=0,gebaut=null;
+function baue(){
+  const V=modell.V,F=modell.F,L=(zeigeWahr&&modell.W)?modell.W:modell.L,m=F.length/3,n=V.length/3;
+  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let i=0;i<n;i++)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],V[3*i+k]);mx[k]=Math.max(mx[k],V[3*i+k])}
+  const c=mn.map((v,k)=>(v+mx[k])/2),r=Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2||1;
+  const P=new Float32Array(m*9),N=new Float32Array(m*9),C=new Float32Array(m*9);
+  for(let t=0;t<m;t++){const ia=F[3*t]*3,ib=F[3*t+1]*3,ic=F[3*t+2]*3;
+    const a=[(V[ia]-c[0])/r,(V[ia+1]-c[1])/r,(V[ia+2]-c[2])/r],b=[(V[ib]-c[0])/r,(V[ib+1]-c[1])/r,(V[ib+2]-c[2])/r],d=[(V[ic]-c[0])/r,(V[ic+1]-c[1])/r,(V[ic+2]-c[2])/r];
+    const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],nn=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    // in JS normieren: winzige Dreiecke feiner Netze ergeben sonst im Shader NaN (schwarze Punkte)
+    const nl=Math.hypot(nn[0],nn[1],nn[2])||1;nn[0]/=nl;nn[1]/=nl;nn[2]/=nl;
+    const f=farbTab[L[t]]||[.5,.5,.5];[a,b,d].forEach((q,j)=>{P.set(q,t*9+j*3);N.set(nn,t*9+j*3);C.set(f,t*9+j*3)})}
+  const lade=(b,d,name)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);const loc=gl.getAttribLocation(prog,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0)};
+  lade(puf.p,P,'p');lade(puf.n,N,'n');lade(puf.f,C,'f');anzahlV=m*3;gebaut=modell.id+(zeigeWahr?'W':'E');}
+function zeichne(){
+  const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*devicePixelRatio)||cv.height!==Math.round(h*devicePixelRatio)){cv.width=Math.round(w*devicePixelRatio);cv.height=Math.round(h*devicePixelRatio)}
+  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0.06,0.1,0.12,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+  if(!modell||!modell.V)return;if(gebaut!==modell.id+(zeigeWahr?'W':'E'))baue();
+  const cy=Math.cos(rotY),sy=Math.sin(rotY),cx=Math.cos(rotX),sx=Math.sin(rotX);
+  // R = Rx * Rz (Spaltenweise für WebGL)
+  const R=[cy,sy*cx,sy*sx, -sy,cy*cx,cy*sx, 0,-sx,cx];
+  gl.uniformMatrix3fv(gl.getUniformLocation(prog,'R'),false,new Float32Array(R));
+  const a=w/h,s=0.9*zoom;gl.uniform3f(gl.getUniformLocation(prog,'S'),a>1?s/a:s,a>1?s:s*a,0.5);
+  gl.drawArrays(gl.TRIANGLES,0,anzahlV);}
+setInterval(()=>{if(auto&&modell){rotY+=0.012;zeichne()}},60);
+async function ladeModell(id){
+  if(!id)return;aktId=id;const d=await api('/api/modell?id='+encodeURIComponent(id));if(d.fehler){$('info3d').textContent=d.fehler;return}
+  modell=d;$('titel3d').textContent=id;
+  const mm=d.merkmale||{};const teile=[];
+  if(mm.loecher&&mm.loecher.length)teile.push(mm.loecher.length+' Löcher');if(mm.schrift&&mm.schrift.length)teile.push('Schrift');if(mm.logos&&mm.logos.length)teile.push(mm.logos.length+' Logo');
+  if(mm.duese&&mm.duese.duese_details)teile.push('Detail-Düse '+mm.duese.duese_details+' mm');
+  $('info3d').textContent=`${d.dreiecke.toLocaleString('de')} Dreiecke · ${d.dauer_ms} ms`+(d.treffer!=null?` · Treffer ${(d.treffer*100).toFixed(1)} %`:'')+(teile.length?' · '+teile.join(', '):'');
+  $('bWahr').classList.toggle('versteckt',!d.W);if(!d.W)zeigeWahr=false;zeichne();}
+$('bErk').onclick=()=>{zeigeWahr=false;zeichne()};$('bWahr').onclick=()=>{zeigeWahr=true;zeichne()};
+$('bFolgen').onclick=()=>{folgen=true;$('bFolgen').style.background='var(--orange)'};
+
+// ---------- Status
+function verlaufZeichnen(v){
+  const c=$('cVerlauf'),g=c.getContext('2d'),w=c.clientWidth,h=150;c.width=w*devicePixelRatio;c.height=h*devicePixelRatio;g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  g.clearRect(0,0,w,h);if(!v||v.length<1){g.fillStyle='#8fa6ad';g.fillText('noch keine Daten',10,20);return}
+  const reihen=[['bester_train','#14b8c4'],['bester_test','#f08c00'],['kandidat','#55707a']];
+  let ys=[];v.forEach(p=>reihen.forEach(([k])=>{if(p[k]!=null)ys.push(p[k])}));let y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<0.01){y0-=0.005;y1+=0.005}
+  const x0=v[0].t,x1=Math.max(v[v.length-1].t,x0+1);g.strokeStyle='#24393f';g.fillStyle='#8fa6ad';g.font='10px Segoe UI';
+  for(let i=0;i<=4;i++){const y=10+(h-25)*i/4;g.beginPath();g.moveTo(36,y);g.lineTo(w,y);g.stroke();g.fillText((y1-(y1-y0)*i/4).toFixed(3),2,y+3)}
+  reihen.forEach(([k,f])=>{g.strokeStyle=f;g.lineWidth=2;g.beginPath();let erst=true;v.forEach(p=>{if(p[k]==null)return;const x=36+(p.t-x0)/(x1-x0)*(w-40),y=10+(1-(p[k]-y0)/(y1-y0))*(h-25);erst?g.moveTo(x,y):g.lineTo(x,y);erst=false});g.stroke()});
+  g.fillStyle='#8fa6ad';g.fillText(dauer(x1-x0),w-60,h-3);}
+let letztePhase=null;
+async function aktualisiere(){
+  let s;try{s=await api('/api/status')}catch(e){$('phase').textContent='Verbindung weg';return}
+  status=s;const namen={bereit:'bereit – Laufzeit wählen und Starten',vorbereiten:'Modelle vorbereiten',abstimmen:'Parameter abstimmen',schlusspruefung:'Schlussprüfung + Bericht',fertig:'fertig ✓',fehler:'Fehler'};
+  $('phase').textContent=(s.pause?'⏸ ':'')+(namen[s.phase]||s.phase);
+  const laeuft=['vorbereiten','abstimmen','schlusspruefung'].includes(s.phase);
+  $('bStart').classList.toggle('versteckt',laeuft);$('bPause').classList.toggle('versteckt',!laeuft);$('bStopp').classList.toggle('versteckt',!laeuft||s.phase==='schlusspruefung');
+  if(s.phase==='fertig'&&letztePhase&&letztePhase!=='fertig'&&letztePhase!=='bereit')window.open('/bericht','_blank');
+  letztePhase=s.phase;
+  $('dauer').title=laeuft?'Laufzeit ändern (gilt sofort)':'Laufzeit wählen, dann Starten';
+  if(!$('dauer')._init){$('dauer')._init=1;const o=[...$('dauer').options].find(x=>Math.abs(parseFloat(x.value)-s.stunden)<0.01);if(o)$('dauer').value=o.value;}$('bPause').textContent=s.pause?'Weiter':'Pause';
+  if(!$('cpuRegler')._zieht){$('cpuRegler').max=s.max_kerne;$('cpuRegler').value=s.kerne_wunsch}
+  $('cpuWert').textContent=`${Math.round(100*s.kerne_wunsch/s.max_kerne)} % (${s.kerne_wunsch} von ${s.max_kerne} Kernen)`+(s.kerne!==s.kerne_wunsch&&laeuft?' · ab nächster Runde':'');
+  $('gpuRegler').disabled=true;$('gpuWert').textContent='bringt hier nichts';
+  $('gen').textContent=s.gen?`Generation ${s.gen} · ${s.kerne} Kerne`:`${s.kerne} Kerne`;
+  $('rest').textContent=s.phase==='fertig'?'fertig':(s.phase==='bereit'?'bereit':dauer(s.rest));
+  $('fort').style.width=(s.fortschritt*100).toFixed(1)+'%';
+  $('fortBalken').classList.toggle('aktiv',laeuft&&!s.pause);
+  $('fortProz').textContent=laeuft?(s.fortschritt*100).toFixed(s.fortschritt<0.1?2:1).replace('.',',')+' %':'';
+  if(s.phase==='schlusspruefung'){$('fortText').textContent=`Schlussprüfung: ${Math.round(s.fortschritt*s.ok)} von ${s.ok} Modellen geprüft · danach öffnet sich der Bericht von selbst`;
+    $('rest').textContent=s.rest_phase==null?'…':dauer(s.rest_phase);}
+  const verb=s.bester&&s.standard&&s.bester.train&&s.standard.train?((s.bester.train.gesamt-s.standard.train.gesamt)*100).toFixed(1).replace('.',','):null;
+  if(s.phase!=='schlusspruefung')$('fortText').textContent=s.phase==='vorbereiten'?`${s.vorbereitet} / ${s.modelle} Modelle vorbereitet · ${s.synth} Testteile mit exakter Wahrheit · ${s.markiert} von Tom markiert`
+    :(s.gen?`Runde ${s.gen} · `:'')+(verb!==null?`+${verb} Punkte seit Start · `:'')+`Laufzeit ${dauer(s.laufzeit)} von ${s.stunden} h · ${s.ok} Modelle · ${s.synth} Testteile · ${s.markiert} markiert`+(s.neustarts?` · ${s.neustarts} Neustarts`:'');
+  const b=s.bester;const tt=(k)=>b&&b.train?`${prozent(b.train[k])}<br><small style="color:var(--orange)">${b.test?prozent(b.test[k]):'–'}</small>`:'–';
+  $('zGes').innerHTML=tt('gesamt');$('zSyn').innerHTML=tt('synth');$('zMark').innerHTML=tt('mark');$('zKons').innerHTML=tt('kons');
+  $('zStd').textContent=s.standard&&s.standard.train?`Start (Standardparameter): ${prozent(s.standard.train.gesamt)} · Bestwert aus Generation ${b.gen}`:'';
+  if(b&&b.train&&b.train.iou){$('klassen').innerHTML=KL.slice(1).map((k,i)=>{const v=b.train.iou[i+1];return`<div class="klbar"><span class="t">${k}</span><span class="b"><div style="width:${v==null?0:v*100}%;background:${FA[i+1]}"></div></span><span>${prozent(v)}</span></div>`}).join('')}
+  verlaufZeichnen(s.verlauf);
+  $('schlecht').innerHTML='<tr><th>Modell</th><th>Wert</th><th>Grund</th></tr>'+(s.schlechteste||[]).map(z=>`<tr class="klick" data-id="${z.id}"><td>${z.id}${z.test?' <small>(Test)</small>':''}</td><td>${z.wert.toFixed(3)}</td><td>${z.grund}</td></tr>`).join('');
+  document.querySelectorAll('#schlecht tr.klick').forEach(r=>r.onclick=()=>{folgen=false;$('bFolgen').style.background='';ladeModell(r.dataset.id)});
+  $('meld').textContent=(s.meldungen||[]).slice().reverse().join('\n');
+  if(folgen&&s.aktuell&&s.aktuell!==aktId&&(!modell||Date.now()-(modell._t||0)>4000)){await ladeModell(s.aktuell);if(modell)modell._t=Date.now()}
+}
+$('bStart').onclick=()=>api('/api/steuerung',{aktion:'start',stunden:parseFloat($('dauer').value)}).then(aktualisiere);
+$('dauer').onchange=()=>{if(status&&['vorbereiten','abstimmen'].includes(status.phase))api('/api/steuerung',{aktion:'dauer',stunden:parseFloat($('dauer').value)}).then(aktualisiere)};
+$('bPause').onclick=()=>api('/api/steuerung',{aktion:status&&status.pause?'weiter':'pause'}).then(aktualisiere);
+$('bStopp').onclick=()=>{if(confirm('Abstimmung jetzt beenden und Bericht erstellen?'))api('/api/steuerung',{aktion:'stopp'}).then(()=>{$('phase').textContent='Wird beendet – Schlussprüfung startet …';$('bStopp').classList.add('versteckt')})};
+$('cpuRegler').oninput=()=>{$('cpuRegler')._zieht=1;$('cpuWert').textContent=$('cpuRegler').value+' Kerne …'};
+$('cpuRegler').onchange=()=>api('/api/steuerung',{aktion:'kerne',kerne:parseInt($('cpuRegler').value)}).then(()=>{$('cpuRegler')._zieht=0;aktualisiere()});
+$('bBericht').onclick=()=>window.open('/bericht','_blank');
+
+// ---------- Markieren
+document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(x=>x.classList.remove('an'));a.classList.add('an');
+  const mark=a.dataset.tab==='mark';$('tabLive').classList.toggle('versteckt',mark);$('tabMark').classList.toggle('versteckt',!mark);if(mark){folgen=false;ladeListe()}else{folgen=true}});
+async function ladeListe(){liste=await api('/api/liste');liste.sort((a,b)=>(b.vorschlag-a.vorschlag)||(a.id<b.id?-1:1));
+  $('markZahl').textContent=`(${liste.filter(x=>x.markiert).length} markiert)`;
+  $('markListe').innerHTML='<tr><th></th><th>Modell</th><th>Dreiecke</th><th>Lizenz</th></tr>'+liste.map(m=>`<tr class="klick" data-id="${m.id}"><td>${m.markiert?'✅':(m.vorschlag?'★':'')}</td><td>${m.id}${m.name?' <small>'+m.name+'</small>':''}</td><td>${(m.dreiecke||0).toLocaleString('de')}</td><td><small>${m.lizenz||''}</small></td></tr>`).join('');
+  document.querySelectorAll('#markListe tr.klick').forEach(r=>r.onclick=()=>waehle(r.dataset.id));if(!markId&&liste.length)waehle(liste.find(x=>!x.markiert)?.id||liste[0].id);}
+async function waehle(id){markId=id;await ladeModell(id);const mk=(modell&&modell.mark)||{};$('markName').textContent=id;
+  $('mSchrift').checked=!!mk.schrift;$('mLogo').checked=!!mk.logo;$('mRund').checked=!!mk.rundungen;$('mLoch').value=mk.loecher??0;$('gesp').textContent=mk.zeit?'gespeichert '+mk.zeit:'noch nicht markiert';}
+async function speichere(){if(!markId)return;const r=await api('/api/markierung',{id:markId,schrift:$('mSchrift').checked,logo:$('mLogo').checked,rundungen:$('mRund').checked,loecher:parseInt($('mLoch').value||'0'),gesehen:true});
+  $('gesp').textContent='✓ gespeichert';const e=liste.find(x=>x.id===markId);if(e&&!e.markiert){e.markiert=true;ladeListe()}}
+['mSchrift','mLogo','mRund','mLoch'].forEach(i=>$(i).onchange=speichere);
+$('bNaechstes').onclick=async()=>{await speichere();const i=liste.findIndex(x=>x.id===markId);const n=liste.slice(i+1).find(x=>!x.markiert)||liste.find(x=>!x.markiert);if(n)waehle(n.id)};
+
+(async()=>{const f=await api('/api/farben');KL=f.klassen;FA=f.farben;Object.entries(FA).forEach(([k,v])=>farbTab[k]=hex(v));
+  $('legende').innerHTML=KL.slice(1).map((k,i)=>`<span><i style="background:${FA[i+1]}"></i>${k}</span>`).join('');
+  aktualisiere();setInterval(aktualisiere,2000);})();
+addEventListener('pagehide',()=>navigator.sendBeacon('/api/abschied','{}'));
+window.onresize=zeichne;
+</script></body></html>
