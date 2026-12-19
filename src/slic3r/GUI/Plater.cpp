@@ -10071,8 +10071,22 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
 
         int model_idx = 0;
         for (ModelObject *model_object : model.objects) {
-            if (!type_3mf && !type_any_amf)
+            if (!type_3mf && !type_any_amf) {
                 model_object->center_around_origin(false);
+                // D5X: a plain geometry file (STL, STEP, OBJ) names no filament. Model::add_object() has written
+                // the default 1 by now, the 0.25 mm head on the DTC, so the check in load_model_objects() never
+                // sees an object without one and the cube ended up on filament 1. Parts that bring a filament or
+                // a painting of their own keep what the file says.
+                const int d5x_filament = D5X::default_filament(
+                    wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("printer_model"));
+                if (d5x_filament != 1 && (!model_object->config.has("extruder") || model_object->config.extruder() <= 1)) {
+                    bool own_choice = false;
+                    for (const ModelVolume *v : model_object->volumes)
+                        own_choice = own_choice || (v->config.has("extruder") && v->config.extruder() > 1) || !v->mmu_segmentation_facets.empty();
+                    if (!own_choice)
+                        model_object->config.set_key_value("extruder", new ConfigOptionInt(d5x_filament));
+                }
+            }
 
             // BBS
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ":" << __LINE__ << " " << boost::format("import 3mf IMPORT_LOAD_MODEL_OBJECTS \n");
