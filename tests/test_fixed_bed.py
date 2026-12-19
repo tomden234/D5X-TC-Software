@@ -21,7 +21,7 @@ def test_default_is_i1_1_2(kin):
     assert m.raw["schema_version"] == "1.2.0"
     assert m.bed_fixed and not m.head_tilt_enabled
     assert "bed" not in m.drives and len(m.arm_names) == 6
-    assert m.dynamics["planner"]["max_velocity"] == 1000.0
+    assert m.dynamics["planner"]["max_velocity"] == 800.0      # same limit as the slicer profile since 19.12. (hand-over point 6)
     assert m.raw["printing"]["material_volumetric_speed"]["PLA"] > 0
 
 

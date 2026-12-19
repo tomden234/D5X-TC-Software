@@ -623,6 +623,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if ready == "ready" and not referenced:
             phase = "Referenzfahrt" if moving else "Unreferenziert"
             activity = "G28 referenziert den Kopf" if moving else "Referenzfahrt erforderlich (G28)"
+        if heatctl.get("error") and time.time() - heatctl.get("error_at", 0.0) < 30:
+            activity = (activity + " · " if activity else "") + heatctl["error"]
+        if opts["skip_start"] and state == "printing" and heat_txt:
+            heat_skip()         # option "Aufheizen immer überspringen": the virtual heaters warm up fast in every print
         return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
                 "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
@@ -630,7 +634,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
-                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": False,
+                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}
 
@@ -643,7 +647,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
         return Response(path[0].tobytes(), media_type="application/octet-stream")
 
-    heat = {"until": 0.0}
+    heatctl = {"until": 0.0}
+    opts = {"skip_start": False}
+
+    @app.post("/phantom/options")
+    def options(skip_start: bool):
+        """The page's switch "Aufheizen immer überspringen" (the phantom printer has the same address)."""
+        opts["skip_start"] = bool(skip_start)
+        return {"result": "ok", "skip_start": opts["skip_start"]}
     hidden = {"name": None}      # "Platte leeren": the finished job of this file is taken off the plate (print or drawing + paper)
 
     @app.post("/phantom/platte_leeren")
@@ -655,20 +666,40 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return {"ok": True, "entfernt": hidden["name"]}
 
     def heat_fast(factor: float):
-        """Simulation only: lets the virtual heaters warm up faster (factor file read by the virtual board)."""
-        cmd = "echo %g > /tmp/d5x_heat_x" % factor if factor > 1 else "rm -f /tmp/d5x_heat_x"
+        """Simulation only: lets the virtual heaters warm up faster (factor file read by the virtual board).
+        First through the printer's own address (/instant/heat, no SSH needed), then by SSH into the VM as before.
+        A failure is kept and shown on the page instead of being swallowed."""
+        factor = factor if factor > 1 else 0.0
         try:
-            subprocess.run(["ssh", "-F", "ssh_config", "default", cmd], cwd=VM_DIR, timeout=20,
-                           capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except (OSError, subprocess.SubprocessError):
+            req = urllib.request.Request(klipper.url + "/instant/heat?x=%g" % factor, method="POST", data=b"")
+            with urllib.request.urlopen(req, timeout=5) as r:
+                if json.loads(r.read()).get("ok"):
+                    heatctl.pop("error", None)
+                    return True
+        except (OSError, ValueError):
             pass
+        cmd = "echo %g > /tmp/d5x_heat_x" % factor if factor > 1 else "rm -f /tmp/d5x_heat_x"
+        why = "SSH zur Simulations-VM fehlt"
+        try:
+            done = subprocess.run(["ssh", "-F", "ssh_config", "-o", "BatchMode=yes", "default", cmd], cwd=VM_DIR, timeout=20,
+                                  capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if done.returncode == 0:
+                heatctl.pop("error", None)
+                return True
+            why = (done.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or ["SSH-Fehler %d" % done.returncode]
+            why = why[0][:120]
+        except (OSError, subprocess.SubprocessError) as e:
+            why = "%s" % (e.__class__.__name__,)
+        if factor > 1:
+            heatctl.update(error="Aufheizen überspringen geht nicht (%s)" % why, error_at=time.time())
+        return False
 
     def heat_watch():
         """Fast heating, slower near the target so the controller does not overshoot; at most 3 minutes."""
-        heat["until"] = time.time() + 180
+        heatctl["until"] = time.time() + 180
         cur = 0.0
         try:
-            while time.time() < heat["until"]:
+            while time.time() < heatctl["until"]:
                 try:
                     st = klipper.state()
                 except OSError:
@@ -685,11 +716,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     heat_fast(cur)
                 time.sleep(0.5)
         finally:
-            heat["until"] = 0.0
+            heatctl["until"] = 0.0
             heat_fast(0)
 
     def heat_skip():
-        if not heat["until"]:
+        if not heatctl["until"]:
             threading.Thread(target=heat_watch, daemon=True).start()
 
     def forward(what: str):

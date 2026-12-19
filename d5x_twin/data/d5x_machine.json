@@ -368,7 +368,7 @@
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
     "planner": {
-      "max_velocity": 1000.0,
+      "max_velocity": 800.0,
       "max_accel": 12000.0,
       "square_corner_velocity": 8.0,
       "minimum_cruise_ratio": 0.5,
