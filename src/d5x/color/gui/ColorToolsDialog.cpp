@@ -1,6 +1,7 @@
 // D5X: colour tools dialog (AP4). License: AGPL-3.0.
 #include "ColorToolsDialog.hpp"
 
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/cmyk/DisplayColor.hpp"
 #include "d5x/color/ColorReduction.hpp"
 
@@ -246,7 +247,11 @@ Rgb8 ColorToolsDialog::filament_color(int id) const
 
 std::string ColorToolsDialog::filament_label(int id) const
 {
-    if (is_tool(id)) return "T" + std::to_string(id - 1);
+    // Filament n sits in slot n-1; the label is the physical dock (T0-T3, T6-T9; T4 empty, T5 pen).
+    if (is_tool(id)) {
+        const int dock = dock_for_slot(id - 1);
+        return "T" + std::to_string(dock >= 0 ? dock : id - 1);
+    }
     for (const MixRecipe &r : m_mixes)
         if (r.orca_filament_id == id) return r.id;
     return "F" + std::to_string(id);
