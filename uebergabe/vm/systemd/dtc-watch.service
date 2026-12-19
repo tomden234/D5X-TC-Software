@@ -1,0 +1,15 @@
+[Unit]
+Description=DTC watcher
+After=network.target
+
+[Service]
+User=vagrant
+Nice=15
+CPUSchedulingPolicy=idle
+Environment=DTC_CAM_VIA=10.0.2.2
+ExecStart=/home/vagrant/dtc-watch-env/bin/python /home/vagrant/dtc-watch/dtc_watch.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

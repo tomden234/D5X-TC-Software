@@ -1,0 +1,15 @@
+[Unit]
+Description=DTC virtual board kraken
+After=network.target
+
+[Service]
+User=vagrant
+CPUSchedulingPolicy=rr
+CPUSchedulingPriority=5
+Environment=D5X_SIM_RIG=/home/vagrant/klipper-sim-mcu/deploy/d5x/sim/rig_kraken.txt
+ExecStart=/home/vagrant/klipper-sim-mcu/out/klipper.elf -I /tmp/klipper_sim_kraken
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Moonraker
+After=network.target
+
+[Service]
+User=vagrant
+ExecStart=/home/vagrant/moonraker-env/bin/python /home/vagrant/moonraker/moonraker/moonraker.py -d /home/vagrant/printer_data
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

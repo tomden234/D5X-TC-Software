@@ -1,0 +1,13 @@
+[Unit]
+Description=Klipper (D5X)
+After=network.target
+
+[Service]
+User=vagrant
+WorkingDirectory=/home/vagrant/klipper
+ExecStart=/home/vagrant/klippy-env/bin/python -m klippy /home/vagrant/printer_data/config/printer.cfg -l /home/vagrant/printer_data/logs/klippy.log -a /home/vagrant/printer_data/comms/klippy.sock
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

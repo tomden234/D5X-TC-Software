@@ -5,7 +5,7 @@
 2. Slicer und Twin selbst herunterladen (`git clone -b slicer …`, `git clone -b twin …` nach C:\dev), bauen und testen. Vor Downloads oder Installationen Hendrik um Erlaubnis fragen.
 3. Arbeiten auf eigenem Zweig (`hendrik/…`), pushen, Pull Request auf `slicer` / `twin` / `klipper` / `arbeitsstand`. Nicht direkt auf diese Zweige, damit sich nichts überschreibt.
 
-Nicht geprüft: Aufbau auf einem frischen PC. Die VM-Box `ubuntu-2404-desktop` liegt nur lokal bei Tom und muss neu eingerichtet werden.
+Nicht geprüft: Aufbau auf einem frischen PC. Simulations-VM (nur für Twin/Klipper-Tests): `uebergabe/vm/ANLEITUNG.md`.
 
 ## Gesamtprüfung (Auftrag Tom, mit Fable)
 - Wirbelstromsensor (Eddy) und alle anderen Sensoren prüfen: funktioniert jetzt alles?
