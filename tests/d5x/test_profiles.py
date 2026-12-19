@@ -11,11 +11,11 @@ that resources/d5x/machine/d5x_machine.json is an unchanged copy of interface I1
 What is checked (Orca itself cannot be built on the project laptop, see docs/d5x/BUILD.md):
   * JSON validity, index <-> files, inheritance (incl. OrcaFilamentLibrary), ids
   * Orca's own profile rules (scripts/orca_profile_tool.py, the CI "Check profiles" logic)
-  * machine data against I1: round bed D 420 as a circle Orca detects, height 500, 8 tools
+  * machine data against I1: round bed as a circle Orca detects, height 500, 8 printing tools
   * Klipper flavour, tool changer flags, macro-only custom G-code, no prime tower
   * temperature limits: bed <= 120 C, chamber <= I1 chamber.temperature_max (INDX ambient limit)
   * every key is a known Orca option of the right preset type, G-code templates are well formed
-  * bed model / texture / cover image exist and match I1
+  * bed model / texture / cover image exist, plate diameter and texture match I1
 """
 import importlib.util
 import io
@@ -45,6 +45,9 @@ MACHINE = "DTC (5X) 0.4 nozzle"
 MACHINE_MIXED = "DTC (5X) Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
 MACHINE_MODEL = "DTC (5X)"
 TOOLS = 8
+# slicer extruder 1..8 = dock T0-T3, T6-T9 (T4 empty, T5 pen), written out in the G-code templates
+DOCKS = [0, 1, 2, 3, 6, 7, 8, 9]
+DOCK_EXPR = "{{if {0} < 4}}{{{0}}}{{else}}{{{0} + 2}}{{endif}}"
 BED_MAX_TEMP = 120          # KONTEXT.md / AP1 prompt: heated bed up to 120 C (not part of I1)
 PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @DTC (5X)": 0.12, "0.20mm Standard @DTC (5X)": 0.20,
                          "0.28mm Extra Draft @DTC (5X)": 0.28}
@@ -182,8 +185,9 @@ def test_inheritance_resolves(bundle, ofl):
         for name in bundle[ptype]:
             resolve(name, ptype, bundle, ofl)
     for name, data in bundle["filament"].items():
-        assert data["inherits"].endswith(" @System"), f"{name} should inherit an Orca generic"
-        assert data["inherits"] in ofl["filament"]
+        if name.startswith("Generic "):   # the Prusament presets are self-contained
+            assert data["inherits"].endswith(" @System"), f"{name} should inherit an Orca generic"
+            assert data["inherits"] in ofl["filament"]
 
 
 def test_expected_presets(bundle):
@@ -195,7 +199,8 @@ def test_expected_presets(bundle):
     assert not inst & set(PROCESS_LAYER_HEIGHTS) and set(PROCESS_MIXED) <= inst
     assert all(bundle["process"][n]["compatible_printers"] == [MACHINE_MIXED] for n in inst)
     assert {n for n, d in bundle["filament"].items() if d.get("instantiation") == "true"} == {
-        f"Generic {t} @DTC (5X)" for t in FILAMENT_TYPES}
+        *bundle["machine_model"][MACHINE_MODEL]["default_materials"].split(";")}
+    assert {f"Generic {t} @DTC (5X)" for t in FILAMENT_TYPES} <= set(bundle["filament"])
 
 
 # ------------------------------------------------------------------------------------------------
@@ -271,7 +276,8 @@ def test_printable_height_from_i1(machine, i1):
 
 
 def test_eight_tools(machine, i1, bundle):
-    assert len(i1["tools"]) == TOOLS
+    printing = [t for t in i1["tools"] if t.get("kind") not in ("empty", "pen")]
+    assert [t["name"] for t in printing] == [f"T{d}" for d in DOCKS]
     assert as_list(machine["nozzle_diameter"]) == ["0.4"] * TOOLS
     assert as_list(machine["extruder_offset"]) == ["0x0"] * TOOLS, "offsets are placeholders until AP2 calibration"
     for i, tool in enumerate(i1["tools"]):
@@ -322,8 +328,9 @@ def test_custom_gcode_only_macro_calls(machine):
     assert any(ln.startswith("PRINT_START ") for ln in start)
     assert gcode_lines(machine["machine_end_gcode"]) == ["PRINT_END"]
     change = gcode_lines(machine["change_filament_gcode"])
-    assert change[0] == "T{next_extruder}" and len(change) == 2
-    assert change[1].startswith("D5X_PRIME_STATION TOOL={next_extruder} ")  # AP13
+    dock = DOCK_EXPR.format("next_extruder")
+    assert change[0] == "T" + dock and len(change) == 2
+    assert change[1].startswith(f"D5X_PRIME_STATION TOOL={dock} ")  # AP13
     assert gcode_lines(machine["machine_pause_gcode"]) == ["PAUSE"]
 
 
@@ -331,11 +338,11 @@ def test_start_gcode_parameters_and_limits(machine, i1):
     start = machine["machine_start_gcode"]
     chamber_max = int(i1["chamber"]["temperature_max"])
     assert chamber_max <= 55
-    assert f"CHAMBER_TEMP={{min(overall_chamber_temperature, {chamber_max})}}" in start
-    assert f"BED_TEMP={{min(bed_temperature_initial_layer_single, {BED_MAX_TEMP})}}" in start
-    assert "TOOL={initial_tool}" in start
-    for i in range(TOOLS):
-        assert f"{{if is_extruder_used[{i}]}} T{i}_TEMP={{first_layer_temperature[{i}]}}{{endif}}" in start
+    assert f"CHAMBER={{min(overall_chamber_temperature, {chamber_max})}}" in start
+    assert f"BED={{min(bed_temperature_initial_layer_single, {BED_MAX_TEMP})}}" in start
+    assert f"TOOL={DOCK_EXPR.format('initial_tool')} " in start
+    for i, dock in enumerate(DOCKS):
+        assert f"{{if is_extruder_used[{i}] and initial_tool != {i}}},{dock}{{endif}}" in start
 
 
 def orca_changes_tool(custom_gcode, next_extruder, prefix="T"):
@@ -362,10 +369,10 @@ def test_tool_change_is_recognised_by_orca(machine):
         for nxt in range(TOOLS):
             if prev == nxt:
                 continue
-            text = (template.replace("{previous_extruder}", str(prev)).replace("{next_extruder}", str(nxt))
-                    .replace("{layer_num}", "12").replace("{toolchange_z}", "2.6"))
-            assert orca_changes_tool(text, nxt), f"Orca would add a second T{nxt}"
-            assert not orca_changes_tool(text, (nxt + 1) % TOOLS)
+            text = render_template(template, change_values(prev, nxt))
+            # GCode.cpp compares with the dock number; a mismatch gives the "double T"
+            assert orca_changes_tool(text, DOCKS[nxt]), f"Orca would add a second T{DOCKS[nxt]}"
+            assert not orca_changes_tool(text, DOCKS[(nxt + 1) % TOOLS])
 
 
 @pytest.fixture(scope="session")
@@ -404,17 +411,32 @@ def test_gcode_templates_well_formed(machine, known_identifiers):
 
 def render_template(text, values):
     """Tiny stand-in for Orca's PlaceholderParser, enough for this profile's templates:
-    non-nested {if cond}...{endif}, {expression} and [variable]. Expressions use the same
+    (nested) {if cond}...{else}...{endif}, {expression} and [variable]. Expressions use the same
     syntax in Python for what the profile needs (indexing, min/max, +, and/or/not)."""
     env = dict(values, min=min, max=max)
 
     def evaluate(expr):
         return eval(expr, {"__builtins__": {}}, env)  # test-only, fixed templates from this repo
 
-    text = re.sub(r"\{if ([^{}]*)\}(.*?)\{endif\}",
-                  lambda m: m.group(2) if evaluate(m.group(1)) else "", text, flags=re.DOTALL)
-    text = re.sub(r"\{([^{}]*)\}", lambda m: str(evaluate(m.group(1))), text)
-    return re.sub(r"\[([A-Za-z_][A-Za-z0-9_]*)\]", lambda m: str(env[m.group(1)]), text)
+    out, active = [], [True]
+    for i, part in enumerate(re.split(r"\{([^{}]*)\}", text)):
+        if i % 2 == 0:
+            out.append(part if active[-1] else "")
+        elif part.startswith("if "):
+            active.append(active[-1] and bool(evaluate(part[3:])))
+        elif part == "else":
+            active[-1] = active[-2] and not active[-1]
+        elif part == "endif":
+            active.pop()
+        elif active[-1]:
+            out.append(str(evaluate(part)))
+    return re.sub(r"\[([A-Za-z_][A-Za-z0-9_]*)\]", lambda m: str(env[m.group(1)]), "".join(out))
+
+
+def change_values(prev, nxt, layer=12):
+    return {"previous_extruder": prev, "next_extruder": nxt, "layer_num": layer, "toolchange_z": 2.6,
+            "first_layer_temperature": [220] * 8, "temperature": [215] * 8,
+            "filament_minimal_purge_on_wipe_tower": [10.5] * 8, "filament_type": ["PETG"] * 8}
 
 
 def start_values(**overrides):
@@ -438,24 +460,21 @@ def print_start_line(machine, **overrides):
 
 def test_rendered_start_gcode(machine):
     # The example of docs/d5x/KLIPPER_MAKROS.md: PLA on T0, PETG on T3.
-    assert print_start_line(machine) == ("PRINT_START BED_TEMP=55 CHAMBER_TEMP=0 TOOL=0 TOOL_TEMP=220 "
-                                         "T0_TEMP=220 T3_TEMP=255 PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2")
+    assert print_start_line(machine) == ("PRINT_START BED=55 CHAMBER=0 EXTRUDER=220 TOOL=0 TOOLS=0,3 "
+                                         "PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2")
+    last = print_start_line(machine, initial_tool=7, is_extruder_used=[False] * 7 + [True])
+    assert " TOOL=9 TOOLS=9 " in last
     # AP13: one tool only = primed in the start G-code; with more tools the change G-code does it.
     assert "D5X_PRIME_STATION" not in render_template(machine["machine_start_gcode"], start_values())
     one = render_template(machine["machine_start_gcode"], start_values(is_extruder_used=[True] + [False] * 7))
     assert gcode_lines(one)[-1] == "D5X_PRIME_STATION TOOL=0 TEMP=220 MM3=10.5 TYPE=PLA"
-    # Unused tools get no Tn_TEMP; the limits clamp too hot requests (user-edited filaments).
+    # The limits clamp too hot requests (user-edited filaments).
     line = print_start_line(machine, bed_temperature_initial_layer_single=130, overall_chamber_temperature=70)
-    assert "BED_TEMP=120 " in line and "CHAMBER_TEMP=55 " in line
-    assert "T1_TEMP" not in line and "T7_TEMP" not in line
+    assert "BED=120 " in line and "CHAMBER=55 " in line
     rendered = render_template(machine["layer_change_gcode"], {"layer_num": 4, "layer_z": 1.0})
     assert "SET_PRINT_STATS_INFO CURRENT_LAYER=5" in rendered
-    rendered = render_template(machine["change_filament_gcode"],
-                               {"previous_extruder": 0, "next_extruder": 3, "layer_num": 12, "toolchange_z": 2.6,
-                                "first_layer_temperature": [220] * 8, "temperature": [215] * 8,
-                                "filament_minimal_purge_on_wipe_tower": [10.5] * 8, "filament_type": ["PETG"] * 8})
-    assert gcode_lines(rendered)[0] == "T3"
-    assert gcode_lines(rendered)[1] == "D5X_PRIME_STATION TOOL=3 TEMP=215 MM3=10.5 TYPE=PETG"
+    rendered = render_template(machine["change_filament_gcode"], change_values(0, 4))
+    assert gcode_lines(rendered) == ["T6", "D5X_PRIME_STATION TOOL=6 TEMP=215 MM3=10.5 TYPE=PETG"]
 
 
 # ------------------------------------------------------------------------------------------------
@@ -491,18 +510,19 @@ def test_filaments(bundle, ofl, i1, material_chamber_ranges):
         cfg = resolve(name, "filament", bundle, ofl)
         ftype = first(cfg["filament_type"])
         seen_types.add(ftype)
-        assert data["compatible_printers"] == [MACHINE, MACHINE_MIXED]
+        assert data["compatible_printers"] == [MACHINE_MIXED]
         # temperatures come from Orca's generic profiles, D5X does not override them
         for key in ("nozzle_temperature", "nozzle_temperature_initial_layer", "hot_plate_temp",
                     "hot_plate_temp_initial_layer"):
-            assert key not in data, f"{name}: {key} should be inherited from the Orca generic profile"
+            assert key not in data or not name.startswith("Generic "), f"{name}: {key} should be inherited"
         for key in ("hot_plate_temp", "hot_plate_temp_initial_layer"):
             assert 0 < int(first(cfg[key])) <= BED_MAX_TEMP, (name, key)
         chamber = int(first(cfg["chamber_temperature"]))
         assert 0 <= chamber <= chamber_max, f"{name}: chamber {chamber} above INDX-safe limit {chamber_max}"
-        cmin, cmax = material_chamber_ranges[ftype]
-        assert chamber <= cmax and (chamber == 0 or chamber >= cmin), (name, chamber, cmin, cmax)
-    assert seen_types == FILAMENT_TYPES
+        if name.startswith("Generic "):
+            cmin, cmax = material_chamber_ranges[ftype]
+            assert chamber <= cmax and (chamber == 0 or chamber >= cmin), (name, chamber, cmin, cmax)
+    assert FILAMENT_TYPES <= seen_types
 
 
 def test_default_references(bundle, machine):
@@ -512,7 +532,7 @@ def test_default_references(bundle, machine):
     assert machine["default_print_profile"] in bundle["process"]
     for f in as_list(machine["default_filament_profile"]):
         assert f in bundle["filament"]
-    assert model["nozzle_diameter"] == "0.4"
+    assert model["nozzle_diameter"] == bundle["machine"][MACHINE_MIXED]["printer_variant"]
     for key in ("bed_model", "bed_texture"):
         assert (VENDOR_DIR / model[key]).is_file(), model[key]
     assert (VENDOR_DIR / f"{MACHINE_MODEL}_cover.png").is_file()
@@ -523,7 +543,8 @@ def test_default_references(bundle, machine):
 # ------------------------------------------------------------------------------------------------
 META = {"type", "name", "inherits", "from", "setting_id", "filament_id", "instantiation", "renamed_from",
         "compatible_printers", "compatible_printers_condition", "compatible_prints",
-        "compatible_prints_condition"}
+        "compatible_prints_condition", "description",
+        "filament_settings_id", "bed_type"}   # preset export leftovers Orca ignores
 MODEL_KEYS = {"type", "name", "model_id", "nozzle_diameter", "machine_tech", "family", "bed_model",
               "bed_texture", "hotend_model", "default_materials"}
 
@@ -533,6 +554,8 @@ def orca_option_names(pcfg):
     names = set(re.findall(r'this->add\("([A-Za-z0-9_]+)"', pcfg))
     for prefix in re.findall(r'this->add\("([A-Za-z0-9_]+)"\s*\+\s*axis\.name', pcfg):
         names |= {prefix + axis for axis in "xyze"}
+    # filament overrides of the extruder retraction options are generated in a loop, not by this->add
+    names |= {"filament_" + n for n in names if "retract" in n or n in ("wipe", "z_hop", "z_hop_types", "wipe_distance")}
     return names
 
 
@@ -590,7 +613,7 @@ def value_problem(ctype, enum, value):
             return f"int value {v!r}"
         if base == "coFloat" and not re.fullmatch(NUMBER, v):
             return f"float value {v!r}"
-        if base == "coPercent" and not re.fullmatch(NUMBER + "%", v):
+        if base == "coPercent" and not re.fullmatch(NUMBER + "%?", v):   # Orca reads "20" as 20 %
             return f"percent value {v!r}"
         if base == "coFloatOrPercent" and not re.fullmatch(NUMBER + "%?", v):
             return f"float-or-percent value {v!r}"
@@ -606,9 +629,11 @@ def test_values_match_option_types(bundle, option_defs):
     for ptype in ("machine", "process", "filament"):
         for name, data in bundle[ptype].items():
             for key, value in data.items():
-                if key in META:
+                if key in META or key.startswith("d5x_"):   # d5x_*: our own notes
                     continue
-                ctype, enum = option_defs[key]
+                ctype, enum = option_defs.get(key) or option_defs[key.removeprefix("filament_")]
+                if key not in option_defs:   # override of a per-extruder option: same element type, a vector
+                    ctype += "" if ctype.endswith("s") else "s"
                 problem = value_problem(ctype, enum, value)
                 assert problem is None, f"{name}: {key} ({ctype}): {problem}"
                 checked += 1
@@ -621,7 +646,7 @@ def test_keys_belong_to_preset_type(bundle, option_sets):
     for ptype in ("machine", "process", "filament"):
         for name, data in bundle[ptype].items():
             for key in data:
-                if key in META:
+                if key in META or key.startswith("d5x_"):   # d5x_*: our own notes
                     continue
                 assert key in option_sets["all"], f"{name}: '{key}' is no Orca option"
                 assert key in option_sets[ptype], f"{name}: '{key}' is not a {ptype} option"
@@ -700,21 +725,11 @@ def read_stl(path):
 
 
 def test_bed_model(i1, bundle):
+    # hand-built model (plate with docks and frame parts), not generated: only check file and plate size
     tris = read_stl(VENDOR_DIR / bundle["machine_model"][MACHINE_MODEL]["bed_model"])
     xs = [v[0] for t in tris for v in t]
-    ys = [v[1] for t in tris for v in t]
-    zs = [v[2] for t in tris for v in t]
     plate_r = i1["bed"]["plate_diameter"] / 2
-    assert max(xs) == pytest.approx(plate_r, abs=0.01) and min(xs) == pytest.approx(-plate_r, abs=0.01)
-    assert max(ys) == pytest.approx(plate_r, abs=0.05) and min(ys) == pytest.approx(-plate_r, abs=0.05)
-    assert max(zs) == pytest.approx(0.0, abs=1e-6), "Orca puts the model origin at the bed surface"
-    assert min(zs) < 0
-    edges = Counter()
-    for t in tris:
-        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-            ka, kb = (tuple(round(c, 4) for c in a), tuple(round(c, 4) for c in b))
-            edges[tuple(sorted((ka, kb)))] += 1
-    assert set(edges.values()) == {2}, "bed model must be a closed mesh"
+    assert max(xs) == pytest.approx(plate_r, abs=0.05) and min(xs) == pytest.approx(-plate_r, abs=0.05)
 
 
 def test_bed_texture(i1, bundle):

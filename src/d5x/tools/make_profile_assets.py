@@ -11,7 +11,7 @@ Output (all in resources/profiles/D5X/):
   * machine/DTC (5X) 0.4 nozzle.json: "printable_area" (circle as a 72-point polygon, exactly the
     points Orca's BedShapePanel::update_shape() writes, so BuildVolume detects a circle) and
     "printable_height". All other keys of that file are left untouched.
-  * d5x_tc_buildplate_model.stl: bed plate as a flat disc (plate diameter from I1), top face at z=0.
+  * (d5x_tc_buildplate_model.stl is a hand-built model with docks and frame; it is NOT generated.)
   * d5x_tc_buildplate_texture.svg: bed texture. Orca maps it onto the bounding box of the
     printable area, so the SVG square is the 420 mm square around the print circle. It marks
     the print area edge, rings at 100/200/300 mm, the bed centre and the tower directions.
@@ -31,7 +31,6 @@ REPO = Path(__file__).resolve().parents[3]
 I1_PATH = REPO / "resources" / "d5x" / "machine" / "d5x_machine.json"
 VENDOR_DIR = REPO / "resources" / "profiles" / "D5X"
 MACHINE_JSON = VENDOR_DIR / "machine" / "DTC (5X) 0.4 nozzle.json"
-BED_STL = VENDOR_DIR / "d5x_tc_buildplate_model.stl"
 BED_SVG = VENDOR_DIR / "d5x_tc_buildplate_texture.svg"
 COVER_PNG = VENDOR_DIR / "DTC_cover.png"
 
@@ -39,8 +38,6 @@ COVER_PNG = VENDOR_DIR / "DTC_cover.png"
 # BuildVolume::BuildVolume() only accepts a circle with vertex error <= 0.005 mm. Keep both in sync.
 CIRCLE_EDGES = 72
 COORD_DECIMALS = 4            # rounding error <= 5e-5 mm, far below the 0.005 mm detection limit
-PLATE_THICKNESS = 2.0         # display only, not a machine dimension (I1 has no plate thickness)
-STL_SEGMENTS = 144            # smoothness of the display disc
 SVG_SCALE = 10                # SVG units per mm
 INK = "#8C8C8C"               # stroke colour of the texture
 RING_DIAMETERS = (100, 200, 300)
@@ -124,34 +121,6 @@ def _normal(a, b, c):
     n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
     length = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
     return tuple(v / length for v in n)
-
-
-def disc_triangles(diameter, thickness=PLATE_THICKNESS, segments=STL_SEGMENTS):
-    r = diameter / 2.0
-    ring = [(r * math.cos(2 * math.pi * i / segments), r * math.sin(2 * math.pi * i / segments))
-            for i in range(segments)]
-    top, bottom = 0.0, -thickness
-    tris = []
-    for i in range(segments):
-        (x0, y0), (x1, y1) = ring[i], ring[(i + 1) % segments]
-        tris.append(((0.0, 0.0, top), (x0, y0, top), (x1, y1, top)))                 # top, +z
-        tris.append(((0.0, 0.0, bottom), (x1, y1, bottom), (x0, y0, bottom)))        # bottom, -z
-        tris.append(((x0, y0, top), (x0, y0, bottom), (x1, y1, bottom)))             # side
-        tris.append(((x0, y0, top), (x1, y1, bottom), (x1, y1, top)))                # side
-    return tris
-
-
-def stl_bytes(diameter):
-    tris = disc_triangles(diameter)
-    header = f"DTC bed plate D{fmt(diameter)} display model, make_profile_assets.py".encode("ascii")
-    out = bytearray(header[:80].ljust(80, b" "))
-    out += struct.pack("<I", len(tris))
-    for a, b, c in tris:
-        out += struct.pack("<3f", *_normal(a, b, c))
-        for v in (a, b, c):
-            out += struct.pack("<3f", *v)
-        out += struct.pack("<H", 0)
-    return bytes(out)
 
 
 # --------------------------------------------------------------------------------------------
@@ -363,17 +332,13 @@ def main(argv=None):
     if stale and args.check:
         problems.append(f"{MACHINE_JSON.name}: {', '.join(stale)} differ from I1")
 
-    for path, content in ((BED_STL, stl_bytes(bed["plate_diameter"])),
-                          (BED_SVG, svg_text(bed).encode("utf-8"))):
-        current = path.read_bytes() if path.exists() else None
-        if path.suffix == ".svg" and current is not None:
-            current = current.replace(b"\r\n", b"\n")  # core.autocrlf may have converted it
-        if current == content:
-            continue
+    svg = svg_text(bed).encode("utf-8")
+    current = BED_SVG.read_bytes().replace(b"\r\n", b"\n") if BED_SVG.exists() else None  # core.autocrlf
+    if current != svg:
         if args.check:
-            problems.append(f"{path.name}: missing or stale")
+            problems.append(f"{BED_SVG.name}: missing or stale")
         else:
-            path.write_bytes(content)
+            BED_SVG.write_bytes(svg)
 
     if not args.check and not args.no_cover:
         write_cover(COVER_PNG, bed)

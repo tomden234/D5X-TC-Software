@@ -85,16 +85,16 @@ def test_without_printing_block_only_planner_limits(um, i1):
 
 
 def test_profile_speeds_reach_the_targets(i1):
-    """Tom's P2: travel 1000 mm/s; printing limited by flow, not by a fixed low speed."""
+    """Tom 2026-12-19: machine limit 800 mm/s (measurement); printing limited by flow, not by a fixed low speed."""
     process = json.loads((REPO / "resources/profiles/D5X/process/fdm_process_d5x_common.json").read_text(encoding="utf-8"))
-    assert float(process["travel_speed"]) == i1["dynamics"]["planner"]["max_velocity"] == 1000
+    assert float(process["travel_speed"]) == i1["dynamics"]["planner"]["max_velocity"] == 800
     for key in ("inner_wall_speed", "sparse_infill_speed"):
         assert float(process[key]) >= 300
 
 
 def test_travel_acceleration_from_printing(um, i1):
-    """Tom 2026-12-05: travel acceleration 15000 mm/s^2 with the v15 motors; never above the planner."""
-    assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == "15000"
+    """Travel acceleration follows the printing block (15000), but never exceeds the planner (12000)."""
+    assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == num_max(i1)
     i1["printing"]["travel_acceleration"] = 50000.0
     assert values(um.profile_targets(i1), "fdm_process_d5x_common.json")["travel_acceleration"] == num_max(i1)
     del i1["printing"]["travel_acceleration"]
