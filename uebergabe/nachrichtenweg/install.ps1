@@ -7,6 +7,7 @@ param(
   [string[]]$Autoren = @("tomden234")
 )
 $repo = "tomden234/D5X-TC-Software"
+$Autoren = @($Autoren -split ",")   # powershell -File uebergibt "a,b" als einen Text
 $dir  = Join-Path $env:USERPROFILE "dtc-nachrichten"
 $clone = Join-Path $dir "repo"
 if (-not $Arbeitsordner) { $Arbeitsordner = if ($Rolle -eq "tom") { $dir } else { Read-Host "Arbeitsordner fuer Claude (Hendriks Projektordner)" } }
@@ -42,9 +43,10 @@ $startF = Join-Path $dir "start.ps1"
 Set-Content -Path $startF -Value $start -Encoding UTF8
 
 $a = New-ScheduledTaskAction -Execute "powershell" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startF`""
-$t = New-ScheduledTaskTrigger -AtLogOn
-$rep = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
-$t.Repetition = $rep
+$t = @(
+  (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
+  (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
+)
 $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName "DTC Nachrichten" -Action $a -Trigger $t -Settings $s -Description "Prueft GitHub-Issues ($Rolle)" -Force | Out-Null
 Write-Host "Fertig. Entfernen: Unregister-ScheduledTask -TaskName 'DTC Nachrichten' -Confirm:`$false ; Ordner $dir loeschen."

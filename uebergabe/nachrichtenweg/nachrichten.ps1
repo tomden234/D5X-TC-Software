@@ -57,7 +57,7 @@ if (Test-Path $lauffF) {
   Remove-Item $lauffF -Force
   $code = if (Test-Path $exitF) { (Get-Content $exitF -Raw).Trim() } else { "?" }
   if ($Rolle -eq "tom") {
-    $text = if (Test-Path $standF) { (Get-Content $standF -Raw).Trim() } else { "Neue Nachricht im Repo (Zusammenfassung fehlt, Exitcode $code)." }
+    $text = if (Test-Path $standF) { (Get-Content $standF -Raw -Encoding UTF8).Trim() } else { "Neue Nachricht im Repo (Zusammenfassung fehlt, Exitcode $code)." }
     Show-Meldung ($text.Substring(0, [Math]::Min(250, $text.Length)))
   } else {
     foreach ($nr in $lauf.issues) {
