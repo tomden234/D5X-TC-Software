@@ -75,15 +75,17 @@
   }
 
   function deviceOverview(v) {
-    var bambuPrinters = function () { return D.st && Array.isArray(D.st.bambuPrinters) ? D.st.bambuPrinters : []; };
-    var bambu = H.block(v, {}, bambuPrinters, function () {
-      var printers = bambuPrinters();
-      var rows = printers.length ? printers.map(function (p) {
-        return W.setrow(p.name || "Bambu Lab", "", el("span", { "class": p.connected ? "tag ok" : "tag gray", text: p.connected ? "Verbunden" : "Nicht verbunden" }));
-      }) : [el("div", { "class": "muted", text: "Kein Bambu-Gerät verfügbar" })];
-      return W.card("Bambu Lab", "printer", null, W.bd(rows));
+    // Karte "Weitere Drucker" (Wahl 19.12.2026, Seite 3, Frage 2 B): kein Herstellername in der Anzeige.
+    // Der Slicer liefert die Liste weiter unter dem Schlüssel bambuPrinters, nur die Texte sind neutral.
+    var otherPrinters = function () { return D.st && Array.isArray(D.st.bambuPrinters) ? D.st.bambuPrinters : []; };
+    var others = H.block(v, {}, otherPrinters, function () {
+      var printers = otherPrinters();
+      var rows = printers.length ? printers.map(function (p, i) {
+        return W.setrow(p.name || "Drucker " + (i + 1), "", el("span", { "class": p.connected ? "tag ok" : "tag gray", text: p.connected ? "Verbunden" : "Nicht verbunden" }));
+      }) : [el("div", { "class": "muted", text: "Kein Gerät verbunden" })];
+      return W.card("Weitere Drucker", "printer", null, W.bd(rows));
     });
-    return el("section", { "class": "grid", "aria-label": "Geräte" }, printerCard(v), bambu);
+    return el("section", { "class": "grid", "aria-label": "Geräte" }, printerCard(v), others);
   }
 
   P.uebersicht = function (v) {
@@ -100,7 +102,7 @@
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
         W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, deviceOverview(v), W.tempsCard(v), toolsCard(v),
-        W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]])))));
+        W.tiltCards.uebersicht ? W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]]))) : null));
   };
 
   // ---------- Kameras (Variante 2: drei gleich groß, K1 als Ausschnitt) ----------

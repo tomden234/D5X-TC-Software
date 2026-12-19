@@ -109,7 +109,7 @@
         arrow("left", "X", -1), H.button(v, { icon: "home", cls: "icobtn", aria: "Referenzieren", title: "Alle referenzieren", reason: D.locked }, D.homeAll), arrow("right", "X", 1), gap(), el("b", { style: "text-align:center", text: "Z" }),
         gap(), arrow("down", "Y", -1), gap(), gap(), arrow("down", "Z", -1)),
       el("div", { "class": "row", style: "justify-content:center;margin-top:10px" }, H.button(v, { cls: "sm", label: "Motoren aus", reason: D.locked }, D.motorsOff))));
-    var tilt = W.tiltCard(v);
+    var tilt = W.tiltCards.bewegung ? W.tiltCard(v) : null;
     var zustand = W.card("D5X-Zustand", "cube", null, W.bd(W.kv(v, [
       ["X / Y / Z", function () { var p = D.position(); return p ? W.xyz([p[0], p[1], p[2]], 1) : "–"; }],
       ["Referenziert", function () { var h = D.homed(); return h === null ? "–" : h ? "ja" : "nein"; }],

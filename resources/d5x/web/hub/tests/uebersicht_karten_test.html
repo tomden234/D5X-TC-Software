@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- Testseite Übersicht der Druckerzentrale (Wahl 19.12.2026, Seite 3, Frage 2 B und 3 C), ohne Slicer und ohne Drucker.
+     Prüft: Karte "Weitere Drucker" statt eines Herstellernamens, keine Karte "Kippachsen" auf der Übersicht,
+     die Karte mit den Reglern auf "Bewegung" ist noch da. Öffnen im Browser (?bild=1 bleibt auf der Übersicht stehen); das Ergebnis steht in <pre id="ergebnis">,
+     die letzte Zeile ist "ALLE OK" oder "FEHLER". License: AGPL-3.0. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Test Übersicht-Karten</title>
+<link rel="stylesheet" href="../hub.css">
+<link rel="stylesheet" href="../calib.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Druckerzentrale"></nav>
+  <div id="right">
+    <div id="banner"></div>
+    <main id="main"><div id="pagehost"></div><section id="calib" hidden></section><section id="fault" hidden></section><section id="screen" hidden></section></main>
+  </div>
+</div>
+<button id="estop" type="button">NOT-AUS</button>
+<div id="drawer"></div><div id="full"></div><div id="modal"></div><div id="toast"></div>
+<pre id="ergebnis" style="position:fixed;right:8px;bottom:8px;background:#fff;color:#000;padding:6px;font:12px monospace;z-index:99"></pre>
+<script>window.wx = { postMessage: function () {} };</script>
+<script src="../core.js"></script>
+<script src="../data.js"></script>
+<script src="../widgets.js"></script>
+<script src="../objects.js"></script>
+<script src="../watch.js"></script>
+<script src="../pages_view.js"></script>
+<script src="../pages_control.js"></script>
+<script src="../calib.js"></script>
+<script src="../bildschirm.js"></script>
+<script src="../main.js"></script>
+<script>
+(function () {
+  var out = [], bad = 0;
+  function check(name, ok) { out.push((ok ? "ok   " : "FEHL ") + name); if (!ok) bad++; }
+  function host() { return document.getElementById("pagehost"); }
+  function titles() { return Array.prototype.map.call(host().querySelectorAll(".card > .hd > span"), function (s) { return s.textContent; }); }
+  function card(title) {
+    return Array.prototype.filter.call(host().querySelectorAll(".card"), function (c) { var s = c.querySelector(".hd > span"); return s && s.textContent === title; })[0] || null;
+  }
+  function state(extra) {
+    var m = { type: "state", connected: true, base: "http://test", name: "DTC (5X) Test",
+      status: { print_stats: { state: "standby" }, webhooks: { state: "ready" } } };
+    for (var k in extra || {}) m[k] = extra[k];
+    window.d5xHub.receive(m);
+  }
+  function later(fn) { setTimeout(fn, 400); }
+
+  window.d5xHub.receive({ type: "hello", options: {}, dark: false, selected: 0, base: "http://test" });
+  state();
+  later(function () {
+    // 1. Übersicht ohne weiteres Gerät
+    var t = titles(), c = card("Weitere Drucker");
+    check("Übersicht ist gebaut (Karte DTC (5X))", t.indexOf("DTC (5X)") >= 0);
+    check("Karte 'Weitere Drucker' da", !!c);
+    check("leer: 'Kein Gerät verbunden'", !!c && c.textContent.indexOf("Kein Gerät verbunden") >= 0);
+    check("kein Herstellername auf der Übersicht", !/bambu/i.test(host().textContent));
+    check("keine Karte 'Kippachsen' auf der Übersicht", t.indexOf("Kippachsen") < 0);
+    check("Karten Temperaturen und Werkzeuge noch da", t.indexOf("Werkzeuge") >= 0 && t.length >= 4);
+
+    if (/bild=1/.test(location.search)) { document.getElementById("ergebnis").textContent = out.join("\n"); return; }   // ?bild=1: Übersicht stehen lassen (für ein Bildschirmfoto)
+    // 2. Der Slicer meldet zwei weitere Geräte, eins ohne Namen
+    state({ bambuPrinters: [{ name: "", connected: true }, { name: "Werkstatt", connected: false }] });
+    later(function () {
+      var c2 = card("Weitere Drucker"), rows = c2 ? c2.querySelectorAll(".setrow") : [];
+      check("zwei Geräte: zwei Zeilen", rows.length === 2);
+      check("Gerät ohne Namen heißt 'Drucker 1'", !!c2 && c2.textContent.indexOf("Drucker 1") >= 0);
+      check("Name und Zustand stehen da", !!c2 && c2.textContent.indexOf("Werkstatt") >= 0 && c2.textContent.indexOf("Nicht verbunden") >= 0);
+      check("weiter kein Herstellername", !/bambu/i.test(host().textContent));
+
+      // 3. Seite Bewegung: die Karte mit den Reglern bleibt (Schalter W.tiltCards.bewegung)
+      window.H.go("bewegung");
+      later(function () {
+        var onMove = titles(), sw = window.H.W.tiltCards ? !!window.H.W.tiltCards.bewegung : true;
+        check("Seite Bewegung ist gebaut (Karte Handsteuerung)", onMove.indexOf("Handsteuerung") >= 0);
+        check("Kippachsen auf Bewegung wie Schalter (" + sw + ")", (onMove.indexOf("Kippachsen") >= 0) === sw);
+        out.push(bad ? "FEHLER: " + bad : "ALLE OK");
+        document.getElementById("ergebnis").textContent = out.join("\n");
+      });
+    });
+  });
+}());
+</script>
+</body>
+</html>
