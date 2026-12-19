@@ -15,7 +15,7 @@
 
 
   // ---------- Linien-Einstellungen (Regler aus einer Tabelle) ----------
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur" };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
@@ -25,6 +25,8 @@
     r_schraffur: [["abstand", "Abstand", 2, 12, 0.5, " px"], ["winkel", "Winkel", 0, 175, 5, "°"], ["stufen", "Stufen", 1, 6, 1, ""],
       ["hell", "Hellste Stelle", 0.3, 1, 0.01, ""], ["dunkel", "Dunkelste Stufe", 0.05, 0.8, 0.01, ""], ["luecke", "Lücke überbrücken", 0, 8, 1, " px"]]
   };
+  REGLER.r_wellen = [["wabstand", "Zeilenabstand", 3, 16, 0.5, " px"], ["wamp", "Wellenhöhe (Anteil vom Abstand)", 0.1, 0.5, 0.01, ""],
+    ["wperiode", "Wellenlänge", 2, 16, 0.5, " px"], ["wweiss", "Papierweiß ab (Stift hebt)", 0, 0.3, 0.01, ""]];
   REGLER.r_kritzel = [["kpen", "Stiftbreite", 1, 4, 1, " px"], ["ink", "Tinte pro Strich (klein = dichter)", 0.1, 1, 0.05, ""], ["kgamma", "Tonwerte (klein = dunkler)", 0.8, 3, 0.1, ""],
     ["kmax", "Schrittlänge", 2, 8, 0.5, " px"], ["kspread", "Wackeligkeit", 15, 90, 5, "°"], ["kflow", "Strich folgt Formen", 0, 1, 0.05, ""], ["kedge", "Kanten betonen", 0, 0.6, 0.05, ""],
     ["kequal", "Kontrast ausgleichen", 0, 1, 0.05, ""], ["khi", "Papierweiß ab Anteil", 0.8, 1, 0.01, ""], ["kstop", "Fertig bei Restton", 0.01, 0.1, 0.005, ""], ["kmax_pts", "Höchstzahl Schritte", 50000, 3000000, 50000, ""]];
@@ -42,6 +44,10 @@
       o: { arten: ["kritzel"], auto: false, detail: 900, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 3,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.4, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3,
         ink: 0.35, kpen: 2, kgamma: 1.8, kmin: 1.5, kmax: 4, kspread: 40, kflow: 0.7, kedge: 0.25, kthr: 0.18, kstop: 0.03, kmax_pts: 1000000, kequal: 0, khi: 0.99, kunsharp: 0.8 } },
+    wellen: { name: "Wellenlinien", hilfe: "Waagrechte Zeilen, die in dunklen Stellen stärker und enger wellen; auf weißem Papier hebt der Stift. Wenige Stiftheber, schnell.",
+      o: { arten: ["wellen"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.06 } },
     stich1: { name: "Stich leicht (Konturen + Formlinien)", hilfe: "Saubere Linienzeichnung: Konturen in drei Feinheiten plus Linien, die den Formen folgen.",
       o: { arten: ["xdog", "fluss"], xmulti: true, hoch: true, fmax: 45, auto: true, detail: 1100, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
         verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 2.2, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
@@ -64,7 +70,7 @@
       o: { arten: ["kontur", "schraffur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1.5, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 4, minlen: 6,
         verbinden: 0, rund: 0, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 4, kreuz: true, hell: 0.9, dunkel: 0.2, luecke: 2, hweich: 1.5, invert: false } }
   };
-  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } });
+  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } if (o.wabstand == null) { o.wabstand = 6; o.wamp = 0.45; o.wperiode = 6; o.wweiss = 0.06; } });
   function stellOptionen(key) { var p = PRESETS[key]; st.preset = key; st.o = JSON.parse(JSON.stringify(p.o)); }
   function anzeige(r, v) { return r[5] === "%" ? Math.round(v * 100) + " %" : (Math.round(v * 100) / 100) + r[5]; }
   function reglerBauen() {
@@ -114,7 +120,7 @@
 
   // ---------- Linien tab: cards fold, and only what the chosen line types need is shown ----------
   var zu = { r_bild: true, r_linien: true };           // folded cards (by the id of their slider box), remembered
-  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"] };       // card only for these line types
+  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen"] };       // card only for these line types
   var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss"], winkel: ["schraffur", "fluss"] };
   function kartenAnordnen() {
     var tab = document.querySelector('.tab[data-tab="linien"]'); if (!tab) return;

@@ -408,7 +408,7 @@
     if (f === 1) return linienPlus1(img, o);
     var up = hoch(img.g, img.w, img.h, f), o2 = {}, k;
     for (k in o) o2[k] = o[k];
-    ["weich", "hweich", "abstand", "fleck", "minlen", "verbinden", "lokal_px"].forEach(function (n) { if (o2[n] != null) o2[n] = o2[n] * f; });
+    ["weich", "hweich", "abstand", "wabstand", "wperiode", "fleck", "minlen", "verbinden", "lokal_px"].forEach(function (n) { if (o2[n] != null) o2[n] = o2[n] * f; });
     o2.skal = 1;
     return linienPlus1(up, o2).map(function (l) { return l.map(function (p) { return [p[0] / f, p[1] / f]; }); });
   }
@@ -468,6 +468,25 @@
     }
     return out;
   }
+  // "Wellenlinien" (Tom 18.12., Frage 3 A): rows every wabstand px; along each row the pen draws a sine wave whose
+  // amplitude and frequency grow with the darkness, so dark places look dense and light places nearly straight. Where
+  // the paper is (almost) white the pen lifts, so the background stays empty. Few pen lifts, easy to plan.
+  function wellen(g, w, h, o) {
+    var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
+        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [];
+    for (var y0 = ab / 2; y0 < h - 1; y0 += ab) {
+      var cur = [], ph = 0, row = Math.min(h - 1, Math.round(y0)) * w;
+      for (var x = 0; x < w; x++) {
+        var d = Math.max(0, Math.min(1, 1 - gl[row + x]));
+        ph += 2 * Math.PI / per * (0.5 + d);
+        if (d < weiss) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+        cur.push([x, y0 + Math.sin(ph) * amp * d]);
+      }
+      if (cur.length > 1) out.push(cur);
+    }
+    return out;
+  }
+
   // "scribble": one wandering pen line; tone = line density. Each step the pen picks the best of a few random directions (near its heading or the
   // local edge direction) by how much ink is still missing there; every step uses up ink, so dark places get many passes and light places few.
   function kritzel(g, w, h, o) {
@@ -585,6 +604,7 @@
       });
     }
     if (arten.indexOf("kritzel") >= 0) roh = roh.concat(kritzel(g, w, h, o));
+    if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
     if (arten.indexOf("fluss") >= 0) roh = roh.concat(fluss(g, w, h, o));
     if (arten.indexOf("schraffur") >= 0) {
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
@@ -632,7 +652,7 @@
   }
 
   var api = { PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
-    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel };
+    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;
 })(this);

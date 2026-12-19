@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<!-- Runs wellen.test.js in a browser without node: msedge --headless --disable-gpu --dump-dom wellen_test.html -->
+<html><head><meta charset="utf-8"><title>Wellenlinien-Test</title></head>
+<body><pre id="ergebnis">FEHLER: Test lief nicht durch</pre>
+<script>window.onerror = function (m) { document.getElementById("ergebnis").textContent = "FEHLER: " + m; };</script>
+<script src="../png2plot.js"></script>
+<script src="wellen.test.js"></script>
+</body></html>
