@@ -2,6 +2,7 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpeedBar.hpp"
 
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/speed/SpeedModes.hpp"
 #include "d5x/speed/TimeEstimate.hpp"
 
@@ -63,7 +64,7 @@ Limits current_limits()
     const DynamicPrintConfig &printer = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
     // the printing limits of the machine description belong to the DTC only
     const auto *model = dynamic_cast<const ConfigOptionString *>(printer.option("printer_model"));
-    const Limits base = model != nullptr && model->value.rfind("D5X", 0) == 0 ? machine_description_limits() : Limits{};
+    const Limits base = model != nullptr && D5X::is_printer_model(model->value) ? machine_description_limits() : Limits{};
     MachineLimits machine;
     machine.speed_x         = first_value(printer, "machine_max_speed_x");
     machine.speed_y         = first_value(printer, "machine_max_speed_y");

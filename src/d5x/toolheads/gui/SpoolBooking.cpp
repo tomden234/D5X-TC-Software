@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - spool weights and booking on send, see SpoolBooking.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SpoolBooking.hpp"
+#include "d5x/ToolDockIds.hpp"
 
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -182,7 +183,7 @@ std::function<void()> booking_for_send(int plate_idx)
         return {};
     // the spools belong to the tools of the DTC
     const auto *model = wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
-    if (model == nullptr || model->value.rfind("D5X", 0) != 0)
+    if (model == nullptr || !D5X::is_printer_model(model->value))
         return {};
     const std::map<int, double> grams = plate_grams(plate_idx);
     if (grams.empty())

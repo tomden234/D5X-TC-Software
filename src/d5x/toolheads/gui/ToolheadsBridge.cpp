@@ -2,6 +2,7 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsBridge.hpp"
 #include "SpoolBooking.hpp"
+#include "d5x/ToolDockIds.hpp"
 
 #include "d5x/color/PaintingBridge.hpp"
 #include "d5x/toolheads/ToolSwap.hpp"
@@ -320,7 +321,7 @@ std::string ToolheadsBridge::auto_key() const
     if (!ready() || wxGetApp().app_config->get("d5x_auto_detail") == "0")
         return {};
     const auto *model_name = bundle().printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
-    if (model_name == nullptr || model_name->value.rfind("D5X", 0) != 0)
+    if (model_name == nullptr || !D5X::is_printer_model(model_name->value))
         return {};
     PartPlate         *plate = current_plate();
     const Model       &model = wxGetApp().model();

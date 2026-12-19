@@ -9,6 +9,14 @@ namespace Slic3r::D5X {
 inline constexpr std::string_view printer_model = "DTC (5X)";
 inline constexpr std::array<int, 8> print_docks{{0, 1, 2, 3, 6, 7, 8, 9}};
 
+// True for the printer model of the DTC (5X) system profiles. Older user presets of the same printer still
+// carry "D5X..." or "DTC" as printer_model, so those count as well. (The profiles were renamed from "D5X"
+// to "DTC (5X)", but four checks still asked for "D5X" and silently switched features off.)
+inline constexpr bool is_printer_model(std::string_view model)
+{
+    return model == printer_model || model.rfind("D5X", 0) == 0 || model.rfind("DTC", 0) == 0;
+}
+
 inline constexpr int dock_for_slot(int slot)
 {
     return slot >= 0 && static_cast<std::size_t>(slot) < print_docks.size() ? print_docks[slot] : -1;

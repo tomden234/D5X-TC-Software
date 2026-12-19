@@ -5,6 +5,7 @@
 #include "HubText.hpp"
 #include "ServiceDialog.hpp"
 
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/printer_hub/Station.hpp"
 #include "d5x/toolheads/SpoolCheck.hpp"
 #include "d5x/toolheads/gui/SpoolBooking.hpp"
@@ -765,7 +766,7 @@ bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::
 {
     // the spools belong to the tools of the DTC
     const auto *model = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
-    if (model == nullptr || model->value.rfind("D5X", 0) != 0)
+    if (model == nullptr || !D5X::is_printer_model(model->value))
         return true;
     return confirm_spools(Toolheads::plate_grams(plate_idx), host, api_key);
 }
