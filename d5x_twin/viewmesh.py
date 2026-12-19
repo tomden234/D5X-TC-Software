@@ -22,7 +22,7 @@ import numpy as np
 from .cad_import import default_cache_dir
 from .geometry import reference_state
 
-VERSION = 7
+VERSION = 8
 # material: colour, specular strength, shininess
 MATERIALS = {
     "profile": ("#4a4f57", 0.35, 28), "alu": ("#aeb4bc", 0.55, 42), "steel": ("#d3d7dc", 0.85, 70), "dark": ("#2a2d32", 0.18, 14),
@@ -56,6 +56,8 @@ NAMES = (
     (r"^(Gelenkplatte|Kopftraeger|Sattel_|Wagen_|Riemenklemme)", "alu"), (r"^CPAP", "black"), (r"^Schlauch", "black"),
     (r"^Display", "black"), (r"^Not_Halt", "silicone"),
 )
+SOLO_DIAG = 300.0            # mm: frame parts longer than this are packed one by one (arm index SOLO_BASE + n)
+SOLO_BASE = 1000
 SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d|Filament_frei)")
 
 
@@ -178,6 +180,7 @@ def build(cache: str | Path, kin, log=None, cad: str = "v15") -> bytes:
     for p in parts:
         by_body.setdefault(p["body"], []).append(p)
     tool_solids: list = []
+    solo = 0
     for body, items in by_body.items():
         if body.startswith("arm_"):
             continue
@@ -220,6 +223,9 @@ def build(cache: str | Path, kin, log=None, cad: str = "v15") -> bytes:
             else:
                 layer, mat0 = GROUPS.get(group, ("equipment", "plastic"))
                 idx = -1
+                if layer == "frame" and diag > SOLO_DIAG:      # long struts and towers stay single bodies: the page
+                    solo += 1                                  # hides the one that covers the head (view "Kopf")
+                    idx = SOLO_BASE + solo
                 if body == "shell":
                     layer, mat = "shell", "glass"
                 mat = mat or mat0

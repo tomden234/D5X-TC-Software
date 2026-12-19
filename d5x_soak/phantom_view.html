@@ -400,6 +400,20 @@ function looseMatrix(q) { const p = q.pivot, c = [q.center[0], q.center[1], 0]; 
   return M.mul(turn, tip); }
 // ------------------------------------------------------------------ model
 let model = null;
+// View "Kopf": a strut or tower between the eye and the head is drawn faint for as long as it covers the head (Wunsch 22).
+function boxOf(pos) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } return {lo, hi}; }
+function covers(box, a, b, pad) {       // does the line a..b pass the box (grown by pad)? slab test
+  let t0 = 0, t1 = 1;
+  for (let k = 0; k < 3; k++) { const d = b[k] - a[k], lo = box.lo[k] - pad, hi = box.hi[k] + pad;
+    if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return false; continue; }
+    let u = (lo - a[k]) / d, v = (hi - a[k]) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false; }
+  return true; }
+const SIGHT_PAD = 38;                   // mm: about half the head, so the whole head stays visible
+let sightT = 0;
+function sightStep(e, tcp, on) {        // fades the covering frame parts out and in again (0.2 s)
+  if (!model) return; const now = performance.now(), dt = Math.min(0.25, (now - sightT) / 1000); sightT = now;
+  const to = [tcp[0], tcp[1], tcp[2] + 45], k = 1 - Math.exp(-dt * 12);
+  for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; } }
 async function loadModel() {
   const r = await fetch('/ansicht/modell'); if (!r.ok) throw new Error('HTTP ' + r.status);
   const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true);
@@ -407,7 +421,7 @@ async function loadModel() {
   const base = 4 + len;
   H.list = H.bodies.map(b => { let o = base + b.at; const pos = new Float32Array(buf, o, 3 * b.nv); o += 12 * b.nv; const nrm = new Int8Array(buf, o, 4 * b.nv); o += 4 * b.nv;
     const idx = new Uint32Array(buf.slice(o, o + 12 * b.nf)); const m = H.materials[b.mat];
-    return {...meshVAO(pos, nrm, idx), layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]]}; });
+    return {...meshVAO(pos, nrm, idx), layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: b.layer === 'frame' && b.arm >= 1000 ? boxOf(pos) : null, hide: 0}; });
   model = H; $('load').style.display = 'none'; buildLabels();
   if (H.cad === 'stick') { const w = document.createElement('div'); w.textContent = 'CAD-Modell nicht gefunden: nur vereinfachte Darstellung ohne Rahmen und Kopf';
     w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px';
@@ -933,11 +947,13 @@ function scene(VP, e, tcp, carried, s, shell) {
     const K = model.kin, sol = ik(K, tcp), headMo = M.move(tcp[0] - K.refTcp[0], tcp[1] - K.refTcp[1], tcp[2] - K.refTcp[2]);
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.VP, false, VP); gl.uniform3fv(P.u.eye, e);
     const vis = {frame: $('showFrame').checked, equipment: $('showEquip').checked};
-    let tools = [], glass = [];
+    let tools = [], glass = [], faint = [];
+    if (shell) sightStep(e, tcp, view === 'kopf');
     for (const b of model.list) {
       if (b.layer === 'shell') { glass.push(b); continue; }
       if (b.layer === 'tool') { tools.push(b); continue; }
       if (vis[b.layer] === false) continue;
+      if (shell && b.hide > 0.02) { faint.push(b); continue; }
       let Mo = M.I;
       if (b.layer === 'head') Mo = headMo;
       else if (b.layer === 'carriage') Mo = M.move(0, 0, sol.zc[b.arm] - K.refZc[b.arm]);
@@ -994,6 +1010,7 @@ function scene(VP, e, tcp, carried, s, shell) {
         gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
         gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
+    if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
   }
 }
