@@ -77,7 +77,43 @@ struct Misfit
 
 wxString mm(double v) { return wxString::FromDouble(v, 2); }
 
+// Objects of the plate (-1: of all plates) whose filament has a nozzle that cannot print their layer height.
+std::vector<Misfit> misfits_on(GUI::Plater &plater, int plate_idx, const std::vector<NozzleLimits> &slots, double process_height)
+{
+    GUI::PartPlateList &plates = plater.get_partplate_list();
+    std::vector<Misfit> misfits;
+    std::set<ModelObject *> seen;
+    for (int i = 0; i < plates.get_plate_count(); ++i) {
+        if (plate_idx >= 0 && i != plate_idx)
+            continue;
+        GUI::PartPlate *plate = plates.get_plate(i);
+        if (plate == nullptr)
+            continue;
+        for (ModelObject *object : plate->get_objects_on_this_plate()) {
+            if (object == nullptr || !seen.insert(object).second)
+                continue;
+            const double layer = layer_height_of(*object, process_height);
+            for (int filament : filaments_of(*object))
+                if (std::size_t(filament) <= slots.size() && !layer_fits(slots[std::size_t(filament - 1)], layer)) {
+                    misfits.push_back({object, filament, layer});
+                    break;
+                }
+        }
+    }
+    return misfits;
+}
+
 } // namespace
+
+bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx)
+{
+    const DynamicPrintConfig *printer = dtc_printer_config();
+    PresetBundle             *bundle  = GUI::wxGetApp().preset_bundle;
+    if (plater == nullptr || printer == nullptr || bundle == nullptr)
+        return false;
+    const std::vector<NozzleLimits> slots = slots_of(*printer);
+    return !slots.empty() && !misfits_on(*plater, plate_idx, slots, bundle->prints.get_edited_preset().config.opt_float("layer_height")).empty();
+}
 
 std::string process_for_nozzle(const AppConfig &config, double diameter)
 {
@@ -117,26 +153,7 @@ bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx)
         return true;
     const double process_height = bundle->prints.get_edited_preset().config.opt_float("layer_height");
 
-    GUI::PartPlateList &plates = plater->get_partplate_list();
-    std::vector<Misfit> misfits;
-    std::set<ModelObject *> seen;
-    for (int i = 0; i < plates.get_plate_count(); ++i) {
-        if (plate_idx >= 0 && i != plate_idx)
-            continue;
-        GUI::PartPlate *plate = plates.get_plate(i);
-        if (plate == nullptr)
-            continue;
-        for (ModelObject *object : plate->get_objects_on_this_plate()) {
-            if (object == nullptr || !seen.insert(object).second)
-                continue;
-            const double layer = layer_height_of(*object, process_height);
-            for (int filament : filaments_of(*object))
-                if (std::size_t(filament) <= slots.size() && !layer_fits(slots[std::size_t(filament - 1)], layer)) {
-                    misfits.push_back({object, filament, layer});
-                    break;
-                }
-        }
-    }
+    const std::vector<Misfit> misfits = misfits_on(*plater, plate_idx, slots, process_height);
     if (misfits.empty())
         return true;
 

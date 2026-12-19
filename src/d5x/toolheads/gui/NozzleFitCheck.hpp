@@ -24,4 +24,8 @@ std::vector<std::string> processes_of_printer();
 // the process; nothing is changed without that answer. Printers other than the DTC (5X): always true.
 bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx);
 
+// True when confirm_nozzle_fit() would ask for this plate (-1: any plate). Asks nothing and changes nothing.
+// "Slice plate" stays usable with it: the misfit also fails the validation, which greys the button out.
+bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx);
+
 }}} // namespace Slic3r::D5X::Toolheads

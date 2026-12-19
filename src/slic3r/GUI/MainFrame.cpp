@@ -173,6 +173,7 @@
 #include "d5x/gui/FiveAxisPanel.hpp" // D5X: "5 Axes" tab (AP7)
 #include "d5x/MachineFeatures.hpp" // D5X: tilt functions only when I1 allows them
 #include "d5x/toolheads/gui/ToolheadsPanel.hpp" // D5X: tab "Toolheads" (8 heads, nozzles, spools)
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: "Slice plate" stays usable for the nozzle question
 #endif
 #include <wx/defs.h>
 #include <cassert>
@@ -2700,6 +2701,12 @@ bool MainFrame::get_enable_slice_status()
         else if (!current_plate->can_slice())
         {
             enable = false;
+#ifdef D5X_ENABLE
+            // D5X (Punkt 11): a layer height that does not fit the nozzle fails the validation. That greyed out
+            // "Slice plate" while "Slice all" stayed usable, and the question that repairs it could not be asked.
+            if (D5X::Toolheads::has_nozzle_misfit(m_plater, part_plate_list.get_curr_plate_index()))
+                enable = true;
+#endif
         }
     }
 
@@ -2875,6 +2882,12 @@ void MainFrame::update_slice_print_status(SlicePrintEventType event, bool can_sl
     {
         if (m_slice_select == eSlicePlate)
             enable_slice = false;
+#ifdef D5X_ENABLE
+        // D5X (Punkt 11): see get_enable_slice_status(), which decides for the plate with the nozzle misfit
+        if (!enable_slice && !m_plater->is_background_process_slicing() &&
+            D5X::Toolheads::has_nozzle_misfit(m_plater, m_plater->get_partplate_list().get_curr_plate_index()))
+            enable_slice = true;
+#endif
     }
     if (!can_print)
         enable_print = false;

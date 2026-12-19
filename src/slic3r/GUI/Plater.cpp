@@ -13878,8 +13878,10 @@ void Plater::priv::on_action_slice_plate(SimpleEvent&)
             }
         }
 
-        if (!D5X::Toolheads::confirm_nozzle_fit(q, partplate_list.get_curr_plate_index())) // D5X: asks, changes nothing by itself
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, partplate_list.get_curr_plate_index())) { // D5X: asks, changes nothing by itself
+            wxGetApp().mainframe->select_tab(TAB_ID_PREPARE); // the slice button has opened the preview tab already: back to the plate
             return;
+        }
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();
@@ -13928,8 +13930,10 @@ void Plater::priv::on_action_slice_all(SimpleEvent&)
             }
         }
 
-        if (!D5X::Toolheads::confirm_nozzle_fit(q, -1)) // D5X: asks, changes nothing by itself
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, -1)) { // D5X: asks, changes nothing by itself
+            wxGetApp().mainframe->select_tab(TAB_ID_PREPARE); // the slice button has opened the preview tab already: back to the plate
             return;
+        }
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();
