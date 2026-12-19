@@ -140,7 +140,7 @@
 
   // ---------- tilt controls ----------
   // Kippachsen-Karten (Wahl 19.12.2026, Seite 3, Frage 3 C): auf der Übersicht ausgeblendet, der Code bleibt.
-  // true zeigt die jeweilige Karte wieder. Die Karte mit den Reglern auf "Bewegung" ist unverändert sichtbar.
+  // true zeigt die jeweilige Karte wieder. Die Regler-Karte auf "Bewegung" ist seit 19.12. auch ausgeblendet (Tom: erstmal raus).
   W.tiltCards = { uebersicht: false, bewegung: false };
   // what the printer says about its tilt axes: {bed, head} or null (not reported)
   function ability() {
