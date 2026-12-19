@@ -408,11 +408,13 @@ function covers(box, a, b, pad) {       // does the line a..b pass the box (grow
     if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return false; continue; }
     let u = (lo - a[k]) / d, v = (hi - a[k]) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false; }
   return true; }
-const SIGHT_PAD = 38;                   // mm: about half the head, so the whole head stays visible
+const SIGHT_PAD = 14, SIGHT_STOP = 55;   // mm: margin around the line of sight; the line ends this far before the head centre,
+                                        // so parts beside or below the head (not in front of it) stay as they are
 let sightT = 0;
 function sightStep(e, tcp, on) {        // fades the covering frame parts out and in again (0.2 s)
   if (!model) return; const now = performance.now(), dt = Math.min(0.25, (now - sightT) / 1000); sightT = now;
-  const to = [tcp[0], tcp[1], tcp[2] + 45], k = 1 - Math.exp(-dt * 12);
+  const c = [tcp[0], tcp[1], tcp[2] + 45], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - SIGHT_STOP / Math.max(len, 1));
+  const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
   for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; } }
 async function loadModel() {
   const r = await fetch('/ansicht/modell'); if (!r.ok) throw new Error('HTTP ' + r.status);
