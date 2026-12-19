@@ -1,0 +1,106 @@
+From 8413dcf48a39766b9e9ad73d25ad4997339baf04 Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:36 +0100
+Subject: [PATCH 2/6] Twin: Dockfehler (dock_ooze, tc_dock_miss, tc_wrong_tool)
+ sieht die Kamera K4
+
+fault_catalog K4, Hinweis in klipper_view; test_k4_dock_faults.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ d5x_soak/fault_catalog.py    |  8 ++++----
+ d5x_twin/klipper_view.py     |  2 +-
+ tests/test_k4_dock_faults.py | 29 +++++++++++++++++++++++++++++
+ 3 files changed, 34 insertions(+), 5 deletions(-)
+ create mode 100644 tests/test_k4_dock_faults.py
+
+diff --git a/d5x_soak/fault_catalog.py b/d5x_soak/fault_catalog.py
+index 2402bac..f9940bd 100644
+--- a/d5x_soak/fault_catalog.py
++++ b/d5x_soak/fault_catalog.py
+@@ -12,7 +12,7 @@ Zeiten sind Simulationssekunden. p = Trefferwahrscheinlichkeit je Prüfsekunde,
+ from __future__ import annotations
+ 
+ SENSORS = {
+-    "cam_ai": "Kamera-KI (K1 bis K3 prüfen Bett, Teil und Düse)",
++    "cam_ai": "Kamera-KI (K1 bis K3 prüfen Bett, Teil und Düse, K4 den Werkzeugbahnhof)",
+     "cam_health": "Kamera-Selbstprüfung (Helligkeit, Bildwechsel, Schärfe)",
+     "thermistor": "Temperaturfühler und Heizverlauf (Thermal-Runaway-Schutz)",
+     "tmc_stall": "Treiber-Lasterkennung (StallGuard) der Antriebe",
+@@ -110,14 +110,14 @@ CATALOG_LIST = [
+       react=R("pause", "Kamera: Klumpen an Düse T{tool}"), expect="pause", ok_s=40, visual="lump", cams=("K1", "K3"), params={"tool": None}),
+     F("dock_ooze", "Werkzeug tropft im Dock", "filament", "Heißes Werkzeug tropft in die Dockmulde und verschmutzt sie.", sev=1, req="any", develop=30,
+       det=[D("cam_ai", 0.6, 0.1, "Tropfen im Dock")],
+-      react=R("warn", "Kamera: Tropfen im Dock von T{tool}, Wischstation prüfen"), expect="warn", ok_s=60, visual="drip", cams=("K1", "K3"), params={"tool": None}),
++      react=R("warn", "Kamera: Tropfen im Dock von T{tool}, Wischstation prüfen"), expect="warn", ok_s=60, visual="drip", cams=("K4", "K1", "K3"), params={"tool": None}),
+     # ------------------------------------------------------------------ Werkzeugwechsel
+     F("tc_dock_miss", "Werkzeug beim Greifen verfehlt", "wechsel", "Der Kopf greift neben das Werkzeug, die Verriegelung schließt nicht.", sev=2, trig="toolchange",
+       req="any", develop=4, esc=15, esc_msg="Kopf fährt ohne Werkzeug weiter, Düse fehlt",
+       det=[D("toolchange_sensor", 0.3, 0.9, "keine Werkzeug-Anwesenheit"), D("cam_ai", 0.9, 0.2)],
+       react=R("pause_retry", "Werkzeug T{tool} nicht gegriffen: neuer Versuch", retry_s=8, retry_ok=0.7,
+               ok_msg="Werkzeug T{tool} im zweiten Versuch gegriffen", fail_msg="Werkzeug T{tool}: Greifen mehrfach fehlgeschlagen, Hilfe nötig"),
+-      expect="pause", ok_s=8, visual="impact", cams=("K1", "K3"), params={"tool": None}),
++      expect="pause", ok_s=8, visual="impact", cams=("K4", "K1", "K3"), params={"tool": None}),
+     F("tc_lock_stuck", "Verriegelung klemmt", "wechsel", "Der Verriegelungsbolzen fährt nicht ganz zu oder auf.", sev=2, trig="toolchange", req="any", develop=5, esc=20,
+       det=[D("toolchange_sensor", 0.4, 0.85, "Verriegelung nicht in Endlage"), D("tmc_stall", 0.6, 0.4)],
+       react=R("pause_retry", "Verriegelung T{tool} klemmt: Bolzen wird bewegt", retry_s=10, retry_ok=0.5,
+@@ -130,7 +130,7 @@ CATALOG_LIST = [
+     F("tc_wrong_tool", "Falsches Werkzeug am Kopf", "wechsel", "Es sitzt ein anderes Werkzeug am Kopf als angefordert.", sev=3, trig="toolchange", req="any", develop=3, esc=25,
+       esc_msg="Falsche Farbe wird gedruckt, Teil unbrauchbar",
+       det=[D("toolchange_sensor", 0.3, 0.6, "Werkzeugkennung passt nicht"), D("cam_ai", 0.7, 0.1)],
+-      react=R("pause", "Werkzeugkennung passt nicht zu T{tool}: Druck pausiert"), expect="pause", ok_s=8, visual="none", params={"tool": None}),
++      react=R("pause", "Werkzeugkennung passt nicht zu T{tool}: Druck pausiert"), expect="pause", ok_s=8, visual="none", cams=("K4", "K1"), params={"tool": None}),
+     F("tc_cold_tool", "Werkzeug beim Wechsel nicht warm", "wechsel", "Das neue Werkzeug erreicht die Temperatur nicht.", sev=2, trig="toolchange", req="any", develop=15, esc=40,
+       esc_msg="Kalt-Extrusion, Extruder beschädigt",
+       det=[D("thermistor", 0.4, 0.6, "Soll nicht erreicht")],
+diff --git a/d5x_twin/klipper_view.py b/d5x_twin/klipper_view.py
+index e54b842..05d08fc 100644
+--- a/d5x_twin/klipper_view.py
++++ b/d5x_twin/klipper_view.py
+@@ -250,7 +250,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
+     klipper = Klipper(moonraker)
+     cams = camera_list(kin.m.raw)
+     # K4 watches the tool dock from its left end along the row (assumption of the camera hand-over, exact place from CAD later);
+-    # only the Klipper twin has it, the detection (dtc-watch) keeps to K1..K3
++    # only the Klipper twin adds it here; the fault catalogue lets K4 see the dock faults (dock_ooze, tc_dock_miss, tc_wrong_tool)
+     if not any(c["id"] == "K4" for c in cams):      # machine file has K4 since 09.12.; a second one made the picture jump between two places
+         cams.append({"id": "K4", "role": "Werkzeugbahnhof", "lens": "Arducam B0201", "pos": [0.0, -150.0, 330.0],
+                      "target": [0.0, -281.5, 500.0], "hfov": 85.0, "k": 0.08, "size": [1920, 1080]})
+diff --git a/tests/test_k4_dock_faults.py b/tests/test_k4_dock_faults.py
+new file mode 100644
+index 0000000..e24f0ea
+--- /dev/null
++++ b/tests/test_k4_dock_faults.py
+@@ -0,0 +1,29 @@
++# SPDX-License-Identifier: AGPL-3.0-or-later
++"""Camera K4 (tool station) in the fault detection: the dock faults are seen by K4 as well, so a dark or frozen
++K1/K3 no longer blinds the detection at the docks."""
++
++from d5x_soak.fault_catalog import CATALOG, SENSORS
++from d5x_soak.faults import FaultEngine
++from d5x_twin import load_machine
++
++DOCK_FAULTS = ("dock_ooze", "tc_dock_miss", "tc_wrong_tool")
++
++
++def test_dock_faults_list_k4_first():
++    for fid in DOCK_FAULTS:
++        assert CATALOG[fid]["cams"][0] == "K4", fid
++    assert "K4" in SENSORS["cam_ai"]
++
++
++def test_k4_is_a_machine_camera():
++    raw = load_machine().raw
++    assert any(c.get("id") == "K4" for c in raw.get("cameras", [])) or "K4" in str(raw.get("cameras"))
++
++
++def test_dark_k1_and_k3_keep_k4():
++    f = FaultEngine.__new__(FaultEngine)
++    f.items = [{"id": cid, "params": {"cam": cam}, "state": "active", "progress": 1.0}
++               for cid, cam in ((next(k for k, v in CATALOG.items() if v["cam"] == "dark"), "K1"),
++                                (next(k for k, v in CATALOG.items() if v["cam"] == "dark"), "K3"))]
++    assert FaultEngine._healthy_cams(f, CATALOG["dock_ooze"], None) == ["K4"]
++    assert FaultEngine._healthy_cams(f, CATALOG["nozzle_blob"], None) == []        # K1/K3 only: blind, as before
+-- 
+2.56.1.windows.2
+

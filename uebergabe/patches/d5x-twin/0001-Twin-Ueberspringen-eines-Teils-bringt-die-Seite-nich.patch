@@ -1,0 +1,197 @@
+From fd96f397ad7e9002aeca5724de2e34a6e38031b8 Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:36 +0100
+Subject: [PATCH 1/6] Twin: Ueberspringen eines Teils bringt die Seite nicht
+ mehr zum Absturz (A)
+
+obj_ranges/skip_entry im Ablauf, Bereiche und Startzeile an die Seite, applySkips abgesichert; test_skip_rows.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ d5x_soak/phantom.py        |  4 ++-
+ d5x_soak/phantom_view.html |  6 ++--
+ d5x_soak/timeline.py       | 30 ++++++++++++++++-
+ tests/test_skip_rows.py    | 67 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 103 insertions(+), 4 deletions(-)
+ create mode 100644 tests/test_skip_rows.py
+
+diff --git a/d5x_soak/phantom.py b/d5x_soak/phantom.py
+index 24c3751..129e9fa 100644
+--- a/d5x_soak/phantom.py
++++ b/d5x_soak/phantom.py
+@@ -1012,7 +1012,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
+                 "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
+                 "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
+                 "light": hub.lights.get("light_chamber"),
+-                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None)} for e in hub.excluded],
++                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None),
++                              **(pl.tl.skip_entry(e["name"], e.get("seg", -1)) if pl and key else {"ranges": [], "from": 0, "height": None})}
++                             for e in hub.excluded],
+                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
+                                                                         "slicer_s", "start_end_s", "colors", "filament_types", "checked")},
+                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
+diff --git a/d5x_soak/phantom_view.html b/d5x_soak/phantom_view.html
+index 935d48b..30ccbe1 100644
+--- a/d5x_soak/phantom_view.html
++++ b/d5x_soak/phantom_view.html
+@@ -432,7 +432,9 @@ function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao,
+ // Hide only extrusion that belongs to the skipped G-code object.
+ let skipKey = '';
+ function applySkips(list) {
+-  list = (list || []).filter(e => e.ranges.length);
++  // entries without row ranges (older servers) hide nothing instead of throwing in poll(), which stopped the playback
++  list = (list || []).filter(e => e && Array.isArray(e.ranges) && e.ranges.length)
++    .map(e => ({ranges: e.ranges, from: Number.isFinite(e.from) ? e.from : 0, height: Number.isFinite(e.height) ? e.height : null}));
+   const key = partId + '|' + JSON.stringify(list);
+   if (!part.S || !part.vao || key === skipKey) return;
+   skipKey = key;
+@@ -683,7 +685,7 @@ async function poll() {
+     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
+     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
+     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
+-    applySkips(s.excluded);
++    try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
+     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
+     panel(s);
+   } catch (x) { if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: 'Klipper nicht erreichbar'}; $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }
+diff --git a/d5x_soak/timeline.py b/d5x_soak/timeline.py
+index 7b0c14a..1b2922e 100644
+--- a/d5x_soak/timeline.py
++++ b/d5x_soak/timeline.py
+@@ -196,6 +196,8 @@ class Builder:
+         self.heat: list = []                # (segment index, line)
+         self.waits: list = []               # (segment index, "bed" | "tool"): the clock holds until the heater is there
+         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
++        self.obj_ranges: dict = {}          # EXCLUDE_OBJECT name (upper case) -> [[first row, end row), ...] of self.path
++        self.obj = None                     # object of the G-code between EXCLUDE_OBJECT_START and _END
+         self.start_end = 0                  # segment index at which the start sequence ends
+         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
+         self.cal_marks: list = []           # (segment index, tool): the tool has been looked at by K3
+@@ -588,13 +590,25 @@ class Builder:
+                         heat=[(t_of(s), line) for s, line in self.heat],
+                         waits=[(t_of(s), kind) for s, kind in self.waits],
+                         path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
+-                        cal_tools=list(self.cal_tools))
++                        cal_tools=list(self.cal_tools), obj_ranges={k: [list(r) for r in v] for k, v in self.obj_ranges.items()})
+ 
+ 
+ class Timeline:
+     def __init__(self, **kw):
+         self.__dict__.update(kw)
+ 
++    def skip_entry(self, name: str, seg: int) -> dict:
++        """An object skipped (EXCLUDE_OBJECT) at timeline segment `seg`, in the fields the page's applySkips reads
++        (the same fields as the Klipper-following twin): the object's rows of `path`, the first row not printed yet,
++        height None."""
++        ranges = (getattr(self, "obj_ranges", None) or {}).get(str(name).upper(), [])
++        path = getattr(self, "path", None)
++        if seg is None or seg < 0 or path is None or not len(path):
++            first = 0
++        else:
++            first = int(np.searchsorted(path[:, 6], float(seg), side="left"))
++        return {"ranges": [list(r) for r in ranges], "from": first, "height": None}
++
+     def at(self, t: float) -> dict:
+         """Position, velocity vector, segment, carried tool and step at time t."""
+         n = len(self.t1)
+@@ -730,10 +744,24 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
+                 if b.pos != (x0, y0, z0):
+                     b.path.append((x0, y0, z0, *b.pos, len(b.P) - 1, max(b.tool, 0)))
+                     b.part_top = max(b.part_top, b.pos[2])
++                    if b.obj is not None:                    # rows of this object, for skipping it later
++                        r = b.obj_ranges.setdefault(b.obj, [])
++                        row = len(b.path) - 1
++                        if r and r[-1][1] == row:
++                            r[-1][1] = row + 1
++                        else:
++                            r.append([row, row + 1])
+             else:
+                 b.move(new, feed, TRAVEL, accel)
+             gpos = new
+             continue
++        if s.startswith("EXCLUDE_OBJECT_START"):
++            m = re.search(r"\bNAME=(\S+)", s)
++            b.obj = m.group(1) if m else None
++            continue
++        if s.startswith("EXCLUDE_OBJECT_END"):
++            b.obj = None
++            continue
+         if re.fullmatch(r"T\d+", s):
+             t = int(s[1:])
+             if t not in b.active:
+diff --git a/tests/test_skip_rows.py b/tests/test_skip_rows.py
+new file mode 100644
+index 0000000..78b0ea1
+--- /dev/null
++++ b/tests/test_skip_rows.py
+@@ -0,0 +1,67 @@
++# SPDX-License-Identifier: AGPL-3.0-or-later
++"""Skipping a part (EXCLUDE_OBJECT) in the phantom: the timeline knows the rows of every object, and the
++entry for the page carries the fields applySkips reads (ranges, from, height). Without these fields the page
++threw in poll() every 250 ms and the playback stopped (stutter, lines of skipped parts stayed)."""
++import re
++from pathlib import Path
++
++import numpy as np
++
++from d5x_soak import timeline
++from d5x_twin import Kinematics, load_machine
++
++PAGE = Path(__file__).parents[1] / "d5x_soak" / "phantom_view.html"
++
++GCODE = """
++EXCLUDE_OBJECT_DEFINE NAME=A CENTER=-20,0 POLYGON=[[-30,-10],[-10,-10],[-10,10],[-30,10]]
++EXCLUDE_OBJECT_DEFINE NAME=b_klein CENTER=20,0 POLYGON=[[10,-10],[30,-10],[30,10],[10,10]]
++PRINT_START BED=60 EXTRUDER=210 TOOL=0 TOOLS=0
++D5X_PRIME_STATION TOOL=0 TEMP=210 MM3=5 TYPE=PLA
++G90
++M83
++{layers}
++PRINT_END
++"""
++
++
++def layer(z):
++    s = [f"G1 Z{z:.2f} F600"]
++    for name, x0 in (("A", -30), ("b_klein", 10)):
++        s += [f"EXCLUDE_OBJECT_START NAME={name}", f"G1 X{x0} Y-10 F6000",
++              f"G1 X{x0 + 20} Y-10 E1", f"G1 X{x0 + 20} Y10 E1", f"G1 X{x0} Y10 E1", f"G1 X{x0} Y-10 E1",
++              f"EXCLUDE_OBJECT_END NAME={name}"]
++    return "\n".join(s)
++
++
++def build():
++    text = GCODE.format(layers="\n".join(layer(0.2 * (i + 1)) for i in range(3)))
++    return timeline.build(text, Kinematics(load_machine()))
++
++
++def test_rows_of_each_object():
++    tl = build()
++    assert set(tl.obj_ranges) == {"A", "B_KLEIN"}          # names as Klipper uses them (upper case)
++    rows = {k: sum(e - s for s, e in v) for k, v in tl.obj_ranges.items()}
++    assert rows == {"A": 12, "B_KLEIN": 12}                  # 4 lines x 3 layers each
++    for name, ranges in tl.obj_ranges.items():
++        for s, e in ranges:                                  # every row of the object lies in its square
++            xs = tl.path[s:e, [0, 3]]
++            assert ((xs <= -9.999) if name == "A" else (xs >= 9.999)).all()
++
++
++def test_skip_entry_hides_from_the_cut_on():
++    tl = build()
++    first_b = tl.obj_ranges["B_KLEIN"][1][0]               # second layer of b_klein
++    seg = int(tl.path[first_b, 6])
++    e = tl.skip_entry("b_klein", seg)
++    assert e["height"] is None and e["ranges"] == tl.obj_ranges["B_KLEIN"]
++    assert e["from"] == first_b
++    assert tl.skip_entry("gibt_es_nicht", seg)["ranges"] == []
++    assert tl.skip_entry("A", -1)["from"] == 0
++
++
++def test_page_tolerates_entries_without_ranges():
++    page = PAGE.read_text(encoding="utf-8")
++    body = page[page.index("function applySkips"):page.index("function dropPart")]
++    assert "Array.isArray(e.ranges)" in body                # no TypeError for {name, seg} entries
++    assert re.search(r"try \{ applySkips\(s\.excluded\); \} catch", page)
+-- 
+2.56.1.windows.2
+

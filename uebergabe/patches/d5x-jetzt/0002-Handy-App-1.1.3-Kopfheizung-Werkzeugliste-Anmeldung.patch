@@ -1,0 +1,248 @@
+From 6174a6887b449192450609ec22ec2207dd2c5fd8 Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:39 +0100
+Subject: [PATCH 2/5] Handy-App 1.1.3: Kopfheizung, Werkzeugliste, Anmeldung
+
+Heizer je Werkzeug, Duesen je Werkzeug, im Dock; WebSocket wird beim Abmelden geschlossen; Service Worker cacht nur gute Antworten. test/werkzeuge_test.html.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ handy-app/js/api.js                |  9 ++++++-
+ handy-app/js/app.js                |  2 +-
+ handy-app/js/core.js               | 18 ++++++++++----
+ handy-app/js/modules/werkzeuge.js  | 17 +++++++++----
+ handy-app/lang/de.json             |  2 +-
+ handy-app/lang/en.json             |  2 +-
+ handy-app/sw.js                    |  4 ++--
+ handy-app/test/werkzeuge_test.html | 38 ++++++++++++++++++++++++++++++
+ 8 files changed, 76 insertions(+), 16 deletions(-)
+ create mode 100644 handy-app/test/werkzeuge_test.html
+
+diff --git a/handy-app/js/api.js b/handy-app/js/api.js
+index d828639..c9bf734 100644
+--- a/handy-app/js/api.js
++++ b/handy-app/js/api.js
+@@ -18,6 +18,7 @@ export class Moonraker extends EventTarget {
+     this.status = {}; this.online = false; this.retry = 1000; this.subs = null;
+   }
+ 
++  stop() { this.stopped = true; if (this.ws) this.ws.close(); }    // vor neuer Anmeldung: diese Verbindung endgültig beenden
+   url(p) { return this.base + p; }
+   headers(json) {
+     const h = json ? {'Content-Type': 'application/json'} : {};
+@@ -63,7 +64,10 @@ export class Moonraker extends EventTarget {
+       if (!this.token) await this.refresh();
+       try { q = '?token=' + encodeURIComponent(await this.get('/access/oneshot_token')); } catch (e) { q = ''; }
+     }
+-    const ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/websocket' + q);
++    if (this.stopped) return;
++    let ws;
++    try { ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/websocket' + q); }
++    catch (e) { setTimeout(() => this.connect(), this.retry); this.retry = Math.min(this.retry * 2, 15000); return; }   // ungültige Adresse: später neu
+     this.ws = ws;
+     ws.onopen = async () => {
+       this.retry = 1000;
+@@ -90,11 +94,14 @@ export class Moonraker extends EventTarget {
+         this.emit('gcode', m.params[0]);
+       } else if (m.method === 'notify_klippy_disconnected' || m.method === 'notify_klippy_shutdown') {
+         this.emit('klippy', m.method);
++      } else if (m.method === 'notify_klippy_ready') {
++        ws.close();                 // nach FIRMWARE_RESTART (z. B. nach NOT-AUS) neu abonnieren, sonst bleibt der Status stehen
+       } else if (m.method === 'notify_history_changed') {
+         this.emit('history', m.params[0]);
+       }
+     };
+     ws.onclose = () => {
++      if (this.stopped) return;                 // abgemeldet: kein Neuversuch, sonst löst jeder Versuch die Anmeldeseite erneut aus
+       this.setOnline(false);
+       for (const w of this.wait.values()) w.rej(new Error(t('fehler.getrennt')));
+       this.wait.clear();
+diff --git a/handy-app/js/app.js b/handy-app/js/app.js
+index 1ca9ab6..9515ae4 100644
+--- a/handy-app/js/app.js
++++ b/handy-app/js/app.js
+@@ -88,7 +88,7 @@ async function start() {
+   if (!conn.gemerkt && !(await erreichbar(conn))) return loginSeite();
+   if (!conn.gemerkt) saveConn(Object.assign(conn, {base: conn.base || location.origin, gemerkt: true}));
+   app.mr = new Moonraker(loadConn());
+-  app.mr.addEventListener('login', () => loginSeite());
++  app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
+   rahmen();
+   app.mr.addEventListener('online', e => {
+     const v = $('#verb'); v.classList.toggle('an', e.detail); v.textContent = t(e.detail ? 'zustand.online' : 'zustand.offline');
+diff --git a/handy-app/js/core.js b/handy-app/js/core.js
+index 96cb307..a0da1f4 100644
+--- a/handy-app/js/core.js
++++ b/handy-app/js/core.js
+@@ -2,7 +2,7 @@
+ import {t, lang} from './i18n.js';
+ export {t};
+ 
+-export const VERSION = '1.1.0';
++export const VERSION = '1.1.3';
+ export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
+ 
+ // ------------------------------------------------------------------ kleine Helfer für die Module
+@@ -49,15 +49,23 @@ export function lage(st = app.status) {
+   else if (p > 0.01 && dur > 0) rest = dur / p - dur;
+   const info = ps.info || {};
+   const kopf = (st.toolhead || {}).extruder || 'extruder';
+-  const ace = st.d5x_ace || {};
+-  const werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
++  const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
++  const docked = Number(st.save_variables?.variables?.dx_tool_docked) === 1;
++  let werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
++  if (kin && (kin.tool_known === false || docked)) werkzeug = -1;          // Kalico (D5X-Klipper): Kopf leer oder unbekannt
++  else if (kin && Number.isInteger(kin.tool)) werkzeug = kin.tool;
+   return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
+           meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing', pause: zustand === 'paused'};
+ }
++// Werkzeug am Kopf ist eine Düse (nicht Stift T5, nicht leeres Dock T4, nicht "kein Werkzeug"): nur dann ist die Kopfheizung bedienbar.
++export function kopfHeizbar(st = app.status, l = lage(st)) {
++  const a = st.d5x_ace || {};
++  return l.werkzeug >= 0 && l.werkzeug !== (a.pen_tool ?? 5) && !(a.empty_tools ?? [4]).includes(l.werkzeug);
++}
+ export function heizer(st = app.status) {
+-  const l = lage(st), e = st[l.kopf] || st.extruder || {};
++  const l = lage(st), e = st[l.kopf] || st.extruder || {}, ok = kopfHeizbar(st, l);
+   const kam = st['heater_generic chamber'] || st['temperature_sensor kammer_unten'] || st['temperature_sensor kammer'] || null;
+-  return [{id: l.kopf, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: e.temperature, soll: e.target},
++  return [{id: ok ? l.kopf : null, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: ok ? e.temperature : undefined, soll: ok ? e.target : undefined},
+           {id: 'heater_bed', name: t('status.bett'), ist: (st.heater_bed || {}).temperature, soll: (st.heater_bed || {}).target},
+           kam ? {id: st['heater_generic chamber'] ? 'chamber' : null, name: t('status.kammer'), ist: kam.temperature, soll: kam.target} : null].filter(Boolean);
+ }
+diff --git a/handy-app/js/modules/werkzeuge.js b/handy-app/js/modules/werkzeuge.js
+index 4ee7f91..de389d5 100644
+--- a/handy-app/js/modules/werkzeuge.js
++++ b/handy-app/js/modules/werkzeuge.js
+@@ -5,6 +5,7 @@ import {app, h, esc, t, lage, setTemp, toast} from '../core.js';
+ 
+ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h8v6l-2 3v5l-2 4-2-4v-5L8 9z"/></svg>';
+ export const N_WERKZEUGE = 10, STIFT = 5, LEER = 4;
++const DUESEN_MM = [0.25, 0.5, 0.5, 0.5, null, null, 0.5, 0.5, 0.5, 1.0];   // feste Belegung, falls d5x_ace keine Düse meldet
+ let el = null;
+ 
+ export default {
+@@ -16,18 +17,24 @@ export default {
+     const l = lage(st), ace = st.d5x_ace || {}, heads = ace.heads || [], leer = ace.empty || [];
+     const stiftNr = ace.pen_tool !== undefined ? ace.pen_tool : STIFT, leereDocks = ace.empty_tools || [LEER];
+     const r = el.querySelector('#wzr');
++    // Der echte Drucker hat EINE Kopfheizung ([extruder], INDX): sie gehört dem Werkzeug am Kopf, die anderen stehen im Dock.
++    // Nur ein Drucker mit eigenen Heizungen je Werkzeug (extruder1 … gemeldet, z. B. Phantom) zeigt alle zehn Temperaturen.
++    const jeWerkzeug = st.extruder1 !== undefined;
+     r.replaceChildren(...Array.from({length: Math.max(N_WERKZEUGE, heads.length)}, (_, i) => {
+-      const n = i === 0 ? 'extruder' : `extruder${i}`, hz = st[n] || {}, k = heads[i] || {}, kein = leereDocks.includes(i);
+-      const an = l.werkzeug === i, ist = hz.temperature, soll = hz.target, stift = i === stiftNr;
++      const an = l.werkzeug === i, stift = i === stiftNr, kein = leereDocks.includes(i);
++      const n = jeWerkzeug ? (i === 0 ? 'extruder' : `extruder${i}`) : (an ? l.kopf : null);
++      const hz = (n && st[n]) || {}, k = heads[i] || {}, duese = k.nozzle || DUESEN_MM[i];
++      const ist = hz.temperature, soll = hz.target;
+       const art = stift ? t('werkzeuge.stift') : kein ? t('werkzeuge.kein_werkzeug') : '';
+-      const temp = stift ? t('werkzeuge.keine_heizung') : kein ? ''
++      const temp = stift ? t('werkzeuge.keine_heizung') : kein ? '' : !n ? t('werkzeuge.im_dock')
+         : `${ist !== undefined ? Math.round(ist) + ' °C' : '–'} → ${soll ? Math.round(soll) + ' °C' : t('werkzeuge.aus')}`;
+       const b = h(`<button class="wz ${an ? 'an' : ''} ${leer[i] ? 'leer' : ''} ${stift || kein ? 'stift' : ''}" data-t="${i}">
+         <h3><span class="farbe" style="background:#${esc(stift || kein ? '1D2223' : (k.color || '9DA8A6'))}"></span>T${i}${art ? ' · ' + esc(art) : ''}</h3>
+         <small>${esc(temp)}</small>
+-        <small>${stift || kein ? '' : esc(k.material || '')}${!stift && !kein && k.nozzle ? ' · ' + t('werkzeuge.duese', {d: k.nozzle}) : ''}</small>
++        <small>${stift || kein ? '' : esc(k.material || '')}${!stift && !kein && duese ? ' · ' + t('werkzeuge.duese', {d: duese}) : ''}</small>
+         <small>${an ? '● ' + t('werkzeuge.aktiv') : ''}${leer[i] ? '⚠ ' + t('werkzeuge.leer') : ''}</small></button>`);
+-      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis', {n: i})) : kein ? toast(t('werkzeuge.kein_hinweis', {n: i})) : setTemp({id: n, name: `T${i}`, soll});
++      b.onclick = () => stift ? toast(t('werkzeuge.stift_hinweis', {n: i})) : kein ? toast(t('werkzeuge.kein_hinweis', {n: i}))
++        : !n ? toast(t('werkzeuge.im_dock_hinweis', {n: i})) : setTemp({id: n, name: `T${i}`, soll});
+       return b;
+     }));
+   },
+diff --git a/handy-app/lang/de.json b/handy-app/lang/de.json
+index 0109cd6..6f40f4a 100644
+--- a/handy-app/lang/de.json
++++ b/handy-app/lang/de.json
+@@ -6,7 +6,7 @@
+   "knopf": {"pause": "Pause", "weiter": "Fortsetzen", "stopp": "Stopp", "notaus": "NOT-AUS", "licht": "Licht", "starten": "Drucken", "nochmal": "Nochmal drucken", "abbrechen": "Abbrechen", "ok": "OK", "speichern": "Speichern", "vollbild": "Vollbild", "verbinden": "Verbinden", "abmelden": "Gerät vergessen", "testmeldung": "Testmeldung senden", "neu_laden": "Neu laden", "trotzdem": "Ja, heizen"},
+   "frage": {"stopp": "Druck wirklich abbrechen? Das kann nicht rückgängig gemacht werden.", "notaus1": "NOT-AUS auslösen? Alle Heizungen und Motoren gehen sofort aus. Achtung Delta: der Kopf kann absinken.", "notaus2": "Wirklich? Zweite Bestätigung: NOT-AUS jetzt auslösen.", "starten": "„{datei}“ jetzt drucken? Ist das Bett frei?", "temp": "Neue Solltemperatur für {name} (°C, 0 = aus):", "temp_hoch": "Über 260 °C ist nur für Hochtemperatur-Material gedacht (z. B. PA-CF). {name} wirklich auf {n} °C heizen?"},
+   "kamera": {"live": "live", "keine": "Keine Kamera gemeldet", "laedt": "Bild wird geladen …", "fehler": "Kein Bild von {k}", "offline": "{k} offline – neuer Versuch in {s} s", "offline_kurz": "offline"},
+-  "werkzeuge": {"titel": "Werkzeuge T0–T9", "aktiv": "am Kopf", "leer": "Spule leer", "duese": "Düse {d} mm", "material": "Material", "stift": "Stift", "kein_werkzeug": "kein Werkzeug", "kein_hinweis": "T{n}: kein Werkzeug im Dock", "keine_heizung": "keine Heizung", "aus": "aus", "stift_hinweis": "T{n} ist der Stift: keine Heizung, keine Temperatur."},
++  "werkzeuge": {"titel": "Werkzeuge T0–T9", "aktiv": "am Kopf", "im_dock": "im Dock", "im_dock_hinweis": "T{n} steht im Dock: geheizt wird nur das Werkzeug am Kopf.", "leer": "Spule leer", "duese": "Düse {d} mm", "material": "Material", "stift": "Stift", "kein_werkzeug": "kein Werkzeug", "kein_hinweis": "T{n}: kein Werkzeug im Dock", "keine_heizung": "keine Heizung", "aus": "aus", "stift_hinweis": "T{n} ist der Stift: keine Heizung, keine Temperatur."},
+   "dateien": {"titel": "Dateien auf dem Drucker", "leer": "Keine Dateien", "dauer": "ca. {zeit}", "filament": "{m} m", "suche": "Suchen", "treffer": "{n} von {gesamt}", "anzahl": "{n} Dateien"},
+   "verlauf": {"titel": "Druckverlauf", "leer": "Noch keine Drucke", "ok": "fertig", "abgebrochen": "abgebrochen", "fehler": "Fehler", "laeuft": "läuft", "unterbrochen": "unterbrochen"},
+   "mehr": {"titel": "Mehr", "darstellung": "Darstellung", "auto": "Automatisch (wie Handy)", "hell": "Hell", "dunkel": "Dunkel", "sprache": "Sprache", "meldungen": "Meldungen", "meldungen_an": "Meldungen erlauben", "meldungen_aus": "Meldungen sind aus", "verbindung": "Verbindung", "adresse": "Drucker-Adresse", "module": "Kacheln (Module)", "version": "Version", "gesperrt": "Vom Handy aus gesperrt", "licht_kanaele": "Licht einzeln"},
+diff --git a/handy-app/lang/en.json b/handy-app/lang/en.json
+index 89744ea..c88e981 100644
+--- a/handy-app/lang/en.json
++++ b/handy-app/lang/en.json
+@@ -6,7 +6,7 @@
+   "knopf": {"pause": "Pause", "weiter": "Resume", "stopp": "Stop", "notaus": "E-STOP", "licht": "Light", "starten": "Print", "nochmal": "Print again", "abbrechen": "Cancel", "ok": "OK", "speichern": "Save", "vollbild": "Full screen", "verbinden": "Connect", "abmelden": "Forget device", "testmeldung": "Send test notification", "neu_laden": "Reload", "trotzdem": "Yes, heat"},
+   "frage": {"stopp": "Really cancel the print? This cannot be undone.", "notaus1": "Trigger the EMERGENCY STOP? All heaters and motors switch off at once. Delta: the head may sink.", "notaus2": "Really? Second confirmation: trigger the emergency stop now.", "starten": "Print “{datei}” now? Is the bed clear?", "temp": "New target temperature for {name} (°C, 0 = off):", "temp_hoch": "Above 260 °C is meant for high-temperature material only (e.g. PA-CF). Really heat {name} to {n} °C?"},
+   "kamera": {"live": "live", "keine": "No camera reported", "laedt": "Loading picture …", "fehler": "No picture from {k}", "offline": "{k} offline – retrying in {s} s", "offline_kurz": "offline"},
+-  "werkzeuge": {"titel": "Tools T0–T9", "aktiv": "on the head", "leer": "spool empty", "duese": "nozzle {d} mm", "material": "Material", "stift": "Pen", "kein_werkzeug": "no tool", "kein_hinweis": "T{n}: no tool in the dock", "keine_heizung": "no heater", "aus": "off", "stift_hinweis": "T{n} is the pen: no heater, no temperature."},
++  "werkzeuge": {"titel": "Tools T0–T9", "aktiv": "on the head", "im_dock": "in the dock", "im_dock_hinweis": "T{n} is in the dock: only the tool on the head is heated.", "leer": "spool empty", "duese": "nozzle {d} mm", "material": "Material", "stift": "Pen", "kein_werkzeug": "no tool", "kein_hinweis": "T{n}: no tool in the dock", "keine_heizung": "no heater", "aus": "off", "stift_hinweis": "T{n} is the pen: no heater, no temperature."},
+   "dateien": {"titel": "Files on the printer", "leer": "No files", "dauer": "approx. {zeit}", "filament": "{m} m", "suche": "Search", "treffer": "{n} of {gesamt}", "anzahl": "{n} files"},
+   "verlauf": {"titel": "Print history", "leer": "No prints yet", "ok": "complete", "abgebrochen": "cancelled", "fehler": "error", "laeuft": "running", "unterbrochen": "interrupted"},
+   "mehr": {"titel": "More", "darstellung": "Appearance", "auto": "Automatic (like the phone)", "hell": "Light", "dunkel": "Dark", "sprache": "Language", "meldungen": "Notifications", "meldungen_an": "Allow notifications", "meldungen_aus": "Notifications are off", "verbindung": "Connection", "adresse": "Printer address", "module": "Tiles (modules)", "version": "Version", "gesperrt": "Blocked from the phone", "licht_kanaele": "Single lights"},
+diff --git a/handy-app/sw.js b/handy-app/sw.js
+index a913297..3fa0bdc 100644
+--- a/handy-app/sw.js
++++ b/handy-app/sw.js
+@@ -1,5 +1,5 @@
+ // DTC Control – Service Worker: App-Hülle offline aus dem Speicher, Drucker-Daten immer frisch.
+-const CACHE = 'dtc-control-1.1.2';
++const CACHE = 'dtc-control-1.1.3';
+ const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/api.js', 'js/i18n.js',
+   'js/modules/uebersicht.js', 'js/modules/kamera.js', 'js/modules/werkzeuge.js', 'js/modules/dateien.js',
+   'js/modules/verlauf.js', 'js/modules/mehr.js', 'lang/de.json', 'lang/en.json', 'icons/logo.svg', 'icons/icon-192.png',
+@@ -11,7 +11,7 @@ self.addEventListener('fetch', e => {
+   const u = new URL(e.request.url);
+   if (e.request.method !== 'GET' || u.origin !== location.origin || !SHELL.some(p => u.pathname.endsWith(p.replace('./', '/')))) return;
+   // erst Netz (neue Version), sonst Speicher (Drucker aus / kein WLAN)
+-  e.respondWith(fetch(e.request).then(r => { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); return r; })
++  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); } return r; })   // nur gute Antworten merken
+     .catch(() => caches.match(e.request)));
+ });
+ self.addEventListener('notificationclick', e => {
+diff --git a/handy-app/test/werkzeuge_test.html b/handy-app/test/werkzeuge_test.html
+new file mode 100644
+index 0000000..d3613ae
+--- /dev/null
++++ b/handy-app/test/werkzeuge_test.html
+@@ -0,0 +1,38 @@
++<!DOCTYPE html>
++<!-- Browser-Test der Werkzeug-Kacheln und der Kopfheizung (ohne Drucker): über einen Webserver im Ordner handy-app
++     öffnen, z. B. python -m http.server und msedge --headless --dump-dom http://127.0.0.1:8000/test/werkzeuge_test.html -->
++<html lang="de"><head><meta charset="utf-8"><base href="../"><title>Werkzeuge-Test</title></head>
++<body><pre id="ergebnis">FEHLER: Test lief nicht durch</pre><main id="m"></main>
++<script type="module">
++import {loadLang} from './js/i18n.js';
++import {app, heizer, lage} from './js/core.js';
++import W from './js/modules/werkzeuge.js';
++const out = document.getElementById('ergebnis'), fehler = [];
++const check = (c, msg) => { if (!c) fehler.push(msg); };
++try {
++  await loadLang('de');
++  const ace = {pen_tool: 5, empty_tools: [4], heads: [], empty: []};
++  // echter Drucker: EINE Kopfheizung, T9 (1,0) am Kopf
++  let st = {toolhead: {extruder: 'extruder'}, extruder: {temperature: 200, target: 210}, d5x_ace: {...ace, active_head: 9}};
++  app.status = st;
++  check(lage(st).werkzeug === 9, 'T9 am Kopf erkannt');
++  check(heizer(st)[0].id === 'extruder' && heizer(st)[0].name.includes('T9'), 'Kopfheizung mit T9 bedienbar');
++  W.zeigen(document.getElementById('m')); W.status(st);
++  const kachel = n => document.querySelector(`.wz[data-t='${n}']`).textContent.replace(/\s+/g, ' ');
++  check(kachel(9).includes('200 °C') && kachel(9).includes('1 mm'), 'T9 zeigt Temperatur und Düse 1 mm: ' + kachel(9));
++  check(kachel(3).includes('im Dock') && !kachel(3).includes('°C') && kachel(3).includes('0.5 mm'), 'T3 im Dock, Düse 0,5: ' + kachel(3));
++  check(kachel(0).includes('0.25 mm'), 'T0 Düse 0,25: ' + kachel(0));
++  check(kachel(5).includes('Stift') && kachel(4).includes('kein Werkzeug'), 'T5 Stift, T4 leer');
++  // Stift am Kopf: Kopfheizung gesperrt
++  st = {...st, d5x_ace: {...ace, active_head: 5}};
++  check(heizer(st)[0].id === null && heizer(st)[0].ist === undefined, 'Stift am Kopf: Kopfheizung gesperrt');
++  // Kalico: Kopf leer (dx_tool_docked) -> kein Werkzeug, Heizung gesperrt
++  st = {...st, d5x_ace: {...ace, active_head: 2}, d5x_kinematics: {tool: 2, tool_known: true}, save_variables: {variables: {dx_tool_docked: 1}}};
++  check(lage(st).werkzeug === -1 && heizer(st)[0].id === null, 'Kopf leer: kein Werkzeug, Heizung gesperrt');
++  // Phantom mit Heizung je Werkzeug: alle zehn Temperaturen wie bisher
++  st = {toolhead: {extruder: 'extruder6'}, extruder: {temperature: 25, target: 0}, extruder6: {temperature: 215, target: 215}, extruder1: {temperature: 30, target: 0}, d5x_ace: {...ace, active_head: 6}};
++  W.status(st);
++  check(kachel(1).includes('30 °C') && kachel(6).includes('215 °C'), 'Phantom: Temperatur je Werkzeug: ' + kachel(1) + ' / ' + kachel(6));
++  out.textContent = fehler.length ? 'FEHLER: ' + fehler.join(' | ') : 'werkzeuge ok (8 Prüfungen)';
++} catch (e) { out.textContent = 'FEHLER: ' + e; }
++</script></body></html>
+-- 
+2.56.1.windows.2
+

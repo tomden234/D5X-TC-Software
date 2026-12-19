@@ -1,0 +1,117 @@
+From 9bf00dc13fa8d1666a84f107d4819c4e1d85b69d Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:38 +0100
+Subject: [PATCH 1/5] D5X-Klipper: Station faehrt nach dem Wischen nicht mehr
+ auf Dockhoehe zurueck (B)
+
+Freihoehe aus der Druckhoehe (min gcode/toolhead z) + 10, mindestens 80; nur hoch, nie runter. test_station_heights.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ config/d5x/d5x_station.cfg       | 11 +++++-
+ test/d5x/test_station_heights.py | 64 ++++++++++++++++++++++++++++++++
+ 2 files changed, 73 insertions(+), 2 deletions(-)
+ create mode 100644 test/d5x/test_station_heights.py
+
+diff --git a/config/d5x/d5x_station.cfg b/config/d5x/d5x_station.cfg
+index 044e00c4..0c810d78 100644
+--- a/config/d5x/d5x_station.cfg
++++ b/config/d5x/d5x_station.cfg
+@@ -72,7 +72,12 @@ gcode:
+   {% if service and (mm3 != 0 or printer.print_stats.state in ['printing', 'paused']) %}
+     {action_raise_error("Kompakter Reinigungsweg nur beim Wischen im Leerlauf")}
+   {% endif %}
+-  {% set zt = travel_z_min if service else [[printer.toolhead.position.z + lift, travel_z_min]|max, 520.0]|min %}
++  # Clearance height from the PRINT height (G-code z), not from where the head is now: after T<n> the head
++  # still stands at the dock height (z 520) and the old rule sent it back up to 520 after every wipe, then the
++  # slicer brought it down again (about 2 x 440 mm and ~10 s per tool change). The printed part is never
++  # higher than the current G-code z, so z + lift (at least travel_z_min) clears it as before.
++  {% set zprint = [printer.gcode_move.gcode_position.z, printer.toolhead.position.z]|min %}
++  {% set zt = travel_z_min if service else [[zprint + lift, travel_z_min]|max, 520.0]|min %}
+   # wiper default: CAD v15 silicone wiper, along +x at the eject y
+   {% set wx = sv.d5x_wipe_start_x|default(wipe_x0)|float %}
+   {% set wy = sv.d5x_wipe_start_y|default(wipe_y0)|float %}
+@@ -104,7 +109,9 @@ gcode:
+   {% if service %}
+     G1 X{ix} Y{iy} Z{zt} F{travel_f}
+   {% else %}
+-    G1 Z{zt} F3000
++    {% if printer.toolhead.position.z < zt %}
++      G1 Z{zt} F3000        # only up, never down over the part
++    {% endif %}
+     G1 X{ix} Y{iy} F{travel_f}
+   {% endif %}
+   G1 X{x} Y{y} F{enter_f}
+diff --git a/test/d5x/test_station_heights.py b/test/d5x/test_station_heights.py
+new file mode 100644
+index 00000000..7da975fe
+--- /dev/null
++++ b/test/d5x/test_station_heights.py
+@@ -0,0 +1,64 @@
++"""Offline template check of DX_PRIME_STATION (D5X_PRIME_STATION of the slicer): after a tool change the head
++must not go back up to the dock height (z 520) after wiping; the clearance follows the print height."""
++import ast
++import configparser
++import re
++from collections import namedtuple
++from pathlib import Path
++
++import jinja2
++
++Coord = namedtuple("Coord", "x y z e")
++
++
++def macro():
++    cfg = configparser.RawConfigParser()
++    base = Path(__file__).resolve().parents[2] / "config/d5x"
++    cfg.read([str(base / "d5x_station.cfg")], encoding="utf-8")
++    sec = "gcode_macro DX_PRIME_STATION"
++    variables = {}
++    for k, v in cfg.items(sec):
++        if k.startswith("variable_"):
++            variables[k[len("variable_"):]] = ast.literal_eval(v.split("#")[0].strip())
++    env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
++    gcode = "\n".join(l.split("#")[0] for l in cfg.get(sec, "gcode").splitlines())   # Klipper drops "#..." per line
++    return env.from_string(gcode), variables
++
++
++def render(head_z, gcode_z, service=0):
++    tpl, variables = macro()
++
++    def fail(msg):
++        raise ValueError(msg)
++
++    printer = {
++        "save_variables": {"variables": {}},
++        "d5x_kinematics": {"dry_run": True, "tool": 3},
++        "toolhead": {"position": Coord(-100.0, -156.5, head_z, 0.0)},
++        "gcode_move": {"gcode_position": Coord(12.0, 30.0, gcode_z, 0.0)},
++        "print_stats": {"state": "printing" if not service else "standby"},
++        "extruder": {"can_extrude": True},
++    }
++    text = tpl.render(params={"TOOL": "3", "MM3": "0" if service else "10.5", "TYPE": "PLA", "SERVICE": str(service)},
++                      printer=printer, action_raise_error=fail, **variables)
++    return [l.split("#")[0].strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
++
++
++def z_moves(lines):
++    return [float(m.group(1)) for l in lines for m in [re.match(r"G1 .*Z(-?[\d.]+)", l)] if m]
++
++
++def test_after_tool_change_no_climb_back_to_the_docks():
++    lines = render(head_z=520.0, gcode_z=1.2)               # just came from the dock row, printing layer z 1.2
++    zs = z_moves(lines)
++    assert 520.0 not in zs                                  # never up to the dock height again
++    assert zs[-1] == 80.0                                   # leaves the station at the approach height
++    first_xy = next(i for i, l in enumerate(lines) if l.startswith("G1 X"))
++    assert not any(l.startswith("G1 Z") for l in lines[:first_xy])   # no move down before leaving the dock line
++
++
++def test_tall_part_clearance_and_normal_start():
++    zs = z_moves(render(head_z=150.0, gcode_z=150.0))       # tall print: 10 mm above the current layer
++    assert zs[0] == 160.0 and zs[-1] == 160.0
++    zs = z_moves(render(head_z=0.3, gcode_z=0.3))           # print start: up to the approach height first
++    assert zs[0] == 80.0 and zs[-1] == 80.0
+-- 
+2.56.1.windows.2
+

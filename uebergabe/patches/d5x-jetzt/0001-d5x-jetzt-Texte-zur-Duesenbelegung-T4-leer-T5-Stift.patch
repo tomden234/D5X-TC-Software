@@ -1,0 +1,68 @@
+From 58152c607659b96b0fb95e12bb6813e9c35b8906 Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:39 +0100
+Subject: [PATCH 1/5] d5x-jetzt: Texte zur Duesenbelegung (T4 leer, T5 Stift)
+
+Meldungen in d5x_ace.py und d5x_filament_wechsel.py, Test angepasst.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ klipper/extras/d5x_ace.py              | 5 +++--
+ klipper/extras/d5x_filament_wechsel.py | 4 ++--
+ tests/test_duesen_xy.py                | 2 +-
+ 3 files changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/klipper/extras/d5x_ace.py b/klipper/extras/d5x_ace.py
+index 8ef3ea4..4afdfe5 100644
+--- a/klipper/extras/d5x_ace.py
++++ b/klipper/extras/d5x_ace.py
+@@ -9,8 +9,9 @@
+ #   - Transport: echte Schnittstelle (pyserial, nicht blockierend) oder die
+ #     virtuelle ACE aus d5x_ace_mock.py (backend: mock).
+ #   - Feste Zuordnung: jedes der 8 Faecher versorgt fest ein Werkzeug (T0..T3, T6..T9).
+-#     10 Docks, Belegung Tom 10.12.2026: T0-T7 Duesen an den 8 ACE-Faechern, T8 leer (kein Werkzeug),
+-#     T9 Stift (Duese 0). Werkzeuge ohne Fach ('-' in head_lanes) gibt es auch: T8 und T9. Sie melden nie 'Fach leer'; nur der Kopfsensor
++#     10 Docks, Belegung fest (Tom 15.12.2026): T0 0,25 / T1-T3 0,5 / T4 leer / T5 Stift / T6-T8 0,5 / T9 1,0;
++#     die 8 Duesen haengen an den 8 ACE-Faechern. Werkzeuge ohne Fach ('-' in head_lanes): T4 (leer) und T5 (Stift).
++#     Sie melden nie 'Fach leer'; nur der Kopfsensor
+ #     (D5X_RUNOUT) wirkt. Anzahl Werkzeuge = Zahl der Eintraege in head_lanes.
+ #   - Runout: Ersatzkopf (gleiches Material, gleiche Farbe, gleiche Duese)
+ #     -> sofort wechseln und weiterdrucken; sonst Pause + Park (Makro
+diff --git a/klipper/extras/d5x_filament_wechsel.py b/klipper/extras/d5x_filament_wechsel.py
+index fecc3e8..d0a8b02 100644
+--- a/klipper/extras/d5x_filament_wechsel.py
++++ b/klipper/extras/d5x_filament_wechsel.py
+@@ -61,7 +61,7 @@ class FilamentWechsel(object):
+ 
+     def _pfad(self, h):
+         # Aufgabe 5 (10 Docks): ein Wert je Werkzeug T0..T9. Alte Fassung mit einem Wert je ACE-Fach
+-        # (8 Werte) wird auf die Werkzeuge mit Fach verteilt; ohne Fach (T8 leer, T9 Stift) = 0.
++        # (8 Werte) wird auf die Werkzeuge mit Fach verteilt; ohne Fach (T4 leer, T5 Stift) = 0.
+         lanes = self._ace().lanes
+         if len(self.path_len) != len(lanes):
+             werte = iter(self.path_len)
+@@ -130,7 +130,7 @@ class FilamentWechsel(object):
+         lanes = self._ace().lanes
+         head = gcmd.get_int('HEAD', minval=0, maxval=len(lanes) - 1)
+         if lanes[head] is None:
+-            raise gcmd.error('T%d hat kein ACE-Fach (T8 leer / T9 Stift): dort gibt es kein Filament zu wechseln' % head)
++            raise gcmd.error('T%d hat kein ACE-Fach (T4 leer / T5 Stift): dort gibt es kein Filament zu wechseln' % head)
+         self.head = head
+         self.temp = gcmd.get_float('TEMP', self.temp_default, minval=150.0, maxval=320.0)
+         self.do_unload = bool(gcmd.get_int('ENTLADEN', 1))
+diff --git a/tests/test_duesen_xy.py b/tests/test_duesen_xy.py
+index aff13e9..a7230c5 100644
+--- a/tests/test_duesen_xy.py
++++ b/tests/test_duesen_xy.py
+@@ -106,7 +106,7 @@ def test_collision_resume_checks_all(sim):
+     assert p.objects['d5x_duesen_xy'].need_check
+     p.gcode('RESUME')
+     assert not p.is_paused
+-    assert tc.count == n0 + 8                     # alle Werkzeuge mit Duese: T0..T7
++    assert tc.count == n0 + 8                     # alle Werkzeuge mit Duese: T0-T3, T6-T9
+     assert p.objects['d5x_ace'].active_head == 2
+     gp = p.gcode_position()
+     assert (gp[0], gp[1], gp[2]) == pytest.approx((20.0, 30.0, 3.0), abs=1e-6)
+-- 
+2.56.1.windows.2
+

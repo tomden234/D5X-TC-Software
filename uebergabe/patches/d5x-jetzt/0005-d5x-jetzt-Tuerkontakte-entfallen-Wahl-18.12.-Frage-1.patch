@@ -1,0 +1,41 @@
+From 13eca4ec4a2441c3b2638f3f9bb02c24206375c1 Mon Sep 17 00:00:00 2001
+From: "Hendrik Schuster (Claude)" <noreply@anthropic.com>
+Date: Fri, 18 Dec 2026 22:17:40 +0100
+Subject: [PATCH 5/5] d5x-jetzt: Tuerkontakte entfallen (Wahl 18.12., Frage 11
+ A)
+
+[gcode_button tuer] auskommentiert, PG14 bleibt frei. Das CAD zeigt die Kontakte noch (CAD-Aenderungswunsch).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ klipper/printer.cfg | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/klipper/printer.cfg b/klipper/printer.cfg
+index 36f9299..2b3ed7b 100644
+--- a/klipper/printer.cfg
++++ b/klipper/printer.cfg
+@@ -325,12 +325,14 @@ initial_angle: 0
+ #   min_temp: 0
+ #   max_temp: 120
+ 
+-[gcode_button tuer]
+-pin: ^PG14
+-press_gcode:
+-  _D5X_TUER OFFEN=0
+-release_gcode:
+-  _D5X_TUER OFFEN=1
++# Wahl 18.12. (Frage 11 A): Tuerkontakte -B7/-B8 entfallen. Eingang PG14 (STOP6) bleibt frei, das CAD zeigt sie noch
++# (CAD-Aenderungswunsch). Abschnitt nur auskommentiert, falls doch wieder ein Kontakt kommt.
++#[gcode_button tuer]
++#pin: ^PG14
++#press_gcode:
++#  _D5X_TUER OFFEN=0
++#release_gcode:
++#  _D5X_TUER OFFEN=1
+ 
+ [gcode_button lichtschranke]
+ # CAD v20: Lichtschranke am Fallschacht der Reinigung (vorn links), meldet volle Schublade.
+-- 
+2.56.1.windows.2
+
