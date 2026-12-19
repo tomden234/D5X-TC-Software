@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Testseite Karte "Teile auf der Platte" (Wahl 18.12., Frage 1 B): Druckerzentrale mit erfundenem Druckerzustand
+     (3 Teile, eins uebersprungen), ohne Slicer und ohne Drucker. Oeffnen im Browser; ?dunkel=1 fuer das dunkle Thema.
+     Ergebnis der Pruefungen steht in <pre id="ergebnis">. License: AGPL-3.0. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Test Teile-Karte</title>
+<link rel="stylesheet" href="../hub.css">
+<link rel="stylesheet" href="../calib.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Druckerzentrale"></nav>
+  <div id="right">
+    <div id="banner"></div>
+    <main id="main"><div id="pagehost"></div><section id="calib" hidden></section><section id="fault" hidden></section><section id="screen" hidden></section></main>
+  </div>
+</div>
+<button id="estop" type="button">NOT-AUS</button>
+<div id="drawer"></div><div id="full"></div><div id="modal"></div><div id="toast"></div>
+<pre id="ergebnis" style="position:fixed;right:8px;bottom:8px;background:#fff;color:#000;padding:6px;font:12px monospace;z-index:99"></pre>
+<script>window.wx = { postMessage: function () {} };</script>
+<script src="../core.js"></script>
+<script src="../data.js"></script>
+<script src="../widgets.js"></script>
+<script src="../objects.js"></script>
+<script src="../watch.js"></script>
+<script src="../pages_view.js"></script>
+<script src="../pages_control.js"></script>
+<script src="../calib.js"></script>
+<script src="../bildschirm.js"></script>
+<script src="../main.js"></script>
+<script>
+(function () {
+  var dunkel = /dunkel=1/.test(location.search);
+  function sq(x, y, s) { return [[x - s, y - s], [x + s, y - s], [x + s, y + s], [x - s, y + s]]; }
+  var objs = [
+    { name: "HALTER.STL_ID_0_COPY_0", center: [-60, -20], polygon: sq(-60, -20, 25), height: 18 },
+    { name: "HALTER.STL_ID_0_COPY_1", center: [40, 30], polygon: sq(40, 30, 25), height: 18 },
+    { name: "DECKEL.STL_ID_1_COPY_0", center: [30, -80], polygon: sq(30, -80, 30), height: 6 }];
+  window.d5xHub.receive({ type: "hello", options: {}, dark: dunkel, selected: 0, base: "http://test" });
+  window.d5xHub.receive({ type: "state", connected: true, base: "http://test", name: "DTC (5X) Test", status: {
+    print_stats: { state: "printing", filename: "test.gcode" }, webhooks: { state: "ready" },
+    exclude_object: { objects: objs, excluded_objects: ["DECKEL.STL_ID_1_COPY_0"], current_object: "HALTER.STL_ID_0_COPY_1",
+                      printed_height: { "HALTER.STL_ID_0_COPY_0": 9, "HALTER.STL_ID_0_COPY_1": 8.6, "DECKEL.STL_ID_1_COPY_0": 2 } } } });
+  setTimeout(function () {
+    var out = [], lay = document.querySelector(".parts-layout");
+    out.push("Karte da: " + !!lay);
+    out.push("Stil karte: " + !!(lay && lay.classList.contains("karte")));
+    var plate = lay && lay.querySelector("canvas.plate3d"), side = lay && lay.querySelector(".partside");
+    out.push("Platte hoch 440: " + !!(plate && plate.clientHeight === 440));
+    out.push("Liste rechts: " + !!(plate && side && side.getBoundingClientRect().left > plate.getBoundingClientRect().left + 100));
+    out.push("Zeilen: " + (side ? side.querySelectorAll(".partrow").length : 0));
+    out.push("uebersprungen markiert: " + (side ? side.querySelectorAll(".partrow.off").length : 0));
+    document.getElementById("ergebnis").textContent = out.join("\n");
+  }, 800);
+}());
+</script>
+</body>
+</html>

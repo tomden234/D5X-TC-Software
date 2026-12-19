@@ -319,5 +319,13 @@ td.name { overflow-wrap: anywhere; min-width: 150px; font-weight: 600; }
 .parts-layout > .platewrap { flex: 1 1 340px; min-width: 0; }
 .parts-preview { flex: 1 1 180px; max-width: 300px; }
 .parts-preview:empty { display: none; }
+/* Karte "Teile auf der Platte" (Wahl 18.12., Frage 1 B): grosse Draufsicht links, Liste rechts */
+.parts-layout.karte { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); align-items: start; gap: 14px; }
+.parts-layout.karte > .platewrap { background: #11181a; border: 1px solid #23302f; border-radius: 12px; padding: 34px 8px 8px; }
+.parts-layout.karte .plegend { color: #9fb3b0; }
+.parts-layout.karte .plate3d { background: #11181a; }
+.partside { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: 470px; overflow: auto; }
+.partside .parts-preview { max-width: none; }
+@media (max-width: 760px) { .parts-layout.karte { grid-template-columns: 1fr; } .partside { max-height: none; } }
 .parts-preview figure { margin: 0; text-align: center; }
 .parts-preview img { display: block; width: min(100%, 300px); max-height: 200px; object-fit: contain; margin: 0 auto; }

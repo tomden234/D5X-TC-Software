@@ -96,6 +96,7 @@
       var parts = D.parts(), cam = camera(w, h, parts);
       var org = css("--org"), grey = css("--tx3"), line = css("--line"), card2 = css("--card2"), card = css("--card"), pet = css("--pet"), err = css("--err"), tx = css("--tx");
       var dark = document.documentElement.dataset.theme === "dark";
+      if (opts.dark) { card = "#1d2729"; card2 = "#151d1f"; line = "#2e3d3c"; grey = "#8fa5a2"; dark = true; }   // Karte (Frage 1 B): Platte immer dunkel
       // bed: a plate with a visible edge, a soft light in the middle and a 50 mm grid
       var disc = [], rim = [];
       for (var a = 0; a < 96; a++) { var ca = Math.cos(a / 48 * Math.PI), sa = Math.sin(a / 48 * Math.PI); disc.push(proj(cam, BED_R * ca, BED_R * sa, 0)); rim.push(proj(cam, BED_R * ca, BED_R * sa, -6)); }
@@ -183,12 +184,13 @@
   };
 
   // ---------- card: plate, list, skip ----------
-  // Look (option parts_style): "3d" turnable plate with list, "top" plan view like a print preview with list,
+  // Look (option parts_style): "karte" (default since the choice of 18.12., question 1 B) big plan view on the left,
   // "compact" plate only: a click on a part shows its skip button.
   W.partsCard = function (v) {
-    var picked = { name: null }, style = String(D.opt("parts_style", "3d"));
-    if (style === "top") { view.pitch = Math.PI / 2; view.yaw = 0; }
-    var plate = W.plate(v, { height: style === "compact" ? 340 : 300, picked: picked, fixed: style === "top" });
+    var picked = { name: null }, style = String(D.opt("parts_style", "karte"));
+    var karte = style === "karte";
+    if (style === "top" || karte) { view.pitch = Math.PI / 2; view.yaw = 0; }
+    var plate = W.plate(v, { height: karte ? 440 : style === "compact" ? 340 : 300, picked: picked, fixed: style === "top" || karte, dark: karte });
     var preview = H.block(v, { "class": "parts-preview" }, function () {
       return D.thumbUrl(D.filename() || "", D.metaNow());
     }, function () {
@@ -198,6 +200,9 @@
       img.addEventListener("error", function () { img.parentElement.hidden = true; });
       return el("figure", {}, img, el("figcaption", { "class": "mini muted", text: "Modellvorschau aus der Druckdatei" }));
     });
+    function legend() {
+      return el("div", { "class": "plegend" }, el("span", {}, el("i", { "class": "lg done" }), "gedruckt"), el("span", {}, el("i", { "class": "lg open" }), "noch offen"), el("span", {}, el("i", { "class": "lg off" }), "übersprungen"));
+    }
     var list = H.block(v, { "class": "partlist" }, function () { return [D.partsKey(), picked.name, D.printing()]; }, function (b) {
       var parts = D.parts();
       if (style === "compact" && parts.length) parts = parts.filter(function (p) { return p.name === picked.name; });
@@ -222,10 +227,11 @@
     });
     return W.card("Teile auf der Platte", "cube", H.t(v, "span", { "class": "sm" }, function () {
       var parts = D.parts(), s = parts.filter(function (p) { return p.skipped; }).length;
-      return parts.length ? parts.length + " Teile" + (s ? ", " + s + " übersprungen" : "") + (style === "top" ? " · Klick wählt" : " · ziehen dreht, Klick wählt") : "";
-    }), W.bd(el("div", { "class": "parts-layout" }, preview, el("div", { "class": "platewrap" }, plate,
+      return parts.length ? parts.length + " Teile" + (s ? ", " + s + " übersprungen" : "") + (style === "top" || karte ? " · Klick wählt" : " · ziehen dreht, Klick wählt") : "";
+    }), karte ? W.bd(el("div", { "class": "parts-layout karte" }, el("div", { "class": "platewrap" }, plate, legend()),
+      el("div", { "class": "partside" }, list, preview))) : W.bd(el("div", { "class": "parts-layout" }, preview, el("div", { "class": "platewrap" }, plate,
       el("div", { "class": "plegend" }, el("span", {}, el("i", { "class": "lg done" }), "gedruckt"), el("span", {}, el("i", { "class": "lg open" }), "noch offen"), el("span", {}, el("i", { "class": "lg off" }), "übersprungen"),
-        style === "top" ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh"))))),
+        style === "top" || karte ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh"))))),
       el("div", { style: "margin-top:10px" }, list)));
   };
 }());
