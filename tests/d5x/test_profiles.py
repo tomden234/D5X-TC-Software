@@ -41,14 +41,14 @@ PRESET_CPP = REPO / "src" / "libslic3r" / "Preset.cpp"
 GCODE_CPP = REPO / "src" / "libslic3r" / "GCode.cpp"
 MATERIAL_CPP = REPO / "src" / "libslic3r" / "MaterialType.cpp"
 
-MACHINE = "DTC 0.4 nozzle"
-MACHINE_MIXED = "DTC Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
-MACHINE_MODEL = "DTC"
+MACHINE = "DTC (5X) 0.4 nozzle"
+MACHINE_MIXED = "DTC (5X) Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
+MACHINE_MODEL = "DTC (5X)"
 TOOLS = 8
 BED_MAX_TEMP = 120          # KONTEXT.md / AP1 prompt: heated bed up to 120 C (not part of I1)
-PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @DTC": 0.12, "0.20mm Standard @DTC": 0.20,
-                         "0.28mm Extra Draft @DTC": 0.28}
-PROCESS_MIXED = {"0.12mm Mixed Detail @DTC": 0.12, "0.20mm Mixed Infill @DTC": 0.20}   # AP11
+PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @DTC (5X)": 0.12, "0.20mm Standard @DTC (5X)": 0.20,
+                         "0.28mm Extra Draft @DTC (5X)": 0.28}
+PROCESS_MIXED = {"0.12mm Mixed Detail @DTC (5X)": 0.12, "0.20mm Mixed Infill @DTC (5X)": 0.20}   # AP11
 FILAMENT_TYPES = {"PLA", "PETG", "ABS", "ASA", "PA-CF"}
 CUSTOM_GCODE_KEYS = ("machine_start_gcode", "machine_end_gcode", "change_filament_gcode",
                      "before_layer_change_gcode", "layer_change_gcode", "machine_pause_gcode")
@@ -191,7 +191,7 @@ def test_expected_presets(bundle):
     assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE, MACHINE_MIXED}
     assert {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"} ==         set(PROCESS_LAYER_HEIGHTS) | set(PROCESS_MIXED)
     assert {n for n, d in bundle["filament"].items() if d.get("instantiation") == "true"} == {
-        f"Generic {t} @DTC" for t in FILAMENT_TYPES}
+        f"Generic {t} @DTC (5X)" for t in FILAMENT_TYPES}
 
 
 # ------------------------------------------------------------------------------------------------
