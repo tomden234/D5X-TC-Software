@@ -15,7 +15,9 @@ namespace Slic3r { namespace D5X { namespace Theme {
 constexpr int RAIL_WIDTH = 48;
 
 // Limits of the sidebar width: at least this many em units, at most this share of the window width.
-constexpr int SIDEBAR_MIN_EM      = 45;
+// 47 em is the width the pane starts with (AuiMgr::sidebar_pane_info). At 45 em the process card, its tab row
+// and the "Details" button were cut off on the right by 18 px (Punkt 1, measured 2026-12-20).
+constexpr int SIDEBAR_MIN_EM      = 47;
 constexpr int SIDEBAR_MAX_PERCENT = 45;
 
 // Windows of the sidebar whose size or visibility the layout manages. Null pointers are allowed.
