@@ -10403,6 +10403,9 @@ std::vector<size_t> Plater::priv::load_model_objects(const ModelObjectPtrs& mode
     for (ModelObject *model_object : model_objects) {
         auto *object = model.add_object(*model_object);
         object->sort_volumes(true);
+        if (!split_object && !object->config.has("extruder")) // D5X: new content goes to a 0.5 mm head
+            object->config.set_key_value("extruder", new ConfigOptionInt(D5X::default_filament(
+                wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("printer_model"))));
         std::string object_name = object->name.empty() ? fs::path(object->input_file).filename().string() : object->name;
         obj_idxs.push_back(obj_count++);
 

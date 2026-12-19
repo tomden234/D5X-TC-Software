@@ -17,6 +17,11 @@ inline constexpr bool is_printer_model(std::string_view model)
     return model == printer_model || model.rfind("D5X", 0) == 0 || model.rfind("DTC", 0) == 0;
 }
 
+// Filament (1-based) a new object gets: on the DTC the first 0.5 mm head, because slot 1 is the 0.25 mm
+// head and cannot print the standard 0.25 mm layers (Tom 2026-12-19).
+inline constexpr int default_filament(std::string_view model) { return is_printer_model(model) ? 2 : 1; }
+static_assert(default_filament("DTC (5X)") == 2 && default_filament("Bambu Lab X2D") == 1);
+
 inline constexpr int dock_for_slot(int slot)
 {
     return slot >= 0 && static_cast<std::size_t>(slot) < print_docks.size() ? print_docks[slot] : -1;

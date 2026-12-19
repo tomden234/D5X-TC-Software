@@ -1,4 +1,5 @@
 #include "libslic3r/libslic3r.h"
+#include "d5x/ToolDockIds.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/LifecycleEvents.hpp"
@@ -2786,7 +2787,8 @@ void ObjectList::load_mesh_object(const std::vector<std::pair<const TriangleMesh
     new_object->sort_volumes(true);
     // set a default extruder value, since user can't add it manually
     // BBS
-    new_object->config.set_key_value("extruder", new ConfigOptionInt(1));
+    new_object->config.set_key_value("extruder", new ConfigOptionInt(D5X::default_filament( // D5X
+        wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("printer_model"))));
     new_object->invalidate_bounding_box();
     new_object->translate(-bb.center());
 
