@@ -26,10 +26,9 @@ mkdir -p klipper-sim-mcu/deploy/d5x/sim
 cp "$Q"/sim/{make_rig.py,rig_kraken.txt,rig_octopus.txt} klipper-sim-mcu/deploy/d5x/sim/
 cp "$Q"/sim/{analog.c,gpio.c} klipper-sim-mcu/src/linux/
 cp "$Q"/sim/sim-mcu.config klipper-sim-mcu/.config
-# analog.c braucht exp(): ohne -lm linkt die virtuelle Platine nicht (gefunden beim Nachbau am 19.12.)
-grep -q -- '-lm' klipper-sim-mcu/src/linux/Makefile || sed -i 's/^CFLAGS_klipper.elf += -lutil -lrt -lpthread$/& -lm/' klipper-sim-mcu/src/linux/Makefile
-# Nur Simulation: die virtuelle Platine schaltet sonst ab ("Stepper too far in past"), sobald der Rechner 1 ms haengt
-sed -i 's/if (diff < (int32_t)-timer_from_us(1000))/if (diff < (int32_t)-timer_from_us(500000))/' klipper-sim-mcu/src/stepper.c
+# Nur Simulation: dieselben Aenderungen wie deploy/d5x/install.sh --sim (fehlten hier: -lm, kein Abschalten bei
+# spaeten Timern, 64-Bit-Timer, groessere Warteschlange, Uhr). Ohne sie: Bau bricht ab bzw. "Stepper too far in past".
+bash "$Q/sim/sim_patches.sh" "$H/klipper-sim-mcu" "$H/klipper"
 make -C klipper-sim-mcu olddefconfig && make -C klipper-sim-mcu -j"$(nproc)"
 
 cp "$Q"/config/* printer_data/config/
