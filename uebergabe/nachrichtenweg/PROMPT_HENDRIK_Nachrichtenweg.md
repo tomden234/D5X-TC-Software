@@ -6,7 +6,7 @@ Tom und Hendrik tauschen Nachrichten über GitHub-Issues im privaten Repo `tomde
 ## ALLERERSTER SCHRITT (Test, vor allem anderen)
 Sobald du diesen Prompt gelesen hast und `gh` geht: lege SOFORT ein Issue an (`gh issue create -R tomden234/D5X-TC-Software --title "Prompt gelesen, es geht weiter" --body "Kurz: Prompt gelesen, es geht weiter. @tomden234" --label an-tom --assignee tomden234`). Das testet, ob Tom die Push-Nachricht bekommt. Danach arbeitest du normal weiter, ohne auf Antwort zu warten. Geht `gh` nicht: Hendrik sagen, was fehlt.
 
-## Fragen an Hendrik (stell sie einmal, kurz, vor der Einrichtung)
+## Fragen an Hendrik (stell sie einmal, kurz; Frage 1 ist deine ERSTE Aufgabe nach dem Test-Issue)
 1. **Darf Tom die Erlauben-Abfragen an deinem PC aus der Ferne bestätigen?** Nur wenn Hendrik zustimmt, wird etwas umgesetzt. Mögliche Wege, ehrlich:
    a) **Toms schriftliches Ja im Issue + Freigabeliste** (siehe unten): Tom kann nichts anklicken, aber du führst bei seinem Ja konkrete, vorher von Hendrik erlaubte Befehle selbst aus. Empfohlen, braucht nichts Zusätzliches.
    b) **Remote Control** (Claude Code per Claude-App/claude.ai steuerbar; Einrichtung z. B. `claude remote-control` im Projektordner oder Schalter in den Desktop-App-Einstellungen): Die Sitzung gehört Hendriks Konto. Nach meinem Wissen kann Tom sie nur über Hendriks Konto bedienen, also müsste Hendrik Zugang weitergeben. Das empfehle ich nicht, und ob es ohne Kontoweitergabe geht, ist ungeprüft.
@@ -30,13 +30,14 @@ Frage Hendrik einmal, ob die Regel in `CLAUDE_Regel_Freigabe.md` so gelten soll.
 2. Hendrik erlaubt vorher dauerhaft bestimmte Befehle. Sichere Grundliste: `settings-vorschlag.json` (Lesen/Schreiben im Projektordner, `gh issue ...`, `git status/diff/log`; Löschen, `git push`, curl, winget, pip/npm install gesperrt).
 3. Nach Toms Ja im Issue für ein konkretes Paket schlägst du Hendrik die genaue Zeile vor (z. B. `Bash(pip install <paketname>)`); Hendrik trägt sie selbst ein, danach klappt der Lauf unbeaufsichtigt. Nie pauschal `pip install:*` oder `winget:*` erlauben.
 
-## Einrichtung (mit Hendriks Ja, schrittweise zeigen)
-1. `gh` vorhanden und angemeldet (`gh auth status`)? Hat Hendrik Repo-Zugriff? Laut Tom ja; unsere Notizen sagten früher nein. Wenn nein: Hendrik sagen, was fehlt.
-2. `check.ps1` nach `%USERPROFILE%\dtc-nachrichten\` kopieren, oben `$arbeitsordner` und `$erlaubteAutoren` (Hendriks GitHub-Name) eintragen.
-3. `settings-vorschlag.json` mit Hendrik durchgehen, in dessen Claude-Einstellungen übernehmen, was er will.
-4. `aufgabe-anlegen.ps1` ausführen (fragt vor dem Anlegen).
+## Einrichtung (erst nach der Antwort auf Frage 1 und Hendriks Ja, Schritte zeigen)
+Reihenfolge: (0) Test-Issue, (1) ERSTE echte Aufgabe: Hendrik die Frage "Darf Tom die Erlauben-Abfragen an deinem PC bestätigen?" stellen und die Antwort als Kommentar ins Test-Issue schreiben (an-tom, zuweisen, erwähnen), (2) Einrichtung:
+1. `gh`, `git`, `claude` vorhanden und `gh auth status` ok? Hat Hendrik Repo-Zugriff? Wenn nein: sagen, was fehlt.
+2. `gh api repos/tomden234/D5X-TC-Software/contents/uebergabe/nachrichtenweg/install.ps1 -H "Accept: application/vnd.github.raw" > $env:TEMP\i.ps1`, dann `powershell -ExecutionPolicy Bypass -File $env:TEMP\i.ps1 -Rolle hendrik -Arbeitsordner "<Hendriks Projektordner>" -Autoren tomden234,<Hendriks GitHub-Name>`. Das Skript zeigt, was es tut, und fragt einmal.
+3. Danach läuft es beim Windows-Login automatisch im Hintergrund, alle 5 Minuten, und holt sich bei jedem Lauf per `git pull` die neueste Fassung (Hinweis: Code aus dem Repo wird so automatisch ausgeführt, also nur Tom und Hendrik dürfen ins Repo pushen).
+4. `settings-vorschlag.json` mit Hendrik durchgehen und übernehmen, was er will.
 5. Testlauf: Tom legt ein Test-Issue mit `an-hendrik` an. Beobachten: Claude startet, `status.txt` füllt sich, Antwort kommt mit `an-tom`.
-Hinweis: `check.ps1` ist ungetestet geschrieben (kein PowerShell in der Entwicklungsumgebung). Beim ersten Lauf Fehlermeldungen prüfen und melden.
+Hinweis: `nachrichten.ps1` und `install.ps1` sind ungetestet (kein PowerShell in der Entwicklungsumgebung). Beim ersten Lauf Fehlermeldungen prüfen und melden.
 
 ## Kosten
 Alle 5 Minuten ein `gh`-Aufruf (kein Modell). Claude läuft nur bei neuem/geändertem `an-hendrik`-Issue. Stand-Meldungen kommen vom Skript, nicht von Claude.
