@@ -188,8 +188,12 @@ def test_inheritance_resolves(bundle, ofl):
 
 def test_expected_presets(bundle):
     assert set(bundle["machine_model"]) == {MACHINE_MODEL}
-    assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE, MACHINE_MIXED}
-    assert {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"} ==         set(PROCESS_LAYER_HEIGHTS) | set(PROCESS_MIXED)
+    # Wahl 18.12. (Frage 6 A): nur "Mixed nozzles" zur Auswahl; das 0.4-Profil und seine Prozesse bleiben als Basis-Presets
+    assert {n for n, d in bundle["machine"].items() if d.get("instantiation") == "true"} == {MACHINE_MIXED}
+    assert bundle["machine"][MACHINE]["instantiation"] == "false"
+    inst = {n for n, d in bundle["process"].items() if d.get("instantiation") == "true"}
+    assert not inst & set(PROCESS_LAYER_HEIGHTS) and set(PROCESS_MIXED) <= inst
+    assert all(bundle["process"][n]["compatible_printers"] == [MACHINE_MIXED] for n in inst)
     assert {n for n, d in bundle["filament"].items() if d.get("instantiation") == "true"} == {
         f"Generic {t} @DTC (5X)" for t in FILAMENT_TYPES}
 

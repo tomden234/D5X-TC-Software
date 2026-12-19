@@ -4,8 +4,7 @@
 	"renamed_from": "0.20mm Standard @D5X-TC;0.20mm Standard @DTC",
 	"inherits": "fdm_process_d5x_common",
 	"from": "system",
-	"setting_id": "wLrQaGWK5me0oNLF",
-	"instantiation": "true",
+	"instantiation": "false",
 	"layer_height": "0.2",
 	"compatible_printers": [
 		"DTC (5X) 0.4 nozzle"

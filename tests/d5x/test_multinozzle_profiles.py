@@ -90,4 +90,4 @@ def test_detail_process_fits_lettering_tool(bundle, ofl, mixed):
 def test_filaments_on_both_machines(bundle):
     for name, data in bundle["filament"].items():
         if data.get("instantiation") == "true":
-            assert data["compatible_printers"] == [MACHINE, MACHINE_MIXED], name
+            assert data["compatible_printers"] == [MACHINE_MIXED], name     # Wahl 18.12. (Frage 6 A): nur Mixed nozzles
