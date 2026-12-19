@@ -1,0 +1,27 @@
+name: an-tom zuweisen
+# Bei Label an-tom, freigabe oder problem: Issue an tomden234 zuweisen und ihn erwaehnen.
+# Dadurch kommen Push (GitHub Mobile) und E-Mail bei Tom an, auch wenn sein PC aus ist.
+on:
+  issues:
+    types: [labeled]
+permissions:
+  issues: write
+jobs:
+  zuweisen:
+    if: contains(fromJSON('["an-tom","freigabe","problem"]'), github.event.label.name)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Zuweisen und erwaehnen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          gh issue edit "$NR" -R "$REPO" --add-assignee tomden234
+          case "$LABEL" in
+            freigabe) TXT="Freigabe noetig" ;;
+            problem)  TXT="Problem" ;;
+            *)        TXT="Neue Nachricht" ;;
+          esac
+          gh issue comment "$NR" -R "$REPO" --body "@tomden234 $TXT (automatisch)."
