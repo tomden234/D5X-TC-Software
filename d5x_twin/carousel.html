@@ -1,0 +1,149 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>DTC (5X) · V22</title>
+<style>
+body{background:#121c20;color:#e7eeed;font:16px/1.55 system-ui;max-width:1080px;margin:auto;padding:3vw}
+h1,h2{line-height:1.2}h2{margin-top:2em}small,p{color:#c1cecf}select,button{background:#26393d;color:white;border:1px solid #53696d;padding:10px;border-radius:8px;font-size:16px;margin:4px}button:hover,button.active{background:#117474}
+canvas{width:100%;background:#19292d;border-radius:16px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px;border-bottom:1px solid #39494c;vertical-align:top}b,a{color:#55dbcc}strong{color:#ffae66}section{overflow:auto}input{accent-color:#55dbcc}
+</style>
+<small>DTC (5X) / DIGITAL TWIN / V22</small>
+<h1>Werkzeugkarussell im Vergleich mit Bau 7</h1>
+<p>Offline-Entwurf · Draufsicht in mm · <strong>Keine Bewegungsfreigabe</strong></p>
+<label>Teilkreisradius <select id="radius"></select></label>
+<label><input id="routes" type="checkbox" checked> Filamentwege</label>
+<div id="tools"></div>
+<canvas width="1100" height="570" id="view"></canvas>
+<p id="motion"></p>
+<p><strong>Alle vier Radien kollidieren am gewählten Einbauort mit Rahmen, Türen und Licht.</strong> R135 und R160 vermeiden die Nachbarkollision. Bei jedem Radius kreuzen sich die modellierten Leitungen. V21 bleibt die Referenz. Für eine Revision sind ein separates Magazin außerhalb der Tür und mitdrehende Zuführungen oder eine entkoppelte Übergabestation zu prüfen. Der Treffer am eigenen Dock tritt auch in V21 auf und muss auf vorgesehenen Bürstenkontakt untersucht werden.</p>
+<h2>Geometrie und Filamentführung</h2>
+<section><table><thead><tr><th>Variante</th><th>Schnittbefunde</th><th>Kleinster Achsabstand</th><th>Engster Bogenradius</th><th>Weglänge</th></tr></thead><tbody id="results"></tbody></table></section>
+<p>V21 hat 378 mm zwischen T0 und T9. V22 dreht zehn baugleiche T0-Module um (0, −390). Die Übergabe liegt bei Y = −390 + R und Z = 520. Eine Rastung entspricht 36°. Die orange Linie zeigt die 125 mm lange Anfahrt. Der Kopf muss vor jeder Drehung aus dem Schwenkbereich herausfahren. Die Animation zeigt nur die Indexierung.</p>
+<p id="dimensions"></p>
+<p>Prüfung mit Bau-7-Dreiecksnetzen. Drehung alle 2°, Anfahrt alle 5 mm. Kopf mit Werkzeug gegen feste Gruppen und benachbarte Module, Arme als Zylinder Ø 10 mm gegen Module. Der Kontakt zum eigenen Dock am Endpunkt ist ausgenommen. V21 verwendet T0 als Halterersatz auch am Stiftplatz und lässt T4 frei. Alte Dockleiste und alte Schläuche sind aus der festen Umgebung entfernt. Die durchgehende Trägerscheibe ist ein Platzhalter. Welle, Motor, Lager, Befestigungen, Toleranzen, vollständige Armbewegung während der Drehung und Druckteile sind offen. Die Grafik zeigt schematische Hüllflächen. Der Kreisbogen markiert einen Orientierungsradius von 200 mm um die Bettmitte.</p>
+<p>Schlauchmodell mit angenommenen Auslässen bei Z 1140 und Einläufen bei Z 725. S-förmige Kurven mit 81 Höhenpunkten je Leitung, Drehbereich ±180° in 6°-Schritten. Unter 4 mm Achsabstand überschneiden sich die angenommenen PTFE-Schläuche Ø 4 mm. Größere Abstände sind kein Freigabenachweis. V21 hat acht Leitungen. V22 rechnet mit zehn. Die Tabelle zeigt geometrische Weglängen ohne Reserve. Biegeradius laut gewähltem Schlauch, Zugkraft, Leitungen gegen Arme und Gehäuse sowie die Fahrt zum Druckteil sind noch zu prüfen.</p>
+<h2>Elektronik für das zusätzliche Magazin</h2>
+<p>Vorentwurf für die zusätzliche 24-V-Versorgung. Bestehende Druckerelektronik und Heizer sind außerhalb der Bilanz. Die verfügbare Reserve des vorhandenen Netzteils ist unbekannt.</p>
+<section><table>
+<tr><th>Stückliste</th><th>Auslegung und Anschluss</th><th>Budget</th></tr>
+<tr><td>1 × Schrittmotor, 1 × Treiber</td><td>NEMA 17, 1,8°, 1,2 A RMS als Startannahme. TMC2209 mit Kühlung und UART, STEP/DIR/EN. Stromgrenze nach Motor und Trägerplatine prüfen.</td><td>36 W</td></tr>
+<tr><td>1 × federnde Rastung mit 24-V-Hubmagnet</td><td>0,5 A, MOSFET-Ausgang, Freilaufbeschaltung, Rückmeldung verriegelt / offen</td><td>12 W</td></tr>
+<tr><td>1 × Zusatz-MCU mit USB und 1 × 24→5-V-Wandler</td><td>RP2040 mit Klipper, 5 V × 2 A bei 85 % Wirkungsgrad. Enthält Logik und 1 × absoluten 12-Bit-Winkelsensor mit Magnet am Abtrieb. Pegel auf 3,3 V anpassen.</td><td>11,8 W</td></tr>
+<tr><td>15 × stationäre Eingänge</td><td>1 Referenz, 2 Endlagen der Verriegelung, 1 Werkzeug am Kopf, 10 Filamentwächter vor der Zuführung. 24-V-Sensoren über isolierte Eingänge, je 15 mA angenommen. Werkzeugbelegung am Übergabepunkt zusätzlich über 1 Lichtschranke prüfen.</td><td>15 × 0,36 = 5,4 W</td></tr>
+<tr><td>1 × Eingangsmodul, 1 × Ausgangsstufe, Versorgungsschutz</td><td>16 Kanäle, 1 Reserve. Verteiler, Steckverbinder, Sicherungszweige, Pufferkondensator, Überspannungsschutz und Einbindung in vorhandene Abschaltung. Sensorleitungen getrennt von Motorleitungen.</td><td>3 W Reserve für Schnittstellen</td></tr>
+</table></section>
+<p><b>68,2 W / 24 V = 2,84 A.</b> Mit 30 % Zuschlag 88,7 W bzw. 3,70 A. Entwurfsziel 24 V / 5 A, 120 W. Der Motorwert ist ein Eingangsleistungsbudget. Tatsächlichen Spitzenstrom, Rückspeisung, Erwärmung und Sicherungen vor Aufbau auslegen. Bei 2 m einfacher Leitungslänge und 0,75 mm² Kupfer ergibt sich bei 5 A rechnerisch 0,47 V Abfall (ρ = 0,0175 Ω·mm²/m, ohne Kontakte). Mechanische Rückstellung bei Stromverlust prüfen.</p>
+<p id="torque"></p>
+<p>Modellannahmen je Werkzeug mit Dock 150 g, Scheibe 600 g, Reibung und Schlauchzug zusammen 0,3 Nm, Übersetzung 5:1, Wirkungsgrad 80 %, Sicherheitsfaktor 2. Dreieckprofil für 36° in 0,6 s. J = 10·0,15·R² + 0,3·(R−0,035)² mit R in Metern. α = 4·π/5 / 0,6². Motormoment = 2·(J·α + 0,3) / (5·0,8). Motor anhand Drehmomentkurve bei 100 U/min auswählen. Lager, Getriebespiel und Leitungskräfte messen.</p>
+<p>Klipper benötigt eine zusätzliche Achse mit Referenzfahrt und verriegelter Zustandsfolge. Erst Kopf freifahren und Ablage bestätigen, dann entriegeln, begrenzt drehen, einrasten, Position und Werkzeug prüfen und erst dann anfahren. Slicer und Twin müssen dieselbe T-ID verwenden. Auf dem DTC sind T4 und T5 bisher Sonderplätze. Zehn aktive Düsen erfordern zusätzlich zwei vollständige Filamentkanäle und eine eigene Zuordnung.</p>
+<a href="https://www.analog.com/en/products/tmc2209.html">TMC2209</a> · <a href="https://www.klipper3d.org/Config_Reference.html#manual_stepper">Klipper manual_stepper</a> · <a href="https://github.com/BondtechAB/INDX">INDX-Referenz</a>
+<script>
+const data=/*DATA*/;
+const get=id=>document.getElementById(id);
+const ctx=get('view').getContext('2d');
+const buttons=[];
+let selected=0, angle=0, target=0;
+for(const row of data.results){
+  if(row.radius)get('radius').add(new Option(row.radius+' mm',row.radius));
+  const tr=get('results').insertRow();
+  for(const value of [row.radius?'V22 R'+row.radius:'V21',row.hits.join(', ')||'Kein Treffer im Raster',row.gap+' mm',row.bend+' mm',row.length.join('–')+' mm']){
+    tr.insertCell().textContent=value;
+  }
+}
+get('radius').value='135';
+for(let i=0;i<10;i++){
+  const button=document.createElement('button');
+  button.textContent='T'+i;
+  button.onclick=()=>{
+    selected=i;
+    target=i<=5?-36*i:360-36*i;
+    buttons.forEach((b,j)=>b.classList.toggle('active',i===j));
+    update();
+  };
+  buttons.push(button);
+  get('tools').append(button);
+}
+function update(){
+  const r=Number(get('radius').value)/1000;
+  const inertia=1.5*r*r+0.3*(r-.035)**2;
+  const torque=2*(inertia*4*Math.PI/5/.36+.3)/4;
+  get('torque').textContent='R '+Math.round(r*1000)+' mm · Trägheitsmoment '+inertia.toFixed(4)+' kg·m² · erforderliches Motormoment '+torque.toFixed(3)+' Nm. 200 × 16 × 5 = 16 000 Mikroschritte je Umdrehung, 1 600 je Position. Ein Encoder-Schritt entspricht '+(r*2000*Math.PI/4096).toFixed(3)+' mm am Teilkreis. Die mechanische Rastung bestimmt die Endlage.';
+  get('motion').textContent='T'+selected+' · Zielwinkel '+target+'° · Übergabe (0, '+(-390+r*1000)+', 520) mm · Teilung '+(2000*r*Math.sin(Math.PI/10)).toFixed(1)+' mm';
+}
+const [low,high]=data.bounds;
+get('dimensions').textContent='Bau-7-Modul T0 inklusive Halter und Anbauteilen, Hüllmaß '+high.map((x,i)=>(x-low[i]).toFixed(1)).join(' × ')+' mm.';
+get('radius').onchange=update;
+buttons[0].click();
+
+function label(text,x,y,color='#e7eeed'){
+  ctx.fillStyle=color;
+  ctx.fillText(text,x,y);
+}
+function draw(){
+  angle+=Math.sign(target-angle)*Math.min(1.5,Math.abs(target-angle));
+  ctx.clearRect(0,0,1100,570);
+  ctx.textAlign='center';
+  ctx.font='bold 21px system-ui';
+  for(const radial of [false,true]){
+    const cx=radial?820:270;
+    label(radial?'V22 · Karussell':'V21 · Bau 7',cx,34);
+    ctx.save();
+    ctx.translate(cx,305);
+    const r=Number(get('radius').value);
+    ctx.strokeStyle='#567378';
+    ctx.beginPath();
+    ctx.arc(0,radial?-390:-281.5,200,0,Math.PI*2);
+    ctx.stroke();
+    if(radial){
+      ctx.fillStyle='#32484d';
+      ctx.beginPath();
+      ctx.arc(0,0,r-35,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.lineWidth=2;
+    ctx.strokeStyle='#ffae66';
+    ctx.beginPath();
+    const x=radial?0:data.docks[selected][0],y=radial?-r:0;
+    ctx.moveTo(x,y);
+    ctx.lineTo(x,y-125);
+    ctx.stroke();
+    for(let i=0;i<10;i++){
+      const a=radial?(angle+i*36)*Math.PI/180:0;
+      const px=radial?-r*Math.sin(a):data.docks[i][0],py=radial?-r*Math.cos(a):0;
+      if(get('routes').checked&&(radial||![4,5].includes(i))){
+        ctx.strokeStyle=i===selected?'#ffae66':'#7cbebf99';
+        ctx.beginPath();
+        ctx.moveTo(i<5?-206.5+15*i:146.5+15*(i-5),radial?-127:-18.5);
+        ctx.lineTo(px,py);
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.rotate(-a);
+      ctx.fillStyle='#ffae6626';
+      ctx.strokeStyle='#ffa45680';
+      ctx.fillRect(low[0],-high[1],high[0]-low[0],high[1]-low[1]);
+      ctx.strokeRect(low[0],-high[1],high[0]-low[0],high[1]-low[1]);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(px,py,17,0,Math.PI*2);
+      ctx.fillStyle=i===selected?'#ffae66':!radial&&i===4?'#778388':'#55dbcc';
+      ctx.fill();
+      ctx.font='bold 14px system-ui';
+      label('T'+i,px,py+5,'#122225');
+    }
+    ctx.restore();
+    ctx.font='16px system-ui';
+    label(radial?'10 Module · '+angle.toFixed(1)+'°':'8 Düsen · T4 leer · T5 Stift',cx,553);
+    ctx.font='bold 21px system-ui';
+  }
+  if(angle!==target)frame=requestAnimationFrame(draw);
+}
+let frame;
+function refresh(){
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(draw);
+}
+get('tools').addEventListener('click',refresh);
+get('radius').addEventListener('change',refresh);
+get('routes').onchange=refresh;
+draw();
+</script></html>
