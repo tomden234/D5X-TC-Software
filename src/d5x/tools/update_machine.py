@@ -32,7 +32,7 @@ I1_PATH = MACHINE_DIR / "d5x_machine.json"
 SCHEMA_PATH = MACHINE_DIR / "schema.json"
 VENDOR = REPO / "resources" / "profiles" / "D5X"
 MACHINE_COMMON = VENDOR / "machine" / "fdm_machine_d5x_common.json"
-MACHINE_NOZZLE = VENDOR / "machine" / "DTC 0.4 nozzle.json"
+MACHINE_NOZZLE = VENDOR / "machine" / "DTC (5X) 0.4 nozzle.json"   # Name seit der Umbenennung "DTC (5X)"; Bezugsduese 0,4 fuer die Prozessgeschwindigkeiten
 PROCESS_COMMON = VENDOR / "process" / "fdm_process_d5x_common.json"
 FILAMENT_DIR = VENDOR / "filament"
 
