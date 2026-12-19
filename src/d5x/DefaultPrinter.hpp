@@ -3,7 +3,7 @@
 //
 // Tom 2026-12-03: "the printer should be there by default, and I can still pick it at any time".
 // Called once at start-up before the PresetUpdater installs the enabled vendor bundles from resources:
-//  - the model DTC (5X) (vendor D5X, 0.4 nozzle) is enabled when it is missing, so its profiles are
+//  - the model DTC (5X) (vendor D5X, mixed nozzles) is enabled when it is missing, so its profiles are
 //    copied into the data folder and the printer list always offers it;
 //  - when it had to be enabled, it also becomes the selected printer (round delta bed instead of
 //    Orca's default rectangular printer). A printer the user picked later is left alone.
@@ -18,9 +18,9 @@ namespace Slic3r { namespace D5X {
 
 inline constexpr const char *VENDOR        = "D5X";
 inline constexpr const char *MODEL         = "DTC (5X)";
-inline constexpr const char *VARIANT       = "0.4";
-inline constexpr const char *DEFAULT_PRESET = "DTC (5X) 0.4 nozzle";
-inline constexpr const char *DEFAULT_PROCESS  = "0.20mm Standard @DTC (5X)";
+inline constexpr const char *VARIANT       = "0.25+0.5+0.5+0.5+0.5+0.5+0.5+1";   // "Mixed nozzles", the only selectable one
+inline constexpr const char *DEFAULT_PRESET = "DTC (5X) Mixed nozzles";
+inline constexpr const char *DEFAULT_PROCESS  = "0.25mm Standard 0.5 nozzle @DTC (5X)";
 inline constexpr const char *DEFAULT_FILAMENT = "Generic PLA @DTC (5X)";
 inline constexpr int         TOOL_COUNT       = 8;
 
