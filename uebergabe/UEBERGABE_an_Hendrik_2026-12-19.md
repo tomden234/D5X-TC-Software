@@ -7,6 +7,14 @@
 
 Nicht geprüft: Aufbau auf einem frischen PC. Die VM-Box `ubuntu-2404-desktop` liegt nur lokal bei Tom und muss neu eingerichtet werden.
 
+## Gesamtprüfung (Auftrag Tom, mit Fable)
+- Wirbelstromsensor (Eddy) und alle anderen Sensoren prüfen: funktioniert jetzt alles?
+- Einmal komplett über alles schauen und zu jedem Punkt sagen: **geht nicht / schon erledigt / noch offen**. Ziel: Es kommt so perfekt wie möglich zurück, danach testet Tom und Restfehler werden behoben.
+- Was nur in der Simulation geprüft ist, so benennen.
+
+## Nachrichtenweg mit Tom
+Über GitHub-Issues in diesem Repo: Labels `an-hendrik`, `an-tom`, `freigabe`, `problem`, `fertig`; bei Antworten `tomden234` zuweisen und erwähnen. Ganzer Prompt: `uebergabe/PROMPT_HENDRIK_Nachrichtenweg.md`.
+
 ## Zuerst
 - **Twin ist komplett tot** (Punkte 17, 21 unten): referenziert nicht, keine Wiedergabe mit 5/20/50/100x, Aufheizen überspringen geht nicht. Vollständig fixen.
 - **Slicer hängt und wirkt fragil** (15, 18).
