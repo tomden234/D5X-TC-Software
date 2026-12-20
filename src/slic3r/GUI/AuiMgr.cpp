@@ -110,10 +110,20 @@ void AuiMgr::d5x_fit_sidebar_width(wxWindow* window)
             m_d5x_wanted_width = std::clamp(current, min_width, max_width);
             wxGetApp().app_config->set("d5x_sidebar_width", std::to_string(m_d5x_wanted_width * 10 / std::max(1, em)));
         }
-        const int  target   = std::clamp(m_d5x_wanted_width, min_width, max_width);
+        // wxAuiManager keeps a dock at least as wide as the minimum of its pane plus the pane border (dock.min_size,
+        // set by the last Update()). A target below that came back two pixels wider from every Update(), was "wrong"
+        // again in the next idle event and was set again: the interface thread did nothing but lay out and paint the
+        // window (97 % of a core, measured 2026-12-20), and a drag of the sash was dropped by the next Update().
+        // It happened whenever the stored width was at the minimum, so for everybody after the minimum grew to 47 em.
+        const int  lowest   = std::max(min_width, dock.min_size);
+        const int  target   = std::clamp(m_d5x_wanted_width, lowest, std::max(lowest, max_width));
         const bool min_new  = pane.min_size.x != min_width;
         m_d5x_applied_width = current;
-        if (current != target || min_new) {
+        // never the same request twice in a row: whatever else the manager makes of a size, it is asked once
+        const bool tried    = !min_new && current == m_d5x_tried_from && target == m_d5x_tried_to;
+        if ((current != target || min_new) && !tried) {
+            m_d5x_tried_from = current;
+            m_d5x_tried_to   = target;
             pane.MinSize(min_width, pane.min_size.y);
             dock.size = target;
             Update(); // `dock` is not valid after this

@@ -31,6 +31,8 @@ private:
     void d5x_fit_sidebar_width(wxWindow* window);
     int  m_d5x_applied_width{0};
     int  m_d5x_wanted_width{0};
+    int  m_d5x_tried_from{-1}; // dock width and target of the last Update() of d5x_fit_sidebar_width()
+    int  m_d5x_tried_to{-1};
 #endif
 };
 
