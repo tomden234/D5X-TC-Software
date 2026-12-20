@@ -1186,7 +1186,11 @@ void GUI_App::post_init()
                 this->preset_updater->sync(http_url, language, network_ver, sys_preset ? preset_bundle : nullptr);
             }
 
+#ifndef D5X_ENABLE
+            // D5X: no version check at start. The fork is not updated from OrcaSlicer's releases, and the dialog
+            // "New version of Orca Slicer" came up after every start, in the stealth mode as well.
             this->check_new_version_sf();
+#endif
             if (!cw_showed)
                 this->check_legacy_user_filament_presets(false);
             const auto cloud_provider = get_printer_cloud_provider();
