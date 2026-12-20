@@ -31,7 +31,7 @@ from d5x_soak.phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
-OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "exclude_object", "d5x_kinematics",
+OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "exclude_object", "d5x_kinematics", "d5x_instant",
            "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber")
 
 
@@ -431,26 +431,55 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     def gcode(script: str):
         klipper.post("/printer/gcode/script?script=" + urllib.parse.quote(script))
 
+    def instant(path: str):
+        """Printer side switches that do not wait in Klipper's G-code queue (/instant/..., dtc_watch). None: not there
+        (older printer side) or refused."""
+        for attempt in (0, 1):          # a busy PC may need a second try; the answer itself takes milliseconds
+            try:
+                req = urllib.request.Request(klipper.url + "/instant/" + path, method="POST", data=b"")
+                with urllib.request.urlopen(req, timeout=4) as r:
+                    out = json.loads(r.read())
+                return out if out.get("ok") else None
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return None
+            except (OSError, ValueError):
+                pass
+        return None
+
+    def later(job):
+        """Runs a Klipper request that may wait behind a running macro without holding the page's click."""
+        def run():
+            try:
+                job()
+            except OSError as e:
+                heatctl.update(error="Klipper: %s" % str(e)[:100], error_at=time.time())
+            finally:
+                pending.pop("pause", None)
+        threading.Thread(target=run, daemon=True).start()
+
+    pending = {}
+
     def live_speed(x: float):
-        """Simulation only: the running print is played faster (M220 plus higher velocity and acceleration limits of the
-        virtual machine, and faster virtual heaters). 1x restores the saved limits. Only for a Klipper on this PC."""
+        """Simulation only: the running print is played faster (speed factor plus higher velocity and acceleration limits
+        of the virtual machine, and faster virtual heaters). 1x restores the saved limits. Only for a Klipper on this PC.
+        Set at once through /instant/speed; on an older printer side by G-code, which waits behind a running macro."""
         if urllib.parse.urlsplit(klipper.url).hostname not in ("127.0.0.1", "localhost"):
             raise HTTPException(403, "Tempo nur für den simulierten Drucker auf diesem PC")
         x = max(1.0, min(200.0, x))
-        try:
-            th = (klipper.state().get("toolhead") or {})
+        fast["x"] = x
+        if instant("speed?x=%g" % x) is None:
+            try:
+                th = (klipper.state().get("toolhead") or {})
+            except OSError as e:
+                raise HTTPException(502, "Klipper: %s" % e)
             if fast["base"] is None:
                 fast["base"] = (float(th.get("max_velocity", 300.0)), float(th.get("max_accel", 3000.0)))
             v, a = fast["base"]
             if x <= 1.0:
-                gcode("M220 S100\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (v, a))
                 fast["base"] = None
-            else:
-                gcode("M220 S%d\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (int(x * 100), v * x, a * x))
-        except OSError as e:
-            raise HTTPException(502, "Klipper: %s" % e)
-        fast["x"] = x
-        heat_fast(x)
+            later(lambda: gcode("M220 S%d\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (int(x * 100), v * x, a * x)))
+        threading.Thread(target=heat_fast, args=(x,), daemon=True).start()
         return {"ok": True, "time_scale": x}
 
     @app.post("/phantom/speed")
@@ -627,8 +656,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             activity = (activity + " · " if activity else "") + heatctl["error"]
         if opts["skip_start"] and state == "printing" and heat_txt:
             heat_skip()         # option "Aufheizen immer überspringen": the virtual heaters warm up fast in every print
-        return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused",
-                "halted": state == "paused", "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
+        hold = bool((st.get("d5x_instant") or {}).get("hold"))
+        if hold:
+            activity = "Angehalten (Pause mitten im Ablauf, Heizung bleibt an)" + (" · " + activity if activity else "")
+        asked = state == "printing" and not hold and time.time() - pending.get("pause", 0.0) < 120
+        return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
+                "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
@@ -737,6 +770,21 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 except (OSError, TimeoutError):
                     threading.Thread(target=lambda: klipper.post("/printer/restart"), daemon=True).start()   # answers only when Klipper is back
                     return {"ok": True, "restart": True}
+            elif what == "pause":
+                # While a long command runs (start macro, tool change, wiping) the normal pause waits until it is through. The printer
+                # side holds the head at once instead. Otherwise the normal pause, without holding the click.
+                if (instant("hold?on=1") or {}).get("hold"):
+                    return {"ok": True, "hold": True}
+                pending["pause"] = time.time()
+                later(lambda: klipper.post("/printer/print/pause"))
+            elif what == "resume":
+                held = instant("hold?on=0")
+                try:
+                    paused = (klipper.state().get("print_stats") or {}).get("state") == "paused"
+                except OSError:
+                    paused = held is None
+                if paused:
+                    later(lambda: klipper.post("/printer/print/resume"))
             else:
                 klipper.post("/printer/print/" + what)
         except OSError as e:

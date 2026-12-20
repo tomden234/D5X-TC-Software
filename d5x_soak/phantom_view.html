@@ -113,7 +113,31 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 /* following a real Klipper (klipper_view.py): slicer colours, no playback; ?kompakt: only the 3D view */
 :root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
 :root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
-.follow #scrubbox,.follow .playonly,.follow #fps{display:none}
+.follow .playonly,.follow #fps{display:none}
+/* live printer: the bar at the bottom stays as a progress bar of the running job (no jumping: that is only possible in the replay) */
+.follow #scrub canvas,.follow #scrubinfo>span:nth-child(2){display:none}
+.follow #scrub{cursor:default}
+#livefill{display:none;position:absolute;left:0;top:0;bottom:0;width:0;background:var(--p-print);opacity:.55}
+.follow #livefill{display:block}
+/* live printer: the whole side bar fits on one page (down to a 1280 x 720 window) and no card changes its height while a job runs */
+.follow aside{gap:7px;padding:8px}
+.follow .card{padding:8px 11px}
+.follow .card h2{margin-bottom:5px}
+.follow #file{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.follow #pct{font-size:24px}
+.follow #rest{white-space:nowrap}
+.follow .prog{margin:4px 0 6px}
+.follow .facts span{white-space:nowrap}
+.follow .buttons{margin-top:7px;flex-wrap:nowrap}
+.follow .btn{padding:6px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.follow #tools{grid-template-columns:repeat(5,1fr);gap:4px}
+.follow .tool{padding:3px 2px 2px;border-width:1.5px}
+.follow .tool .dot{width:16px;height:16px;box-shadow:inset 0 0 0 3px rgba(255,255,255,.14)}
+.follow .tool span{font-size:11px}
+.follow .temps{grid-template-columns:repeat(4,1fr);gap:4px}
+.follow .temps div{padding:4px 6px;min-width:0}
+.follow .temps b{font-size:15px}.follow .temps span,.follow .temps small{white-space:nowrap;font-size:11px}
+@media (max-height:800px){.follow .tool span:not(.where){display:none}}
 .follow .playonly#speed{display:flex}
 :root:not(.follow):not(.replay) .liveonly,:root:not(.replay) .reponly,.replay .liveonly,.replay .check{display:none}
 .follow #left{grid-template-rows:minmax(0,1fr)}
@@ -157,7 +181,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div id="load" class="chip">Modell wird geladen …</div>
   </div>
   <div id="scrubbox">
-    <div id="scrub" title="Klicken springt an diese Stelle"><canvas></canvas><div id="head"></div></div>
+    <div id="scrub" title="Klicken springt an diese Stelle"><canvas></canvas><i id="livefill"></i><div id="head"></div></div>
     <div id="scrubinfo"><span id="tnow">–</span>
       <span><i style="background:var(--p-start)"></i><span id="calleg">Start und Kalibrierung</span><i style="background:var(--p-print)"></i>Drucken<i style="background:var(--p-change)"></i>Werkzeugwechsel<i style="background:var(--p-wipe)"></i>Reinigen</span>
       <span id="tend">–</span></div>
@@ -740,6 +764,9 @@ function followUi(tcp, carried) {
   setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
   setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
   setText('layer', L.layer != null ? L.layer + (L.layers ? '/' + L.layers : '') : '–');
+  const pc = (100 * (L.progress || 0)).toFixed(2) + '%'; $('livefill').style.width = pc; $('head').style.left = pc; $('scrub').title = 'Fortschritt des laufenden Auftrags';
+  setText('tnow', L.job ? (ph[0] + (L.layer != null && L.layers ? ' · Schicht ' + L.layer + '/' + L.layers : '') + ' · ' + Math.floor(100 * (L.progress || 0)) + ' %') : 'kein Auftrag');
+  setText('tend', run && L.remaining_s ? 'noch etwa ' + dur(L.remaining_s) : '');
 }
 function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Schicht (\d+(?:\/\d+)?)/.exec(s.label); if (m) cur = m[1]; return s.phase === 'start' ? '–' : cur; }); }
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
@@ -791,13 +818,13 @@ function setHTML(el, v) { if (el._v !== v) { el.innerHTML = v; el._v = v; } }
 function panel(s) {
   const j = s.job || {};
   const checking = j.state === 'prüft';
-  const st = checking ? ['wird geprüft', 'warn'] : {standby: ['bereit', ''], printing: s.paused ? ['pausiert', 'warn'] : ['druckt', 'ok'], complete: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], error: ['Fehler', 'bad']}[s.state] || [s.state, ''];
+  const st = checking ? ['wird geprüft', 'warn'] : {standby: ['bereit', ''], printing: s.paused ? ['pausiert', 'warn'] : s.pause_asked ? ['Pause kommt', 'warn'] : ['druckt', 'ok'], complete: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], error: ['Fehler', 'bad']}[s.state] || [s.state, ''];
   setText('state', st[0]); $('state').className = 'pill ' + st[1];
   setText('file', j.name || 'kein Auftrag');
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
   $('recover').hidden = !(s.follow && ((s.klippy && s.klippy !== 'ready') || (s.job && s.job.state === 'error')));
-  $('heatskip').hidden = !(s.follow && s.state === 'printing' && !s.paused && (/heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
+  $('heatskip').hidden = !(s.follow && s.state === 'printing' && (!s.paused || /Angehalten/.test(s.activity || '')) && (/heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
   $('pp').disabled = !(s.state === 'printing' || replay); $('cancel').disabled = !(s.state === 'printing' || checking);
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.x - s.time_scale) < 0.5));
   const has = !!s.key && (s.state === 'printing' || s.state === 'complete');
