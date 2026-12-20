@@ -765,6 +765,9 @@ if "%build_slicer%" == "ON" (
         REM tree is a D5X build.
         findstr /c:"D5X_ENABLE:BOOL=ON" "%build_dir%\CMakeCache.txt" >nul 2>nul
         if not errorlevel 1 call :d5x_translations
+        REM findstr leaves errorlevel 1 behind for a tree that is not a D5X
+        REM build, and the summary below would report the build as failed.
+        ver >nul
     )
 
     if "%install_slicer%" == "ON" (
