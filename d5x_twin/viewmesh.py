@@ -314,6 +314,102 @@ def pack(col: _Collect, kin, cad: str, tool: bool) -> bytes:
     return b"".join([struct.pack("<I", len(h)), h, *bufs])
 
 
+LIGHT_VERSION = 2
+LIGHT_NEAR = 0.25         # share of the triangles the light model keeps of the head, the tool, the arms and the carriages
+LIGHT_FAR = 0.08          # ... and of everything that stands still (frame, docks, equipment, walls)
+LIGHT_NEAR_LAYERS = ("head", "tool", "arm", "carriage")
+
+
+def _cluster(V: np.ndarray, F: np.ndarray, budget: int):
+    """Vertex clustering: the vertices of a grid cell become one, triangles that collapse are dropped. Coarser than
+    reduce(), but it gets every body down, also one made of many small separate parts (screws, clamps)."""
+    lo = V.min(axis=0)
+    size = float((V.max(axis=0) - lo).max()) or 1.0
+    best = (V, F)
+    for cells in (192, 128, 96, 64, 48, 32, 24, 16, 12, 8, 6, 4):
+        q = np.floor((V - lo) / (size / cells)).astype(np.int64)
+        key = (q[:, 0] * 1024 + q[:, 1]) * 1024 + q[:, 2]
+        uniq, inv = np.unique(key, return_inverse=True)
+        inv = inv.reshape(-1)
+        count = np.bincount(inv, minlength=len(uniq)).astype(np.float64)
+        P = np.stack([np.bincount(inv, V[:, k].astype(np.float64), len(uniq)) / count for k in range(3)], axis=1).astype(np.float32)
+        f = inv[F]
+        f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+        _, first = np.unique(np.sort(f, axis=1), axis=0, return_index=True)       # the same triangle only once
+        f = f[np.sort(first)].astype(np.int32)
+        if len(f) >= 4:
+            best = (P, f)
+        if len(f) <= budget:
+            break
+    return best
+
+
+def light(data: bytes) -> bytes:
+    """The packed display model with about a tenth of its triangles, same layout and same bodies.
+
+    For computers that draw the page without a graphics card (software rendering): there the time of a picture
+    grows with the number of triangles (measured 2026-12-20 on 4 cores: 384 000 triangles 3 pictures a second),
+    and the page asks for this model instead. Every body is welded and reduced on its own, so layers, materials,
+    arm numbers and the single frame bodies of the view "Kopf" stay as they are.
+
+    What the eye follows (head, tool, arms, carriages) is only reduced by edge collapse and keeps its shape. What
+    stands still is reduced much further, by vertex clustering where the edge collapse stops early. The tool comes
+    twice: layer "tool" for the one on the head, layer "toolfar" (coarse) for the seven in their docks.
+    """
+    head = header(data)
+    base = 4 + struct.unpack_from("<I", data)[0]
+    heads, bufs, at, tris = [], [], 0, 0
+
+    def add(b, V, F, layer=None):
+        nonlocal at, tris
+        v, n, f = smooth(V, F)
+        n4 = np.zeros((len(n), 4), np.int8)
+        n4[:, :3] = n
+        blob = v.astype("<f4").tobytes() + n4.tobytes() + f.astype("<u4").tobytes()
+        heads.append({**b, "layer": layer or b["layer"], "nv": len(v), "nf": len(f), "at": at})
+        bufs.append(blob)
+        at += len(blob)
+        tris += len(f)
+
+    def far(V, F, share):
+        budget = max(24, int(len(F) * share))
+        V, F = reduce(V, F, budget)
+        return _cluster(V, F, budget) if len(F) > budget * 1.3 else (V, F)      # many separate parts: the edge collapse stops early
+
+    for b in head["bodies"]:
+        o = base + b["at"]
+        V = np.frombuffer(data, "<f4", 3 * b["nv"], o).reshape(-1, 3)
+        F = np.frombuffer(data, "<u4", 3 * b["nf"], o + 16 * b["nv"]).reshape(-1, 3).astype(np.int32)
+        if b["layer"] in LIGHT_NEAR_LAYERS:
+            add(b, *reduce(V, F, max(24, int(len(F) * LIGHT_NEAR))))
+            if b["layer"] == "tool":
+                add(b, *far(V, F, 0.12), layer="toolfar")
+        else:
+            add(b, *far(V, F, LIGHT_FAR))
+    h = json.dumps({**head, "triangles": tris, "light": True, "full_triangles": head.get("triangles"), "bodies": heads},
+                   separators=(",", ":")).encode("utf-8")
+    h += b" " * (-(len(h) + 4) % 4)
+    return b"".join([struct.pack("<I", len(h)), h, *bufs])
+
+
+def load_light(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
+    """light(load()), kept in a file of its own beside the full model."""
+    full = load(kin, cache, rebuild)
+    head = header(full)
+    if head.get("cad") == "stick":
+        return full
+    fn = (Path(cache) if cache else default_cache_dir()) / f"view_{head['cad']}_{VERSION}_light{LIGHT_VERSION}.bin"
+    src = fn.with_name(f"view_{head['cad']}_{VERSION}.bin")
+    if not rebuild and fn.exists() and src.exists() and fn.stat().st_mtime >= src.stat().st_mtime:
+        return fn.read_bytes()
+    data = light(full)
+    try:
+        fn.write_bytes(data)
+    except OSError:
+        pass
+    return data
+
+
 def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     """The packed display model, from the cache file if it still fits the converted CAD."""
     cache = Path(cache) if cache else default_cache_dir()

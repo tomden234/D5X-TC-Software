@@ -720,11 +720,12 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
     model_lock = threading.Lock()
     names = viewmesh.moving_names(kin)
 
-    def model_bytes() -> bytes:
+    def model_bytes(detail: str = "") -> bytes:
+        key = "light" if detail == "leicht" else "d"
         with model_lock:
-            if "d" not in model:
-                model["d"] = viewmesh.load(kin)
-            return model["d"]
+            if key not in model:
+                model[key] = viewmesh.load_light(kin) if key == "light" else viewmesh.load(kin)
+            return model[key]
 
     app.state.model_bytes = model_bytes
 
@@ -767,9 +768,10 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         return PAGE
 
     @app.get("/ansicht/modell")
-    def ansicht_modell():
-        """Display meshes of the CAD and the data for the inverse kinematics of the page (viewmesh.pack)."""
-        return Response(model_bytes(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+    def ansicht_modell(detail: str = ""):
+        """Display meshes of the CAD and the data for the inverse kinematics of the page (viewmesh.pack).
+        detail=leicht: the model with fewer triangles for pages that draw without a graphics card (viewmesh.light)."""
+        return Response(model_bytes(detail), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
     @app.get("/ansicht/bodies")
     def ansicht_bodies():

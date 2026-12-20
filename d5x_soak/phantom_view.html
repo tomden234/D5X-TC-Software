@@ -44,7 +44,7 @@ label[for=camsel]{margin-bottom:5px;padding-bottom:8px!important;border-bottom:1
 #views button,.seg button{border:0;background:transparent;border-radius:7px;padding:5px 11px;white-space:nowrap}
 #views button.on,.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
 #fps{position:absolute;right:10px;bottom:2px;font-size:12px;color:var(--muted);pointer-events:none}
-#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}   /* no box of its own: a layer as large as the 3D field cost 2.6 ms a picture in software rendering; #stage clips */
 #labels span{position:absolute;transform:translate(-50%,-100%);font-size:12px;font-weight:700;padding:0 5px;border-radius:5px;background:var(--chip);border:1px solid var(--line);border-bottom:3px solid #ccc;white-space:nowrap}
 #labels span.carried{opacity:.45;border-style:dashed}
 #load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 18px}
@@ -113,7 +113,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 /* following a real Klipper (klipper_view.py): slicer colours, no playback; ?kompakt: only the 3D view */
 :root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
 :root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
-.follow .playonly,.follow #fps{display:none}
+.follow .playonly{display:none}
 /* live printer: the bar at the bottom stays as a progress bar of the running job (no jumping: that is only possible in the replay) */
 .follow #scrub canvas,.follow #scrubinfo>span:nth-child(2){display:none}
 .follow #scrub{cursor:default}
@@ -313,7 +313,26 @@ function timelineAt(L, t) {
 }
 // </timeline>
 // ------------------------------------------------------------------ WebGL
-const cv = $('c'), gl = cv.getContext('webgl2', {antialias: true, alpha: true, powerPreference: 'high-performance'});
+// ------------------------------------------------------------------ computers without a graphics card
+// Without a usable graphics card the browser draws with a software renderer (SwiftShader, llvmpipe, Microsoft Basic
+// Render Driver). Measured there on 4 cores (2026-12-20, 1228 x 803 px): 3 pictures a second with the full model,
+// 38 with an empty scene. Nine tenths of the time went into the 384 000 triangles of the machine, the rest into
+// edge smoothing (4 samples per pixel), the number of pixels and the dock labels. So on such a computer the page
+// starts with: no edge smoothing, the model with a tenth of the triangles (/ansicht/modell?detail=leicht), a
+// simpler light, a smaller picture that is scaled up. A computer with a graphics card keeps the full quality and
+// only steps down while it measures fewer than 26 pictures a second (STEPS below).
+// ?soft=1 / ?soft=0 forces or forbids this mode, ?aa=0 switches the edge smoothing off alone.
+const SOFT = (() => {
+  if (Q.get('renderer') === 'kameras') return false;                       // the simulated cameras always get the exact model
+  const q = Q.get('soft'); if (q === '1' || q === '0') return q === '1';
+  try { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info');
+    const name = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name); } catch (x) { return false; }
+})();
+// Software rendering: the picture is not see-through there (blending it over the page cost 2.4 ms a picture), so the
+// shaded background of the 3D field becomes one plain colour between its two shades.
+const SOFT_BG = {light: [0.925, 0.933, 0.945], dark: [0.153, 0.161, 0.176]};
+const cv = $('c'), gl = cv.getContext('webgl2', {antialias: !SOFT && Q.get('aa') !== '0', alpha: !SOFT, powerPreference: 'high-performance'});
 if (!gl) document.body.innerHTML = '<p style="padding:20px">Dieser Browser kann kein WebGL2. Bitte Edge oder Chrome verwenden.</p>';
 const LIGHT = `
 vec3 shade(vec3 base, vec3 n, vec3 v, float spec, float shin){
@@ -378,7 +397,25 @@ function prog(vs, fs, attrs) { const p = gl.createProgram();
   const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
   return {p, u}; }
-const P = prog(VS, FS, ['p', 'n']), PP = prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
+// light model: one light and the sky, no highlights (a third of the arithmetic per pixel)
+const FS_LIGHT = `#version 300 es
+precision mediump float; in vec3 w; in vec3 nn; uniform vec4 col; uniform vec2 mat; uniform vec3 eye; uniform float glow; out vec4 o;
+void main(){ vec3 n = normalize(nn); if (dot(n, eye - w) < 0.0) n = -n;
+  float d = mix(0.34, 0.66, n.z*0.5+0.5) + 0.56*max(dot(n, vec3(0.3906,-0.5642,0.6510)), 0.0) + 0.18*max(dot(n, vec3(-0.8427,0.1685,0.5056)), 0.0);
+  o = vec4(mix(col.rgb*d, col.rgb*1.15, glow), col.a); }`;
+const P_FULL = prog(VS, FS, ['p', 'n']), P_LIGHT = prog(VS, FS_LIGHT, ['p', 'n']);
+// light model, packed: the colour comes with the vertex (c.a: 0 = as it is, 0.5 = lamp, 1 = filament of the tool), so all
+// bodies that move together are one draw call. Software rendering paid about 0.1 ms for every call, and there were 117.
+const PK = prog(`#version 300 es
+in vec3 p; in vec3 n; in vec4 c; uniform mat4 VP, Mo; out vec3 w; out vec3 nn; out vec4 cc;
+void main(){ vec4 q = Mo*vec4(p,1.0); w = q.xyz; nn = mat3(Mo)*n; cc = c; gl_Position = VP*q; }`, `#version 300 es
+precision mediump float; in vec3 w; in vec3 nn; in vec4 cc; uniform vec3 eye; uniform vec3 tint; uniform float grey; out vec4 o;
+void main(){ vec3 n = normalize(nn); if (dot(n, eye - w) < 0.0) n = -n;
+  vec3 base = cc.a > 0.75 ? tint : mix(cc.rgb, vec3(0.45), grey);
+  float d = mix(0.34, 0.66, n.z*0.5+0.5) + 0.56*max(dot(n, vec3(0.3906,-0.5642,0.6510)), 0.0) + 0.18*max(dot(n, vec3(-0.8427,0.1685,0.5056)), 0.0);
+  o = vec4(cc.a > 0.25 && cc.a < 0.75 ? base*1.15 : base*d, 1.0); }`, ['p', 'n', 'c']);
+let P = P_FULL;
+const PP = prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
 const PC2 = prog(`#version 300 es
 in vec2 q; void main(){ gl_Position = vec4(q, 0.0, 1.0); }`, `#version 300 es
 precision highp float; uniform sampler2D C, D; out vec4 o;     // copy of the old printed lines: colour and depth
@@ -441,15 +478,47 @@ function sightStep(e, tcp, on) {        // fades the covering frame parts out an
   const c = [tcp[0], tcp[1], tcp[2] + 45], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - SIGHT_STOP / Math.max(len, 1));
   const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
   for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; } }
+let lightModel = SOFT, modelBusy = false;        // which model is shown or being fetched
+let packs = null;
+function packMesh(list) {             // several bodies in one mesh; ranges: where each body lies in the index buffer
+  let nv = 0, ni = 0; for (const b of list) { nv += b.cpu.pos.length / 3; ni += b.cpu.idx.length; }
+  const pos = new Float32Array(3 * nv), nrm = new Int8Array(4 * nv), col = new Uint8Array(4 * nv), idx = new Uint32Array(ni), ranges = [];
+  let v = 0, i = 0;
+  for (const b of list) { const n = b.cpu.pos.length / 3, id = b.cpu.idx, flag = b.mat === 'filament' ? 255 : b.mat === 'lamp' ? 128 : 0;
+    pos.set(b.cpu.pos, 3 * v); nrm.set(b.cpu.nrm, 4 * v);
+    for (let k = 4 * v; k < 4 * (v + n); k += 4) { col[k] = b.col[0] * 255; col[k + 1] = b.col[1] * 255; col[k + 2] = b.col[2] * 255; col[k + 3] = flag; }
+    for (let k = 0; k < id.length; k++) idx[i + k] = id[k] + v;
+    ranges.push({b, start: i, count: id.length}); v += n; i += id.length; }
+  const m = meshVAO(pos, nrm, idx); gl.bindVertexArray(m.vao);
+  const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, col, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0); gl.bindVertexArray(null);
+  m.bufs.push(cb); m.ranges = ranges; return m; }
+function buildPacks(list) {
+  const of = f => { const l = list.filter(f); return l.length ? packMesh(l) : null; }, by = layer => { const o = {};
+    for (const a of new Set(list.filter(b => b.layer === layer).map(b => b.arm))) o[a] = packMesh(list.filter(b => b.layer === layer && b.arm === a)); return o; };
+  const moving = ['shell', 'tool', 'toolfar', 'head', 'carriage', 'arm', 'frame', 'equipment'];
+  packs = {always: of(b => !moving.includes(b.layer)), frame: of(b => b.layer === 'frame' && !b.box), solo: of(b => b.layer === 'frame' && b.box),
+           equipment: of(b => b.layer === 'equipment'), head: of(b => b.layer === 'head'), tool: of(b => b.layer === 'tool'), toolfar: of(b => b.layer === 'toolfar'),
+           carriage: by('carriage'), arm: by('arm'), glass: list.filter(b => b.layer === 'shell')};
+  list.forEach(b => { b.cpu = null; });
+}
+function dropPacks() {
+  if (!packs) return;
+  for (const m of [packs.always, packs.frame, packs.solo, packs.equipment, packs.head, packs.tool, packs.toolfar, ...Object.values(packs.carriage), ...Object.values(packs.arm)]) if (m) dropMesh(m);
+  packs = null;
+}
 async function loadModel() {
-  const r = await fetch('/ansicht/modell'); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const wantLight = lightModel;
+  const r = await fetch('/ansicht/modell' + (wantLight ? '?detail=leicht' : '')); if (!r.ok) throw new Error('HTTP ' + r.status);
   const buf = await r.arrayBuffer(), len = new DataView(buf).getUint32(0, true);
   const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
   const base = 4 + len;
   H.list = H.bodies.map(b => { let o = base + b.at; const pos = new Float32Array(buf, o, 3 * b.nv); o += 12 * b.nv; const nrm = new Int8Array(buf, o, 4 * b.nv); o += 4 * b.nv;
     const idx = new Uint32Array(buf.slice(o, o + 12 * b.nf)); const m = H.materials[b.mat];
-    return {...meshVAO(pos, nrm, idx), layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: b.layer === 'frame' && b.arm >= 1000 ? boxOf(pos) : null, hide: 0}; });
-  model = H; $('load').style.display = 'none'; buildLabels();
+    return {...meshVAO(pos, nrm, idx), cpu: wantLight ? {pos, nrm, idx} : null, layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: b.layer === 'frame' && b.arm >= 1000 ? boxOf(pos) : null, hide: 0}; });
+  if (model) model.list.forEach(dropMesh);      // changed to the light model while running
+  dropPacks(); if (wantLight) buildPacks(H.list);
+  model = H; P = wantLight ? P_LIGHT : P_FULL; labelKey = ''; $('load').style.display = 'none'; buildLabels();
   if (H.cad === 'stick') { const w = document.createElement('div'); w.textContent = 'CAD-Modell nicht gefunden: nur vereinfachte Darstellung ohne Rahmen und Kopf';
     w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px';
     document.body.appendChild(w); }
@@ -475,7 +544,7 @@ function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, 
 // stutter. A coarse copy merges up to k touching segments of the same tool and height into one (k so that at most
 // LOD_MAX rows remain); the main view draws that copy for the old lines while it moves and the exact lines again as soon
 // as it stands still. The simulated cameras (pictures for the fault detection) always get the exact lines. ?lod=0 = off.
-const LOD_MAX = 12000, LOD_ON = Q.get('lod') !== '0';
+const LOD_MAX = SOFT ? 2500 : 12000, LOD_ON = Q.get('lod') !== '0';   // software rendering: 2500 rows are 15 000 triangles, about as many as the frame
 function buildLod(S) {
   const n = S.length / 8, k = Math.ceil(n / LOD_MAX);
   if (!LOD_ON || k < 2) return null;
@@ -949,8 +1018,12 @@ function smStep(dt) { if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Ma
   hands(); pan(-tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
 // ------------------------------------------------------------------ dock labels
 function buildLabels() { if (!model) return; $('labels').innerHTML = model.kin.docks.map((d, i) => `<span style="border-bottom-color:${colors[i]}">T${i}</span>`).join(''); }
+let labelKey = '', labelVP = null;
 function placeLabels(VP, carried) {
   const on = $('showLabels').checked, W = cv.clientWidth, H = cv.clientHeight;
+  // the docks do not move: nothing to do while the view stands still (moving 10 labels cost a fifth of a picture in software rendering)
+  const key = on + '|' + W + '|' + H + '|' + carried + '|' + (cam.dist > 1100) + '|' + (cam.dist < 2200);
+  if (key === labelKey && sameView(VP, labelVP, W, H)) return; labelKey = key; labelVP = VP;
   [...$('labels').children].forEach((el, i) => { const d = model.kin.docks[i], p = [d[0], d[1], d[2] + 128];
     const c = [0, 1, 3].map(r => VP[r] * p[0] + VP[4 + r] * p[1] + VP[8 + r] * p[2] + VP[12 + r]);
     const x = (c[0] / c[2] * 0.5 + 0.5) * W, y = (0.5 - c[1] / c[2] * 0.5) * H;
@@ -960,7 +1033,22 @@ function placeLabels(VP, carried) {
 }
 // ------------------------------------------------------------------ render loop
 const IDLE = [0, 0, 250];
-let tPrev = null, fpsN = 0, fpsT = 0, slow = 0, dprCap = 2, shown = {tcp: IDLE, tool: -1}, uiT = 0;
+// Picture size as a share of the window pixels, lowered one step whenever four seconds in a row stay below 26
+// pictures a second. From 0.6 on the light model is used as well. It never steps up again by itself (no pumping).
+const STEPS = [2, 1, 0.75, 0.6, 0.5, 0.4], LIGHT_FROM = 3;
+let tPrev = null, fpsN = 0, fpsT = 0, slow = 0, step = SOFT ? LIGHT_FROM : 0, dprCap = STEPS[step], shown = {tcp: IDLE, tool: -1}, uiT = 0;
+let stepFrom = 0, stepCheck = 0, stepStop = false;     // a smaller picture that does not help is taken back (software rendering: the size hardly matters)
+function stepDown(f) {
+  if (RENDER_ONLY || stepStop || step >= STEPS.length - 1) return;
+  if (SOFT && step >= LIGHT_FROM) return;        // measured: in software rendering a still smaller picture gains nothing (47 against 50 pictures a second), it only gets coarser
+  step++; dprCap = STEPS[step]; stepFrom = f; stepCheck = 3;
+  if (step >= LIGHT_FROM && !lightModel && !modelBusy && !fullOnly) { lightModel = true; modelBusy = true; loadModel().catch(() => { lightModel = false; }).finally(() => { modelBusy = false; }); }
+}
+let fullOnly = false;      // this page also draws the camera pictures for the fault detection: they need the exact model
+function needFullModel() {
+  fullOnly = true;
+  if (lightModel && !modelBusy) { lightModel = false; modelBusy = true; loadModel().catch(() => {}).finally(() => { modelBusy = false; }); }
+}
 function draw(m, Mo, col, glow) { gl.uniformMatrix4fv(P.u.Mo, false, Mo); const c = col || m.col; gl.uniform4f(P.u.col, c[0], c[1], c[2], c.length > 3 ? c[3] : 1); gl.uniform2f(P.u.mat, m.spec[0], m.spec[1]); gl.uniform1f(P.u.glow, glow || 0); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); }
 function blob(c, p, r) { draw({vao: BALL.vao, n: BALL.n, spec: [0.2, 20]}, M.move(p[0], p[1], p[2], r), c); }
 function scene(VP, e, tcp, carried, s, shell) {
@@ -979,7 +1067,30 @@ function scene(VP, e, tcp, carried, s, shell) {
     const vis = {frame: $('showFrame').checked, equipment: $('showEquip').checked};
     let tools = [], glass = [], faint = [];
     if (shell) sightStep(e, tcp, view === 'kopf');
-    for (const b of model.list) {
+    if (packs) {
+      gl.enable(gl.CULL_FACE);                                       // closed bodies: the faces turned away are not drawn (a tenth faster)
+      gl.useProgram(PK.p); gl.uniformMatrix4fv(PK.u.VP, false, VP); gl.uniform3fv(PK.u.eye, e); gl.uniform3f(PK.u.tint, 0.5, 0.5, 0.5); gl.uniform1f(PK.u.grey, 0);
+      const all = (m, Mo) => { if (!m) return; gl.uniformMatrix4fv(PK.u.Mo, false, Mo); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); };
+      all(packs.always, M.I);
+      if (vis.frame) { all(packs.frame, M.I);
+        if (packs.solo) {
+          if (!shell || !packs.solo.ranges.some(r => r.b.hide > 0.02)) all(packs.solo, M.I);
+          else { gl.uniformMatrix4fv(PK.u.Mo, false, M.I); gl.bindVertexArray(packs.solo.vao);      // some are faded out (view "Kopf"): the others one by one
+            for (const r of packs.solo.ranges) { if (r.b.hide > 0.02) faint.push(r.b); else gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, 4 * r.start); } } } }
+      if (vis.equipment) all(packs.equipment, M.I);
+      all(packs.head, headMo);
+      for (const a in packs.carriage) all(packs.carriage[a], M.move(0, 0, sol.zc[a] - K.refZc[a]));
+      for (const a in packs.arm) all(packs.arm[a], armMatrix(K, sol, +a));
+      for (let i = 0; i < K.docks.length && packs.tool; i++) {       // tools: as below, one call each
+        const at = i === carried ? tcp : K.docks[i], kind = (K.kind && K.kind[i]) || 'nozzle';
+        if (kind === 'empty' && i !== carried) continue;
+        const off = kind !== 'nozzle' || !colors[i];
+        gl.uniform3fv(PK.u.tint, hex(off ? '#8a8a8a' : colors[i])); gl.uniform1f(PK.u.grey, off ? 1 : 0);
+        all(i === carried || !packs.toolfar ? packs.tool : packs.toolfar, lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]));
+      }
+      glass = packs.glass; gl.disable(gl.CULL_FACE); gl.useProgram(P.p);
+    }
+    for (const b of packs ? [] : model.list) {
       if (b.layer === 'shell') { glass.push(b); continue; }
       if (b.layer === 'tool') { tools.push(b); continue; }
       if (vis[b.layer] === false) continue;
@@ -992,7 +1103,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       draw(b, Mo, null, glow);
     }
     // tools: one on the head (if any), the others in their docks, in the colour of their filament
-    for (let i = 0; i < K.docks.length; i++) {
+    for (let i = 0; i < (packs ? 0 : K.docks.length); i++) {
       const at = i === carried ? tcp : K.docks[i];
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
@@ -1130,6 +1241,7 @@ function camUpload(c) {       // read the picture back and hand it to the servic
 function cameraStep(tn, tcp, carried, s, W, H) {
   if (!camsWanted || !cams.length || !model) return;     // nobody asks for a feed: no extra work
   if (!RENDER_ONLY && last && last.headless_cams) return;  // Klipper mode: only the hidden camera renderer draws the pictures, this window keeps its frame rate
+  if (lightModel || modelBusy) { needFullModel(); return; }  // no camera picture from the light model
   // budget: one camera picture per slot; fewer slots when the page is slow or the playback fast
   const f = parseFloat($('fps').dataset.f || '60');
   const rate = clock.rate >= 50 ? 2 : 1, slow = f < 25 ? 4 : f < 40 ? 2 : 1;
@@ -1150,7 +1262,7 @@ function frame(tn) {
   camStep(Math.min(dt, last?.follow ? 0.05 : 0.25), tcp, s);      // 0.25 like the clock: at few pictures per second the glide must not crawl
   const dpr = Math.min(devicePixelRatio || 1, dprCap), w = Math.max(1, cv.clientWidth * dpr | 0), h = Math.max(1, cv.clientHeight * dpr | 0);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.viewport(0, 0, w, h); if (SOFT) gl.clearColor(...(SOFT_BG[theme] || SOFT_BG.light), 1); else gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   const e = eye(), VP = M.mul(M.persp(0.65, w / h, Math.max(2, cam.dist * 0.02), cam.dist * 12 + 3000), M.look(e, cam.tgt, [0, 0, 1]));
   scene(VP, e, tcp, carried, s, true);
@@ -1160,11 +1272,14 @@ function frame(tn) {
   gl.bindVertexArray(null);
   cameraStep(tn, tcp, carried, s, w, h);
   // text and bars, ten times a second
-  if (tn - uiT > 100) { uiT = tn; ui(s, tcp, carried); }
-  if (!(last && last.follow)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
+  if (tn - uiT > (lightModel ? 250 : 100)) { uiT = tn; ui(s, tcp, carried); }
+  // the bar below: every picture, in the light mode together with the texts (it is drawn by the processor there)
+  if (!(last && last.follow) && (!lightModel || uiT === tn)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
   fpsN++;
-  if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT); $('fps').textContent = Math.round(f) + ' Bilder/s'; $('fps').dataset.f = f; fpsN = 0; fpsT = tn;
-    slow = f < 28 ? slow + 1 : 0; if (slow > 3 && dprCap > 1) dprCap = 1; }
+  if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT);
+    $('fps').textContent = Math.round(f) + ' Bilder/s' + (lightModel ? ' · vereinfachte Darstellung' : ''); $('fps').dataset.f = f; $('fps').dataset.step = STEPS[step]; fpsN = 0; fpsT = tn;
+    if (stepCheck && !--stepCheck && f < stepFrom * 1.1 && step > 0) { step--; dprCap = STEPS[step]; stepStop = true; }
+    slow = f < 26 && model && !stepCheck && document.visibilityState === 'visible' ? slow + 1 : 0; if (slow > 3) { slow = 0; stepDown(f); } }
   requestAnimationFrame(frame);
 }
 const toolNames = a => (a || []).map(i => 'T' + i).join(', ');
@@ -1193,7 +1308,7 @@ function ui(s, tcp, carried) {
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
-window.d5x = {lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+window.d5x = {quality: () => ({soft: SOFT, light: lightModel, scale: STEPS[step], triangles: model ? model.triangles : 0}), lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
 setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
