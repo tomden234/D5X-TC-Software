@@ -9933,6 +9933,61 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             is_user_cancel = true;
                             return -1;
                         }, linear, angle, split_compound);
+#ifdef D5X_ENABLE
+                } else if (boost::algorithm::iends_with(path.string(), ".stl")) {
+                    // D5X (Tom 2026-12-20, issue 17): a large STL held the interface still for seconds (1.3 million
+                    // triangles: 4.6 s, of that 3.2 s without any reaction). The profile shows where: the file is
+                    // read and the convex hull of every part is computed in this thread (63 % of the time alone for
+                    // the hull). Reading an STL needs nothing of the interface, so it runs in a thread of its own;
+                    // this thread keeps the progress window alive and passes "Cancel" on. Other formats (STEP, OBJ,
+                    // 3MF) ask questions while they load and stay as they were.
+                    std::atomic<int>   d5x_current{0}, d5x_total{1};
+                    std::atomic<bool>  d5x_cancel{false}, d5x_done{false};
+                    std::string        d5x_id, d5x_code;
+                    std::exception_ptr d5x_error;
+                    std::thread        d5x_reader([&] {
+                        try {
+                            model = Slic3r::Model::read_from_file(
+                                path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version, nullptr,
+                                [&](int current, int total, bool &cancel, std::string &mode_id, std::string &code) {
+                                    d5x_id      = mode_id;
+                                    d5x_code    = code;
+                                    d5x_total   = std::max(total, 1);
+                                    d5x_current = current;
+                                    cancel      = d5x_cancel;
+                                },
+                                nullptr, 0);
+                        } catch (...) {
+                            d5x_error = std::current_exception();
+                        }
+                        d5x_done = true;
+                    });
+                    const wxString d5x_msg = wxString::Format(_L("Loading file: %s"), from_path(real_filename));
+                    int            d5x_last = -1, d5x_same = 0;
+                    while (!d5x_done) {
+                        const int current = d5x_current;
+                        d5x_same          = current == d5x_last ? d5x_same + 1 : 0;
+                        d5x_last          = current;
+                        bool go_on        = true;
+                        if (d5x_same > 10) // the file is read, the hull is being computed: no percentage to show
+                            go_on = dlg.Pulse(d5x_msg);
+                        else {
+                            progress_percent = int(100.0f * (float) i / (float) total_files +
+                                                   INPUT_FILES_RATIO * 100.0f * ((float) current / (float) d5x_total) / (float) total_files);
+                            go_on = dlg.Update(progress_percent, d5x_msg);
+                        }
+                        if (!go_on) {
+                            d5x_cancel     = true;
+                            is_user_cancel = true;
+                        }
+                        wxMilliSleep(15);
+                    }
+                    d5x_reader.join();
+                    designer_model_id     = d5x_id;
+                    designer_country_code = d5x_code;
+                    if (d5x_error)
+                        std::rethrow_exception(d5x_error);
+#endif
                 }else {
                     model = Slic3r::Model:: read_from_file(
                     path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version, nullptr,
