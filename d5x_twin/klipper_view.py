@@ -308,10 +308,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return page
 
     @app.get("/ansicht/modell")
-    def ansicht_modell():
-        if "d" not in model:
-            model["d"] = viewmesh.load(kin)
-        return Response(model["d"], media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+    def ansicht_modell(detail: str = ""):
+        key = "light" if detail == "leicht" else "d"        # leicht: fewer triangles, for pages without a graphics card
+        if key not in model:
+            model[key] = viewmesh.load_light(kin) if key == "light" else viewmesh.load(kin)
+        return Response(model[key], media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
     # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
     # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
