@@ -1,0 +1,318 @@
+{
+ "T0": [
+  {
+   "ort": [
+    "decke",
+    -80,
+    -140,
+    1340
+   ],
+   "luft": 22.9,
+   "wo": "geparkt/arme",
+   "L_dock": 659,
+   "L_max": 1186,
+   "hub": 527
+  },
+  {
+   "ort": [
+    "decke",
+    -40,
+    -140,
+    1340
+   ],
+   "luft": 22.7,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 667,
+   "L_max": 1181,
+   "hub": 514
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -140,
+    1340
+   ],
+   "luft": 20.7,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 677,
+   "L_max": 1179,
+   "hub": 502
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -100,
+    1340
+   ],
+   "luft": 19.8,
+   "wo": "geparkt/arme",
+   "L_dock": 690,
+   "L_max": 1169,
+   "hub": 479
+  },
+  {
+   "ort": [
+    "decke",
+    40,
+    -140,
+    1340
+   ],
+   "luft": 19.2,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 689,
+   "L_max": 1181,
+   "hub": 492
+  },
+  {
+   "ort": [
+    "decke",
+    80,
+    -140,
+    1340
+   ],
+   "luft": 18.3,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 704,
+   "L_max": 1186,
+   "hub": 482
+  },
+  {
+   "ort": [
+    "decke",
+    -80,
+    -180,
+    1340
+   ],
+   "luft": 18.0,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 649,
+   "L_max": 1196,
+   "hub": 547
+  },
+  {
+   "ort": [
+    "decke",
+    40,
+    -100,
+    1340
+   ],
+   "luft": 17.1,
+   "wo": "motoren",
+   "L_dock": 702,
+   "L_max": 1172,
+   "hub": 470
+  },
+  {
+   "ort": [
+    "decke",
+    -40,
+    -180,
+    1340
+   ],
+   "luft": 16.0,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 656,
+   "L_max": 1191,
+   "hub": 535
+  },
+  {
+   "ort": [
+    "decke",
+    40,
+    -180,
+    1340
+   ],
+   "luft": 15.9,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 679,
+   "L_max": 1191,
+   "hub": 512
+  },
+  {
+   "ort": [
+    "decke",
+    -120,
+    -180,
+    1340
+   ],
+   "luft": 15.8,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 643,
+   "L_max": 1203,
+   "hub": 560
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -180,
+    1340
+   ],
+   "luft": 15.8,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 667,
+   "L_max": 1189,
+   "hub": 522
+  }
+ ],
+ "T3": [
+  {
+   "ort": [
+    "decke",
+    0,
+    -20,
+    1340
+   ],
+   "luft": 28.0,
+   "wo": "geparkt/arme",
+   "L_dock": 698,
+   "L_max": 1177,
+   "hub": 479
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -60,
+    1340
+   ],
+   "luft": 27.2,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 681,
+   "L_max": 1171,
+   "hub": 490
+  },
+  {
+   "ort": [
+    "decke",
+    40,
+    20,
+    1340
+   ],
+   "luft": 24.6,
+   "wo": "motoren",
+   "L_dock": 722,
+   "L_max": 1191,
+   "hub": 469
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -100,
+    1340
+   ],
+   "luft": 23.9,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 666,
+   "L_max": 1169,
+   "hub": 503
+  },
+  {
+   "ort": [
+    "decke",
+    -80,
+    -140,
+    1340
+   ],
+   "luft": 23.0,
+   "wo": "arme",
+   "L_dock": 650,
+   "L_max": 1186,
+   "hub": 536
+  },
+  {
+   "ort": [
+    "decke",
+    -40,
+    -140,
+    1340
+   ],
+   "luft": 22.7,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 651,
+   "L_max": 1181,
+   "hub": 530
+  },
+  {
+   "ort": [
+    "decke",
+    120,
+    60,
+    1340
+   ],
+   "luft": 20.9,
+   "wo": "arme",
+   "L_dock": 757,
+   "L_max": 1217,
+   "hub": 460
+  },
+  {
+   "ort": [
+    "decke",
+    80,
+    60,
+    1340
+   ],
+   "luft": 20.8,
+   "wo": "geparkt/arme",
+   "L_dock": 749,
+   "L_max": 1208,
+   "hub": 459
+  },
+  {
+   "ort": [
+    "decke",
+    0,
+    -140,
+    1340
+   ],
+   "luft": 20.7,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 653,
+   "L_max": 1179,
+   "hub": 526
+  },
+  {
+   "ort": [
+    "decke",
+    120,
+    100,
+    1340
+   ],
+   "luft": 20.3,
+   "wo": "geparkt/arme",
+   "L_dock": 779,
+   "L_max": 1227,
+   "hub": 448
+  },
+  {
+   "ort": [
+    "decke",
+    -40,
+    -180,
+    1340
+   ],
+   "luft": 19.9,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 640,
+   "L_max": 1191,
+   "hub": 551
+  },
+  {
+   "ort": [
+    "decke",
+    40,
+    -140,
+    1340
+   ],
+   "luft": 19.2,
+   "wo": "geparkte Werkzeuge",
+   "L_dock": 658,
+   "L_max": 1181,
+   "hub": 523
+  }
+ ]
+}
