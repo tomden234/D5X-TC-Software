@@ -5,6 +5,7 @@
 #include "d5x/cmyk/DisplayColor.hpp"
 #include "d5x/color/ColorReduction.hpp"
 
+#include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -45,9 +46,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
 
 namespace Slic3r { namespace D5X { namespace Color {
 
@@ -148,6 +151,15 @@ ColorToolsDialog::ColorToolsDialog(wxWindow *parent)
 
 ColorToolsDialog::~ColorToolsDialog()
 {
+    // The choices of this dialog survive a restart (Tom 2026-12-20: settings have to stay).
+    if (AppConfig *cfg = GUI::wxGetApp().app_config; cfg != nullptr && m_use_mixes != nullptr && m_max_tools != nullptr &&
+                                                     m_slider != nullptr && m_change_time != nullptr && m_prime_mg != nullptr) {
+        cfg->set("d5x_colour_use_mixes", m_use_mixes->GetValue() ? "1" : "0");
+        cfg->set("d5x_colour_max_tools", std::to_string(m_max_tools->GetValue()));
+        cfg->set("d5x_colour_fidelity", std::to_string(m_slider->GetValue()));
+        cfg->set("d5x_colour_change_time_ds", std::to_string(std::lround(m_change_time->GetValue() * 10.))); // tenths of a second
+        cfg->set("d5x_colour_prime_mg", std::to_string(m_prime_mg->GetValue()));
+    }
     delete m_tool_images;
     delete m_src_images;
 }
@@ -442,6 +454,28 @@ void ColorToolsDialog::build_ui()
     m_prime_mg = new wxSpinCtrl(sl_box->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0, 2000, 13);
     par->Add(m_prime_mg);
     sl_box->Add(par, 0, wxALL, 4);
+    if (const AppConfig *cfg = GUI::wxGetApp().app_config) { // what the user set the last time, see the destructor
+        auto stored = [cfg](const char *key, long low, long high, long &value) {
+            const std::string text = cfg->get(key);
+            if (text.empty())
+                return false;
+            value = std::clamp(std::atol(text.c_str()), low, high);
+            return true;
+        };
+        long v = 0;
+        if (stored("d5x_colour_use_mixes", 0, 1, v))
+            m_use_mixes->SetValue(v != 0);
+        if (stored("d5x_colour_max_tools", 1, kMaxTools, v))
+            m_max_tools->SetValue(int(v));
+        if (stored("d5x_colour_fidelity", 0, 100, v)) {
+            m_slider->SetValue(int(v));
+            m_slider_value->SetLabel(wxString::Format("%d %%", m_slider->GetValue()));
+        }
+        if (stored("d5x_colour_change_time_ds", 10, 1200, v))
+            m_change_time->SetValue(v / 10.);
+        if (stored("d5x_colour_prime_mg", 0, 2000, v))
+            m_prime_mg->SetValue(int(v));
+    }
     m_change_time->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent &) { recompute(); });
     m_prime_mg->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent &) { recompute(); });
     auto *hint = new wxStaticText(sl_box->GetStaticBox(), wxID_ANY,

@@ -7,6 +7,7 @@
 #include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/Segmentation.hpp"
 
+#include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/3DScene.hpp"
@@ -151,6 +152,25 @@ int                     g_rev = 0;
 // ---- purposes (Segmentation.hpp): one tool per purpose, applied as colour painting
 // every triangle in the colour of its purpose (as in the test bench)
 bool g_show_purposes = true;
+
+// "farbig anzeigen" survives a restart (Tom 2026-12-20): "d5x_show_purposes" in the application settings.
+bool g_show_purposes_read = false;
+
+void read_show_purposes()
+{
+    if (g_show_purposes_read || GUI::wxGetApp().app_config == nullptr)
+        return;
+    g_show_purposes_read     = true;
+    const std::string stored = GUI::wxGetApp().app_config->get("d5x_show_purposes");
+    if (!stored.empty())
+        g_show_purposes = stored != "0";
+}
+
+void store_show_purposes()
+{
+    if (GUI::wxGetApp().app_config != nullptr)
+        GUI::wxGetApp().app_config->set("d5x_show_purposes", g_show_purposes ? "1" : "0");
+}
 
 // tool per purpose: -2 = the suggestion, -1 = no own tool (the part's filament), 0.. = T1..
 int g_purpose_tool[PURPOSE_COUNT] = {-2, -2, -2, -2, -2, -2, -2};
@@ -381,6 +401,7 @@ void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector
 void render_purpose_colours(const GUI::GLCanvas3D &canvas)
 {
     using namespace GUI;
+    read_show_purposes();
     if (!g_show_purposes)
         return;
     const Model *model  = canvas.get_model();
@@ -453,6 +474,7 @@ void                           detail_set_choice(int row, int tool)
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
     using namespace GUI;
+    read_show_purposes();
     const Model *model = canvas.get_model();
     auto *       bundle = wxGetApp().preset_bundle;
     if (!model || !bundle || model->objects.empty())
@@ -761,8 +783,10 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         // one row per purpose: its colour, what was found, and the tool (nozzle) it is printed with
         ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Zwecke");
         ImGui::SameLine(width * 0.47f);
-        if (ImGui::Checkbox("farbig anzeigen##zweckfarben", &g_show_purposes))
+        if (ImGui::Checkbox("farbig anzeigen##zweckfarben", &g_show_purposes)) {
+            store_show_purposes();
             canvas.set_as_dirty();
+        }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Jedes Dreieck in der Farbe seines Zwecks, wie im Prüfstand.");
         ImGui::Separator();
