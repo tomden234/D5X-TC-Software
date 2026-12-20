@@ -184,5 +184,7 @@
   "High Temp Plate": "Hochtemperaturplatte",
   "Remove plate": "Platte entfernen",
   "Parameters": "Parameter",
-  "Drag a colour onto an object": "Farbe auf ein Objekt ziehen"
+  "Drag a colour onto an object": "Farbe auf ein Objekt ziehen",
+  "The %1% colours of the model were put on the heads with the %2% mm nozzle.": "Die %1% Farben des Modells liegen jetzt auf den Köpfen mit der %2%-mm-Düse.",
+  "The %1% mm nozzle prints with %2% mm layers of the process \"%3%\". For this nozzle \"%4%\" is stored.": "Die %1%-mm-Düse druckt mit %2% mm Schicht aus dem Prozess „%3%“. Für diese Düse ist „%4%“ hinterlegt."
 }

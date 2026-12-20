@@ -20,7 +20,8 @@ namespace D5X { namespace Color {
 // then moves the colours to the heads (filament of objects and parts, colour painting; colours without a head of
 // their own go to the most similar colour) and, if chosen, sets the colours of the heads. The two answers are
 // remembered ("d5x_import_heads", "d5x_import_colours"). Returns true when the model was changed.
-// Six colours or fewer, or another printer: nothing is asked and nothing is changed.
+// Six colours or fewer: nothing is asked, the colours go to the six 0.5 mm heads in the order of the file (a
+// notification says so). Another printer: nothing is changed.
 bool import_model_colours(wxWindow *parent, Model &model, const std::vector<std::string> &file_colours);
 
 }}} // namespace Slic3r::D5X::Color

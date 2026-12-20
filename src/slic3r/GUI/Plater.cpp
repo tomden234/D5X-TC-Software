@@ -7257,6 +7257,8 @@ enum ExportingStatus{
 // Plater / private
 struct Plater::priv
 {
+    bool d5x_foreign_loaded{false}; // D5X: the last project file was made for another printer (see load_files)
+
     // PIMPL back pointer ("Q-Pointer")
     Plater *q;
     Sidebar *  sidebar;
@@ -9386,6 +9388,11 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         const auto               *d5x_model = config_loaded.option<ConfigOptionString>("printer_model");
                         if (D5X::is_printer_model(d5x_ours.opt_string("printer_model")) && (d5x_model == nullptr || !D5X::is_printer_model(d5x_model->value))) {
                             d5x_foreign_project = true;
+                            // Tom 2026-12-20: never save over a file made for another printer. Treated like a published
+                            // file below: the project gets no path, so "Save" asks where to save.
+                            d5x_foreign_loaded = true;
+                            if (published_out != nullptr)
+                                *published_out = true;
                             skip_project_config(_L("The 3MF file was made for another printer. Only the objects are loaded, printer and process stay as they are."));
                         }
                     }
@@ -9460,7 +9467,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     // D5X (Tom 2026-12-20, issue 11): a model with more colours than the DTC (5X) has 0.5 mm heads.
                     // Asks which heads and which colours, then puts the colours of the model on the heads, so
                     // the list of filaments below does not grow beyond the heads of the printer.
-                    if (load_model && !load_config) {
+                    // Only for files of other printers (or without settings): a DTC (5X) project loaded as geometry
+                    // keeps the heads its author chose.
+                    if (load_model && !load_config && (d5x_foreign_project || config_loaded.empty())) {
                         std::vector<std::string> d5x_file_colours;
                         if (const auto *d5x_colours = config_loaded.option<ConfigOptionStrings>("filament_colour"))
                             d5x_file_colours = d5x_colours->values;
@@ -10116,6 +10125,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
                     model.convert_multipart_object(filaments_cnt);
+#ifdef D5X_ENABLE
+                    D5X::Color::import_model_colours(q, model, {}); // D5X: the parts start on the 0.5 mm heads, not on T0 (0.25 mm)
+#endif
                 }
             }
         }
@@ -10280,6 +10292,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             // to keep relative positioning if auto_drop == false
             if (single_object_answer == wxID_YES || new_model_auto_drop == false)
                 new_model->convert_multipart_object(filaments_cnt);
+#ifdef D5X_ENABLE
+                D5X::Color::import_model_colours(q, *new_model, {}); // D5X: the parts start on the 0.5 mm heads, not on T0 (0.25 mm)
+#endif
         }
 
         // TODO
@@ -10481,6 +10496,14 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
     }
     if (d5x_plain_geometry) // D5X: the process follows the nozzle of the head the new objects were put on
         D5X::Toolheads::follow_nozzle(q);
+    // D5X (Tom 2026-12-20: arrange several imported files automatically). Orca puts each new object on the next free
+    // cell of a 10 mm grid, where large parts overlap. After an import of more than one object the plate is arranged
+    // as with the "Arrange" button (one undo step), once the import has finished.
+    if (d5x_plain_geometry && obj_idxs.size() > 1)
+        wxGetApp().CallAfter([] {
+            if (Plater *plater = wxGetApp().plater())
+                plater->arrange();
+        });
     q->schedule_background_process(true);
     q->mark_plate_toolbar_image_dirty();
     return obj_idxs;
@@ -16432,6 +16455,7 @@ void Plater::load_project(wxString const& filename2,
         input_paths.push_back(into_u8(originfile));
 
     bool loaded_published   = false;
+    p->d5x_foreign_loaded   = false;
     std::vector<size_t> res = load_files(input_paths, strategy, false, &loaded_published);
 
     reset_project_dirty_initial_presets();
@@ -16464,6 +16488,10 @@ void Plater::load_project(wxString const& filename2,
             // the file in recents. Only on a successful load (res not empty): a failed or
             // cancelled load must not pollute "Recently opened".
             p->set_project_name(_L("Untitled"));
+#ifdef D5X_ENABLE
+            if (p->d5x_foreign_loaded && !filename.IsEmpty()) // the name of the foreign file as a suggestion, without its folder
+                p->set_project_name(from_u8(into_path(filename).stem().string()));
+#endif
             if (!filename.IsEmpty())
                 wxGetApp().mainframe->add_to_recent_projects(filename);
         }

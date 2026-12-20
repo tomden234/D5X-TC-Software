@@ -12,6 +12,7 @@
 #include "libslic3r/TriangleSelector.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -156,8 +157,27 @@ bool import_model_colours(wxWindow *parent, Model &model, const std::vector<std:
     const std::vector<double> &nozzles  = diameters->values;
     const std::vector<int>     standard = standard_slots(nozzles);
     const std::vector<int>     used     = used_filaments(model);
-    if (standard.empty() || used.size() <= standard.size())
+    if (standard.empty() || used.empty())
         return false;
+    if (used.size() <= standard.size()) {
+        // Tom 2026-12-20: new content goes to the 0.5 mm heads, the 0.25 mm and the 1.0 mm head only when chosen. Up to
+        // six colours all fit there, so nothing is asked: the colours go to the 0.5 mm heads in the order of the file,
+        // the heads keep their colours, and a notification says so.
+        const ImportPlan plan = plan_import(used, {}, standard, {}, true);
+        bool             moves = false;
+        for (const auto &[from, to] : plan.slot_of)
+            moves = moves || from != to;
+        if (!moves)
+            return false;
+        remap_model_filament_slots(model, plan.slot_of);
+        const wxString text = GUI::format_wxstr(_L("The %1% colours of the model were put on the heads with the %2% mm nozzle."), used.size(),
+                                                mm(nozzles[std::size_t(standard.front())]));
+        GUI::wxGetApp().CallAfter([text] {
+            if (GUI::Plater *plater = GUI::wxGetApp().plater())
+                plater->get_notification_manager()->push_notification(std::string(text.utf8_str()));
+        });
+        return true;
+    }
 
     std::vector<Rgb8> theirs; // colours of the file, as far as they can be read
     for (const std::string &text : file_colours) {

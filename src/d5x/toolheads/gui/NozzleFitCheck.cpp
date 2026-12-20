@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
@@ -135,6 +136,54 @@ std::vector<Misfit> misfits_on(GUI::Plater &plater, int plate_idx, const std::ve
         }
     }
     return misfits;
+}
+
+} // namespace
+
+namespace {
+
+// The layer height fits, but it is that of another nozzle size: a 1.0 mm nozzle may print 0.25 mm layers (its lowest
+// is 0.2 mm), so no question came and the part was printed with the process of the 0.5 mm heads (Tom 2026-12-20:
+// close this gap at least with a warning). Warns once per slice, changes nothing.
+void warn_other_process(GUI::Plater &plater, int plate_idx, const std::vector<NozzleLimits> &slots)
+{
+    PresetBundle *bundle = GUI::wxGetApp().preset_bundle;
+    if (bundle == nullptr)
+        return;
+    const std::string current = bundle->prints.get_edited_preset().name;
+    const double      height  = bundle->prints.get_edited_preset().config.opt_float("layer_height");
+    std::set<long>    current_for; // nozzle sizes the selected process is stored for
+    for (const NozzleLimits &n : slots)
+        if (process_for_nozzle(*GUI::wxGetApp().app_config, n.diameter) == current)
+            current_for.insert(hundredths(n.diameter));
+    if (current_for.empty())
+        return; // a process of the user's own choice: nothing to compare with
+
+    GUI::PartPlateList &plates = plater.get_partplate_list();
+    std::map<long, std::string> other; // nozzle size -> the process stored for it
+    for (int i = 0; i < plates.get_plate_count(); ++i) {
+        if (plate_idx >= 0 && i != plate_idx)
+            continue;
+        if (GUI::PartPlate *plate = plates.get_plate(i))
+            for (ModelObject *object : plate->get_objects_on_this_plate())
+                if (object != nullptr && !object->config.has("layer_height"))
+                    for (int filament : filaments_of(*object))
+                        if (std::size_t(filament) <= slots.size()) {
+                            const double d = slots[std::size_t(filament - 1)].diameter;
+                            if (current_for.count(hundredths(d)) != 0)
+                                continue;
+                            const std::string stored = process_for_nozzle(*GUI::wxGetApp().app_config, d);
+                            const Preset     *preset = bundle->prints.find_preset(stored, false);
+                            if (preset != nullptr && std::abs(preset->config.opt_float("layer_height") - height) > 1e-6)
+                                other[hundredths(d)] = stored;
+                        }
+    }
+    for (const auto &[size, stored] : other)
+        // TRN %1% nozzle diameter in mm, %2% layer height in mm, %3% and %4% names of process profiles
+        plater.get_notification_manager()->push_notification(
+            GUI::NotificationType::CustomNotification, GUI::NotificationManager::NotificationLevel::WarningNotificationLevel,
+            std::string(GUI::format_wxstr(_L("The %1% mm nozzle prints with %2% mm layers of the process \"%3%\". For this nozzle \"%4%\" is stored."),
+                                          mm(size / 100.), mm(height), wxString::FromUTF8(current), wxString::FromUTF8(stored)).utf8_str()));
 }
 
 } // namespace
@@ -289,8 +338,10 @@ bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx)
     const double process_height = bundle->prints.get_edited_preset().config.opt_float("layer_height");
 
     const std::vector<Misfit> misfits = misfits_on(*plater, plate_idx, slots, process_height);
-    if (misfits.empty())
+    if (misfits.empty()) {
+        warn_other_process(*plater, plate_idx, slots);
         return true;
+    }
 
     const Misfit      &first    = misfits.front();
     const double       nozzle   = slots[std::size_t(first.filament - 1)].diameter;
