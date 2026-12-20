@@ -330,10 +330,13 @@ def instant_server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.path.startswith("/abort"):
+            if self.path.startswith(("/abort", "/stop")):
+                # /stop ends a running macro and cancels the job (no restart); /abort restarts the host (last resort).
                 try:
-                    out = klippy_call("d5x/abort", {}, timeout=3)
-                    code, body = 200, json.dumps(out.get("result", out))
+                    out = klippy_call("d5x/stop" if self.path.startswith("/stop") else "d5x/abort", {}, timeout=3)
+                    if "error" in out:
+                        raise RuntimeError(str(out["error"].get("message", out["error"])))
+                    code, body = 200, json.dumps(dict(out.get("result", out), ok=True))
                 except Exception as e:
                     code, body = 500, json.dumps({"error": str(e)})
                 self.send_response(code)

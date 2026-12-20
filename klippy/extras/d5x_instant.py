@@ -14,11 +14,24 @@ import struct
 
 import chelper
 from klippy import mathutil
+from klippy.gcode import WaitInterruption
 
 SIM_PATH = os.path.expanduser("~/.dtc-sim")
 PROBE_FILE = os.path.join(SIM_PATH, "bed_probe")
 XY_PROBE_FILE = os.path.join(SIM_PATH, "xy_probe")
 SIM_TOWERS = os.path.join(SIM_PATH, "tower_steps")
+
+
+class _StopHandlers(dict):
+    """The table of G-code commands. While a stop is asked for, every command of the running macro raises an error
+    instead of running, so the macro ends at its next line whatever that line is (move, FORCE_MOVE, probe, dwell)."""
+    owner = None
+
+    def get(self, key, default=None):
+        owner = self.owner
+        if owner is not None and owner._stop and key not in ("M112", "HEATER_INTERRUPT"):
+            return owner._refuse
+        return dict.get(self, key, default)
 
 
 class D5XInstant:
@@ -63,6 +76,22 @@ class D5XInstant:
         self._speed_x = 1.0
         self._speed_base = None
         webhooks.register_endpoint("d5x/hold", self._handle_hold)
+        # Stop that does not wait in the G-code queue and does not restart the host
+        self._stop = False
+        webhooks.register_endpoint("d5x/stop", self._handle_stop)
+        gcode = self.printer.lookup_object("gcode")
+        for attr in ("ready_gcode_handlers", "base_gcode_handlers"):
+            table = _StopHandlers(getattr(gcode, attr))
+            table.owner = self
+            if gcode.gcode_handlers is getattr(gcode, attr):
+                gcode.gcode_handlers = table
+            setattr(gcode, attr, table)
+        # Nozzle while held (Tom 2026-12-20): down to standby at once, off after 10 minutes
+        self.hold_standby_c = config.getfloat("hold_standby_c", 150.0, minval=0.0)
+        self.hold_off_s = config.getfloat("hold_off_s", 600.0, minval=1.0)
+        self._hold_hot = {}            # heater name -> target before the hold
+        self._reheat = {}              # targets given back; the next move waits for them
+        self._hold_timer = None
         webhooks.register_endpoint("d5x/speed", self._handle_speed)
         self.printer.register_event_handler("klippy:connect", self._wrap_moves)
         self.printer.register_event_handler("gcode:command_error", self._hold_end)
@@ -88,7 +117,13 @@ class D5XInstant:
         plain_move = toolhead.move
 
         def move(newpos, speed):
+            if self._stop:
+                raise self.printer.command_error("Stopp: Ablauf abgebrochen")
             self._hold_wait()
+            if self._reheat:
+                self._reheat_wait()
+            if self._stop:
+                raise self.printer.command_error("Stopp: Ablauf abgebrochen")
             if self._speed_base is not None:
                 speed = self._speed_keep(speed)
             return plain_move(newpos, speed)
@@ -101,11 +136,58 @@ class D5XInstant:
             # The long command ended before the head was held and the job is back at plain moves: the normal
             # pause (lift, park, nozzle to standby) is right here; it runs after the line that is under way.
             self.hold = False
+            self._nozzle_back(wait=False)
             gcode = self.printer.lookup_object("gcode")
             self.reactor.register_callback(lambda e: gcode.run_script("PAUSE"))
             return
-        while self.hold and not self._stopped:
+        while self.hold and not self._stopped and not self._stop:
             self.reactor.pause(self.reactor.monotonic() + 0.1)
+
+    # ------------------------------------------------------------------ nozzle temperature while held
+    def _nozzles(self):
+        heaters = self.printer.lookup_object("heaters")
+        return {name: h for name, h in heaters.heaters.items() if name.startswith("extruder")}
+
+    def _nozzle_standby(self):
+        """Held: every hot nozzle goes down to standby at once so nothing oozes; after hold_off_s it is switched off."""
+        for name, heater in self._nozzles().items():
+            target = heater.target_temp
+            if target > self.hold_standby_c and name not in self._hold_hot:
+                self._hold_hot[name] = target
+                heater.set_temp(self.hold_standby_c)
+        if self._hold_timer is None:
+            self._hold_timer = self.reactor.register_timer(self._nozzle_off, self.reactor.monotonic() + self.hold_off_s)
+
+    def _nozzle_off(self, eventtime):
+        if self.hold:
+            for name, heater in self._nozzles().items():
+                if name in self._hold_hot:
+                    heater.set_temp(0.)
+        self._hold_timer = None
+        return self.reactor.NEVER
+
+    def _nozzle_back(self, wait):
+        """Going on: the nozzles get their targets back at once; the next move waits until they are hot again."""
+        if self._hold_timer is not None:
+            self.reactor.unregister_timer(self._hold_timer)
+            self._hold_timer = None
+        hot, self._hold_hot = self._hold_hot, {}
+        nozzles = self._nozzles()
+        for name, target in hot.items():
+            if name in nozzles:
+                nozzles[name].set_temp(target)
+        self._reheat.update(hot)
+        if wait:
+            self._reheat_wait()
+
+    def _reheat_wait(self):
+        hot, self._reheat = self._reheat, {}
+        nozzles = self._nozzles()
+        for name, target in hot.items():
+            heater = nozzles.get(name)
+            while (heater is not None and not self._stop and not self._stopped and heater.target_temp >= target - 0.5
+                   and heater.smoothed_temp < target - 3.0):
+                self.reactor.pause(self.reactor.monotonic() + 0.25)
 
     def _long_command(self):
         """True while the job runs a line that is not a plain move: the start macro, a tool change, priming and wiping,
@@ -126,15 +208,65 @@ class D5XInstant:
 
     def _hold_end(self, *args):
         self.hold = False
+        if self._hold_timer is not None:
+            self.reactor.unregister_timer(self._hold_timer)
+            self._hold_timer = None
+        self._hold_hot = {}
+        self._reheat = {}
+
+    def _refuse(self, gcmd):
+        raise gcmd.error("Stopp: Ablauf abgebrochen")
+
+    def _handle_stop(self, web_request):
+        """Stop in any phase, without a host restart. A running macro (start macro, tool change, heating, wiping) holds
+        the G-code lock and CANCEL_PRINT waits behind it. This ends that macro: heaters off at once, a wait for a
+        temperature is interrupted, and the next line of the macro raises an error (the command that is under way,
+        for example one homing or probing move, finishes first). Then CANCEL_PRINT runs as usual (lift, park at the back, end the job)."""
+        gcode = self.printer.lookup_object("gcode")
+        off = []
+        for name, heater in self.printer.lookup_object("heaters").heaters.items():
+            heater.set_temp(0.)
+            off.append(name)
+        busy = gcode.get_mutex().test()
+        self.hold = False
+        self._hold_end()
+        if busy:
+            self._stop = True
+            try:
+                gcode.interrupt(WaitInterruption("Stopp"))
+            except Exception:
+                logging.exception("d5x stop: interrupt")
+
+        def finish(eventtime):
+            try:
+                with gcode.get_mutex():        # free once the running macro has ended with its error
+                    self._stop = False
+                # the SD print notes that error right after; cancel afterwards so the job ends as "cancelled"
+                self.reactor.pause(self.reactor.monotonic() + 0.3)
+                gcode.run_script("CANCEL_PRINT")
+                stats = self.printer.lookup_object("print_stats", None)
+                if stats is not None and stats.state == "error":
+                    # the macro ended with the error this stop raised: for the person the job was stopped, not broken
+                    stats.state, stats.error_message = "cancelled", ""
+            except Exception:
+                logging.exception("d5x stop: CANCEL_PRINT")
+            finally:
+                self._stop = False
+        self.reactor.register_callback(finish)
+        web_request.send({"stop": True, "busy": bool(busy), "heaters_off": off})
 
     def _handle_hold(self, web_request):
         """Pause that does not wait in the G-code queue. While the job runs a long command (start macro: homing, heating,
         tool pick-up, wiping, mesh; a tool change; priming) the normal PAUSE waits until that command is through. This
         holds the head at the next move instead (a homing or probing move that is under way is finished first); the
-        heaters keep their targets. on=0 lets it go on. While plain moves are printed nothing is held ("hold": false)
+        nozzle goes to standby (150 degrees) at once and off after 10 minutes, the bed keeps its target. on=0 lets it go on. While plain moves are printed nothing is held ("hold": false)
         and the caller uses the normal PAUSE, which is quick there."""
         on = bool(web_request.get_int("on", 1))
         self.hold = on and self._long_command()
+        if self.hold:
+            self._nozzle_standby()
+        elif self._hold_hot:
+            self._nozzle_back(wait=False)
         web_request.send({"hold": self.hold})
 
     def _handle_speed(self, web_request):
