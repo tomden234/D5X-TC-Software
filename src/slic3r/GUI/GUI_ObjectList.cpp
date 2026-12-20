@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "d5x/ToolDockIds.hpp"
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: the process follows the nozzle
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/LifecycleEvents.hpp"
@@ -1198,6 +1199,7 @@ void ObjectList::update_filament_in_config(const wxDataViewItem& item)
 
     // update scene
     wxGetApp().plater()->update();
+    D5X::Toolheads::follow_nozzle(wxGetApp().plater()); // D5X: the process follows the nozzle
 }
 
 void ObjectList::update_name_in_model(const wxDataViewItem& item) const
@@ -6991,6 +6993,7 @@ void ObjectList::set_extruder_for_selected_items(const int extruder)
 
     // BBS: update extruder/filament column
     Refresh();
+    D5X::Toolheads::follow_nozzle(wxGetApp().plater()); // D5X: the process follows the nozzle
 }
 
 void ObjectList::on_plate_added(PartPlate* part_plate)

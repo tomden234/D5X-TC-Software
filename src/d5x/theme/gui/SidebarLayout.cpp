@@ -22,9 +22,11 @@
 #include "slic3r/GUI/wxExtensions.hpp"
 
 #include "d5x/MachineFeatures.hpp"
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/theme/UiScale.hpp"
 #include "d5x/theme/gui/ColorMode.hpp"
 #include "d5x/theme/gui/SegmentedControl.hpp"
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp"
 
 #include <wx/dcclient.h>
 #include <wx/button.h>
@@ -213,6 +215,7 @@ public:
             } else {
                 m_sel = idx;
                 Refresh(false);
+                Toolheads::follow_nozzle(GUI::wxGetApp().plater(), idx); // the process shown below belongs to the clicked nozzle
             }
         });
         m_timer.Start(1000);
@@ -391,6 +394,7 @@ private:
                             if (gv && gv->object_idx() == oi)
                                 BOOST_LOG_TRIVIAL(info) << "D5X drop: volume extruder_id " << gv->extruder_id << " color " << gv->color.r() << "," << gv->color.g() << "," << gv->color.b() << " printable " << gv->printable << " disabled " << gv->disabled << " outside " << gv->is_outside << " neutral " << gv->force_neutral_color << " native " << gv->force_native_color;
                         BOOST_LOG_TRIVIAL(info) << "D5X drop: object " << oi << " now uses filament " << (tool + 1);
+                        Toolheads::follow_nozzle(GUI::wxGetApp().plater());
                     }
                     delete t2;
                 });

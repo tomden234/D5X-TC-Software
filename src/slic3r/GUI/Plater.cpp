@@ -9046,6 +9046,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
     bool dlg_cont = true;
     bool is_user_cancel = false;
     bool translate_old = false;
+    bool d5x_plain_geometry = false; // D5X: a file without a filament of its own was put on the default head
     int current_width = 0, current_depth = 0;
     double current_height = 0;
 
@@ -10083,8 +10084,10 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     bool own_choice = false;
                     for (const ModelVolume *v : model_object->volumes)
                         own_choice = own_choice || (v->config.has("extruder") && v->config.extruder() > 1) || !v->mmu_segmentation_facets.empty();
-                    if (!own_choice)
+                    if (!own_choice) {
                         model_object->config.set_key_value("extruder", new ConfigOptionInt(d5x_filament));
+                        d5x_plain_geometry = true;
+                    }
                 }
             }
 
@@ -10409,6 +10412,8 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             msg.ShowModal();
         }
     }
+    if (d5x_plain_geometry) // D5X: the process follows the nozzle of the head the new objects were put on
+        D5X::Toolheads::follow_nozzle(q);
     q->schedule_background_process(true);
     q->mark_plate_toolbar_image_dirty();
     return obj_idxs;

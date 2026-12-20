@@ -14,6 +14,7 @@
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/NotificationManager.hpp"
 #include "slic3r/GUI/ObjectDataViewModel.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -79,6 +80,18 @@ struct Misfit
 };
 
 wxString mm(double v) { return wxString::FromDouble(v, 2); }
+
+// follow_nozzle(): nozzle size (1/100 mm) the process was last matched to; -1 after mixed sizes were announced.
+long g_followed = 0;
+// confirm_nozzle_fit() is moving objects to another head itself: the process the user is about to slice with stays.
+bool g_asking = false;
+
+long hundredths(double diameter) { return std::lround(diameter * 100.); }
+
+void notify(GUI::Plater &plater, const wxString &text)
+{
+    plater.get_notification_manager()->push_notification(std::string(text.utf8_str()));
+}
 
 // The question. MessageDialog puts its text into a scrolled window that is as wide as the longest line; with
 // this text a scroll bar came up and cut every long line off on the right (German and English, 2026-12-20).
@@ -157,6 +170,86 @@ bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx)
     return !slots.empty() && !misfits_on(*plater, plate_idx, slots, bundle->prints.get_edited_preset().config.opt_float("layer_height")).empty();
 }
 
+void follow_nozzle(GUI::Plater *plater, int chosen_slot)
+{
+    const DynamicPrintConfig *printer = dtc_printer_config();
+    PresetBundle             *bundle  = GUI::wxGetApp().preset_bundle;
+    if (g_asking || plater == nullptr || printer == nullptr || bundle == nullptr)
+        return;
+    const std::vector<NozzleLimits> slots = slots_of(*printer);
+    if (slots.empty())
+        return;
+
+    std::set<long> sizes; // nozzle sizes the objects of the current plate print with
+    if (GUI::PartPlate *plate = plater->get_partplate_list().get_curr_plate())
+        for (ModelObject *object : plate->get_objects_on_this_plate())
+            if (object != nullptr)
+                for (int filament : filaments_of(*object))
+                    if (std::size_t(filament) <= slots.size())
+                        sizes.insert(hundredths(slots[std::size_t(filament - 1)].diameter));
+    const long chosen = chosen_slot >= 0 && std::size_t(chosen_slot) < slots.size() ? hundredths(slots[std::size_t(chosen_slot)].diameter) : 0;
+    const std::string current    = bundle->prints.get_edited_preset().name;
+    const wxString    current_ui = wxString::FromUTF8(current);
+
+    if (sizes.size() > 1) {
+        if (g_followed != -1 || chosen > 0) {
+            wxString list;
+            for (long s : sizes)
+                list += (list.empty() ? wxString() : wxString(" / ")) + mm(s / 100.);
+            // TRN %1% nozzle diameters in mm ("0.50 / 1.00"), %2% name of a process profile
+            notify(*plater, GUI::format_wxstr(_L("Nozzles of %1% mm print on this plate. The process \"%2%\" stays and applies to all objects. "
+                                                 "If its layer height does not fit a nozzle, the slicer asks before slicing."),
+                                              list, current_ui));
+        }
+        g_followed = -1;
+        return;
+    }
+    const long size = sizes.empty() ? chosen : *sizes.begin();
+    if (size <= 0)
+        return; // empty plate and no head clicked
+    if (chosen > 0 && chosen != size) {
+        // TRN %1% and %2% nozzle diameters in mm
+        notify(*plater, GUI::format_wxstr(_L("The process follows the objects of the plate (%1% mm nozzle). "
+                                             "The %2% mm head prints once an object is given to it: drag its card onto the object."),
+                                          mm(size / 100.), mm(chosen / 100.)));
+        return;
+    }
+    if (size == g_followed)
+        return; // matched before: a process the user picked since then stays
+    const std::string wanted    = process_for_nozzle(*GUI::wxGetApp().app_config, size / 100.);
+    const wxString    wanted_ui = wxString::FromUTF8(wanted);
+    if (wanted == current) {
+        g_followed = size;
+        return;
+    }
+    const Preset *preset = bundle->prints.find_preset(wanted, false);
+    if (preset == nullptr || !preset->is_compatible) {
+        g_followed = size;
+        // TRN %1% name of a process profile, %2% nozzle diameter in mm, %3% name of a process profile
+        notify(*plater, GUI::format_wxstr(_L("The process \"%1%\" stored for the %2% mm nozzle is not available. The process stays \"%3%\"."),
+                                          wanted_ui, mm(size / 100.), current_ui));
+        return;
+    }
+    if (bundle->prints.current_is_dirty()) {
+        // TRN %1% name of a process profile, %2% name of a process profile, %3% nozzle diameter in mm
+        notify(*plater, GUI::format_wxstr(_L("The process stays \"%1%\" because it has unsaved changes. \"%2%\" is stored for the %3% mm nozzle."),
+                                          current_ui, wanted_ui, mm(size / 100.)));
+        return;
+    }
+    g_followed = size;
+    // not from inside the handler that changed the filament: the selection rebuilds the settings pages
+    GUI::wxGetApp().CallAfter([wanted, wanted_ui, current_ui, size] {
+        GUI::Tab    *tab    = GUI::wxGetApp().get_tab(Preset::TYPE_PRINT);
+        GUI::Plater *plater = GUI::wxGetApp().plater();
+        if (tab == nullptr || plater == nullptr || !tab->select_preset(wanted))
+            return;
+        // TRN %1% and %2% names of process profiles, %3% nozzle diameter in mm
+        notify(*plater, GUI::format_wxstr(_L("Process changed from \"%1%\" to \"%2%\": the %3% mm nozzle prints. "
+                                             "The process per nozzle size is set in the preferences."),
+                                          current_ui, wanted_ui, mm(size / 100.)));
+    });
+}
+
 std::string process_for_nozzle(const AppConfig &config, double diameter)
 {
     const std::string stored = config.get(nozzle_key(diameter));
@@ -233,6 +326,7 @@ bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx)
     const int answer = dialog.ShowModal();
 
     if (answer == ID_MOVE && can_move) {
+        struct Asking { Asking() { g_asking = true; } ~Asking() { g_asking = false; } } asking; // follow_nozzle() stays out
         GUI::ObjectList *list  = GUI::wxGetApp().obj_list();
         Model           &model = plater->model();
         for (const Misfit &m : misfits) {

@@ -28,6 +28,17 @@ std::vector<std::string> processes_for_nozzle_size(double diameter);
 // the process; nothing is changed without that answer. Printers other than the DTC (5X): always true.
 bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx);
 
+// The process follows the nozzle (Tom 2026-12-20: a click on the 1.0 mm head left the 0.5 mm process, and the
+// 1.0 mm nozzle printed 0.25 mm layers). Called after a head card was clicked (chosen_slot: its filament
+// slot, 0-based) or after objects got another filament (chosen_slot < 0).
+//  - Every object of the current plate prints with one nozzle size, or the plate is empty and a head was
+//    clicked: the process stored for that size is selected, once per change of the size, so a process the
+//    user picks afterwards stays.
+//  - Objects with different nozzle sizes on the plate, unsaved changes in the process, or a click on a head
+//    no object prints with: nothing is changed.
+// Each of these cases shows a notification that says what was done or why nothing was done.
+void follow_nozzle(GUI::Plater *plater, int chosen_slot = -1);
+
 // True when confirm_nozzle_fit() would ask for this plate (-1: any plate). Asks nothing and changes nothing.
 // "Slice plate" stays usable with it: the misfit also fails the validation, which greys the button out.
 bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx);
