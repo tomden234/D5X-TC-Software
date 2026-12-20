@@ -66,3 +66,10 @@ Slicer hängt im Oberflächen-Thread (große Modelle, "Werkzeug holen", "Docks t
 
 ## Nachweis
 Jeden Punkt in der echten Oberfläche durchklicken, bevor er als erledigt gilt. Je Punkt: erledigt / geht nicht / offen, mit Messwert oder Bildschirmfoto.
+
+## Nachtrag 20.12., nach der ersten Fassung (von Tom)
+1. **Twin, Seitenmenü pumpt:** es wird ständig groß, klein, groß, klein. Beheben (gehört zu 3.8).
+2. **Ideen und Bilder für den Slicer:** viele Bildvorschläge, wie die Punkte umgesetzt werden können (u. a. Seitenleiste, Profil je Düse, Standardfarbe).
+   - Je Punkt **mindestens 3 Vorschläge A, B, C** als Bild, darunter je ein Stichpunkt, was sich ändert (z. B. "Knopf oben links").
+   - Alles im Repo ablegen unter `uebergabe/vorschlaege/<punkt>/` (Bilder + kurze `LIESMICH.md`). Tom bekommt sie von seinem Claude als Ankreuzseite; optische Änderungen erst nach Toms Auswahl bauen.
+3. **Allgemein:** Noch einmal gründlich überlegen, wie man alles verbessern kann, und die Ideen mit ablegen. Tom: "das läuft alles noch echt schlecht".
