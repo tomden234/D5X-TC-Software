@@ -1,0 +1,80 @@
+"""Offline template check of the paper height for the pen T5 (choice 18.12., question 2 B): before every plot the
+nozzle touches the paper at 3 points of the drawing area; the mean becomes the pen's Z 0, bad paper stops the plot."""
+import ast
+import configparser
+import re
+from collections import namedtuple
+from pathlib import Path
+
+import jinja2
+import pytest
+
+Coord = namedtuple("Coord", "x y z e")
+BASE = Path(__file__).resolve().parents[2] / "config/d5x"
+
+
+def macros():
+    cfg = configparser.RawConfigParser()
+    cfg.read([str(BASE / "d5x_pen.cfg")], encoding="utf-8")
+    env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
+    out = {}
+    for sec in cfg.sections():
+        if not sec.startswith("gcode_macro ") or not cfg.has_option(sec, "gcode"):
+            continue
+        var = {k[9:]: ast.literal_eval(v.split("#")[0].strip()) for k, v in cfg.items(sec) if k.startswith("variable_")}
+        gcode = "\n".join(l.split("#")[0] for l in cfg.get(sec, "gcode").splitlines())   # Klipper drops "#..."
+        out[sec[12:]] = (env.from_string(gcode), var)
+    return out
+
+
+def fail(msg):
+    raise ValueError(msg)
+
+
+def lines(text):
+    return [l.strip() for l in text.splitlines() if l.strip()]
+
+
+def test_three_touches_inside_the_drawing_area():
+    tpl, var = macros()["DX_PAPIER_MESSEN"]
+    out = lines(tpl.render(params={"PRINT_MIN": "-50,-40", "PRINT_MAX": "50,40"}, printer={}, action_raise_error=fail, **var))
+    assert out.count("PROBE SAMPLES=1") == 3
+    pts = [tuple(map(float, re.findall(r"[XY](-?[\d.]+)", l))) for l in out if l.startswith("G1 X")]
+    assert len(pts) == 3 and all(-50 < x < 50 and -40 < y < 40 for x, y in pts)
+    assert len(set(pts)) == 3                                   # three different places
+    assert out.index("_DX_PROBE_READY") < out.index("PROBE SAMPLES=1")   # nozzle tool in the head before touching
+    small = lines(tpl.render(params={"PRINT_MIN": "0,0", "PRINT_MAX": "8,8"}, printer={}, action_raise_error=fail, **var))
+    assert small.count("PROBE SAMPLES=1") == 3                  # tiny drawing: points around its middle
+    empty = lines(tpl.render(params={"PRINT_MIN": "", "PRINT_MAX": ""}, printer={}, action_raise_error=fail, **var))
+    assert empty.count("PROBE SAMPLES=1") == 3                  # no area given: around the bed centre
+
+
+def evaluate(z, origin=2.0):
+    tpl, _ = macros()["_DX_PAPIER_AUSWERTEN"]
+    _, var = macros()["DX_PAPIER_MESSEN"]
+    m = dict(var, z0=z[0], z1=z[1], z2=z[2])
+    printer = {"gcode_macro DX_PAPIER_MESSEN": m, "gcode_move": {"homing_origin": Coord(0, 0, origin, 0)}}
+    return lines(tpl.render(params={}, printer=printer, action_raise_error=fail))
+
+
+def test_mean_becomes_the_paper_height():
+    out = evaluate([2.10, 2.12, 2.08])
+    assert "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=paper_offset VALUE=0.100" in out
+
+
+def test_bad_paper_stops_the_plot():
+    with pytest.raises(ValueError, match="nicht flach"):
+        evaluate([2.1, 3.4, 2.1])                               # 1.3 mm difference
+    with pytest.raises(ValueError, match="unplausibel"):
+        evaluate([6.0, 6.1, 6.0])                               # 4 mm "paper"
+
+
+def test_plot_start_measures_only_with_a_probe():
+    tpl, _ = macros()["DX_PLOT_START"]
+    printer = {"configfile": {"settings": {"bed_mesh": {}}}, "toolhead": {"homed_axes": "xyz"},
+               "save_variables": {"variables": {}}, "d5x_kinematics": {"tool": 5},
+               "gcode_macro _D5X_PEN_VARS": {"plot_accel": 1500, "paper_offset": 0.0}}
+    with_probe = tpl.render(params={"PRINT_MIN": "-10,-10", "PRINT_MAX": "10,10"}, printer=dict(printer, probe={}), action_raise_error=fail)
+    assert "DX_PAPIER_MESSEN PRINT_MIN=-10,-10 PRINT_MAX=10,10" in with_probe
+    assert "DX_PAPIER_MESSEN" not in tpl.render(params={}, printer=printer, action_raise_error=fail)
+    assert "DX_PAPIER_MESSEN" not in tpl.render(params={"QUICK": "1"}, printer=dict(printer, probe={}), action_raise_error=fail)
