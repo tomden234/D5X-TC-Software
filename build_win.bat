@@ -759,6 +759,12 @@ if "%build_slicer%" == "ON" (
     if not "%no_gettext%" == "ON" (
         call :print_and_run call scripts/run_gettext.bat
         %error_check%
+        REM D5X: msgfmt has just rewritten resources/i18n/*/OrcaSlicer.mo without
+        REM the German D5X texts of resources/d5x/i18n/de.json, so the slicer
+        REM showed "Toolheads" again after every build. Put them back when this
+        REM tree is a D5X build.
+        findstr /c:"D5X_ENABLE:BOOL=ON" "%build_dir%\CMakeCache.txt" >nul 2>nul
+        if not errorlevel 1 call :d5x_translations
     )
 
     if "%install_slicer%" == "ON" (
@@ -1334,6 +1340,26 @@ REM print_and_run <command...>
         %*
         exit /b !errorlevel!
     )
+    exit /b 0
+
+REM D5X: adds the German D5X texts to the catalogs run_gettext.bat has just
+REM written. Texts without a German one are listed by the script; the catalogs
+REM are written all the same, so that does not fail the build.
+:d5x_translations
+    set "d5x_py="
+    where py >nul 2>nul
+    if not errorlevel 1 set "d5x_py=py -3"
+    if not defined d5x_py (
+        where python >nul 2>nul
+        if not errorlevel 1 set "d5x_py=python"
+    )
+    if not defined d5x_py (
+        echo D5X: Python not found, the German D5X texts are missing. Run src/d5x/tools/build_translations.py by hand.
+        exit /b 0
+    )
+    echo + %d5x_py% src/d5x/tools/build_translations.py
+    if "%dry_run%" == "ON" exit /b 0
+    %d5x_py% src/d5x/tools/build_translations.py
     exit /b 0
 
 REM handle_args <args...>
