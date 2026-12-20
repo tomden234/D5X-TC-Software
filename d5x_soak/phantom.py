@@ -33,7 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
-from . import camrender, hub as hubmod, hubcams, pause as pausemod, timeline
+from . import camrender, hub as hubmod, hubcams, pause as pausemod, skip as skipmod, timeline
 from .checks import TEXT, Checker, parse_i3
 from .fault_catalog import CATEGORIES, SENSORS
 from .faults import FaultError
@@ -480,6 +480,21 @@ class Phantom:
             play["warm"] = {k: h["target"] for k, h in self.pr.heaters.items() if k.startswith("extruder") and h["target"] > pausemod.STANDBY_C}
             for k in play["warm"]:
                 self.pr.heaters[k]["target"] = pausemod.STANDBY_C
+
+    def skip_parts(self, names) -> bool:
+        """EXCLUDE_OBJECT (18.12.2026): the rest of these parts is cut out of the running job, the head goes straight
+        on to the next part, as Klipper does. While parked, or after a pause (the spliced timeline has no object
+        blocks), only the display hides the part, as before."""
+        with self.play_lock:
+            play = self._running()
+            if play is None or play["parked"] is not None or not getattr(play["tl"], "obj_segs", None):
+                return False
+            now = play["player"].now()
+            new = skipmod.without(play["tl"], self.pr.kin, names, now)
+            if new is None:
+                return False
+            self._swap(play, new, now)
+            return True
 
     def resume_job(self) -> bool:
         with self.play_lock:
@@ -1012,7 +1027,9 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
                 "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
-                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None)} for e in hub.excluded],
+                "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None),
+                              **(pl.tl.skip_entry(e["name"], e.get("seg", -1)) if pl and key else {"ranges": [], "from": 0, "height": None})}
+                             for e in hub.excluded],
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
                                                                         "slicer_s", "start_end_s", "colors", "filament_types", "checked")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}

@@ -54,6 +54,7 @@ V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10
 V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
 XY_EVERY = 10              # cloud d5x_duesen_xy.cfg check_every: the tool just picked after every 10th change
 PARK_Y = 150.0             # cloud macros.cfg end_park_y
+STATION_CLEAR_Z = 40.0     # out of the cleaning station straight up to here (D5X_PRIME_STATION exit_z 40), Frage 8
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
 # bed mesh of the printer (d5x_mesh.cfg, [bed_mesh] of a round bed)
 MESH_RADIUS, MESH_COUNT, MESH_MARGIN = 180.0, 7, 5.0
@@ -196,6 +197,9 @@ class Builder:
         self.heat: list = []                # (segment index, line)
         self.waits: list = []               # (segment index, "bed" | "tool"): the clock holds until the heater is there
         self.path: list = []                # extruded rows x0 y0 z0 x1 y1 z1 segment tool
+        self.obj_ranges: dict = {}          # EXCLUDE_OBJECT name (upper case) -> [[first row, end row), ...] of self.path
+        self.obj = None                     # object of the G-code between EXCLUDE_OBJECT_START and _END
+        self.obj_segs: dict = {}            # EXCLUDE_OBJECT name -> [[first segment, end segment), ...] of its blocks
         self.start_end = 0                  # segment index at which the start sequence ends
         self.cal_tools: list = []           # tools whose offset the start sequence calibrates
         self.cal_marks: list = []           # (segment index, tool): the tool has been looked at by K3
@@ -335,11 +339,26 @@ class Builder:
         self.move((p0[0], p0[1], z))
         self.move(p0, 120.0)
 
+    def at_station(self, margin: float = 25.0) -> bool:
+        """Head over the cleaning station (inside the box around its path, low). Frage 8 (18.12.): the old test
+        `y < -240` belonged to the station of CAD v18; the station of CAD v21 Bau 7 lies at y -149..-190, so the head
+        left it diagonally, the nozzle still at wiping height, through wiper and lip."""
+        if not self.station:
+            return False
+        xs = [p[0] for p in self.station]
+        ys = [p[1] for p in self.station]
+        x, y, z = self.pos
+        return (min(xs) - margin <= x <= max(xs) + margin and min(ys) - margin <= y <= max(ys) + margin
+                and z < STATION_CLEAR_Z)
+
     def leave_station(self, to=None):
-        """Away from the station towards the bed, high enough above the part; `to` = point to travel on to."""
+        """Away from the station towards the bed, high enough above the part; `to` = point to travel on to.
+        Out of the station only straight up (to STATION_CLEAR_Z or above the part), then sideways."""
         x, y, z = self.pos
         zs = max(self.z_safe, to[2] if to else 0.0)
-        if y < -240.0:
+        if self.at_station():
+            self.move((x, y, max(z, STATION_CLEAR_Z, self.z_safe)), 60.0)
+        elif y < -240.0:
             self.move((x, y, max(z, 40.0)), 60.0)
             self.move((x, -232.0 if zs < 300.0 else self.approach_y, max(zs, 40.0)), 150.0)
         if to is not None:
@@ -588,12 +607,24 @@ class Builder:
                         heat=[(t_of(s), line) for s, line in self.heat],
                         waits=[(t_of(s), kind) for s, kind in self.waits],
                         path=np.array(self.path, np.float32).reshape(-1, 8), duration=total, start_end=t_of(self.start_end),
-                        cal_tools=list(self.cal_tools))
-
+                        cal_tools=list(self.cal_tools), obj_ranges={k: [list(r) for r in v] for k, v in self.obj_ranges.items()},
+                        obj_segs={k: [list(r) for r in v] for k, v in self.obj_segs.items()})
 
 class Timeline:
     def __init__(self, **kw):
         self.__dict__.update(kw)
+
+    def skip_entry(self, name: str, seg: int) -> dict:
+        """An object skipped (EXCLUDE_OBJECT) at timeline segment `seg`, in the fields the page's applySkips reads
+        (the same fields as the Klipper-following twin): the object's rows of `path`, the first row not printed yet,
+        height None."""
+        ranges = (getattr(self, "obj_ranges", None) or {}).get(str(name).upper(), [])
+        path = getattr(self, "path", None)
+        if seg is None or seg < 0 or path is None or not len(path):
+            first = 0
+        else:
+            first = int(np.searchsorted(path[:, 6], float(seg), side="left"))
+        return {"ranges": [list(r) for r in ranges], "from": first, "height": None}
 
     def at(self, t: float) -> dict:
         """Position, velocity vector, segment, carried tool and step at time t."""
@@ -730,9 +761,27 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
                 if b.pos != (x0, y0, z0):
                     b.path.append((x0, y0, z0, *b.pos, len(b.P) - 1, max(b.tool, 0)))
                     b.part_top = max(b.part_top, b.pos[2])
+                    if b.obj is not None:                    # rows of this object, for skipping it later
+                        r = b.obj_ranges.setdefault(b.obj, [])
+                        row = len(b.path) - 1
+                        if r and r[-1][1] == row:
+                            r[-1][1] = row + 1
+                        else:
+                            r.append([row, row + 1])
             else:
                 b.move(new, feed, TRAVEL, accel)
             gpos = new
+            continue
+        if s.startswith("EXCLUDE_OBJECT_START"):
+            m = re.search(r"\bNAME=(\S+)", s)
+            b.obj = m.group(1) if m else None
+            if b.obj is not None:                     # its block, to drop it when the object is skipped (18.12.)
+                b.obj_segs.setdefault(b.obj.upper(), []).append([len(b.P), len(b.P)])
+            continue
+        if s.startswith("EXCLUDE_OBJECT_END"):
+            if b.obj is not None and b.obj_segs.get(b.obj.upper()):
+                b.obj_segs[b.obj.upper()][-1][1] = len(b.P)
+            b.obj = None
             continue
         if re.fullmatch(r"T\d+", s):
             t = int(s[1:])
