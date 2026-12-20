@@ -909,6 +909,26 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
         return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers={"Cache-Control": "no-store"})
 
+    # Phone app "DTC Control" from this address, talking to the SAME printer as the slicer and this page (the Klipper this
+    # view follows), so it can be tested on the PC without any setting: http://127.0.0.1:<port>/dtc/
+    # Folder of the app: D5X_APP_DIR, else ..\d5x-jetzt\handy-app beside this repository.
+    app_dir = os.environ.get("D5X_APP_DIR", "") or str(Path(__file__).resolve().parents[2] / "d5x-jetzt" / "handy-app")
+    has_app = (Path(app_dir) / "index.html").is_file()
+
+    @app.get("/dtc/verbindung.json")
+    def app_connection():
+        if not has_app:
+            raise HTTPException(404, "Handy-App nicht gefunden (D5X_APP_DIR)")
+        return {"base": klipper.url, "quelle": "twin"}
+
+    @app.get("/phantom/app")
+    def app_there():
+        return {"ok": has_app, "url": "/dtc/" if has_app else None, "drucker": klipper.url}
+
+    if has_app:
+        from starlette.staticfiles import StaticFiles
+        app.mount("/dtc", StaticFiles(directory=app_dir, html=True), name="dtc_app")
+
     return app
 
 
