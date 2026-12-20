@@ -2,6 +2,7 @@
 #include "d5x/toolheads/gui/DetailPanel.hpp"
 #include "d5x/toolheads/gui/ObjectStrip.hpp"
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
+#include "d5x/color/gui/ImportColoursDialog.hpp" // D5X: more colours than 0.5 mm heads
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -9455,6 +9456,17 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         }
                     }
 
+#ifdef D5X_ENABLE
+                    // D5X (Tom 2026-12-20, issue 11): a model with more colours than the DTC (5X) has 0.5 mm heads.
+                    // Asks which heads and which colours, then puts the colours of the model on the heads, so
+                    // the list of filaments below does not grow beyond the heads of the printer.
+                    if (load_model && !load_config) {
+                        std::vector<std::string> d5x_file_colours;
+                        if (const auto *d5x_colours = config_loaded.option<ConfigOptionStrings>("filament_colour"))
+                            d5x_file_colours = d5x_colours->values;
+                        D5X::Color::import_model_colours(q, model, d5x_file_colours);
+                    }
+#endif
                     // 1. add extruder for prusa model if the number of existing extruders is not enough
                     // 2. add extruder for BBS or Other model if only import geometry, by choice or by the checks above
                     if (en_3mf_file_type == En3mfType::From_Prusa || (load_model && !load_config)) {

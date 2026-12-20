@@ -4,6 +4,7 @@
 #include "d5x/color/ColorPlan.hpp"
 #include "d5x/color/ColorReduction.hpp"
 #include "d5x/color/ColorSpace.hpp"
+#include "d5x/color/ImportColours.hpp"
 #include "d5x/color/IslandMerge.hpp"
 #include "d5x/color/LabeledMesh.hpp"
 #include "d5x/color/MixRecipe.hpp"
@@ -698,6 +699,70 @@ TEST(tool_map_json_and_gcode_comment)
     CHECK(c.find('\n') == std::string::npos);
     // Duplicate tool rejected.
     CHECK(!tool_map_from_json(R"({"format":"d5x.tool_map","version":"0.1","tools":[{"tool":0,"loaded":false},{"tool":0,"loaded":false}]})", back, err));
+}
+
+// ---------------------------------------------------------------------------------------------- import of many colours
+
+TEST(import_slots_of_the_dtc)
+{
+    // filament slots of the DTC (5X): T0 0.25, T1-T3 and T6-T8 0.5, T9 1.0
+    const std::vector<double> nozzles = { 0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0 };
+    CHECK((standard_slots(nozzles) == std::vector<int>{ 1, 2, 3, 4, 5, 6 }));
+    CHECK((all_slots(nozzles) == std::vector<int>{ 1, 2, 3, 4, 5, 6, 7, 0 })); // then 1.0 mm, the 0.25 mm head last
+    CHECK(standard_slots({}).empty());
+}
+
+TEST(import_plan_many_colours)
+{
+    const std::vector<double> nozzles = { 0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0 };
+    // 12 colours of a model: two reds, two greens, two blues that are close to each other, six others
+    const std::vector<Rgb8> file = { hx("#FF0000"), hx("#F80808"), hx("#00C000"), hx("#08C808"), hx("#0000FF"), hx("#0808F8"),
+                                     hx("#FFFF00"), hx("#FF00FF"), hx("#00FFFF"), hx("#000000"), hx("#FFFFFF"), hx("#808080") };
+    std::vector<int> used(12);
+    std::iota(used.begin(), used.end(), 0);
+    const std::vector<Rgb8> ours(8, hx("#26A69A")); // nothing set: all heads have the same colour
+
+    // all eight heads, colours of the model: the three close pairs and one more pair are merged, 8 heads used
+    ImportPlan p = plan_import(used, file, all_slots(nozzles), ours, false);
+    CHECK(p.slot_of.size() == 12);
+    CHECK(p.merged == 4);
+    std::set<int> heads;
+    for (const auto &[f, slot] : p.slot_of)
+        heads.insert(slot);
+    CHECK(heads.size() == 8);
+    CHECK(p.slot_of[0] == p.slot_of[1]); // the two reds share a head
+    CHECK(p.slot_of[2] == p.slot_of[3]);
+    CHECK(p.slot_of[4] == p.slot_of[5]);
+    CHECK(p.slot_of[0] == 1);            // the first colour gets the first 0.5 mm head
+    CHECK(p.model_colour.size() == 8);
+    CHECK(p.model_colour[1] == hx("#FF0000"));
+
+    // only the six 0.5 mm heads: slots 1..6, never the 0.25 mm (0) or the 1.0 mm head (7)
+    p = plan_import(used, file, standard_slots(nozzles), ours, true);
+    CHECK(p.merged == 6);
+    heads.clear();
+    for (const auto &[f, slot] : p.slot_of)
+        heads.insert(slot);
+    CHECK((heads == std::set<int>{ 1, 2, 3, 4, 5, 6 }));
+
+    // our colours tell the heads apart: every colour of the model goes to the closest head, each head once
+    const std::vector<Rgb8> set = { hx("#101010"), hx("#0000F0"), hx("#00D000"), hx("#F00000"), hx("#FFFF10"), hx("#F000F0"), hx("#10F0F0"), hx("#F0F0F0") };
+    p = plan_import({ 0, 2, 4, 9 }, file, all_slots(nozzles), set, true);
+    CHECK(p.merged == 0);
+    CHECK(p.slot_of[0] == 3); // red
+    CHECK(p.slot_of[2] == 2); // green
+    CHECK(p.slot_of[4] == 1); // blue
+    CHECK(p.slot_of[9] == 0); // black
+    // the same four colours, colours of the model: heads in order, 0.5 mm first
+    p = plan_import({ 0, 2, 4, 9 }, file, all_slots(nozzles), set, false);
+    CHECK(p.slot_of[0] == 1 && p.slot_of[2] == 2 && p.slot_of[4] == 3 && p.slot_of[9] == 4);
+
+    // the file names no colours: in order, the last ones fold together
+    p = plan_import(used, {}, standard_slots(nozzles), ours, false);
+    CHECK(p.slot_of.size() == 12);
+    CHECK(p.model_colour.empty());
+    CHECK(p.slot_of[0] == 1 && p.slot_of[5] == 6 && p.slot_of[11] == 6);
+    CHECK(plan_import({}, file, standard_slots(nozzles), ours, false).slot_of.empty());
 }
 
 } // namespace
