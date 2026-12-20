@@ -19,6 +19,10 @@ std::vector<double> nozzle_sizes_of_printer();
 // Names of the processes the selected printer can use (for the choice in the preferences).
 std::vector<std::string> processes_of_printer();
 
+// The same, but only the processes whose layer height the heads with this nozzle size can print (layer_fits).
+// Falls back to all of them when none fits, so the choice is never empty.
+std::vector<std::string> processes_for_nozzle_size(double diameter);
+
 // Called before a plate (plate_idx >= 0) or all plates (-1) are sliced. Returns false when slicing is not to
 // start. Asks with two buttons when an object is printed with a nozzle that cannot print the layer height of
 // the process; nothing is changed without that answer. Printers other than the DTC (5X): always true.

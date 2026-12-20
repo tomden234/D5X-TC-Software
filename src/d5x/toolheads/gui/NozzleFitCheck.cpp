@@ -126,6 +126,27 @@ std::vector<Misfit> misfits_on(GUI::Plater &plater, int plate_idx, const std::ve
 
 } // namespace
 
+std::vector<std::string> processes_for_nozzle_size(double diameter)
+{
+    std::vector<std::string>  out;
+    const DynamicPrintConfig *printer = dtc_printer_config();
+    PresetBundle             *bundle  = GUI::wxGetApp().preset_bundle;
+    if (printer == nullptr || bundle == nullptr)
+        return out;
+    std::vector<NozzleLimits> heads; // the heads that carry this nozzle size, with their layer limits
+    for (const NozzleLimits &n : slots_of(*printer))
+        if (std::abs(n.diameter - diameter) < 1e-6)
+            heads.push_back(n);
+    for (const Preset &p : bundle->prints.get_presets()) {
+        if (!p.is_visible || !p.is_compatible || p.is_default || !p.config.has("layer_height"))
+            continue;
+        const double layer = p.config.opt_float("layer_height");
+        if (std::all_of(heads.begin(), heads.end(), [layer](const NozzleLimits &n) { return layer_fits(n, layer); }))
+            out.push_back(p.name);
+    }
+    return out.empty() ? processes_of_printer() : out; // never an empty choice
+}
+
 bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx)
 {
     const DynamicPrintConfig *printer = dtc_printer_config();

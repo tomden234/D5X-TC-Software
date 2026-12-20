@@ -1757,13 +1757,15 @@ void PreferencesDialog::create_items()
 #ifdef D5X_ENABLE
     { // D5X: process per nozzle size, offered by "Adjust layer height" when the layer height does not fit the nozzle
         const std::vector<double>      d5x_sizes     = D5X::Toolheads::nozzle_sizes_of_printer();
-        const std::vector<std::string> d5x_processes = D5X::Toolheads::processes_of_printer();
-        if (!d5x_sizes.empty() && !d5x_processes.empty()) {
+        const std::vector<std::string> d5x_all       = D5X::Toolheads::processes_of_printer();
+        if (!d5x_sizes.empty() && !d5x_all.empty()) {
             g_sizer->Add(create_item_title(_L("Process per nozzle size")), 1, wxEXPAND);
-            std::vector<wxString> d5x_names;
-            for (const std::string &name : d5x_processes)
-                d5x_names.push_back(wxString::FromUTF8(name));
             for (double size : d5x_sizes) {
+                // only the processes this nozzle can print (Hendrik 2026-12-20: the list offered "0.50mm ... 1.0 nozzle" for the 0.25 mm head)
+                const std::vector<std::string> d5x_processes = D5X::Toolheads::processes_for_nozzle_size(size);
+                std::vector<wxString>          d5x_names;
+                for (const std::string &name : d5x_processes)
+                    d5x_names.push_back(wxString::FromUTF8(name));
                 const std::string key     = D5X::Toolheads::nozzle_key(size);
                 const std::string current = D5X::Toolheads::process_for_nozzle(*app_config, size);
                 const auto        found   = std::find(d5x_processes.begin(), d5x_processes.end(), current);
