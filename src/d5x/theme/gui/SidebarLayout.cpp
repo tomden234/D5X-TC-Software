@@ -522,14 +522,17 @@ public:
         const Slic3r::PresetCollection &printers = GUI::wxGetApp().preset_bundle->printers;
         m_current = printers.get_selected_preset_name();
         std::string dtc;
+        std::vector<std::string> own; // the user's own DTC profiles, each with a card of its own (Tom 2026-12-20)
         for (const Slic3r::Preset &pr : printers()) {
             if (pr.is_default || !pr.is_visible)
                 continue;
-            const bool is_dtc = pr.name.find("DTC") != std::string::npos || pr.name.find("D5X") != std::string::npos;
+            const bool is_dtc = pr.name.find("DTC") != std::string::npos || pr.name.find("D5X") != std::string::npos ||
+                                (pr.config.has("printer_model") && D5X::is_printer_model(pr.config.opt_string("printer_model")));
             if (is_dtc) {
-                // one DTC entry: the selected one, else a user preset (it carries the Twin connection), else the first
-                if (dtc.empty() || pr.name == m_current || (!pr.is_system && dtc != m_current))
-                    dtc = pr.name;
+                if (!pr.is_system)
+                    own.push_back(pr.name); // also an old one that was made from "D5X-TC 0.4 nozzle"
+                else if (dtc.empty() || pr.name == m_current)
+                    dtc = pr.name; // one entry for the system profiles: the selected one, else the first
                 continue;
             }
             if (pr.name.find("Bambu") != std::string::npos || pr.name.find("BBL") != std::string::npos || pr.name == m_current) {
@@ -552,11 +555,11 @@ public:
                     m_names.push_back(pr.name);
             }
         }
-        if (m_current.find("DTC") != std::string::npos || m_current.find("D5X") != std::string::npos)
-            dtc = m_current;
+        m_names.insert(m_names.begin(), own.begin(), own.end());
         if (!dtc.empty())
             m_names.insert(m_names.begin(), dtc);
         m_dtc = dtc;
+        m_own = own;
         m_panel = new wxPanel(this);
         m_panel->SetBackgroundStyle(wxBG_STYLE_PAINT);
         const int w = anchor->GetSize().x < FromDIP(260) ? FromDIP(260) : anchor->GetSize().x;
@@ -578,6 +581,9 @@ private:
     wxPanel                 *m_panel;
     std::vector<std::string> m_names;
     std::string              m_current, m_dtc;
+    std::vector<std::string> m_own;
+
+    bool is_own(const std::string &n) const { return std::find(m_own.begin(), m_own.end(), n) != m_own.end(); }
     int                      m_hover = -100;
 
     int row() const { return FromDIP(54); }
@@ -598,6 +604,8 @@ private:
     {
         if (n == m_dtc)
             return "DTC (5X)";
+        if (is_own(n))
+            return wxString::FromUTF8(n); // the name the user gave it
         std::string m = n;
         if (const size_t k = m.find(" nozzle"); k != std::string::npos && k >= 4)
             m = m.substr(0, k - 4);
@@ -627,7 +635,8 @@ private:
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
             const bool dtc = m_names[i] == m_dtc;
-            dc.DrawText(dtc ? _L("8 tool heads") : wxString("Bambu Lab"), c.x + FromDIP(44), c.y + FromDIP(26));
+            dc.DrawText(dtc ? _L("8 tool heads") : is_own(m_names[i]) ? _L("Own DTC (5X) profile") : wxString("Bambu Lab"), c.x + FromDIP(44),
+                        c.y + FromDIP(26));
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(wxBrush(cur ? wxColour(67, 160, 71) : wxColour(117, 117, 117)));
             dc.DrawCircle(c.GetRight() - FromDIP(40), c.y + FromDIP(24), FromDIP(5));
