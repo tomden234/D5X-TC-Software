@@ -755,6 +755,8 @@ td:first-child{overflow-wrap:anywhere}
     preset_unavailable: function () { return "Dieses Filament passt nicht zum gewählten Drucker."; },
     bad_value: function () { return "Dieser Wert ist nicht möglich."; },
     save_failed: function () { return "Die Spulendaten konnten nicht gespeichert werden."; },
+    printer_waiting: function () { return "Der Drucker arbeitet noch am letzten Befehl. Bitte warten, bis die Antwort da ist."; },
+    printer_failed: function (a) { return "Der Befehl an den Drucker ist fehlgeschlagen: " + (a.detail || "keine Antwort"); },
     goto_done: function (a) { return "T" + a.tool + " angefahren."; },
     goto_busy: function (a) { return "Der Drucker druckt gerade, T" + a.tool + " wird nicht angefahren."; },
     goto_no_printer: function () { return "Kein Drucker eingetragen."; },

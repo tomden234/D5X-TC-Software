@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <set>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,7 @@ private:
     void swap_printer_docks(int a, int b);
     // Tool change on request (T<n>), refused while the printer prints.
     void goto_tool(int tool);
+    template<class Work> void ask_printer(Work work);
     void set_role(const std::string &key, int tool);
     void set_option(const std::string &key, const std::string &value);
     void set_part(size_t object_id, size_t volume_id, const std::string &key, int tool);
@@ -80,6 +82,11 @@ private:
     std::string               m_colour_signature;
     nlohmann::json            m_message;
     int                       m_message_id = 0;
+    // Commands to the printer run in a thread of their own (they wait up to 60 s for the printer, and the
+    // interface stood still that long). The answer comes back to the interface thread; m_alive tells it whether
+    // this object still exists, m_printer_busy keeps a second command back until the first has its answer.
+    std::shared_ptr<bool>     m_alive = std::make_shared<bool>(true);
+    bool                      m_printer_busy = false;
 };
 
 }}} // namespace Slic3r::D5X::Toolheads

@@ -38,6 +38,7 @@
 #include <memory>
 #include <set>
 #include <sstream>
+#include <thread>
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
 
@@ -648,33 +649,79 @@ void ToolheadsBridge::set_nozzle_type(int tool, const std::string &type)
     apply_printer_settings(changes);
 }
 
+namespace {
+
+struct PrinterAddress
+{
+    std::string url, key;
+};
+
+// Address of the printer from the selected printer profile; url empty when none is entered.
+PrinterAddress printer_address()
+{
+    PrinterAddress p;
+    if (GUI::wxGetApp().preset_bundle != nullptr) {
+        const DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
+        if (cfg.has("print_host"))
+            p.url = cfg.opt_string("print_host");
+        if (cfg.has("printhost_apikey"))
+            p.key = cfg.opt_string("printhost_apikey");
+    }
+    if (!p.url.empty() && p.url.find("://") == std::string::npos)
+        p.url = "http://" + p.url;
+    return p;
+}
+
+struct PrinterAnswer
+{
+    std::string code, kind;
+    json        args;
+};
+
+} // namespace
+
+// Runs `work` (network calls only, nothing of the interface) in its own thread and reports its answer from the
+// interface thread; the page shows it with its next state, half a second later at most.
+template<class Work> void ToolheadsBridge::ask_printer(Work work)
+{
+    m_printer_busy = true;
+    std::thread([work = std::move(work), alive = std::weak_ptr<bool>(m_alive), self = this]() mutable {
+        PrinterAnswer answer;
+        try {
+            answer = work();
+        } catch (const std::exception &e) {
+            answer = {"printer_failed", "error", {{"detail", e.what()}}};
+        }
+        GUI::wxGetApp().CallAfter([answer = std::move(answer), alive, self] {
+            if (alive.expired())
+                return; // the tab is gone
+            self->m_printer_busy = false;
+            self->notify(answer.code, answer.kind, answer.args);
+        });
+    }).detach();
+}
+
 void ToolheadsBridge::swap_printer_docks(int a, int b)
 {
     if (a == b || !valid_tool(a) || !valid_tool(b))
         return;
-    std::string url, key;
-    if (GUI::wxGetApp().preset_bundle != nullptr) {
-        const DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
-        if (cfg.has("print_host"))
-            url = cfg.opt_string("print_host");
-        if (cfg.has("printhost_apikey"))
-            key = cfg.opt_string("printhost_apikey");
-    }
-    if (url.empty())
+    const PrinterAddress printer = printer_address();
+    if (printer.url.empty())
         return notify("dock_no_printer", "warn");
-    if (url.find("://") == std::string::npos)
-        url = "http://" + url;
-    hub::Timeouts to;
-    to.connect = std::chrono::seconds(2);
-    to.request = std::chrono::seconds(4);
-    to.gcode   = std::chrono::seconds(15);
-    hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{url, key}, to);
-    // CONFIRM=1: the page asked the person first; the printer refuses while printing or when the head carries one of the tools.
-    const auto r = client.gcode("DX_SWAP_DOCKS A=" + std::to_string(a) + " B=" + std::to_string(b) + " CONFIRM=1");
-    if (r.ok)
-        notify("dock_swapped", "info", {{"a", a}, {"b", b}});
-    else
-        notify("dock_swap_failed", "error", {{"a", a}, {"b", b}, {"detail", r.message}});
+    if (m_printer_busy)
+        return notify("printer_waiting", "warn");
+    ask_printer([printer, a, b]() -> PrinterAnswer {
+        hub::Timeouts to;
+        to.connect = std::chrono::seconds(2);
+        to.request = std::chrono::seconds(4);
+        to.gcode   = std::chrono::seconds(15);
+        hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{printer.url, printer.key}, to);
+        // CONFIRM=1: the page asked the person first; the printer refuses while printing or when the head carries one of the tools.
+        const auto r = client.gcode("DX_SWAP_DOCKS A=" + std::to_string(a) + " B=" + std::to_string(b) + " CONFIRM=1");
+        if (r.ok)
+            return {"dock_swapped", "info", {{"a", a}, {"b", b}}};
+        return {"dock_swap_failed", "error", {{"a", a}, {"b", b}, {"detail", r.message}}};
+    });
 }
 
 // A tool change on request ("T2"), only while the printer is idle.
@@ -682,38 +729,31 @@ void ToolheadsBridge::goto_tool(int tool)
 {
     if (tool < 0 || tool > 9)
         return;
-    std::string url;
-    std::string key;
-    if (GUI::wxGetApp().preset_bundle != nullptr) {
-        const DynamicPrintConfig &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
-        if (cfg.has("print_host"))
-            url = cfg.opt_string("print_host");
-        if (cfg.has("printhost_apikey"))
-            key = cfg.opt_string("printhost_apikey");
-    }
-    if (url.empty())
+    const PrinterAddress printer = printer_address();
+    if (printer.url.empty())
         return notify("goto_no_printer", "warn");
-    if (url.find("://") == std::string::npos)
-        url = "http://" + url;
-    hub::Timeouts to;
-    to.connect = std::chrono::seconds(2);
-    to.request = std::chrono::seconds(4);
-    to.gcode   = std::chrono::seconds(60);
-    hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{url, key}, to);
-    const auto           q = client.query({"print_stats"});
-    if (!q.ok)
-        return notify("goto_failed", "error", {{"tool", tool}, {"detail", q.message}});
-    std::string state = "standby";
-    if (q.value.contains("status") && q.value["status"].contains("print_stats") && q.value["status"]["print_stats"].contains("state") &&
-        q.value["status"]["print_stats"]["state"].is_string())
-        state = q.value["status"]["print_stats"]["state"].get<std::string>();
-    if (state == "printing" || state == "paused")
-        return notify("goto_busy", "warn", {{"tool", tool}});
-    const auto r = client.gcode("T" + std::to_string(tool));
-    if (r.ok)
-        notify("goto_done", "info", {{"tool", tool}});
-    else
-        notify("goto_failed", "error", {{"tool", tool}, {"detail", r.message}});
+    if (m_printer_busy)
+        return notify("printer_waiting", "warn");
+    ask_printer([printer, tool]() -> PrinterAnswer {
+        hub::Timeouts to;
+        to.connect = std::chrono::seconds(2);
+        to.request = std::chrono::seconds(4);
+        to.gcode   = std::chrono::seconds(60);
+        hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{printer.url, printer.key}, to);
+        const auto           q = client.query({"print_stats"});
+        if (!q.ok)
+            return {"goto_failed", "error", {{"tool", tool}, {"detail", q.message}}};
+        std::string state = "standby";
+        if (q.value.contains("status") && q.value["status"].contains("print_stats") && q.value["status"]["print_stats"].contains("state") &&
+            q.value["status"]["print_stats"]["state"].is_string())
+            state = q.value["status"]["print_stats"]["state"].get<std::string>();
+        if (state == "printing" || state == "paused")
+            return {"goto_busy", "warn", {{"tool", tool}}};
+        const auto r = client.gcode("T" + std::to_string(tool));
+        if (r.ok)
+            return {"goto_done", "info", {{"tool", tool}}};
+        return {"goto_failed", "error", {{"tool", tool}, {"detail", r.message}}};
+    });
 }
 
 void ToolheadsBridge::swap_tools(int a, int b, bool filament, bool nozzle, bool keep_print)

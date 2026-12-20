@@ -31,6 +31,7 @@
 #include <boost/nowide/fstream.hpp>
 #include <boost/log/trivial.hpp>
 
+#include <wx/dialog.h>
 #include <wx/filedlg.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
@@ -44,6 +45,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
+#include <thread>
 
 namespace Slic3r {
 namespace D5X {
@@ -732,9 +734,30 @@ bool confirm_spools(const std::map<int, double> &used_g, const std::string &host
         if (f)
             Toolheads::merge_spool_file(spools, std::string{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()});
     }
-    {
-        wxBusyCursor busy;
-        merge_spoolman(spools, used_g, host, api_key);
+    if (!host.empty()) {
+        // Spoolman is asked over the network (up to several seconds when the printer does not answer). The
+        // question runs in its own thread; a small window keeps the interface alive meanwhile and takes the
+        // input, so nothing else can be started before the answer is there.
+        wxDialog wait(GUI::wxGetApp().mainframe, wxID_ANY, tr("Spool check"), wxDefaultPosition, wxDefaultSize, wxCAPTION);
+        auto    *rows = new wxBoxSizer(wxVERTICAL);
+        rows->Add(new wxStaticText(&wait, wxID_ANY, tr("Asking the printer for the spools ...")), 0, wxALL, wait.FromDIP(18));
+        wait.SetSizerAndFit(rows);
+        wait.CentreOnParent();
+        GUI::wxGetApp().UpdateDlgDarkUI(&wait);
+        std::thread worker([&] {
+            try {
+                merge_spoolman(spools, used_g, host, api_key);
+            } catch (const std::exception &e) {
+                BOOST_LOG_TRIVIAL(error) << "D5X spool check: " << e.what();
+            }
+            // queued for the interface thread: it is handled inside ShowModal() below, never before it
+            GUI::wxGetApp().CallAfter([&wait] {
+                if (wait.IsModal())
+                    wait.EndModal(wxID_OK);
+            });
+        });
+        wait.ShowModal();
+        worker.join();
     }
     const auto verdicts = Toolheads::check_spools(used_g, spools);
     wxString   lines;
