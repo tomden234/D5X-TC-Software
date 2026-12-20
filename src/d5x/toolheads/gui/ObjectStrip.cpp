@@ -4,6 +4,7 @@
 
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Polygon.hpp"
+#include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
@@ -17,6 +18,7 @@
 #include <wx/timer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
@@ -55,6 +57,8 @@ private:
     wxTimer              m_timer;
     std::vector<Obj>     m_objs;
     std::vector<wxColour> m_cols;
+    std::vector<double>  m_noz;   // nozzle diameter per filament slot
+    std::vector<double>  m_sizes; // the nozzle sizes of the printer, ascending
     std::string          m_sig;
     int                  m_drag = -1; // palette swatch being dragged
     wxPoint              m_pos;
@@ -86,6 +90,33 @@ private:
         return wxColour(r, g, b);
     }
 
+    // Tom's pick of 2026-12-20 ("drei Knoepfe je Objekt"): beside every object one button per nozzle size; a click
+    // puts the object on a head with that nozzle, no dragging.
+    int    pill_w() const { return FromDIP(36); }
+    wxRect pill(size_t k, size_t j) const
+    {
+        const wxRect bt = button(k);
+        const int    h = FromDIP(22), gap = FromDIP(3), n = int(m_sizes.size());
+        const int    x0 = bt.x - FromDIP(8) - n * pill_w() - (n - 1) * gap;
+        return wxRect(x0 + int(j) * (pill_w() + gap), bt.y + (bt.height - h) / 2, pill_w(), h);
+    }
+    double nozzle_of(int extruder) const { return extruder >= 1 && extruder <= int(m_noz.size()) ? m_noz[size_t(extruder - 1)] : 0.; }
+    static bool same(double a, double b) { return std::abs(a - b) < 1e-6; }
+    static wxString size_text(double d)
+    {
+        return std::lround(d * 100.) % 10 == 0 ? wxString::Format("%.1f", d) : wxString::Format("%.2f", d);
+    }
+    // The head an object goes to for a nozzle size: its own if that already has the size, else the first with it.
+    int head_for(int current, double size) const
+    {
+        if (same(nozzle_of(current), size))
+            return current;
+        for (size_t i = 0; i < m_noz.size(); ++i)
+            if (same(m_noz[i], size))
+                return int(i) + 1;
+        return 0;
+    }
+
     wxColour colour_of(int extruder) const
     {
         return extruder >= 1 && extruder <= int(m_cols.size()) ? m_cols[size_t(extruder - 1)] : wxColour(160, 160, 160);
@@ -113,9 +144,22 @@ private:
         }
         for (const std::string &c : cols)
             sig += c;
+        std::vector<double> noz;
+        if (const PresetBundle *bundle = GUI::wxGetApp().preset_bundle)
+            if (const auto *opt = bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter"))
+                noz = opt->values;
+        noz.resize(std::min(noz.size(), cols.size()));
+        for (double d : noz)
+            sig += "/" + std::to_string(std::lround(d * 100.));
         if (sig == m_sig)
             return;
         m_sig = sig;
+        m_noz = noz;
+        m_sizes = noz;
+        std::sort(m_sizes.begin(), m_sizes.end());
+        m_sizes.erase(std::unique(m_sizes.begin(), m_sizes.end(), same), m_sizes.end());
+        if (m_sizes.size() < 2 || m_sizes.size() > 4)
+            m_sizes.clear(); // one nozzle size: nothing to choose
         // outlines only when something changed
         for (size_t i = 0; i < objs.size(); ++i) {
             const ModelObject *mo = model.objects[i];
@@ -194,10 +238,23 @@ private:
                 dc.SetBrush(wxBrush(colour_of(o.extruder)));
                 dc.DrawPolygon(int(pts.size()), pts.data());
             }
-            const int tx = pv.GetRight() + FromDIP(10), tw = button(k).x - FromDIP(8) - tx;
+            const int tx = pv.GetRight() + FromDIP(10), tw = (m_sizes.empty() ? button(k).x : pill(k, 0).x) - FromDIP(8) - tx;
             dc.SetFont(f.Bold());
             dc.SetTextForeground(textc());
             dc.DrawText(wxControl::Ellipsize(o.name, dc, wxELLIPSIZE_MIDDLE, std::max(tw, 0)), tx, c.y + (c.height - dc.GetTextExtent("Ag").y) / 2);
+            dc.SetFont(f.Smaller());
+            for (size_t j = 0; j < m_sizes.size(); ++j) {
+                const wxRect   p   = pill(k, j);
+                const bool     on  = same(nozzle_of(o.extruder), m_sizes[j]);
+                const wxColour acc = dark() ? wxColour(0, 174, 66) : wxColour(0, 122, 48);
+                dc.SetPen(wxPen(on ? acc : (dark() ? wxColour(0x70, 0x70, 0x76) : wxColour(170, 180, 180)), 1));
+                dc.SetBrush(on ? wxBrush(acc) : *wxTRANSPARENT_BRUSH);
+                dc.DrawRoundedRectangle(p, p.height / 2);
+                dc.SetTextForeground(on ? *wxWHITE : textc());
+                const wxString t  = size_text(m_sizes[j]);
+                const wxSize   ts = dc.GetTextExtent(t);
+                dc.DrawText(t, p.x + (p.width - ts.x) / 2, p.y + (p.height - ts.y) / 2);
+            }
             const wxRect bt = button(k);
             dc.SetPen(wxPen(wxColour(40, 150, 210), 1));
             dc.SetBrush(wxBrush(dark() ? wxColour(0x16, 0x1c, 0x1e) : wxColour(250, 252, 252)));
@@ -271,6 +328,13 @@ private:
                 open_menu(k);
                 return;
             }
+            for (size_t j = 0; j < m_sizes.size(); ++j)
+                if (pill(k, j).Contains(e.GetPosition())) {
+                    const int head = head_for(m_objs[k].extruder, m_sizes[j]);
+                    if (head >= 1 && head != m_objs[k].extruder)
+                        assign(int(k), head);
+                    return;
+                }
             if (card(k).Contains(e.GetPosition())) {
                 GUI::ObjectList *list = GUI::wxGetApp().obj_list();
                 if (list)

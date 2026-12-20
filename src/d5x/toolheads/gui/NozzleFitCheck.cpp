@@ -209,6 +209,34 @@ std::vector<std::string> processes_for_nozzle_size(double diameter)
     return out.empty() ? processes_of_printer() : out; // never an empty choice
 }
 
+std::vector<SlotLayer> slot_layers(GUI::Plater *plater)
+{
+    std::vector<SlotLayer>    out;
+    const DynamicPrintConfig *printer = dtc_printer_config();
+    PresetBundle             *bundle  = GUI::wxGetApp().preset_bundle;
+    if (plater == nullptr || printer == nullptr || bundle == nullptr)
+        return out;
+    const std::vector<NozzleLimits> slots = slots_of(*printer);
+    out.resize(slots.size());
+    std::map<long, double> stored; // per nozzle size
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        const long size = hundredths(slots[i].diameter);
+        if (stored.count(size) == 0) {
+            const Preset *preset = bundle->prints.find_preset(process_for_nozzle(*GUI::wxGetApp().app_config, slots[i].diameter), false);
+            stored[size]         = preset != nullptr && preset->config.has("layer_height") ? preset->config.opt_float("layer_height") : 0.;
+        }
+        out[i].stored = stored[size];
+    }
+    const double height = bundle->prints.get_edited_preset().config.opt_float("layer_height");
+    if (GUI::PartPlate *plate = plater->get_partplate_list().get_curr_plate())
+        for (ModelObject *object : plate->get_objects_on_this_plate())
+            if (object != nullptr)
+                for (int filament : filaments_of(*object))
+                    if (filament >= 1 && std::size_t(filament) <= out.size())
+                        out[std::size_t(filament - 1)].now = layer_height_of(*object, height);
+    return out;
+}
+
 bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx)
 {
     const DynamicPrintConfig *printer = dtc_printer_config();

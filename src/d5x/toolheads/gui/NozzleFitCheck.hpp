@@ -39,6 +39,16 @@ bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx);
 // Each of these cases shows a notification that says what was done or why nothing was done.
 void follow_nozzle(GUI::Plater *plater, int chosen_slot = -1);
 
+// For the head cards (Tom 2026-12-20, "Schichthoehe steht auf der Karte"): per filament slot of the DTC (5X)
+//   stored: layer height of the process stored for the nozzle size of the slot (0 = unknown),
+//   now:    layer height of the selected process if an object of the current plate prints with the slot, else 0.
+struct SlotLayer
+{
+    double stored = 0.;
+    double now    = 0.;
+};
+std::vector<SlotLayer> slot_layers(GUI::Plater *plater);
+
 // True when confirm_nozzle_fit() would ask for this plate (-1: any plate). Asks nothing and changes nothing.
 // "Slice plate" stays usable with it: the misfit also fails the validation, which greys the button out.
 bool has_nozzle_misfit(GUI::Plater *plater, int plate_idx);

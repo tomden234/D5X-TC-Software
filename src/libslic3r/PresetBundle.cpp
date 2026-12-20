@@ -3942,6 +3942,24 @@ static void load_mixed_filament_settings(DynamicPrintConfig &project_config, App
     }
 }
 
+#ifdef D5X_ENABLE
+// D5X (Tom 2026-12-20, Standardfarbe, Auswahl C): a head without a colour of its own is neutral grey, no longer Orca's
+// blue-green #26A69A. Colours stored for a printer are changed once per printer, so a blue-green chosen later stays.
+static const char *const D5X_NO_COLOUR = "#9E9E9E";
+static bool d5x_grey_wanted(AppConfig &config, const std::string &printer)
+{
+    return config.get_printer_setting(printer, "d5x_grey_default") != "1";
+}
+static void d5x_grey_default(std::vector<std::string> &colours)
+{
+    for (std::string &c : colours)
+        if (boost::algorithm::iequals(c, "#26A69A"))
+            c = D5X_NO_COLOUR;
+}
+#else
+static const char *const D5X_NO_COLOUR = "#26A69A";
+#endif
+
 void PresetBundle::update_selections(AppConfig &config)
 {
     std::string initial_printer_profile_name    = printers.get_selected_preset_name();
@@ -3974,13 +3992,24 @@ void PresetBundle::update_selections(AppConfig &config)
     if (!f_colors.empty()) {
         boost::algorithm::split(filament_colors, f_colors, boost::algorithm::is_any_of(","));
     }
-    filament_colors.resize(filament_presets.size(), "#26A69A");
+#ifdef D5X_ENABLE
+    const bool d5x_grey = d5x_grey_wanted(config, initial_printer_profile_name);
+    if (d5x_grey)
+        d5x_grey_default(filament_colors);
+#endif
+    filament_colors.resize(filament_presets.size(), D5X_NO_COLOUR);
     project_config.option<ConfigOptionStrings>("filament_colour")->values = filament_colors;
 
     std::vector<std::string> multi_filament_colors;
     if (config.has_printer_setting(initial_printer_profile_name, "filament_multi_colors")) {
         boost::algorithm::split(multi_filament_colors, config.get_printer_setting(initial_printer_profile_name, "filament_multi_colors"), boost::algorithm::is_any_of(","));
     }
+#ifdef D5X_ENABLE
+    if (d5x_grey) {
+        d5x_grey_default(multi_filament_colors);
+        config.set_printer_setting(initial_printer_profile_name, "d5x_grey_default", "1");
+    }
+#endif
     if (multi_filament_colors.size() == 0) project_config.option<ConfigOptionStrings>("filament_multi_colour")->values = filament_colors;
     else project_config.option<ConfigOptionStrings>("filament_multi_colour")->values = multi_filament_colors;
 
@@ -4137,13 +4166,24 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
     if (!f_colors.empty()) {
         boost::algorithm::split(filament_colors, f_colors, boost::algorithm::is_any_of(","));
     }
-    filament_colors.resize(filament_presets.size(), "#26A69A");
+#ifdef D5X_ENABLE
+    const bool d5x_grey = d5x_grey_wanted(config, initial_printer_profile_name);
+    if (d5x_grey)
+        d5x_grey_default(filament_colors);
+#endif
+    filament_colors.resize(filament_presets.size(), D5X_NO_COLOUR);
     project_config.option<ConfigOptionStrings>("filament_colour")->values = filament_colors;
 
     std::vector<std::string> multi_filament_colors;
     if (config.has_printer_setting(initial_printer_profile_name, "filament_multi_colors")) {
         boost::algorithm::split(multi_filament_colors, config.get_printer_setting(initial_printer_profile_name, "filament_multi_colors"), boost::algorithm::is_any_of(","));
     }
+#ifdef D5X_ENABLE
+    if (d5x_grey) {
+        d5x_grey_default(multi_filament_colors);
+        config.set_printer_setting(initial_printer_profile_name, "d5x_grey_default", "1");
+    }
+#endif
     if (multi_filament_colors.size() == 0) project_config.option<ConfigOptionStrings>("filament_multi_colour")->values = filament_colors;
     else project_config.option<ConfigOptionStrings>("filament_multi_colour")->values = multi_filament_colors;
 
@@ -4279,7 +4319,14 @@ void PresetBundle::export_selections(AppConfig &config)
         return;
     }
 
+#ifdef D5X_ENABLE
+    const std::string d5x_grey = config.get_printer_setting(printer_name, "d5x_grey_default"); // survives the clearing
+#endif
     config.clear_printer_settings(printer_name);
+#ifdef D5X_ENABLE
+    if (!d5x_grey.empty())
+        config.set_printer_setting(printer_name, "d5x_grey_default", d5x_grey);
+#endif
     config.set_printer_setting(printer_name, PRESET_PRINTER_NAME, printer_name);
     config.set_printer_setting(printer_name, PRESET_PRINT_NAME, prints.get_selected_preset_name());
     config.set_printer_setting(printer_name, PRESET_FILAMENT_NAME,     filament_presets.front());
