@@ -73,3 +73,8 @@ Jeden Punkt in der echten Oberfläche durchklicken, bevor er als erledigt gilt. 
    - Je Punkt **mindestens 3 Vorschläge A, B, C** als Bild, darunter je ein Stichpunkt, was sich ändert (z. B. "Knopf oben links").
    - Alles im Repo ablegen unter `uebergabe/vorschlaege/<punkt>/` (Bilder + kurze `LIESMICH.md`). Tom bekommt sie von seinem Claude als Ankreuzseite; optische Änderungen erst nach Toms Auswahl bauen.
 3. **Allgemein:** Noch einmal gründlich überlegen, wie man alles verbessern kann, und die Ideen mit ablegen. Tom: "das läuft alles noch echt schlecht".
+
+## Nachtrag 2: Mindestumfang der Vorschläge (von Tom, ergänzt Nachtrag 1)
+1. **Düsen, Düsenwechsel und Profile: mindestens 6 Ideen**, wie man das mit den unterschiedlichen Düsen immer machen kann. **Je Idee 3 Bilder** (A, B, C), also **mindestens 18 Bilder**.
+2. **10 allgemeine Verbesserungsideen**, jede mit Bildern. Wo die Idee optisch ist, **je 3 Bilder** (A, B, C), also **bis zu 30 Bilder**.
+3. Ablage wie oben unter `uebergabe/vorschlaege/<idee>/`, je Bild ein Stichpunkt.
