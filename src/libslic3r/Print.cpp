@@ -114,6 +114,7 @@
 #ifdef D5X_ENABLE
 // D5X: AP11 multi-nozzle slicing (src/d5x/multinozzle, docs/d5x/MEHRDUESEN.md)
 #include "d5x/multinozzle/OrcaAdapter.hpp"
+#include "d5x/ToolDockIds.hpp" // D5X: dock numbers in the warning texts
 #endif
 
 namespace fs = boost::filesystem;
@@ -2104,8 +2105,17 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
                 for (const D5X::MultiNozzle::AssignmentIssue &issue : D5X::MultiNozzle::check_assignment(
                          D5X::MultiNozzle::region_use_from_config(region.config(), m_config.filament_diameter.size(), this->has_brim()),
                          d5x_nozzles, object->config().layer_height.value, D5X::MultiNozzle::combination_setting_from_config(region.config())))
-                    if (d5x_messages.insert(issue.message).second)
-                        warn(issue.message, "layer_height", object);
+                {
+                    // D5X: the text starts with "T<slot>". On the DTC the heads are known by their dock numbers
+                    // (slots 0-7 are T0 T1 T2 T3 T6 T7 T8 T9), slot 7 with the 1.0 mm nozzle read "T7" instead of "T9".
+                    std::string       text  = issue.message;
+                    const std::string slot  = "T" + std::to_string(issue.tool) + " ";
+                    const int         dock  = D5X::is_printer_model(m_config.printer_model.value) ? D5X::dock_for_slot(int(issue.tool)) : -1;
+                    if (dock >= 0 && text.rfind(slot, 0) == 0)
+                        text = "T" + std::to_string(dock) + " " + text.substr(slot.size());
+                    if (d5x_messages.insert(text).second)
+                        warn(text, "layer_height", object);
+                }
         }
     }
 #endif

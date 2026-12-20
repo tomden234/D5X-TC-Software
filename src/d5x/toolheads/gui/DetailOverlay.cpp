@@ -782,7 +782,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             const bool auto_ = g_purpose_tool[k] == -2;
             char       preview[96];
             if (cur >= 0)
-                std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", cur + 1, tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
+                std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", tool_number(cur), tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
             else
                 std::snprintf(preview, sizeof preview, "Filament des Teils%s", auto_ ? "  (Vorschlag)" : "");
             ImGui::SameLine(width * 0.47f);
@@ -797,7 +797,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                 for (size_t t = 0; t < tools.size(); ++t) {
                     char item[64];
                     const bool coarse = (p == Purpose::Text || p == Purpose::Logo) && finest > 0. && tools[t].nozzle > finest * 0.5 + 1e-6;
-                    std::snprintf(item, sizeof item, "T%d  Düse %.2g mm%s", int(t) + 1, tools[t].nozzle, coarse ? "  (zu grob)" : "");
+                    std::snprintf(item, sizeof item, "T%d  Düse %.2g mm%s", tool_number(int(t)), tools[t].nozzle, coarse ? "  (zu grob)" : "");
                     const ImVec2 ip = ImGui::GetCursorScreenPos();
                     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(ip.x + 6.f * sc, ip.y + 9.f * sc), 5.f * sc, colour_of(tools[t].colour));
                     ImGui::Dummy(ImVec2(14.f * sc, 0.f));
