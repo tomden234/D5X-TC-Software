@@ -18,11 +18,14 @@
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Tab.hpp"
+#include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/format.hpp"
 
+#include <wx/settings.h>
 #include <wx/string.h>
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace Slic3r { namespace D5X { namespace Toolheads {
@@ -76,6 +79,24 @@ struct Misfit
 };
 
 wxString mm(double v) { return wxString::FromDouble(v, 2); }
+
+// The question. MessageDialog puts its text into a scrolled window that is as wide as the longest line; with
+// this text a scroll bar came up and cut every long line off on the right (German and English, 2026-12-20).
+// Here the text is a label of a fixed width that wraps, without a scrolled window around it.
+struct NozzleFitDialog : GUI::MsgDialog
+{
+    NozzleFitDialog(wxWindow *parent, const wxString &text, const wxString &title)
+        : GUI::MsgDialog(parent, title, wxEmptyString, wxICON_WARNING | wxCANCEL)
+    {
+        const int width = FromDIP(560);
+        auto     *label = new Label(this, wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT), text, LB_AUTO_WRAP, wxSize(width, -1));
+        label->SetMinSize(wxSize(width, -1));
+        label->SetMaxSize(wxSize(width, -1));
+        label->Wrap(width);
+        content_sizer->Add(label, 0, wxRIGHT | wxBOTTOM, FromDIP(8));
+        finalize();
+    }
+};
 
 // Objects of the plate (-1: of all plates) whose filament has a nozzle that cannot print their layer height.
 std::vector<Misfit> misfits_on(GUI::Plater &plater, int plate_idx, const std::vector<NozzleLimits> &slots, double process_height)
@@ -182,7 +203,7 @@ bool confirm_nozzle_fit(GUI::Plater *plater, int plate_idx)
         text += GUI::format_wxstr(_L("Adjust layer height: the process changes to \"%1%\"."), wxString::FromUTF8(process)) + "\n";
     text += _L("The process per nozzle size is set in the preferences.");
 
-    GUI::MessageDialog dialog(plater, text, _L("Nozzle and layer height do not fit"), wxICON_WARNING | wxCANCEL);
+    NozzleFitDialog dialog(plater, text, _L("Nozzle and layer height do not fit"));
     if (can_switch)
         dialog.AddButton(ID_PROCESS, _L("Adjust layer height"), !can_move);
     if (can_move)
