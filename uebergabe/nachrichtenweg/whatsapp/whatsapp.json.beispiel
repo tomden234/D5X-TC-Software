@@ -1,0 +1,11 @@
+{
+  "anbieter": "callmebot",
+  "telefon": "+49DEINE_NUMMER_HIER_TOM_TRAEGT_SIE_SELBST_EIN",
+  "apikey": "VOM_CALLMEBOT_BOT",
+
+  "_nur_fuer_meta": "Nur ausfuellen, wenn anbieter = meta",
+  "token": "",
+  "phone_number_id": "",
+  "vorlage": "dtc_status",
+  "sprache": "de"
+}
