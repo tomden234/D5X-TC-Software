@@ -2,6 +2,8 @@
 
 **Alle Fragen gehen an Tom.** Nicht raten.
 
+**Alles in dieser Übergabe mit dem Modell Fable auf niedriger Stufe (low) machen.**
+
 Tom hat am 20.12. am PC getestet. Ergebnis: Handy-App und Twin sind so nicht benutzbar, Slicer mit Mängeln.
 **Abgegeben wird erst, wenn Performance und die Punkte unten stimmen.**
 
@@ -78,3 +80,17 @@ Jeden Punkt in der echten Oberfläche durchklicken, bevor er als erledigt gilt. 
 1. **Düsen, Düsenwechsel und Profile: mindestens 6 Ideen**, wie man das mit den unterschiedlichen Düsen immer machen kann. **Je Idee 3 Bilder** (A, B, C), also **mindestens 18 Bilder**.
 2. **10 allgemeine Verbesserungsideen**, jede mit Bildern. Wo die Idee optisch ist, **je 3 Bilder** (A, B, C), also **bis zu 30 Bilder**.
 3. Ablage wie oben unter `uebergabe/vorschlaege/<idee>/`, je Bild ein Stichpunkt.
+
+## Nachtrag 3: Machbarkeitsstudie Filamentweg (von Tom)
+**Ziel:** möglichst wenig Filament bzw. Schlauch, das im Bauraum herumschwingt. Keine lang durchhängenden Schläuche.
+
+**Toms Idee:** Ist ein Kopf geparkt, ist sein Filament so weit herangezogen, dass es (mit etwas Spiel) eine fast gerade Linie ist. Holt der Druckkopf das Werkzeug und fährt nach unten, wird nachgegeben, sodass mehr Filament herauskommt. Fährt er wieder hoch, wird das übrige eingezogen.
+
+**Gewünscht:**
+- Machbarkeitsstudie: geht das, ja oder nein, und wie.
+- Mehrere verschiedene Ideen, nicht nur Toms.
+- Den ganzen Filamentweg genau durchrechnen (Längen über den ganzen Bauraum und alle Werkzeuge, Radien, Kräfte, Kollisionen, Geschwindigkeiten). Sehr genau und ordentlich.
+- Am Ende die beste überhaupt mögliche Lösung empfehlen, mit Begründung. Tom: es soll "zu 200-300 %" passen.
+- Annahmen und nicht Nachprüfbares offen benennen.
+
+**Randbedingung (Entscheidung vom 08.12.):** Die PTFE-Schläuche bleiben, weil INDX eine Führung braucht. Falls eine Idee davon abweicht, das deutlich sagen und Tom fragen.
