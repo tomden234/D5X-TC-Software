@@ -8214,10 +8214,28 @@ bool Tab::tree_sel_change_delayed(wxCommandEvent& event)
 #endif
         });
 
+#ifdef D5X_ENABLE
+    // D5X (Tom 2026-12-20: changing from "Structure" to "Supports" took almost 2 s on his laptop). Orca destroyed
+    // all controls of the old page and built those of the new one on every click; the profile of the interface
+    // thread showed nothing else (Page::activate 26 %, clear_pages 8 % of all samples while clicking). Now the
+    // controls of a page stay, hidden, and come back when the page is chosen again. Everything else that calls
+    // clear_pages() (another preset, another tab, a rebuilt page tree) still destroys them all, as before.
+    // "d5x_page_cache" = 0 in the application settings switches back to Orca's way.
+    const bool d5x_keep_pages = wxGetApp().app_config->get("d5x_page_cache") != "0";
+#else
+    const bool d5x_keep_pages = false;
+#endif
     try {
         m_page_view->Freeze();
         // clear pages from the controls
-        clear_pages();
+        if (d5x_keep_pages) {
+#ifdef D5X_ENABLE
+            m_highlighter.invalidate();
+            for (auto p : m_pages)
+                p->show_controls(p.get() == m_active_page);
+#endif
+        } else
+            clear_pages();
         throw_if_canceled();
 
         //BBS: GUI refactor
@@ -8240,7 +8258,9 @@ bool Tab::tree_sel_change_delayed(wxCommandEvent& event)
 
         m_page_view->Thaw();
     } catch (const UIBuildCanceled&) {
-	    if (m_active_page)
+        if (d5x_keep_pages)
+            clear_pages(); // D5X: a half built page among kept ones: start clean, the next change builds what it needs
+	    else if (m_active_page)
 		    m_active_page->clear();
         m_page_view->Thaw();
         return true;
@@ -9847,6 +9867,17 @@ void Page::clear()
     m_page_title = NULL;
     m_visibility_applied = false;
 }
+
+#ifdef D5X_ENABLE
+void Page::show_controls(bool show)
+{
+    for (auto group : m_optgroups)
+        if (group->is_activated() && m_vsizer->GetItem(group->sizer) != nullptr)
+            m_vsizer->Show(group->sizer, show, true);
+    if (!show)
+        m_visibility_applied = false; // applied again when the page comes back (mode, folded groups, toggled lines)
+}
+#endif
 
 void Page::msw_rescale()
 {
