@@ -7476,7 +7476,15 @@ void Tab::rebuild_page_tree()
     // BBS: fix new layout, record last select
     if (sel_item < 0)
         sel_item = m_last_select_item;
-    const auto selected = sel_item >= 0 ? m_tabctrl->GetItemText(sel_item) : "";
+    auto selected = sel_item >= 0 ? m_tabctrl->GetItemText(sel_item) : "";
+#ifdef D5X_ENABLE
+    // D5X (Tom 2026-12-20, 2.5 A): at the first build the page of the last session comes back
+    if (selected.empty() && (m_type == Preset::TYPE_PRINT || m_type == Preset::TYPE_FILAMENT || m_type == Preset::TYPE_PRINTER)) {
+        const std::string stored = wxGetApp().app_config->get("d5x_page_" + std::to_string(int(m_type)));
+        if (!stored.empty())
+            selected = translate_category(from_u8(stored), m_type);
+    }
+#endif
 
     int item = -1;
 
@@ -8164,6 +8172,11 @@ bool Tab::tree_sel_change_delayed(wxCommandEvent& event)
         BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << boost::format("can not find page with current selection %1%\n") % selection;
         return false;
     }
+#ifdef D5X_ENABLE
+    // D5X: remembered for the next start (2.5 A)
+    if (m_type == Preset::TYPE_PRINT || m_type == Preset::TYPE_FILAMENT || m_type == Preset::TYPE_PRINTER)
+        wxGetApp().app_config->set("d5x_page_" + std::to_string(int(m_type)), into_u8(page->title()));
+#endif
     void* item_data = m_tabctrl->GetItemData(sel_item);
     if (item_data)
     {

@@ -3,8 +3,12 @@
 #include "GUI_App.hpp"
 #ifdef D5X_ENABLE
 #include "libslic3r/AppConfig.hpp"
+#include "I18N.hpp"
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: sidebar width limits
 #include <wx/utils.h>
+#include <wx/dcbuffer.h>
+#include <wx/dcclient.h>
+#include <wx/window.h>
 #include <algorithm>
 #include <cstdlib>
 #include <string>
@@ -34,12 +38,48 @@ public:
     }
 };
 
+#ifdef D5X_ENABLE
+// The grip of the sidebar: a lighter bar over the whole height with three dots in the middle.
+void d5x_draw_grip(wxDC& dc, wxWindow* window, const wxRect& rect)
+{
+    const bool dark = wxGetApp().dark_mode();
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(dark ? wxColour(38, 46, 48) : wxColour(206, 206, 206)));
+    dc.DrawRectangle(rect);
+    if (rect.height <= rect.width * 4)
+        return; // a horizontal sash keeps the plain look
+    const int inset = std::max(1, rect.width / 5);
+    dc.SetBrush(wxBrush(dark ? wxColour(98, 110, 113) : wxColour(160, 165, 165)));
+    dc.DrawRoundedRectangle(wxRect(rect.x + inset, rect.y + window->FromDIP(4), rect.width - 2 * inset, rect.height - window->FromDIP(8)), (rect.width - 2 * inset) / 2.);
+    dc.SetBrush(wxBrush(dark ? wxColour(240, 244, 244) : wxColour(40, 46, 46)));
+    const int d = std::max(2, window->FromDIP(3)), cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2, step = window->FromDIP(8);
+    for (int i = -1; i <= 1; ++i)
+        dc.DrawRectangle(cx - d / 2, cy + i * step - d / 2, d, d);
+}
+
+class GripArt : public wxAuiDefaultDockArt
+{
+public:
+    void DrawSash(wxDC& dc, wxWindow* window, int orientation, const wxRect& rect) override
+    {
+        if (window == nullptr || rect.height <= rect.width * 4)
+            wxAuiDefaultDockArt::DrawSash(dc, window, orientation, rect);
+        else
+            d5x_draw_grip(dc, window, rect);
+    }
+};
+#endif
+
 } // namespace
 
 void AuiMgr::init(wxWindow* window)
 {
     SetManagedWindow(window);
     SetDockSizeConstraint(1, 1);
+#ifdef D5X_ENABLE
+    SetArtProvider(new GripArt); // the manager owns it
+    GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, window->FromDIP(10));
+#endif
 #ifdef __WXGTK__
     // Floating and its docking hints need global pointer positions and window moves, which Wayland does not provide.
     if (is_running_on_wayland())
@@ -74,6 +114,63 @@ void AuiMgr::track_docked_size(wxWindow* window)
 }
 
 #ifdef D5X_ENABLE
+void AuiMgr::d5x_grip(wxWindow* sidebar, std::function<void(bool)> collapse)
+{
+    m_d5x_sidebar  = sidebar;
+    m_d5x_collapse = std::move(collapse);
+    wxWindow* frame = GetManagedWindow();
+    m_d5x_strip     = new wxWindow(frame, wxID_ANY, wxDefaultPosition, wxSize(frame->FromDIP(10), -1));
+    m_d5x_strip->SetBackgroundStyle(wxBG_STYLE_PAINT);
+    m_d5x_strip->SetCursor(wxCursor(wxCURSOR_HAND));
+    m_d5x_strip->SetToolTip(_L("Expand sidebar"));
+    m_d5x_strip->Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+        wxAutoBufferedPaintDC dc(m_d5x_strip);
+        d5x_draw_grip(dc, m_d5x_strip, m_d5x_strip->GetClientRect());
+    });
+    m_d5x_strip->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { m_d5x_strip->Refresh(); e.Skip(); });
+    m_d5x_strip->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) {
+        if (m_d5x_collapse)
+            m_d5x_collapse(false);
+    });
+    AddPane(m_d5x_strip, wxAuiPaneInfo().Name("d5x_grip").Left().Layer(1).CaptionVisible(false).PaneBorder(false).CloseButton(false)
+                             .Floatable(false).Movable(false).Fixed().MinSize(wxSize(frame->FromDIP(10), -1)).BestSize(wxSize(frame->FromDIP(10), -1)).Hide());
+    // A double click on the sash beside the sidebar (the manager gets its mouse events from the managed window too).
+    frame->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent& e) {
+        wxAuiPaneInfo& pane = GetPane(m_d5x_sidebar);
+        if (pane.IsOk() && pane.IsShown() && pane.IsDocked() && m_d5x_collapse) {
+            const int  sash = GetArtProvider()->GetMetric(wxAUI_DOCKART_SASH_SIZE);
+            const bool left = pane.dock_direction == wxAUI_DOCK_LEFT;
+            const int  x    = e.GetX(), edge = left ? pane.rect.GetRight() : pane.rect.GetLeft();
+            if (left ? (x >= edge - 2 && x <= edge + sash + 4) : (x <= edge + 2 && x >= edge - sash - 4)) {
+                m_d5x_collapse(true);
+                return;
+            }
+        }
+        e.Skip();
+    });
+}
+
+bool AuiMgr::d5x_show_strip(bool show)
+{
+    if (m_d5x_strip == nullptr)
+        return false;
+    wxAuiPaneInfo& strip   = GetPane(m_d5x_strip);
+    wxAuiPaneInfo& sidebar = GetPane(m_d5x_sidebar);
+    if (!strip.IsOk())
+        return false;
+    bool changed = false;
+    if (sidebar.IsOk() && (sidebar.dock_direction == wxAUI_DOCK_LEFT || sidebar.dock_direction == wxAUI_DOCK_RIGHT) &&
+        strip.dock_direction != sidebar.dock_direction) {
+        strip.Direction(sidebar.dock_direction);
+        changed = show;
+    }
+    if (strip.IsShown() != show || strip.IsFloating()) {
+        strip.Dock().Show(show);
+        changed = true;
+    }
+    return changed;
+}
+
 void AuiMgr::d5x_limit_sidebar_width(wxWindow* window)
 {
     window->Bind(wxEVT_IDLE, [this, window](wxIdleEvent& evt) {

@@ -184,6 +184,10 @@ class ParamsPanel : public wxPanel
         void update_mode();
         void msw_rescale();
         void switch_to_global();
+#ifdef D5X_ENABLE
+        // D5X (Tom 2026-12-20, 2.5 A): the view "Global | Objects" comes back after a restart
+        void d5x_restore_view();
+#endif
         void switch_to_object(bool with_tips = false);
 
         void notify_object_config_changed();

@@ -8042,6 +8042,9 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
     // Orca: Make sidebar dockable
     m_aui_mgr.AddPane(sidebar, AuiMgr::sidebar_pane_info());
+#ifdef D5X_ENABLE
+    m_aui_mgr.d5x_grip(sidebar, [this](bool collapse) { collapse_sidebar(collapse); }); // D5X: visible grip, double click collapses
+#endif
 
     // UV editor pane for GLGizmoTextureDisplacement's LSCM unwrap preview - a resizable/dockable
     // sibling of "sidebar"/"main" like everything else registered on this same AUI manager, not a
@@ -8756,6 +8759,11 @@ void Plater::priv::update_sidebar(bool force_update) {
             needs_update = true;
         }
     }
+#ifdef D5X_ENABLE
+    // D5X: the strip with the grip stands in for the collapsed sidebar
+    if (m_aui_mgr.d5x_show_strip(sidebar_layout.is_enabled && sidebar_layout.is_collapsed && !sidebar.IsFloating()))
+        needs_update = true;
+#endif
 
     if (needs_update) {
         notification_manager->set_sidebar_collapsed(sidebar.IsShown());

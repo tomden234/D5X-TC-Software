@@ -3876,6 +3876,11 @@ bool GUI_App::on_init_inner()
     // D5X: start the digital twin if the selected printer is the local one and nothing answers
     if (is_editor())
         CallAfter([] { D5X::hub::gui::ensure_twin_running(); });
+    // D5X (Tom 2026-12-20, 2.5 A): the view "Global | Objects" of the last session
+    CallAfter([this] {
+        if (ParamsPanel *panel = params_panel())
+            panel->d5x_restore_view();
+    });
 #endif
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
