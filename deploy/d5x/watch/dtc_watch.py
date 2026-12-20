@@ -341,6 +341,24 @@ def instant_server():
                 self.end_headers()
                 self.wfile.write(body.encode())
                 return
+            if self.path.startswith(("/hold", "/speed")):
+                # Pause during the preparations and the simulation speed, both at once (not behind a running macro).
+                try:
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    if self.path.startswith("/hold"):
+                        out = klippy_call("d5x/hold", {"on": int(float(q.get("on", ["1"])[0]))}, timeout=3)
+                    else:
+                        out = klippy_call("d5x/speed", {"x": float(q["x"][0])}, timeout=3)
+                    if "error" in out:
+                        raise RuntimeError(str(out["error"].get("message", out["error"])))
+                    code, body = 200, json.dumps(dict(out.get("result", {}), ok=True))
+                except Exception as e:
+                    code, body = 500, json.dumps({"ok": False, "error": str(e)})
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body.encode())
+                return
             if self.path.startswith("/heat"):
                 # Simulation only ("skip heating" of the twin): factor for the virtual heaters, read by the virtual
                 # board from /tmp/d5x_heat_x (sim/gpio.c). Refused on a machine without virtual boards.

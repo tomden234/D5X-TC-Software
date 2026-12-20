@@ -58,6 +58,15 @@ class D5XInstant:
         webhooks.register_endpoint("d5x/pin", self._handle_pin)
         webhooks.register_endpoint("d5x/pose", self._handle_pose)
         webhooks.register_endpoint("d5x/abort", self._handle_abort)
+        # Pause and speed that act at once, also while the print-start macro holds the G-code lock
+        self.hold = False              # motion frozen where it is (pause while a long command of the job runs)
+        self._speed_x = 1.0
+        self._speed_base = None
+        webhooks.register_endpoint("d5x/hold", self._handle_hold)
+        webhooks.register_endpoint("d5x/speed", self._handle_speed)
+        self.printer.register_event_handler("klippy:connect", self._wrap_moves)
+        self.printer.register_event_handler("gcode:command_error", self._hold_end)
+        self.printer.register_event_handler("klippy:shutdown", self._hold_end)
 
     def _handle_pin(self, web_request):
         name = web_request.get_str("name")
@@ -71,6 +80,96 @@ class D5XInstant:
         obj.gcrq.send_async_request(value)
         obj.last_value = value
         web_request.send({"name": name, "value": value})
+
+    def _wrap_moves(self):
+        """Every move of the head asks first whether the printer is held. Wrapped once all parts are loaded and
+        before anything keeps a reference to toolhead.move (gcode_move takes it at klippy:ready)."""
+        toolhead = self.printer.lookup_object("toolhead")
+        plain_move = toolhead.move
+
+        def move(newpos, speed):
+            self._hold_wait()
+            if self._speed_base is not None:
+                speed = self._speed_keep(speed)
+            return plain_move(newpos, speed)
+        toolhead.move = move
+
+    def _hold_wait(self):
+        if not self.hold:
+            return
+        if not self._long_command():
+            # The long command ended before the head was held and the job is back at plain moves: the normal
+            # pause (lift, park, nozzle to standby) is right here; it runs after the line that is under way.
+            self.hold = False
+            gcode = self.printer.lookup_object("gcode")
+            self.reactor.register_callback(lambda e: gcode.run_script("PAUSE"))
+            return
+        while self.hold and not self._stopped:
+            self.reactor.pause(self.reactor.monotonic() + 0.1)
+
+    def _long_command(self):
+        """True while the job runs a line that is not a plain move: the start macro, a tool change, priming and wiping,
+        waiting for a temperature. Such a line holds the G-code lock for seconds to minutes and PAUSE waits behind it.
+        (virtual_sdcard.file_position is the start of the line that runs.)"""
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        if sd is None or not sd.is_active() or not sd.file_path():
+            return False
+        try:
+            with open(sd.file_path(), "rb") as f:
+                f.seek(sd.file_position)
+                line = f.readline(200).decode("utf-8", "replace")
+        except OSError:
+            return False
+        word = line.split(";")[0].strip().upper().split(" ")[0]
+        return word not in ("", "G0", "G1", "G2", "G3", "G92", "M82", "M83", "G90", "G91", "M104", "M140", "M106", "M107",
+                            "SET_PRINT_STATS_INFO", "EXCLUDE_OBJECT_START", "EXCLUDE_OBJECT_END", "PAUSE", "RESUME")
+
+    def _hold_end(self, *args):
+        self.hold = False
+
+    def _handle_hold(self, web_request):
+        """Pause that does not wait in the G-code queue. While the job runs a long command (start macro: homing, heating,
+        tool pick-up, wiping, mesh; a tool change; priming) the normal PAUSE waits until that command is through. This
+        holds the head at the next move instead (a homing or probing move that is under way is finished first); the
+        heaters keep their targets. on=0 lets it go on. While plain moves are printed nothing is held ("hold": false)
+        and the caller uses the normal PAUSE, which is quick there."""
+        on = bool(web_request.get_int("on", 1))
+        self.hold = on and self._long_command()
+        web_request.send({"hold": self.hold})
+
+    def _handle_speed(self, web_request):
+        """Simulation only: speed factor and limits at once, like M220 plus SET_VELOCITY_LIMIT but without waiting
+        behind a running macro. x=1 restores the limits that were there before."""
+        if not self.sim_probe:
+            raise web_request.error("speed factor only on the simulated printer")
+        x = max(1.0, min(200.0, web_request.get_float("x")))
+        toolhead = self.printer.lookup_object("toolhead")
+        gcode_move = self.printer.lookup_object("gcode_move")
+        if self._speed_base is None:
+            self._speed_base = (toolhead.max_velocity, toolhead.max_accel)
+        velocity, accel = self._speed_base
+        toolhead.set_max_velocities(velocity * x, accel * x, None, None)
+        gcode_move.speed = gcode_move._get_gcode_speed() * (x / 60.0)
+        gcode_move.speed_factor = x / 60.0
+        if x <= 1.0:
+            self._speed_base = None
+        self._speed_x = x
+        web_request.send({"x": x, "max_velocity": toolhead.max_velocity, "max_accel": toolhead.max_accel})
+
+    def _speed_keep(self, speed):
+        """A macro that restores a saved G-code state (calibration, pause) also restores the speed factor saved with it.
+        The simulation speed chosen on the page stays: put back, and the move under way is scaled as well."""
+        gcode_move = self.printer.lookup_object("gcode_move")
+        want = self._speed_x / 60.0
+        have = gcode_move.speed_factor
+        if abs(have - want) > 1e-9 and have > 0.0:
+            gcode_move.speed = gcode_move._get_gcode_speed() * want
+            gcode_move.speed_factor = want
+            return speed * want / have
+        return speed
+
+    def get_status(self, eventtime):
+        return {"hold": self.hold, "speed": self._speed_x}
 
     def _handle_abort(self, web_request):
         """Stop in any phase. A running macro (heating, homing, calibration) holds the G-code lock, so a normal
