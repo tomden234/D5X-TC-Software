@@ -5,6 +5,7 @@
 Usage (from the repository root):
     python src/d5x/tools/build_translations.py            # writes resources/i18n/<language>/OrcaSlicer.mo
     python src/d5x/tools/build_translations.py --check    # only checks that every D5X text has a German one
+    python src/d5x/tools/build_translations.py --lenient  # as the first, exit code 0 also with missing texts (CMake)
 
 OrcaSlicer's .mo files are build results (ignored by git) and normally need gettext's msgfmt. The D5X texts
 live in resources/d5x/i18n/de.json, so no file of OrcaSlicer changes. Texts that OrcaSlicer already translates
@@ -104,6 +105,7 @@ def check(orca: dict, german: dict) -> list:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--lenient", action="store_true", help="report missing German texts but do not fail (build step)")
     args = ap.parse_args()
     german = json.loads((REPO / "resources" / "d5x" / "i18n" / "de.json").read_text(encoding="utf-8"))
     i18n = REPO / "localization" / "i18n"
@@ -118,7 +120,7 @@ def main():
             write_mo(REPO / "resources" / "i18n" / po.parent.name / "OrcaSlicer.mo", texts)
             print(f"{po.parent.name}: {len(texts)} texts")
     print(f"German D5X texts: {len(german)}, {len(errors)} error(s)")
-    return 1 if errors else 0
+    return 1 if errors and not args.lenient else 0
 
 
 if __name__ == "__main__":
