@@ -34,6 +34,8 @@ class _StopHandlers(dict):
         handler = dict.get(self, key, default)
         if owner is not None and owner._skip_pos is not None:
             return owner._skipping(key, handler)
+        if owner is not None and owner._fast_wait_until and key in ("M109", "M190"):
+            return owner._fast_wait(key, handler)
         return handler
 
 
@@ -84,6 +86,7 @@ class D5XInstant:
         webhooks.register_endpoint("d5x/stop", self._handle_stop)
         # "Skip everything" (simulation, Tom 2026-12-20): the start macro that runs is cut short, the print begins
         self._skip_pos = None
+        self._fast_wait_until = 0.0
         webhooks.register_endpoint("d5x/skip_start", self._handle_skip_start)
         gcode = self.printer.lookup_object("gcode")
         for attr in ("ready_gcode_handlers", "base_gcode_handlers"):
@@ -231,6 +234,7 @@ class D5XInstant:
         sd = self.printer.lookup_object("virtual_sdcard", None)
         if sd is None or not sd.is_active() or sd.file_position != self._skip_pos:
             self._skip_pos = None                     # the start macro is through: plain printing again
+            self._fast_wait_until = self.reactor.monotonic() + 300.0
             return handler
         gcode = self.printer.lookup_object("gcode")
         if key in self.SKIP_AS:
@@ -245,6 +249,25 @@ class D5XInstant:
 
     def _skip_one(self, gcmd):
         pass
+
+    def _fast_wait(self, key, handler):
+        """For a few minutes after "Alles ueberspringen" (simulation only): M109/M190 wait only until the heater has
+        reached its target, not until Klipper's controller has settled (an overshoot of 3 degrees kept the station
+        wipe waiting 80 s). Commands with T= (another tool) or R= run unchanged."""
+        if self.reactor.monotonic() > self._fast_wait_until:
+            self._fast_wait_until = 0.0
+            return handler
+        gcode = self.printer.lookup_object("gcode")
+
+        def run(gcmd):
+            if gcmd.get("T", None) is not None or gcmd.get("R", None) is not None:
+                return handler(gcmd)
+            target = gcmd.get_float("S", 0.)
+            sensor = "extruder" if key == "M109" else "heater_bed"
+            gcode.run_script_from_command("%s S%.1f" % ("M104" if key == "M109" else "M140", target))
+            if target > 0:
+                gcode.run_script_from_command("TEMPERATURE_WAIT SENSOR=%s MINIMUM=%.1f" % (sensor, target - 2.0))
+        return run
 
     def _handle_skip_start(self, web_request):
         """Simulation only: while the start macro (PRINT_START) runs, its remaining steps are left out and the print begins
@@ -284,6 +307,7 @@ class D5XInstant:
             heater.set_temp(0.)
             off.append(name)
         busy = gcode.get_mutex().test()
+        self._fast_wait_until = 0.0
         stats = self.printer.lookup_object("print_stats", None)
         printing = stats is not None and stats.state == "printing"
         self.hold = False
