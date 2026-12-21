@@ -1,0 +1,202 @@
+diff --git a/d5x_soak/phantom_view.html b/d5x_soak/phantom_view.html
+index 260c4d5..0004b7d 100644
+--- a/d5x_soak/phantom_view.html
++++ b/d5x_soak/phantom_view.html
+@@ -352,6 +352,11 @@ ${LIGHT}
+ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); vec3 c = shade(col.rgb, n, v, mat.x, mat.y);
+   float a = col.a; if (a < 1.0) a = a + 0.22*pow(1.0-abs(dot(n,v)),3.0);
+   o = vec4(mix(c, col.rgb*1.15, glow), a); }`;
++// Proposal for Tom (21.12., Issue 43, not the default yet): ?optik=a|b|c changes the look of the printed part,
++// ?fest=1 draws it as one fixed object (see buildLod). Without these switches everything stays as before.
++const OPTIK = (Q.get('optik') || '').toLowerCase(), FEST = Q.get('fest') === '1' || !!OPTIK;
++const RING = OPTIK === 'b' || OPTIK === 'c' ? 4 : 0;        // round cross-section: straight sides, the top as a half ellipse in 4 strips, 36 vertices per line
++const LINE_VERTS = RING ? 6 * (RING + 2) : 18;
+ // printed lines: one instance per extruded segment, 18 vertices (top, two sides) built in the shader
+ const PVS = `#version 300 es
+ in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[10];
+@@ -374,6 +379,54 @@ precision highp float; in vec3 w; in vec3 nn; in vec3 cc; in vec2 kk; uniform ve
+ ${LIGHT}
+ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); float g = 0.72 + 0.28*smoothstep(0.0, 0.6, kk.y);
+   o = vec4(shade(cc, n, v, 0.10, 20.0)*g, 1.0); }`;
++// ?optik=a|b|c: line width and layer height from the nozzle of each tool (T0 0,25, T9 1,0, rest 0,5 mm), both sides
++// shaded alike (before: one side 28 % darker, so the look depended on the direction a line was printed).
++const PVS_O = `#version 300 es
++#define RING ${RING}
++in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[10]; uniform float TW[10]; uniform float LH;
++uniform mat4 looseM; uniform float looseSeg; uniform vec3 looseC; uniform vec4 warpA; uniform float warpTop;
++out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
++void main(){
++  vec3 b = (meta.x >= curSeg - 0.5 && meta.x <= curSeg + 0.5) ? mix(a0, a1, curFrac) : a1;
++  vec2 d = a1.xy - a0.xy; float l = max(length(d), 1e-5); vec2 u = d/l, s = vec2(-u.y, u.x);
++  int t = int(meta.y); float hw = 0.5*TW[t], h = LH;
++  int q = gl_VertexID/6, c = gl_VertexID - 6*q; int cx[6] = int[6](0,1,1, 0,1,0); int cy[6] = int[6](0,0,1, 0,1,1);
++  float x = float(cx[c]); vec3 p = mix(a0, b, x); p.xy += u*(x*2.0-1.0)*hw*0.5;
++  vec2 off; vec2 nrm;   // across (s) and up (z)
++#if RING > 0
++  int k = q + cy[c];                                              // profile point 0..RING+2: side down, half ellipse over the top, side down
++  if (k == 0) { off = vec2(hw, -h); nrm = vec2(1.0, -0.15); }
++  else if (k == RING + 2) { off = vec2(-hw, -h); nrm = vec2(-1.0, -0.15); }
++  else { float a = 3.14159265*float(k - 1)/float(RING); off = vec2(cos(a)*hw, sin(a)*h*0.5 - h*0.5); nrm = normalize(vec2(cos(a)/hw, sin(a)/(0.5*h))); }
++#else
++  // 3 quads: top, left, right (as before, but with the real width/height)
++  float side = q == 1 ? 1.0 : -1.0, yy = float(cy[c]);
++  if (q == 0) { off = vec2(mix(-hw, hw, float(cy[c])), 0.0); nrm = normalize(vec2(mix(-0.55, 0.55, float(cy[c])), 0.83)); }
++  else { off = vec2(side*hw, -h*(1.0 - yy)); nrm = vec2(side, yy > 0.5 ? 0.45 : -0.15); }
++#endif
++  p.xy += s*off.x; p.z += off.y;
++  nn = vec3(s*nrm.x, nrm.y);
++  if (warpA.w > 0.0) { float f = clamp(1.0 - length(p.xy - warpA.xy)/warpA.z, 0.0, 1.0); p.z += warpA.w*f*f*(1.0 - 0.55*clamp(p.z/warpTop, 0.0, 1.0)); }
++  bool gone = false; if (distance(0.5*(a0.xy + a1.xy), looseC.xy) < looseC.z) { if (meta.x <= looseSeg) { p = (looseM*vec4(p,1.0)).xyz; nn = mat3(looseM)*nn; } else gone = true; }
++  w = p; cc = TC[t]; kk = vec2(off.x/hw, a0.z); gl_Position = gone ? vec4(0.0, 0.0, 2.0, 1.0) : VP*vec4(p,1.0); }`;
++const PFS_O = `#version 300 es
++precision highp float; in vec3 w; in vec3 nn; in vec3 cc; in vec2 kk; uniform vec3 eye; uniform float LH; out vec4 o;
++${LIGHT}
++float hash(float x){ return fract(sin(x*12.9898)*43758.5453); }
++void main(){ vec3 n = normalize(nn), v = normalize(eye - w);
++  float groove = 1.0 - 0.22*pow(abs(kk.x), 4.0);                       // A: the seam between two lines, the same on both sides
++#if ${OPTIK === 'c' ? 1 : 0}
++  float lay = 0.96 + 0.06*hash(floor(kk.y/LH + 0.5));                  // C: layers differ a little, as on a real print
++  float ao = mix(0.70, 1.0, smoothstep(-1.0, 0.2, n.z));               // C: shadow in the gaps between layers
++  vec3 c = shade(cc*lay, n, v, 0.28, 46.0)*groove*ao;
++  float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
++  o = vec4(c + 0.10*fres, 1.0);
++#elif ${OPTIK === 'b' ? 1 : 0}
++  o = vec4(shade(cc, n, v, 0.22, 36.0)*groove, 1.0);                   // B: round, PLA gloss
++#else
++  o = vec4(shade(cc, n, v, 0.10, 20.0)*groove, 1.0);                   // A: flat lines, real size
++#endif
++}`;
+ // build plate grid and floor shadow: flat quads with a procedural pattern
+ const GVS = `#version 300 es
+ in vec2 q; uniform mat4 VP; uniform vec3 size; out vec2 x; void main(){ x = q*size.xy; gl_Position = VP*vec4(x, size.z, 1.0); }`;
+@@ -418,7 +471,7 @@ void main(){ vec3 n = normalize(nn); if (dot(n, eye - w) < 0.0) n = -n;
+   float d = mix(0.34, 0.66, n.z*0.5+0.5) + 0.56*max(dot(n, vec3(0.3906,-0.5642,0.6510)), 0.0) + 0.18*max(dot(n, vec3(-0.8427,0.1685,0.5056)), 0.0);
+   o = vec4(cc.a > 0.25 && cc.a < 0.75 ? base*1.15 : base*d, 1.0); }`, ['p', 'n', 'c']);
+ let P = P_FULL;
+-const PP = prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
++const PP = OPTIK ? prog(PVS_O, PFS_O, ['a0', 'a1', 'meta']) : prog(PVS, PFS, ['a0', 'a1', 'meta']), PG = prog(GVS, GFS, ['q']);
+ const PC2 = prog(`#version 300 es
+ in vec2 q; void main(){ gl_Position = vec4(q, 0.0, 1.0); }`, `#version 300 es
+ precision highp float; uniform sampler2D C, D; out vec4 o;     // copy of the old printed lines: colour and depth
+@@ -546,7 +599,7 @@ function lineVao(S) {
+   [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
+   gl.bindVertexArray(null); return {vao, buf};
+ }
+-function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S, lod: buildLod(S)}; }
++function makePart(S, seg) { const a = lineVao(S); partId++; const lod = buildLod(S); return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S, lod, lh: fixedInfo ? fixedInfo.lh : 0.25}; }
+ // While the camera moves (view "auto" at every tool change, view "kopf" always) the cached line picture cannot be used and
+ // every printed segment was drawn again in each frame: with 60 000 segments about 1 picture per second, the "extreme"
+ // stutter. A coarse copy merges up to k touching segments of the same tool and height into one (k so that at most
+@@ -554,7 +607,10 @@ function makePart(S, seg) { const a = lineVao(S); partId++; return {vao: a.vao,
+ // as it stands still. The simulated cameras (pictures for the fault detection) always get the exact lines. ?lod=0 = off.
+ const LOD_MAX = SOFT ? 2500 : 12000, LOD_ON = Q.get('lod') !== '0';
+ const CACHE_SLICE = +(Q.get('slice') || (SOFT ? 60000 : 200000));    // lines added to the cached picture per frame (?slice=1e9 = all at once, as before)   // software rendering: 2500 rows are 15 000 triangles, about as many as the frame
++const TOOL_W = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0].map(d => 1.05 * d);   // line width = 1.05 x nozzle (Belegung Tom)
++const FEST_TOL = +(Q.get('tol') || 0.05);    // ?fest=1: largest deviation of the merged line from the printed path, mm
+ function buildLod(S) {
++  if (FEST) return buildFixed(S);
+   const n = S.length / 8, k = Math.ceil(n / LOD_MAX);
+   if (!LOD_ON || k < 2) return null;
+   const rows = [], ends = [], near = (a, b) => Math.abs(a - b) < 1e-3;
+@@ -573,6 +629,37 @@ function buildLod(S) {
+   const L = new Float32Array(rows), v = lineVao(L);
+   return {vao: v.vao, buf: v.buf, n: L.length / 8, ends: Int32Array.from(ends)};
+ }
++// The fixed object (?fest=1): touching lines of the same tool and height are merged only as long as the merged line
++// stays within FEST_TOL of every point of the printed path (0,05 mm, a tenth of a line). Curves stay curves; the
++// coarse copy before merged up to 481 lines into one straight line, right across circles. Built once per job.
++function buildFixed(S) {
++  const n = S.length / 8, rows = [], ends = [], near = (a, b) => Math.abs(a - b) < 1e-3, t0 = performance.now();
++  const dev = (i, j) => {   // largest distance of the end points i..j from the line start(i) -> end(j)
++    const ax = S[8 * i], ay = S[8 * i + 1], dx = S[8 * j + 3] - ax, dy = S[8 * j + 4] - ay, L = Math.hypot(dx, dy);
++    if (L < 1e-6) return 1e9;
++    let m = 0; for (let r = i; r <= j; r++) { const e = Math.abs((S[8 * r + 3] - ax) * dy - (S[8 * r + 4] - ay) * dx) / L; if (e > m) m = e; }
++    return m;
++  };
++  const joins = j => { const a = 8 * j, b = a + 8; return S[b + 2] > -1e4 && S[b + 7] === S[a + 7] && near(S[b + 2], S[a + 2]) && near(S[b], S[a + 3]) && near(S[b + 1], S[a + 4]); };
++  let lhs = [];
++  for (let i = 0; i < n;) {
++    const o = 8 * i; let j = i;
++    if (S[o + 2] > -1e4) {
++      let last = i; while (last + 1 < n && last - i < 4096 && joins(last)) last++;      // end of the chain
++      let step = 1;
++      while (j < last) { const c = Math.min(last, j + step); if (dev(i, c) <= FEST_TOL) { j = c; step *= 2; } else if (step > 1) step = 1; else break; }
++    }
++    const e = 8 * j;
++    rows.push(S[o], S[o + 1], S[o + 2], S[e + 3], S[e + 4], S[e + 5], S[o + 6], S[o + 7]); ends.push(j + 1);
++    if (i && lhs.length < 4000 && S[o + 2] > S[o - 6] + 0.02 && S[o + 2] - S[o - 6] < 1.2) lhs.push(S[o + 2] - S[o - 6]);
++    i = j + 1;
++  }
++  const L = new Float32Array(rows), v = lineVao(L);
++  lhs.sort((a, b) => a - b); fixedInfo = {rows: n, merged: L.length / 8, ms: Math.round(performance.now() - t0), lh: lhs.length ? lhs[lhs.length >> 1] : 0.25};
++  console.log('D5X fest:', JSON.stringify(fixedInfo));
++  return {vao: v.vao, buf: v.buf, n: L.length / 8, ends: Int32Array.from(ends)};
++}
++let fixedInfo = null;
+ function dropLod(p) { if (p && p.lod) { gl.deleteVertexArray(p.lod.vao); gl.deleteBuffer(p.lod.buf); p.lod = null; } }
+ function drawCoarse(lo, from = 0) {  // rows from..lo-1: exact up to the first coarse row, coarse rows that end before lo, exact rest; returns the rows drawn
+   const L = part.lod, find = x => { let a = 0, b = L.n; while (a < b) { const m = (a + b) >> 1; if (L.ends[m] <= x) a = m + 1; else b = m; } return a; };
+@@ -584,7 +671,7 @@ function drawCoarse(lo, from = 0) {  // rows from..lo-1: exact up to the first c
+   drawRange(from, start);
+   gl.bindVertexArray(L.vao);
+   if (g0) [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.bindBuffer(gl.ARRAY_BUFFER, L.buf); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off + 32 * g0); });
+-  gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, g1 - g0);
++  gl.drawArraysInstanced(gl.TRIANGLES, 0, LINE_VERTS, g1 - g0);
+   if (g0) [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.bindBuffer(gl.ARRAY_BUFFER, L.buf); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); });
+   const done = L.ends[g1 - 1];
+   drawRange(done, lo);
+@@ -620,7 +707,7 @@ function drawRange(a, b) {         // lines a..b-1; WebGL2 has no base instance,
+   gl.bindVertexArray(part.vao);
+   if (part.first !== a) { part.first = a; gl.bindBuffer(gl.ARRAY_BUFFER, part.buf);
+     [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off + 32 * a)); }
+-  gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, b - a);
++  gl.drawArraysInstanced(gl.TRIANGLES, 0, LINE_VERTS, b - a);
+ }
+ const VIEW_PTS = [[-220, -220, 0], [220, -220, 0], [220, 220, 0], [-220, 220, 0], [0, 0, 300]];
+ function sameView(A, B, W, H) {      // the picture would move by less than a third of a pixel (bed corners and a point above the bed)
+@@ -639,6 +726,7 @@ function cacheTargets(c, W, H) {
+   gl.bindFramebuffer(gl.FRAMEBUFFER, null); c.w = W; c.h = H; c.end = 0;
+ }
+ function drawLines(lo, VP, cacheOk) {
++  if (FEST && part.lod && cacheFor === 'main' && cacheOk && (!SOFT || Q.get('festbild') === '0')) { linesDrawn = drawCoarse(lo); return; }   // fixed object: the same picture from every side
+   if (!CACHE_ON || !cacheOk) { drawRange(0, lo); linesDrawn = lo; return; }
+   let c = lineCaches.get(cacheFor);
+   if (!c) lineCaches.set(cacheFor, c = {fb: null, col: null, dep: null, w: 0, h: 0, end: 0, key: '', vp: null, prev: null});
+@@ -1037,6 +1125,7 @@ const PRESETS = {
+   station: {tgt: [-175, -170, 40], dist: 420, yaw: 1.2, pitch: 0.42},     // Frage 8: Station CAD v21 Bau 7 (vorher Lage v18 bei y -285)
+   kopf: {tgt: null, dist: 520, yaw: -1.25, pitch: 0.30}};
+ const cam = {tgt: [0, -40, 115], dist: 960, yaw: -1.32, pitch: 0.50};
++if (Q.get('kam')) { const k = Q.get('kam').split(',').map(Number); if (k.length === 6 && k.every(Number.isFinite)) Object.assign(PRESETS.bett, {tgt: k.slice(0, 3), dist: k[3], yaw: k[4], pitch: k[5]}); }   // fixed camera for comparison pictures (x,y,z,dist,yaw,pitch)
+ let view = 'auto', gliding = true, autoWant = 'bett';
+ const isView = v => v === 'auto' || (v !== 'prozess' && Object.prototype.hasOwnProperty.call(PRESETS, v));
+ function showView(v) { document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('camsel').value = v; }
+@@ -1253,7 +1342,10 @@ function scene(VP, e, tcp, carried, s, shell) {
+       if (flash && clock.t - flash[0] < 0.6) blob([1, 1, 1], [flash[1], flash[2], 0.4], 4);
+     }
+     // build plate grid
+-    gl.useProgram(PG.p); gl.bindVertexArray(QUAD); blendOn(); gl.uniform1i(PG.u.mode, 0); gl.uniform1f(PG.u.R, K.printR); gl.uniform3f(PG.u.ink, 0.93, 0.9, 0.82); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.05); gl.drawArrays(gl.TRIANGLES, 0, 6); blendOff();
++    gl.useProgram(PG.p); gl.bindVertexArray(QUAD); blendOn(); gl.uniform1i(PG.u.mode, 0); gl.uniform1f(PG.u.R, K.printR); gl.uniform3f(PG.u.ink, 0.93, 0.9, 0.82); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.05);
++    // the grid lies 0,05 mm above the bed: seen from far (view "Prozess") the depth buffer could no longer tell them apart and
++    // whole wedges of the bed hid the grid (dark fans on the bed). A small depth offset towards the camera keeps it on top.
++    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.disable(gl.POLYGON_OFFSET_FILL); blendOff();
+     // DIN-A4 sheet laid on the bed (Tom, Issue 17 point 10)
+     if (last && last.sheet) { const q = last.sheet; gl.useProgram(PG.p); gl.bindVertexArray(QUAD); gl.uniform1i(PG.u.mode, 2); gl.uniform4f(PG.u.sheet, q.x, q.y, q.deg * Math.PI / 180, 0); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.08); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+     // printed part, up to the nozzle
+@@ -1263,7 +1355,7 @@ function scene(VP, e, tcp, carried, s, shell) {
+       if (lo) { gl.useProgram(PP.p); gl.uniformMatrix4fv(PP.u.VP, false, VP); gl.uniform3fv(PP.u.eye, e); gl.uniform1f(PP.u.curSeg, s.seg); gl.uniform1f(PP.u.curFrac, s.frac);
+         gl.uniform4f(PP.u.warpA, ...(bend ? [bend.corner[0], bend.corner[1], bend.radius, bend.lift] : [0, 0, 1, 0])); gl.uniform1f(PP.u.warpTop, bend ? bend.top : 1);
+         gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
+-        gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
++        gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); if (OPTIK) { gl.uniform1fv(PP.u.TW, TOOL_W); gl.uniform1f(PP.u.LH, part.lh || 0.25); } drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
+     }
+     if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, b.Mo || M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
+     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
+@@ -1428,7 +1520,7 @@ function ui(s, tcp, carried) {
+   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
+ }
+ // handle for the headless probe (tools/ui_probe.py)
+-window.d5x = {quality: () => ({soft: SOFT, light: lightModel, scale: STEPS[step], triangles: model ? model.triangles : 0}), lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
++window.d5x = {fixed: () => fixedInfo, quality: () => ({soft: SOFT, light: lightModel, scale: STEPS[step], triangles: model ? model.triangles : 0}), lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+ setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
+ // retries: the service may still be starting or building the display model
+ function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
