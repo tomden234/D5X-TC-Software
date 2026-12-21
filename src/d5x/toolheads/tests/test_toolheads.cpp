@@ -4,6 +4,7 @@
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
 #include "d5x/toolheads/ErrorFix.hpp"
+#include "d5x/toolheads/ImportFit.hpp"
 #include "d5x/toolheads/NozzleFit.hpp"
 #include "d5x/toolheads/Proposals.hpp"
 #include "d5x/toolheads/Relief.hpp"
@@ -361,4 +362,30 @@ TEST_CASE("fix values pass the checks of Print::validate", "[toolheads][errors]"
     }
     CHECK(fixed_layer_height(0.25) == Approx(0.12));
     CHECK(fixed_first_layer_height(0.25) == Approx(0.2));
+}
+
+// ---- import of a project made for another printer (ImportFit.hpp, Tom issue 43, 2026-12-21)
+TEST_CASE("import fit: what fits the round plate is left to arrange, what cannot fit gets a scale", "[toolheads]")
+{
+    const double R = 220., H = 300.;                                   // DTC (5X): plate 440 mm, assumption for the test
+    auto square = [](double a) { return std::vector<std::array<double, 2>>{{0., 0.}, {a, 0.}, {a, a}, {0., a}}; };
+    // a 256 mm Bambu plate full of parts: one 250 x 250 part has a diagonal of 353.6 mm, fits on 436 mm
+    ImportFit f = import_fit(square(250.), 50., R, H);
+    CHECK(f.fits);
+    CHECK(f.width == Approx(353.553).margin(0.01));
+    CHECK(f.scale == 1.);
+    // 320 x 320: diagonal 452.5 mm > 436 mm: no turn helps, scale 0.96
+    f = import_fit(square(320.), 50., R, H);
+    CHECK_FALSE(f.fits);
+    CHECK(f.too_wide);
+    CHECK_FALSE(f.too_high);
+    CHECK(f.scale == Approx(0.96));
+    // long and thin, 430 mm: still fits (along a diameter)
+    f = import_fit({{0., 0.}, {430., 0.}, {430., 5.}, {0., 5.}}, 10., R, H);
+    CHECK(f.fits);
+    // too high only
+    f = import_fit(square(50.), 450., R, H);
+    CHECK_FALSE(f.fits);
+    CHECK(f.too_high);
+    CHECK(f.scale == Approx(0.66));
 }

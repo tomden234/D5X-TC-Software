@@ -13,6 +13,7 @@ add_library(d5x_toolheads STATIC
     SpoolStore.hpp      SpoolStore.cpp
     ToolSwap.hpp        ToolSwap.cpp
     ErrorFix.hpp
+    ImportFit.hpp
 )
 target_include_directories(d5x_toolheads PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 # nlohmann headers are included as <nlohmann/json.hpp> (as in libslic3r)

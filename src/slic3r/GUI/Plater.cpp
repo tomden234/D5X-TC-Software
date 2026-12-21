@@ -3,6 +3,7 @@
 #include "d5x/toolheads/gui/ObjectStrip.hpp"
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
 #include "d5x/color/gui/ImportColoursDialog.hpp" // D5X: more colours than 0.5 mm heads
+#include "d5x/toolheads/ImportFit.hpp" // D5X: does an imported object fit the round plate
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -9058,6 +9059,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
     bool is_user_cancel = false;
     bool translate_old = false;
     bool d5x_plain_geometry = false; // D5X: a file without a filament of its own was put on the default head
+    bool d5x_arrange_foreign = false; // D5X: objects of a project made for another plate are arranged on ours after loading
     int current_width = 0, current_depth = 0;
     double current_height = 0;
 
@@ -9396,6 +9398,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         const auto               *d5x_model = config_loaded.option<ConfigOptionString>("printer_model");
                         if (D5X::is_printer_model(d5x_ours.opt_string("printer_model")) && (d5x_model == nullptr || !D5X::is_printer_model(d5x_model->value))) {
                             d5x_foreign_project = true;
+                            d5x_arrange_foreign = true;
                             // Tom 2026-12-20: never save over a file made for another printer. Treated like a published
                             // file below: the project gets no path, so "Save" asks where to save.
                             d5x_foreign_loaded = true;
@@ -10512,6 +10515,45 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             if (Plater *plater = wxGetApp().plater())
                 plater->arrange();
         });
+#ifdef D5X_ENABLE
+    // D5X (Tom 2026-12-21, issue 43): a project made for another plate (e.g. a Bambu 3MF with a square plate) is arranged
+    // on our round plate at once, so no object is left outside. An object that cannot fit however it is turned (wider
+    // than the plate) or is higher than the printer gets a message in plain words with a fix. Colours, nozzles and the
+    // assignments of the objects stay as loaded: arranging only moves and turns them.
+    if (d5x_arrange_foreign && !obj_idxs.empty()) {
+        const BuildVolume &bv     = this->bed.build_volume();
+        const double       radius = bv.type() == BuildVolume_Type::Circle ? unscale<double>(bv.circle().radius) : 0.;
+        const double       height = bv.printable_height();
+        wxString           too_big;
+        for (size_t idx : obj_idxs) {
+            if (idx >= model.objects.size() || model.objects[idx]->instances.empty())
+                continue;
+            const ModelObject *mo   = model.objects[idx];
+            const Polygon      hull = mo->convex_hull_2d(mo->instances.front()->get_matrix());
+            std::vector<std::array<double, 2>> pts;
+            for (const Point &pt : hull.points)
+                pts.push_back({unscale<double>(pt.x()), unscale<double>(pt.y())});
+            const BoundingBoxf3 box = mo->instance_bounding_box(0);
+            const D5X::Toolheads::ImportFit fit = D5X::Toolheads::import_fit(pts, box.size().z(), radius, height);
+            if (fit.fits)
+                continue;
+            too_big += "\n- " + from_u8(mo->name) + ": ";
+            too_big += fit.too_wide ? format_wxstr(_L("%1% mm wide, the plate is %2% mm across"), int(std::ceil(fit.width)), int(2. * radius))
+                                    : format_wxstr(_L("%1% mm high, the printer prints up to %2% mm"), int(std::ceil(box.size().z())), int(height));
+            too_big += ". " + format_wxstr(_L("Fix: scale it to %1% %% (right click > Scale), lay it down flat, or cut it into parts (Cut tool)."),
+                                           int(std::lround(fit.scale * 100.)));
+        }
+        wxGetApp().CallAfter([too_big] {
+            if (Plater *plater = wxGetApp().plater()) {
+                plater->arrange();
+                if (!too_big.IsEmpty())
+                    show_info(plater, _L("The project was made for another plate. Its objects are now arranged on the round DTC (5X) plate.") +
+                                          "\n\n" + _L("These objects do not fit the plate:") + too_big,
+                              _L("Objects arranged"));
+            }
+        });
+    }
+#endif
     q->schedule_background_process(true);
     q->mark_plate_toolbar_image_dirty();
     return obj_idxs;
