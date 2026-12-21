@@ -1,0 +1,119 @@
+{
+ "zugkraft": {
+  "3.0": {
+   "F": 3.0,
+   "durchhang_waagrecht_mm": 14.8,
+   "f1_Hz": 4.5,
+   "ausschlag_18ms2_mm": 27.2,
+   "r_min_anschluss_mm": 48.0,
+   "traegheit_18ms2_N": 0.97,
+   "a_grenz_ms2": 46.2,
+   "reibfaktor_mu0.1": 2.0,
+   "reibfaktor_mu0.2": 4.0
+  },
+  "5.0": {
+   "F": 5.0,
+   "durchhang_waagrecht_mm": 8.9,
+   "f1_Hz": 5.9,
+   "ausschlag_18ms2_mm": 16.3,
+   "r_min_anschluss_mm": 37.0,
+   "traegheit_18ms2_N": 0.97,
+   "a_grenz_ms2": 83.2,
+   "reibfaktor_mu0.1": 2.0,
+   "reibfaktor_mu0.2": 4.0
+  },
+  "8.0": {
+   "F": 8.0,
+   "durchhang_waagrecht_mm": 5.6,
+   "f1_Hz": 7.4,
+   "ausschlag_18ms2_mm": 10.2,
+   "r_min_anschluss_mm": 30.0,
+   "traegheit_18ms2_N": 0.97,
+   "a_grenz_ms2": 138.7,
+   "reibfaktor_mu0.1": 2.0,
+   "reibfaktor_mu0.2": 4.0
+  }
+ },
+ "speicherort": {
+  "A": {
+   "name": "Auf dem Dach über der Kammer (waagrecht)",
+   "winkelsumme_grad": 397,
+   "reib_mu01": 2.0,
+   "reib_mu02": 4.0,
+   "rollenweg_mm": 292
+  },
+  "B": {
+   "name": "In der ACE-Nische hinter der Nischenwand (senkrecht)",
+   "winkelsumme_grad": 487,
+   "reib_mu01": 2.34,
+   "reib_mu02": 5.47,
+   "rollenweg_mm": 292
+  },
+  "C": {
+   "name": "Außen an der Rückwand (senkrecht)",
+   "winkelsumme_grad": 487,
+   "reib_mu01": 2.34,
+   "reib_mu02": 5.47,
+   "rollenweg_mm": 292
+  }
+ },
+ "leiste": {
+  "A": {
+   "name": "Deckenleiste vor der Nischenwand y −210, z 1340 (Empfehlung 20.12.)",
+   "kollisionen": 0,
+   "knapp": 0,
+   "lagen": 8536,
+   "L_max": 1217.9,
+   "hub": 584.0,
+   "luft": {
+    "arme": 16.0,
+    "kopf": 92.8,
+    "geparkte Werkzeuge": 8.2,
+    "dockholm": 83.2,
+    "tuer": 63.9,
+    "motoren": 46.2,
+    "geparkter Schlauch - Arme": 25.6,
+    "Kopfleitung/CPAP": 25.4,
+    "andere Schlaeuche": 3.0
+   }
+  },
+  "B": {
+   "name": "Deckenleiste vorn über der Dockreihe y −300, z 1340",
+   "kollisionen": 45,
+   "knapp": 46,
+   "lagen": 8536,
+   "L_max": 1238.0,
+   "hub": 612.0,
+   "luft": {
+    "arme": 18.9,
+    "kopf": 94.5,
+    "geparkte Werkzeuge": -2.0,
+    "dockholm": 55.3,
+    "tuer": 59.2,
+    "motoren": 123.2,
+    "geparkter Schlauch - Arme": 29.5,
+    "Kopfleitung/CPAP": 36.5,
+    "andere Schlaeuche": 4.8
+   }
+  },
+  "C": {
+   "name": "Wandtüllen unter dem ACE-Fenster y −252, z 1135",
+   "kollisionen": 0,
+   "knapp": 0,
+   "lagen": 8536,
+   "L_max": 1059.3,
+   "hub": 635.4,
+   "luft": {
+    "arme": 5.4,
+    "kopf": 62.1,
+    "geparkte Werkzeuge": -2.0,
+    "dockholm": 72.3,
+    "tuer": 61.7,
+    "motoren": 188.4,
+    "geparkter Schlauch - Arme": 23.6,
+    "Kopfleitung/CPAP": 50.5,
+    "andere Schlaeuche": 2.3
+   }
+  }
+ }
+}
