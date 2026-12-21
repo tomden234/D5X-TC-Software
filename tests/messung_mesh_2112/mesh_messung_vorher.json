@@ -1,0 +1,147 @@
+{
+ "gpu": false,
+ "hinweis": "Cloud ohne Grafikkarte (SwiftShader), Weg wie mit Grafikkarte (?soft=0)",
+ "messungen": [
+  {
+   "linien": 200000,
+   "zeilen_auf_karte": 30182,
+   "puffer_mb": 7.4,
+   "laden_s": 0.5,
+   "hochladen_ms": 5,
+   "zusammenfassen_ms": 29,
+   "gezeichnete_zeilen": 400,
+   "bild_stehend": {
+    "p50_ms": 33.3,
+    "p95_ms": 33.4,
+    "max_ms": 50.1,
+    "bilder": 205
+   },
+   "bild_drehend": {
+    "p50_ms": 100,
+    "p95_ms": 116.7,
+    "max_ms": 133.3,
+    "bilder": 60
+   },
+   "bild_drehend_2": {
+    "p50_ms": 100,
+    "p95_ms": 133.4,
+    "max_ms": 283.3,
+    "bilder": 54
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 33.3,
+    "p95_ms": 49.9,
+    "max_ms": 316.5,
+    "bilder": 90
+   },
+   "js_heap_mb": [
+    21.9,
+    13.7,
+    13.7
+   ],
+   "fest": false,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  },
+  {
+   "linien": 1000000,
+   "zeilen_auf_karte": 151087,
+   "puffer_mb": 36.8,
+   "laden_s": 0.6,
+   "hochladen_ms": 33,
+   "zusammenfassen_ms": 120,
+   "gezeichnete_zeilen": 400,
+   "bild_stehend": {
+    "p50_ms": 33.3,
+    "p95_ms": 33.5,
+    "max_ms": 283.3,
+    "bilder": 191
+   },
+   "bild_drehend": {
+    "p50_ms": 383.4,
+    "p95_ms": 516.8,
+    "max_ms": 516.8,
+    "bilder": 16
+   },
+   "bild_drehend_2": {
+    "p50_ms": 350,
+    "p95_ms": 400,
+    "max_ms": 400,
+    "bilder": 17
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 16.7,
+    "p95_ms": 566.6,
+    "max_ms": 566.6,
+    "bilder": 36
+   },
+   "js_heap_mb": [
+    83.8,
+    42.9,
+    43.1
+   ],
+   "fest": false,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  },
+  {
+   "linien": 2000000,
+   "zeilen_auf_karte": 302248,
+   "puffer_mb": 73.7,
+   "laden_s": 1.1,
+   "hochladen_ms": 67,
+   "zusammenfassen_ms": 229,
+   "gezeichnete_zeilen": 272074,
+   "bild_stehend": {
+    "p50_ms": 616.6,
+    "p95_ms": 966.5,
+    "max_ms": 966.5,
+    "bilder": 7
+   },
+   "bild_drehend": {
+    "p50_ms": 799.9,
+    "p95_ms": 816.6,
+    "max_ms": 816.6,
+    "bilder": 6
+   },
+   "bild_drehend_2": {
+    "p50_ms": 683.3,
+    "p95_ms": 950,
+    "max_ms": 950,
+    "bilder": 6
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 750,
+    "p95_ms": 833.2,
+    "max_ms": 833.2,
+    "bilder": 5
+   },
+   "js_heap_mb": [
+    161.1,
+    79.4,
+    79.5
+   ],
+   "fest": false,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  }
+ ]
+}
