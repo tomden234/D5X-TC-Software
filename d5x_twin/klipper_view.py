@@ -528,6 +528,16 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             raise HTTPException(403, "Tempo nur für den simulierten Drucker auf diesem PC")
         x = max(1.0, min(200.0, x))
         fast["x"] = x
+        # Tom 21.12. (Issue 43): 5x makes only the time 5x faster. With the Zeitraffer of the simulation (klipper
+        # deploy/d5x/sim/zeitraffer.c) the virtual boards and Klipper run on one clock X times as fast: heaters,
+        # controller, moves, waits alike, no speed factor, no heater factor. Older printer side: the old way below.
+        if instant("zeit?x=%g" % x) is not None:
+            if not fast.get("zeit"):
+                fast["zeit"] = True
+                instant("speed?x=1")         # a speed factor left from before the Zeitraffer
+            heat_fast(0.0)
+            return {"ok": True, "time_scale": x, "zeitraffer": True}
+        fast["zeit"] = False
         if instant("speed?x=%g" % x) is None:
             try:
                 th = (klipper.state().get("toolhead") or {})
@@ -871,13 +881,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         while True:
             time.sleep(0.4)
             want = 0.0
-            if time.time() < heatctl["until"] or fast["x"] > 1.0:
+            if time.time() < heatctl["until"] or (fast["x"] > 1.0 and not fast.get("zeit")):
                 try:
                     st = klipper.state()
                 except OSError:
                     continue
                 gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in HEATERS if (st.get(k) or {}).get("target", 0) > 0]
                 want = heat_factor_for(gaps, fast["x"])
+                if fast.get("zeit") and fast["x"] > 1.0:
+                    want = 0.0          # one clock for all (Zeitraffer): no extra factor for the heaters
             if want != cur or (want and time.time() - sent > 5):
                 if heat_fast(want) or not want:
                     cur, sent = want, time.time()
