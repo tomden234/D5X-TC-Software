@@ -1,6 +1,7 @@
 // D5XSlicer (DTC (5X)) - toolheads tab: state and actions, see ToolheadsBridge.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsBridge.hpp"
+#include "DetailSwitch.hpp"
 #include "SpoolBooking.hpp"
 #include "d5x/ToolDockIds.hpp"
 
@@ -319,7 +320,7 @@ std::string ToolheadsBridge::model_signature() const
 std::string ToolheadsBridge::auto_key() const
 {
     constexpr size_t MAX_TRIANGLES = 2000000; // the analysis runs in the UI thread
-    if (!ready() || wxGetApp().app_config->get("d5x_auto_detail") == "0")
+    if (!detail_detection_on() || !ready() || wxGetApp().app_config->get("d5x_auto_detail") == "0")
         return {};
     const auto *model_name = bundle().printers.get_edited_preset().config.option<ConfigOptionString>("printer_model");
     if (model_name == nullptr || !D5X::is_printer_model(model_name->value))
@@ -350,6 +351,8 @@ std::string ToolheadsBridge::auto_key() const
 ToolheadsBridge::AutoResult ToolheadsBridge::auto_analyse()
 {
     AutoResult out;
+    if (!detail_detection_on())
+        return out;
     analyse(1);
     if (!m_analysed)
         return out;
@@ -516,6 +519,7 @@ json ToolheadsBridge::state()
         s["history"].push_back({{"label", b.label}, {"grams", total}});
     }
     s["autoDetail"] = wxGetApp().app_config->get("d5x_auto_detail") != "0";
+    s["detailOn"]   = detail_detection_on();
     s["colour"]   = colour_state();
     s["estimate"] = m_estimate;
     s["message"]  = m_message;
@@ -569,8 +573,12 @@ void ToolheadsBridge::handle(const json &m)
             colour_estimate();
         else if (cmd == "spool_estimate")
             spool_estimate(m);
-        else if (cmd == "analyse")
-            analyse(m.value("sensitivity", 1));
+        else if (cmd == "analyse") {
+            if (detail_detection_on())
+                analyse(m.value("sensitivity", 1));
+            else
+                notify("detail_off");
+        }
         else if (cmd == "apply_proposal")
             apply_proposals(m.at("index").get<int>());
         else if (cmd == "apply_all")
@@ -902,6 +910,8 @@ void ToolheadsBridge::set_part(size_t object_id, size_t volume_id, const std::st
 
 void ToolheadsBridge::analyse(int sensitivity)
 {
+    if (!detail_detection_on())
+        return;
     m_parts.clear();
     m_proposals.clear();
     m_applied.clear();

@@ -2976,6 +2976,27 @@ void GUI_App::init_single_instance_checker(const std::string &name, const std::s
     m_single_instance_checker = std::make_unique<wxSingleInstanceChecker>(boost::nowide::widen(name), boost::nowide::widen(path));
 }
 
+
+#ifdef D5X_ENABLE
+#include <chrono>
+namespace {
+// D5X (Tom 2026-12-21: the start takes about 4 minutes on his laptop): one log line per start phase with the time since
+// the program was loaded and since the line before. scripts/d5x/leistung_messen.ps1 reads them ("D5X Start:").
+const std::chrono::steady_clock::time_point d5x_start_t0 = std::chrono::steady_clock::now();
+void d5x_start_mark(const char *phase)
+{
+    static std::chrono::steady_clock::time_point last = d5x_start_t0;
+    const auto now = std::chrono::steady_clock::now();
+    const auto ms  = [](std::chrono::steady_clock::duration d) { return (long long) std::chrono::duration_cast<std::chrono::milliseconds>(d).count(); };
+    BOOST_LOG_TRIVIAL(info) << "D5X Start: " << phase << " nach " << ms(now - d5x_start_t0) << " ms (+" << ms(now - last) << " ms)";
+    last = now;
+}
+} // namespace
+#define D5X_START_MARK(phase) d5x_start_mark(phase)
+#else
+#define D5X_START_MARK(phase)
+#endif
+
 bool GUI_App::OnInit()
 {
     try {
@@ -3258,6 +3279,7 @@ void GUI_App::init_plugin_gui_wiring()
 
 bool GUI_App::on_init_inner()
 {
+    D5X_START_MARK("OnInit");
     wxLog::SetActiveTarget(new wxBoostLog());
 
 #ifdef __APPLE__
@@ -3526,6 +3548,7 @@ bool GUI_App::on_init_inner()
         //BBS use BBL splashScreen
         scrn = new SplashScreen(splashscreen_pos);
         wxYield();
+        D5X_START_MARK("Konfiguration laden");
         scrn->SetText(_L("Loading configuration") + dots, 5);
     }
 
@@ -3697,6 +3720,7 @@ bool GUI_App::on_init_inner()
 
 
     if (scrn) {
+        D5X_START_MARK("Plugins laden");
         scrn->SetText(_L("Loading Plugins") + dots, 20);
         wxYield();
     }
@@ -3705,6 +3729,7 @@ bool GUI_App::on_init_inner()
     // through plugin_hooks::install(), so per-capability wiring does not belong here.
     PluginManager& plugin_mgr = PluginManager::instance();
     plugin_mgr.initialize();
+    D5X_START_MARK("Plugins initialisiert");
 
     // Set cloud plugin directory from previous session so cloud-installed
     // plugins are discovered even before the network agent is ready.
@@ -3785,8 +3810,10 @@ bool GUI_App::on_init_inner()
             // Enable all substitutions (in both user and system profiles), but log the substitutions in user profiles only.
             // If there are substitutions in system profiles, then a "reconfigure" event shall be triggered, which will force
             // installation of a compatible system preset, thus nullifying the system preset substitutions.
+            D5X_START_MARK("Profile laden");
             if (scrn) { scrn->SetText(_L("Loading printer & filament profiles") + dots, 30); wxYield(); }
             init_params->preset_substitutions = preset_bundle->load_presets(*app_config, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+            D5X_START_MARK("Profile geladen");
         }
         catch (const std::exception& ex) {
             show_error(nullptr, ex.what());
@@ -3816,8 +3843,10 @@ bool GUI_App::on_init_inner()
         scrn->SetText(scrn_txt, 70);
         wxYield();
     }
+    D5X_START_MARK("Hauptfenster bauen");
     BOOST_LOG_TRIVIAL(info) << "create the main window";
     mainframe = new MainFrame();
+    D5X_START_MARK("Hauptfenster gebaut");
     // The first render can happen as soon as the frame is shown, before the queued
     // new_project() sets the same view.
     plater_->get_camera().select_view("topfront");
@@ -3847,6 +3876,7 @@ bool GUI_App::on_init_inner()
             plater_->set_printer_technology(ptFFF);
     }
     else {
+        D5X_START_MARK("aktuelle Profile laden");
         if (scrn) { scrn->SetText(_L("Loading current preset") + dots, 85); wxYield(); }
         load_current_presets();
     }
@@ -3865,6 +3895,8 @@ bool GUI_App::on_init_inner()
             BOOST_LOG_TRIVIAL(info) << "Auto-loading plugin on startup: " << plugin_key;
         }
     }
+
+    D5X_START_MARK("Plugins automatisch geladen");
 
     // BBS:
 #ifdef __WINDOWS__
@@ -3885,6 +3917,10 @@ bool GUI_App::on_init_inner()
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";
+    D5X_START_MARK("Hauptfenster sichtbar");
+#ifdef D5X_ENABLE
+    CallAfter([] { D5X_START_MARK("erster Leerlauf (bedienbar)"); });
+#endif
 
 //#if BBL_HAS_FIRST_PAGE
     //BBS: set tp3DEditor firstly

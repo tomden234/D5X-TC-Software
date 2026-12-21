@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - tab "Toolheads", see ToolheadsPanel.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "ToolheadsPanel.hpp"
+#include "DetailSwitch.hpp"
 
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -68,7 +69,8 @@ void ToolheadsPanel::on_tick()
 {
     if (GUI::wxGetApp().is_recreating_gui())
         return;
-    if (++m_ticks % 4 == 0) { // every two seconds
+    // detail detection off (DetailSwitch.hpp): no bridge, no key, no analysis in the UI thread
+    if (++m_ticks % 4 == 0 && detail_detection_on()) { // every two seconds
         try {
             auto_detect();
         } catch (const std::exception &e) {
