@@ -2777,10 +2777,25 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
                 if (!validate_extrusion_width(object->config(), "support_line_width", layer_height, err_msg))
                     return {err_msg, object, "support_line_width"};
             }
-            for (const char *opt_key : { "inner_wall_line_width", "outer_wall_line_width", "sparse_infill_line_width", "internal_solid_infill_line_width", "top_surface_line_width"})
-				for (const PrintRegion &region : object->all_regions())
-                    if (!validate_extrusion_width(region.config(), opt_key, layer_height, err_msg))
-		            	return  {err_msg, object, opt_key};
+            // D5X (Tom 2026-12-21, issue 17): with nozzles of different size, a width in % belongs to the nozzle
+            // that prints the feature (as Flow does), not to the smallest nozzle of the whole plate. Before, a
+            // 0.25 mm head used by another part made "outer_wall_line_width 100 %" of a 0.5 mm part 0.25 mm wide
+            // and reported "Line width too small" at 0.25 mm layers although the part prints with 0.5 mm.
+            static const std::pair<const char *, FlowRole> region_widths[] = {
+                {"inner_wall_line_width", frPerimeter},           {"outer_wall_line_width", frExternalPerimeter},
+                {"sparse_infill_line_width", frInfill},           {"internal_solid_infill_line_width", frSolidInfill},
+                {"top_surface_line_width", frTopSolidInfill}};
+            for (const auto &[opt_key, role] : region_widths)
+				for (const PrintRegion &region : object->all_regions()) {
+                    const double nozzle = nozzle_diameter_for_filament(m_config, region.extruder(role), this->is_BBL_printer());
+                    const double width  = region.config().get_abs_value(opt_key, nozzle);
+                    if (width == 0) // "auto" width is always valid
+                        continue;
+                    if (width <= layer_height)
+                        return {L("Line width too small"), object, opt_key};
+                    if (width > nozzle * MAX_LINE_WIDTH_MULTIPLIER)
+                        return {L("Line width too large"), object, opt_key};
+                }
             // Only the Locked Zag sparse infill prints skin and skeleton lines.
             for (const PrintRegion &region : object->all_regions())
                 if (region.config().sparse_infill_pattern == ipLockedZag)

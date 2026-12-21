@@ -3,6 +3,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
+#include "d5x/toolheads/ErrorFix.hpp"
 #include "d5x/toolheads/NozzleFit.hpp"
 #include "d5x/toolheads/Proposals.hpp"
 #include "d5x/toolheads/Relief.hpp"
@@ -338,4 +339,26 @@ TEST_CASE("layer height and nozzle: the DTC (5X) Mixed nozzles limits", "[d5x][t
     CHECK(default_process_for(0.25) == "0.12mm Standard 0.25 nozzle @DTC (5X)");
     CHECK(default_process_for(0.5) == "0.25mm Standard 0.5 nozzle @DTC (5X)");
     CHECK(default_process_for(1.0) == "0.50mm Standard 1.0 nozzle @DTC (5X)");
+}
+
+// ---- fix button of slicing errors (ErrorFix.hpp, Tom issue 17)
+
+TEST_CASE("fix values pass the checks of Print::validate", "[toolheads][errors]")
+{
+    for (double nozzle : {0.25, 0.4, 0.5, 0.6, 0.8, 1.0})
+        for (double layer = 0.04; layer <= nozzle + 1e-9; layer += 0.02) {
+            const double w = fixed_line_width(nozzle, layer);
+            CAPTURE(nozzle, layer, w);
+            CHECK(w > layer);                                       // "Line width too small"
+            CHECK(w <= LINE_WIDTH_MAX_FACTOR * nozzle + 1e-9);      // "Line width too large"
+            CHECK(w >= nozzle - 1e-9);                              // never thinner than the nozzle
+        }
+    CHECK(fixed_line_width(0.5, 0.25) == Approx(0.5));   // Tom's case: 0.5 mm part at 0.25 mm layers
+    CHECK(fixed_line_width(0.25, 0.25) == Approx(0.32)); // 0.25 mm nozzle at its full height
+    for (double nozzle : {0.25, 0.5, 1.0}) {
+        CHECK(fixed_layer_height(nozzle) <= nozzle);
+        CHECK(fixed_first_layer_height(nozzle) <= nozzle);
+    }
+    CHECK(fixed_layer_height(0.25) == Approx(0.12));
+    CHECK(fixed_first_layer_height(0.25) == Approx(0.2));
 }
