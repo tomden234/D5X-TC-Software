@@ -138,8 +138,23 @@ private:
             o.extruder = mo->config.has("extruder") ? mo->config.opt_int("extruder") : 1;
             if (o.extruder < 1)
                 o.extruder = 1;
-            sig += mo->name + "|" + std::to_string(o.extruder) + "|" + std::to_string(mo->volumes.size()) + "|" +
-                   std::to_string(mo->instances.empty() ? 0 : int(mo->instance_bounding_box(0).size().x() * 10)) + ";";
+            // Change check without touching the mesh (Tom 21.12.: the slicer must stay fast with big models).
+            // instance_bounding_box() transformed every vertex of every object every 400 ms in the UI thread;
+            // the outline only changes with the triangles or with turning/scaling the first instance.
+            sig += mo->name + "|" + std::to_string(o.extruder) + "|" + std::to_string(mo->volumes.size()) + "|";
+            for (const ModelVolume *v : mo->volumes) {
+                sig += std::to_string(v->mesh().its.indices.size()) + ":";
+                const Transform3d &vm = v->get_matrix();
+                for (int i = 0; i < 12; ++i)
+                    sig += std::to_string(std::lround(vm.data()[i] * 1000.)) + ",";
+            }
+            if (!mo->instances.empty()) {
+                const Transform3d m = mo->instances.front()->get_transformation().get_matrix_no_offset();
+                for (int r = 0; r < 3; ++r)
+                    for (int c = 0; c < 3; ++c)
+                        sig += std::to_string(std::lround(m(r, c) * 1000.)) + ",";
+            }
+            sig += ";";
             objs.push_back(std::move(o));
         }
         for (const std::string &c : cols)
