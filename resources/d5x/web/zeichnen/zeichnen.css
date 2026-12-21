@@ -91,3 +91,18 @@ button, input { font: inherit; color: inherit; }
 .karte.zu > :not(.kopf){display:none !important}
 .karte[hidden]{display:none !important}
 .karte .kopf .pfeil{display:inline-block;width:1em;color:var(--org,#de6a14)}
+
+/* assistant (Tom 2026-12-21: layout A): numbered steps, method card, fine settings folded, Back/Next */
+#reiter button b { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; align-items: center; justify-content: center; margin-right: 4px; font-size: 11px; background: var(--line); color: var(--tx2); }
+#reiter button[aria-selected=true] b { background: var(--org); color: var(--onorg); }
+.empfehlung { padding: 7px 9px; border-radius: 8px; background: var(--okbg); color: var(--tx); }
+.empfehlung:empty { display: none; }
+#fein { border: 1px solid var(--line2); border-radius: 10px; background: var(--card); }
+#fein > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; color: var(--tx2); }
+#fein[open] > summary { border-bottom: 1px solid var(--line2); }
+#fein .feininhalt { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.schritte { flex-wrap: nowrap; }
+.schritte .btn { flex: 1; }
+#blattstand.ok { color: var(--ok); }
+#blattstand.err { color: var(--err); }
+.btn[hidden] { display: none; }
