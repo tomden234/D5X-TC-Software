@@ -155,6 +155,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 <div id="app">
 <header>
   <span class="logo"><b>D5X</b>-TC</span><span class="tab">Gerät</span><span>Phantom-Drucker</span>
+  <a id="applink" href="/dtc/" target="_blank" hidden style="color:inherit;font-size:12px;white-space:nowrap" title="Handy-App DTC Control am selben Drucker wie Slicer und Twin">Handy-App öffnen</a>
   <span class="sim">Nur Simulation im Digital Twin: kein echter Drucker, nichts wird geheizt oder extrudiert</span>
   <select id="theme" title="Darstellung" aria-label="Darstellung"><option value="system">Darstellung: wie Windows</option><option value="light">Darstellung: Hell</option><option value="dark">Darstellung: Dunkel</option></select>
 </header>
@@ -1324,6 +1325,7 @@ function renderOnly() {
   setTimeout(renderOnly, 8);
 }
 if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
+fetch('/phantom/app').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('applink').hidden = false; }).catch(() => {});
 poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
 </script>
 </body>
