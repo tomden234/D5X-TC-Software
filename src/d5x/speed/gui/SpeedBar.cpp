@@ -5,6 +5,7 @@
 #include "d5x/ToolDockIds.hpp"
 #include "d5x/speed/SpeedModes.hpp"
 #include "d5x/speed/TimeEstimate.hpp"
+#include "d5x/theme/gui/SidebarLayout.hpp"
 
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/Model.hpp"
@@ -373,15 +374,15 @@ public:
         m_tiles->SetBackgroundStyle(wxBG_STYLE_PAINT);
         m_tiles->SetCursor(wxCursor(wxCURSOR_HAND));
         m_tiles->Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint_tiles(); });
-        m_tiles->Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { m_tiles->Refresh(); e.Skip(); });
+        m_tiles->Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { m_tiles->Refresh(); refit(); e.Skip(); });
         m_tiles->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &e) {
             if (!m_tiles->GetClientRect().Contains(e.GetPosition()))
                 return;
-            apply_mode(Mode(tile_at(e.GetX())));
+            apply_mode(Mode(tile_at(e.GetX(), e.GetY())));
             update();
         });
         m_tiles->Bind(wxEVT_MOTION, [this](wxMouseEvent &e) {
-            const int i = tile_at(e.GetX());
+            const int i = tile_at(e.GetX(), e.GetY());
             if (i != m_hover) {
                 m_hover = i;
                 m_tiles->SetToolTip(tooltip(i));
@@ -393,7 +394,7 @@ public:
         m_info = new wxPanel(this, wxID_ANY);
         m_info->SetBackgroundStyle(wxBG_STYLE_PAINT);
         m_info->Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint_info(); });
-        m_info->Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { m_info->Refresh(); e.Skip(); });
+        m_info->Bind(wxEVT_SIZE, [this](wxSizeEvent &e) { m_info->Refresh(); refit(); e.Skip(); });
 
         auto *head = new wxBoxSizer(wxHORIZONTAL);
         head->Add(title, 1, wxALIGN_CENTER_VERTICAL);
@@ -428,16 +429,85 @@ private:
         return h;
     }
 
-    void size_widgets()
+    // Tom 21.12.: everything in the sidebar follows its width. The tiles go into two or three rows when a name no
+    // longer fits next to the others (before: the third tile was cut off at the right), the hints wrap and the panel
+    // grows by the lines they need (before: four lines, the rest was lost).
+    int tile_row_height() const { return text_height(::Label::Head_13) + text_height(::Label::Body_12) + FromDIP(16); }
+
+    int tile_columns(int width) const
     {
-        m_tiles->SetMinSize(wxSize(FromDIP(200), text_height(::Label::Head_13) + text_height(::Label::Body_12) + FromDIP(16)));
-        m_info->SetMinSize(wxSize(FromDIP(200), INFO_LINES * text_height(::Label::Body_12)));
+        wxClientDC dc(m_tiles);
+        dc.SetFont(::Label::Head_13);
+        const wxString names[] = {_L("Silent"), _L("Standard"), _L("Sport")};
+        int need = 0;
+        for (const wxString &n : names)
+            need = std::max(need, dc.GetTextExtent(n).x);
+        need += FromDIP(12);
+        const int gap = FromDIP(6);
+        for (int cols = SHOWN_MODES; cols > 1; --cols)
+            if ((width + gap) / cols - gap >= need)
+                return cols;
+        return 1;
     }
 
-    int tile_at(int x) const
+    int info_height(int width) const
+    {
+        wxClientDC dc(m_info);
+        dc.SetFont(::Label::Body_12);
+        const int lines = wrapped_lines(dc, m_status, width) + wrapped_lines(dc, m_hint, width);
+        return std::max(INFO_LINES, lines) * text_height(::Label::Body_12);
+    }
+
+    void size_widgets()
     {
         const int width = m_tiles->GetClientSize().x;
-        return width <= 0 ? 0 : std::clamp(x * SHOWN_MODES / width, 0, SHOWN_MODES - 1);
+        m_columns       = width > 0 ? tile_columns(width) : SHOWN_MODES;
+        const int rows  = (SHOWN_MODES + m_columns - 1) / m_columns;
+        m_tiles->SetMinSize(wxSize(FromDIP(60), rows * tile_row_height() + (rows - 1) * FromDIP(6)));
+        const int info_width = m_info->GetClientSize().x;
+        m_info->SetMinSize(wxSize(FromDIP(60), info_width > 0 ? info_height(info_width) : INFO_LINES * text_height(::Label::Body_12)));
+    }
+
+    // After a size change: new rows or lines need a new layout of the card (once, after the event).
+    void refit()
+    {
+        const wxSize tiles = m_tiles->GetMinSize(), info = m_info->GetMinSize();
+        size_widgets();
+        if (tiles != m_tiles->GetMinSize() || info != m_info->GetMinSize())
+            CallAfter([this] {
+                for (wxWindow *w = this; w != nullptr; w = w->GetParent()) {
+                    w->InvalidateBestSize();
+                    if (w->IsTopLevel())
+                        break;
+                }
+                GetParent()->Layout();
+                for (wxWindow *w = GetParent(); w != nullptr; w = w->GetParent()) { // the sidebar page grows with it
+                    D5X::Theme::refit_sidebar(w);
+                    if (w->IsTopLevel())
+                        break;
+                }
+            });
+    }
+
+    wxRect tile_rect(int i) const
+    {
+        const wxRect all  = m_tiles->GetClientRect();
+        const int    gap  = FromDIP(6);
+        const int    cols = std::max(1, m_columns);
+        const int    rows = (SHOWN_MODES + cols - 1) / cols;
+        const int    col = i % cols, row = i / cols;
+        const int    row_h = rows > 0 ? (all.height - (rows - 1) * gap) / rows : all.height;
+        const int    left  = (all.width + gap) * col / cols;
+        const int    right = (all.width + gap) * (col + 1) / cols - gap;
+        return wxRect(left, row * (row_h + gap), right - left, row_h);
+    }
+
+    int tile_at(int x, int y) const
+    {
+        for (int i = 0; i < SHOWN_MODES; ++i)
+            if (tile_rect(i).Contains(x, y))
+                return i;
+        return std::clamp(x * std::max(1, m_columns) / std::max(1, m_tiles->GetClientSize().x), 0, SHOWN_MODES - 1);
     }
 
     // Seconds of a tile; estimated = not the time of a slice in this mode. < 0: none.
@@ -475,16 +545,12 @@ private:
         dc.SetBackground(wxBrush(StateColor::darkModeColorFor(*wxWHITE)));
         dc.Clear();
         const wxString names[] = {_L("Silent"), _L("Standard"), _L("Sport")};
-        const wxRect   all     = m_tiles->GetClientRect();
-        const int      gap     = FromDIP(6);
         const wxColour track   = StateColor::darkModeColorFor(wxColour("#EEEEEE"));
         const wxColour line    = StateColor::darkModeColorFor(wxColour("#CECECE"));
         const wxColour accent  = StateColor::darkModeColorFor(wxColour("#009688"));
         const wxColour text    = StateColor::darkModeColorFor(wxColour("#262E30"));
         for (int i = 0; i < SHOWN_MODES; ++i) {
-            const int    left  = (all.width + gap) * i / SHOWN_MODES;
-            const int    right = (all.width + gap) * (i + 1) / SHOWN_MODES - gap;
-            const wxRect cell(left, 0, right - left, all.height);
+            const wxRect cell = tile_rect(i);
             const bool   chosen = i == m_mode;
             dc.SetPen(wxPen(chosen ? accent : line, 1));
             dc.SetBrush(wxBrush(chosen ? accent : track));
@@ -496,8 +562,8 @@ private:
             const wxString value     = time < 0 ? wxString::FromUTF8("\xE2\x80\x93") :
                                        estimated ? wxString::Format(_L("approx. %s"), duration(time)) :
                                                    duration(time);
-            const int first = draw_centred(dc, names[i], ::Label::Head_13, cell, FromDIP(6));
-            draw_centred(dc, value, estimated || time < 0 ? ::Label::Body_12 : ::Label::Head_12, cell, FromDIP(8) + first);
+            const int first = draw_centred(dc, names[i], ::Label::Head_13, cell, cell.y + FromDIP(6));
+            draw_centred(dc, value, estimated || time < 0 ? ::Label::Body_12 : ::Label::Head_12, cell, cell.y + FromDIP(8) + first);
         }
     }
 
@@ -513,6 +579,24 @@ private:
         }
         dc.DrawText(text, cell.x + (cell.width - size.x) / 2, top);
         return size.y;
+    }
+
+    // Lines of a paragraph wrapped like draw_wrapped().
+    static int wrapped_lines(wxDC &dc, const wxString &text, int width)
+    {
+        int               lines = 0;
+        wxString          row;
+        wxStringTokenizer words(text, " ");
+        while (words.HasMoreTokens()) {
+            const wxString word = words.GetNextToken();
+            const wxString next = row.empty() ? word : row + " " + word;
+            if (!row.empty() && dc.GetTextExtent(next).x > width) {
+                ++lines;
+                row = word;
+            } else
+                row = next;
+        }
+        return lines + (row.empty() ? 0 : 1);
     }
 
     // Draws a paragraph wrapped at word boundaries, returns the y below it.
@@ -628,6 +712,7 @@ private:
             m_hint   = hint;
             m_info->SetToolTip(hint.empty() ? status : status + "\n" + hint);
             m_info->Refresh();
+            refit();
         }
     }
 
@@ -637,6 +722,7 @@ private:
     wxPanel    *m_info    = nullptr;
     int         m_mode    = -1;
     int         m_hover   = -1;
+    int         m_columns = SHOWN_MODES; // tiles side by side (Tom 21.12.: fewer when the sidebar is narrow)
     PerMode     m_real{-1, -1, -1, -1};
     Estimate    m_estimate;
     bool        m_has_estimate = false;

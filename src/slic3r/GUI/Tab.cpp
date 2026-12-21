@@ -1,4 +1,6 @@
 //#include "slic3r/Utils/Serial.hpp"
+#include <wx/wrapsizer.h> // D5X: preset row wraps in a narrow sidebar
+#include "d5x/theme/gui/SidebarLayout.hpp"
 #include "Tab.hpp"
 #include "PresetHints.hpp"
 #include "libslic3r/IMEXHelpers.hpp"
@@ -472,7 +474,13 @@ void Tab::create_preset_tab()
     m_default_text_clr      = wxGetApp().get_label_clr_default();
 
     m_main_sizer = new wxBoxSizer( wxVERTICAL );
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): preset name + buttons wrap into two rows in a narrow sidebar
+    // instead of shortening the name ("0.25mm S...")
+    m_top_sizer = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+#else
     m_top_sizer = new wxBoxSizer( wxHORIZONTAL );
+#endif
 
     m_top_sizer->Add(m_undo_btn, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(SidebarProps::ContentMargin()));
     // BBS: model config
@@ -529,6 +537,69 @@ void Tab::create_preset_tab()
 
     m_top_sizer->SetMinSize(-1, 3 * m_em_unit);
     m_top_panel->SetSizer(m_top_sizer);
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12., round 3): a wxPanel does not pass its width on to a
+    // wxWrapSizer, so the second row (buttons) was cut off. Tell the sizer the
+    // width and grow the panel to the wrapped height.
+    m_top_panel->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        e.Skip();
+        const int w = e.GetSize().x;
+        if (w <= 0)
+            return;
+        // Round 5: the preset combo wants the width of its whole name (so the
+        // buttons wrap below it), but never more than the row has.
+        if (m_presets_choice) {
+            const int sel     = m_presets_choice->GetSelection();
+            const wxString nm = sel == wxNOT_FOUND ? wxString() : m_presets_choice->GetString(sel);
+            const int name_w  = m_presets_choice->GetTextExtent(nm).x + 4 * m_em_unit; // arrow + padding
+            int row_w = w - 2 * FromDIP(SidebarProps::ContentMargin()) - FromDIP(SidebarProps::ElementSpacing());
+            if (m_undo_btn && m_undo_btn->IsShown())
+                row_w -= m_undo_btn->GetSize().x;
+            const int want = std::max(10 * m_em_unit, std::min(name_w, row_w));
+            if (m_presets_choice->GetMinSize().x != want)
+                m_presets_choice->SetMinSize(wxSize(want, m_presets_choice->GetMinSize().y));
+        }
+        m_top_sizer->InformFirstDirection(wxHORIZONTAL, w, -1);
+        // Round 6: wxWrapSizer::CalcMin() still reported one row here (Tom's
+        // images: second row cut off), so count the rows ourselves, greedy like
+        // the wrap sizer.
+        int rows = 1, x = 0, row_h = 0;
+        for (wxSizerItem* item : m_top_sizer->GetChildren()) {
+            if (!item->IsShown())
+                continue;
+            const wxSize sz = item->GetMinSizeWithBorder();
+            if (item->IsSpacer() && x == 0)
+                continue; // wxREMOVE_LEADING_SPACES
+            if (x > 0 && x + sz.x > w) {
+                ++rows;
+                x = 0;
+                if (item->IsSpacer())
+                    continue;
+            }
+            x += sz.x;
+            row_h = std::max(row_h, sz.y);
+        }
+        const int h = std::max({m_top_sizer->CalcMin().y, rows * row_h, 3 * m_em_unit});
+        if (m_top_panel->GetMinSize().y == h)
+            return;
+        m_top_panel->SetMinSize(wxSize(-1, h));
+        CallAfter([this]() {
+            // Round 5: the Tab sits in ParamsPanel with proportion 0, so its cached
+            // best size must be dropped or the second row stays cut off.
+            for (wxWindow* w = m_top_panel; w != nullptr; w = w->GetParent()) {
+                w->InvalidateBestSize();
+                if (w->IsTopLevel())
+                    break;
+            }
+            for (wxWindow* w = m_top_panel->GetParent(); w != nullptr; w = w->GetParent()) {
+                w->Layout();
+                D5X::Theme::refit_sidebar(w); // the sidebar page grows with it
+                if (w->IsTopLevel())
+                    break;
+            }
+        });
+    });
+#endif
     if (m_presets_choice)
         m_main_sizer->Add(m_top_panel, 0, wxEXPAND | wxUP | wxDOWN, FromDIP(SidebarProps::ContentMarginV()));
     else
