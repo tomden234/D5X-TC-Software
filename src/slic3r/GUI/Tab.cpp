@@ -560,7 +560,26 @@ void Tab::create_preset_tab()
                 m_presets_choice->SetMinSize(wxSize(want, m_presets_choice->GetMinSize().y));
         }
         m_top_sizer->InformFirstDirection(wxHORIZONTAL, w, -1);
-        const int h = std::max(m_top_sizer->CalcMin().y, 3 * m_em_unit);
+        // Round 6: wxWrapSizer::CalcMin() still reported one row here (Tom's
+        // images: second row cut off), so count the rows ourselves, greedy like
+        // the wrap sizer.
+        int rows = 1, x = 0, row_h = 0;
+        for (wxSizerItem* item : m_top_sizer->GetChildren()) {
+            if (!item->IsShown())
+                continue;
+            const wxSize sz = item->GetMinSizeWithBorder();
+            if (item->IsSpacer() && x == 0)
+                continue; // wxREMOVE_LEADING_SPACES
+            if (x > 0 && x + sz.x > w) {
+                ++rows;
+                x = 0;
+                if (item->IsSpacer())
+                    continue;
+            }
+            x += sz.x;
+            row_h = std::max(row_h, sz.y);
+        }
+        const int h = std::max({m_top_sizer->CalcMin().y, rows * row_h, 3 * m_em_unit});
         if (m_top_panel->GetMinSize().y == h)
             return;
         m_top_panel->SetMinSize(wxSize(-1, h));
