@@ -12,6 +12,7 @@ add_library(d5x_toolheads STATIC
     SpoolCheck.hpp      SpoolCheck.cpp
     SpoolStore.hpp      SpoolStore.cpp
     ToolSwap.hpp        ToolSwap.cpp
+    ErrorFix.hpp
 )
 target_include_directories(d5x_toolheads PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 # nlohmann headers are included as <nlohmann/json.hpp> (as in libslic3r)
@@ -28,6 +29,9 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailOverlay.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailSwitch.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ErrorHelp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ErrorHelp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/NozzleFitCheck.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/NozzleFitCheck.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ObjectStrip.hpp

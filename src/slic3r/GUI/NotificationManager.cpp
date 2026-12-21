@@ -42,6 +42,9 @@
 #include <sstream>
 #include <vector>
 #include "slic3r/GUI/Downloader.hpp"
+#ifdef D5X_ENABLE
+#include "d5x/toolheads/gui/ErrorHelp.hpp"
+#endif
 #include <memory>
 #include <iterator>
 #include "libslic3r/Model.hpp"
@@ -2027,6 +2030,15 @@ void NotificationManager::push_validate_error_notification(StringObjectException
     if (mo) link += std::string(" [") + mo->name + "]";
     if (mi) link += std::string(" [") + mi->get_object()->name + "]";
     if (!error.opt_key.empty()) link += std::string(" (") + error.opt_key + ")";
+#ifdef D5X_ENABLE
+    // D5X (Tom, issue 17): known errors in plain words, with cause and a button that applies the fix
+    if (D5X::Toolheads::ErrorHelp help; D5X::Toolheads::explain(error, help)) {
+        push_notification_data({NotificationType::ValidateError, NotificationLevel::ErrorNotificationLevel, 0,
+                                _u8L("Error:") + "\n" + help.text, help.link, help.action}, 0);
+        set_slicing_progress_hidden();
+        return;
+    }
+#endif
     push_notification_data({NotificationType::ValidateError, NotificationLevel::ErrorNotificationLevel, 0, _u8L("Error:") + "\n" + error.string, link, callback}, 0);
 	set_slicing_progress_hidden();
 }
