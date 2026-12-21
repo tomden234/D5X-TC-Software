@@ -21,7 +21,7 @@ std::vector<Entry> builtin_table()
 {
     return {
         {0x009688, 0x00675B, PETROL, PETROL, "accent2", ""},                    // main accent
-        {0x26A69A, 0x008172, 0x00662A, 0x008A36, "", ""},                       // accent, mouse over (green like the accent, Tom 2026-12-20: #007A30)
+        {0x26A69A, 0x008172, 0x006E2B, 0x008A36, "", ""},                       // accent, mouse over (darker than the accent #008334, Tom 2026-12-21)
         {0xFF6F00, 0xD15B00, 0xDE6A14, 0xF08C3A, "accent", "accent"},           // second accent
         {0xEFF1F0, 0x141718, 0xEFF1F0, 0x141718, "bg_app", "bg_app"},           // behind the cards (D5X only)
         {0xFFFFFF, 0x2D2D31, 0xFAFBFA, 0x1D2122, "bg_panel", "bg_panel"},       // window, off-white
