@@ -1,0 +1,52 @@
+{
+ "server_bis_ablauf_s": 0.9,
+ "seite_bis_bereit_s": 14.4,
+ "js_heap_mb": 111,
+ "seek_frac": 0.5,
+ "x1": {
+  "bilder_s": 60.1,
+  "bildzeit_p50_ms": 16.7,
+  "bildzeit_p95_ms": 16.7,
+  "bildzeit_max_ms": 16.8,
+  "bilder_ueber_100ms": 0,
+  "tempo_echt": 1.03,
+  "tempo_soll": 1
+ },
+ "x5": {
+  "bilder_s": 60.1,
+  "bildzeit_p50_ms": 16.7,
+  "bildzeit_p95_ms": 16.7,
+  "bildzeit_max_ms": 16.8,
+  "bilder_ueber_100ms": 0,
+  "tempo_echt": 5.0,
+  "tempo_soll": 5
+ },
+ "x20": {
+  "bilder_s": 60.1,
+  "bildzeit_p50_ms": 16.7,
+  "bildzeit_p95_ms": 16.7,
+  "bildzeit_max_ms": 16.8,
+  "bilder_ueber_100ms": 0,
+  "tempo_echt": 19.98,
+  "tempo_soll": 20
+ },
+ "x100": {
+  "bilder_s": 60.1,
+  "bildzeit_p50_ms": 16.7,
+  "bildzeit_p95_ms": 16.7,
+  "bildzeit_max_ms": 16.8,
+  "bilder_ueber_100ms": 0,
+  "tempo_echt": 99.99,
+  "tempo_soll": 100
+ },
+ "zeitleiste": {
+  "breite": 966,
+  "hoehe": 18,
+  "kinder": 3,
+  "sichtbar": true
+ },
+ "js_heap_mb_ende": 110,
+ "fehler": [
+  "Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
