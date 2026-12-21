@@ -1313,7 +1313,10 @@ function cameraStep(tn, tcp, carried, s, W, H) {
   camUpload(c);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
 }
+let tDue = 0;                                   // at most 120 pictures a second (Tom 21.12.), saves power on fast screens
 function frame(tn) {
+  if (tn < tDue - 1) { requestAnimationFrame(frame); return; }
+  tDue = Math.max(tDue + 1000 / 120, tn);
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
   clockStep(dt); smStep(Math.min(dt, 0.1));
   const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
