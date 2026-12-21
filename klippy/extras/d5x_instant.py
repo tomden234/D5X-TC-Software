@@ -31,7 +31,10 @@ class _StopHandlers(dict):
         owner = self.owner
         if owner is not None and owner._stop and key not in ("M112", "HEATER_INTERRUPT"):
             return owner._refuse
-        return dict.get(self, key, default)
+        handler = dict.get(self, key, default)
+        if owner is not None and owner._skip_pos is not None:
+            return owner._skipping(key, handler)
+        return handler
 
 
 class D5XInstant:
@@ -79,6 +82,9 @@ class D5XInstant:
         # Stop that does not wait in the G-code queue and does not restart the host
         self._stop = False
         webhooks.register_endpoint("d5x/stop", self._handle_stop)
+        # "Skip everything" (simulation, Tom 2026-12-20): the start macro that runs is cut short, the print begins
+        self._skip_pos = None
+        webhooks.register_endpoint("d5x/skip_start", self._handle_skip_start)
         gcode = self.printer.lookup_object("gcode")
         for attr in ("ready_gcode_handlers", "base_gcode_handlers"):
             table = _StopHandlers(getattr(gcode, attr))
@@ -213,6 +219,56 @@ class D5XInstant:
             self._hold_timer = None
         self._hold_hot = {}
         self._reheat = {}
+
+    # Steps of the start macro that are left out while it is skipped (calibration, circle, wiping, filament, mesh, soak).
+    # Waits for a temperature become "set only" (the twin lets the virtual heaters warm up fast). Everything else runs as
+    # usual, above all the tool pick-up with all its inner steps; homing (DX_CAL_TOP) only if the head is not homed.
+    SKIP_OUT = {"DX_CAL_RIM", "DX_SELFTEST", "DX_CAL_TOOLS", "DX_FILAMENT_IN", "_PRIME_STATION", "DX_PRIME_STATION",
+                "DX_CAL_CENTER", "_BED_MESH_PRINT_AREA", "BED_MESH_CALIBRATE", "G4", "TEMPERATURE_WAIT"}
+    SKIP_AS = {"M109": "M104", "M190": "M140", "M191": "M141"}
+
+    def _skipping(self, key, handler):
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        if sd is None or not sd.is_active() or sd.file_position != self._skip_pos:
+            self._skip_pos = None                     # the start macro is through: plain printing again
+            return handler
+        gcode = self.printer.lookup_object("gcode")
+        if key in self.SKIP_AS:
+            return lambda gcmd: gcode.run_script_from_command("%s S%s" % (self.SKIP_AS[key], gcmd.get("S", "0")))
+        if key == "DX_CAL_TOP":
+            toolhead = self.printer.lookup_object("toolhead")
+            if toolhead.get_kinematics().get_status(self.reactor.monotonic()).get("homed_axes") == "xyz":
+                return self._skip_one
+        if key in self.SKIP_OUT:
+            return self._skip_one
+        return handler
+
+    def _skip_one(self, gcmd):
+        pass
+
+    def _handle_skip_start(self, web_request):
+        """Simulation only: while the start macro (PRINT_START) runs, its remaining steps are left out and the print begins
+        from where the head is. Heaters still reach their targets (fast in the simulation); homing and the tool pick-up stay
+        when they are missing. Refused outside the start macro and on a real printer."""
+        if not self.sim_probe:
+            raise web_request.error("nur am simulierten Drucker")
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        word = ""
+        if sd is not None and sd.is_active() and sd.file_path():
+            try:
+                with open(sd.file_path(), "rb") as f:
+                    f.seek(sd.file_position)
+                    word = f.readline(200).decode("utf-8", "replace").split(";")[0].strip().upper().split(" ")[0]
+            except OSError:
+                pass
+        if word != "PRINT_START":
+            web_request.send({"skip": False, "why": "kein Start-Makro aktiv"})
+            return
+        self._skip_pos = sd.file_position
+        self.hold = False
+        # A temperature wait or a homing move that is under way finishes (the twin lets the virtual heaters warm up fast);
+        # interrupting it would end the whole job with an error.
+        web_request.send({"skip": True})
 
     def _refuse(self, gcmd):
         raise gcmd.error("Stopp: Ablauf abgebrochen")

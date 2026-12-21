@@ -344,6 +344,20 @@ def instant_server():
                 self.end_headers()
                 self.wfile.write(body.encode())
                 return
+            if self.path.startswith("/skip_start"):
+                try:
+                    out = klippy_call("d5x/skip_start", {}, timeout=3)
+                    if "error" in out:
+                        raise RuntimeError(str(out["error"].get("message", out["error"])))
+                    res = out.get("result", {})
+                    code, body = 200, json.dumps(dict(res, ok=bool(res.get("skip"))))
+                except Exception as e:
+                    code, body = 500, json.dumps({"ok": False, "error": str(e)})
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body.encode())
+                return
             if self.path.startswith(("/hold", "/speed")):
                 # Pause during the preparations and the simulation speed, both at once (not behind a running macro).
                 try:
