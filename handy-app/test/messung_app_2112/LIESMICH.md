@@ -40,10 +40,22 @@ Methode: dasselbe Feld wird alle 0,1 s direkt bei Moonraker abgefragt und mit de
 | Pause (Sofort-Weg) | `d5x_instant.hold` | abonniert, im Lauf nicht ausgelöst | – | 0/0 |
 | Licht Kammer | `output_pin light_chamber.value` | ja | 0.15 s | 2/2 |
 
-Befund nebenbei: „Weiter“ 10 s nach „Pause“ (Kopf parkte noch) blieb ohne Wirkung, der Druck stand danach in Pause; ein späteres „Weiter“ ging. Prüfe ich als Nächstes in Klipper.
+Befund nebenbei: „Weiter“ wirkt, braucht aber in der Sim 40 s bis „Drucken“ (Messung 21.12. 18:50: Pause → Düse auf 150 °C, nach 10 s „Weiter“ → M109 auf 220 °C ca. 25 s, Düse an der Station abstreifen ca. 14 s). In dieser Zeit zeigt die App weiter „Pause“ ohne Hinweis. Im ersten Messlauf (Druck mit langen Fahrten) dauerte es über 60 s.
 
 Hinweise: „Restzeit“ braucht `estimated_time` in den Datei-Metadaten. „Schicht“ braucht `SET_PRINT_STATS_INFO` im G-Code (der Slicer schreibt das). `d5x_instant.hold` ändert sich nur beim Sofort-Halt über `/instant/hold`, nicht bei der normalen Pause.
 
 ## Licht
 
 Ursache „Licht-Knopf tut nichts“: Klipper kannte `LICHT_UMSCHALTEN` nicht (`Unknown command:"LICHT_UMSCHALTEN"` im klippy.log). Jetzt: Makros `LICHT` und `LICHT_UMSCHALTEN` in `config/d5x/d5x_lights.cfg` (Klipper-PR), Twin versteht `LICHT KANAL=…` (Twin-PR), App schaltet Station, K1, K2, Kammer einzeln und gegen den angezeigten Stand.
+
+## Fortschritt nach „Fortsetzen“ (21.12. abends, Tom: ja)
+
+Belegung (Tom, dauerhaft): T0 0,25 · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer · T5 Stift · T6 0,5 · T7 0,5 · T8 0,5 · T9 1,0 mm.
+
+Ergebnis in einem Satz: Nach „Fortsetzen“ zeigt der Knopf jetzt Phase und Prozent mit Füllbalken (Düse heizt ist/soll, dann Reinigen), statt 35 s lang nur „Pause“.
+
+![Fortsetzen](weiter_fortschritt.png)
+
+Rechnung: Heizen zählt 0 bis 65 % nach (ist − start)/(soll − start), danach Reinigen 65 bis 95 % über 15 s (Station gemessen 14 s). 100 % = Drucker meldet wieder „druckt“, dann steht wieder „Pause“ da. Nach 180 s: „Fortsetzen dauert schon … s“.
+
+Messung (Cloud-Simulation, nur Simulation; `weiter.py`, Werte `weiter_messung.json`): Pause 20 s, Düse fiel auf 175 °C; Fortsetzen 3 s 16 %, 13 s 54 %, 19 s Reinigen 66 %, 32 s 92 %, 35 s druckt. Auf echtem Drucker hängt die Dauer von der Abkühlung ab (Toms Laptop nur 100-W-Netzteil, für die App ohne Belang).
