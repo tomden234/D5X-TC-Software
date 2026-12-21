@@ -148,6 +148,7 @@ public:
     int     min_ctrl_width();
 #ifdef D5X_ENABLE
     void    d5x_fit_labels(int width);
+    int     d5x_rest_width();
 #endif
 
     OptionsGroup*  opt_group;

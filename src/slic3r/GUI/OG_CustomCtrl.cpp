@@ -137,11 +137,43 @@ int OG_CustomCtrl::min_ctrl_width()
 #ifdef D5X_ENABLE
     if (opt_group->label_width != 0) {
         const int full = int(opt_group->label_width * m_em_unit);
-        return nominal - full + std::min(full, D5X_LABEL_MIN_EM * m_em_unit);
+        return d5x_rest_width() + std::min(full, D5X_LABEL_MIN_EM * m_em_unit);
     }
 #endif
     return nominal;
 }
+
+#ifdef D5X_ENABLE
+// D5X: width of everything right of the label column (fields, units, gaps),
+// measured on the real lines. The nominal 50 em guess was too small for
+// "mm o. %" and wide combo boxes (Tom 21.12., round 3: units cut at 300/400 px).
+int OG_CustomCtrl::d5x_rest_width()
+{
+    const int lbl  = label_px();
+    int       rest = (ctrlWidth + get_title_width() - titleWidth) * m_em_unit - int(opt_group->label_width * m_em_unit);
+    wxClientDC dc(this);
+    dc.SetFont(m_font);
+    for (CtrlLine& cl : ctrl_lines) {
+        if (cl.draw_just_act_buttons || cl.is_separator())
+            continue;
+        const Line& line = cl.og_line;
+        const std::vector<Option>& opts = line.get_options();
+        if (opts.empty() || line.widget != nullptr || opts.front().opt.full_width)
+            continue;
+        Field* field = opt_group->get_field(opts.back().opt_id);
+        if (field == nullptr || field->getWindow() == nullptr)
+            continue;
+        const int saved_height = cl.height; // get_pos() may raise it
+        int end = get_pos(line, field).x + field->getWindow()->GetSize().x + m_h_gap;
+        cl.height = saved_height;
+        const wxString side = _(opts.back().opt.sidetext);
+        if (!field->combine_side_text() && !side.empty())
+            end += std::max(dc.GetTextExtent(side).x, int(opt_group->sidetext_width * m_em_unit)) + m_h_gap;
+        rest = std::max(rest, end - lbl);
+    }
+    return rest + m_em_unit; // right margin, scroll bar clearance
+}
+#endif
 
 #ifdef D5X_ENABLE
 // D5X: give the label column whatever the fields leave over, between
@@ -151,7 +183,7 @@ void OG_CustomCtrl::d5x_fit_labels(int width)
     if (opt_group->label_width == 0 || width <= 0)
         return;
     const int full = int(opt_group->label_width * m_em_unit);
-    const int rest = (ctrlWidth + get_title_width() - titleWidth) * m_em_unit - full;
+    const int rest = d5x_rest_width();
     const int lo   = std::min(full, D5X_LABEL_MIN_EM * m_em_unit);
     const int want = std::clamp(width - rest, lo, full);
     if (want == label_px())

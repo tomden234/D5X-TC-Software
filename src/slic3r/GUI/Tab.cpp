@@ -1,5 +1,6 @@
 //#include "slic3r/Utils/Serial.hpp"
 #include <wx/wrapsizer.h> // D5X: preset row wraps in a narrow sidebar
+#include "d5x/theme/gui/SidebarLayout.hpp"
 #include "Tab.hpp"
 #include "PresetHints.hpp"
 #include "libslic3r/IMEXHelpers.hpp"
@@ -536,6 +537,30 @@ void Tab::create_preset_tab()
 
     m_top_sizer->SetMinSize(-1, 3 * m_em_unit);
     m_top_panel->SetSizer(m_top_sizer);
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12., round 3): a wxPanel does not pass its width on to a
+    // wxWrapSizer, so the second row (buttons) was cut off. Tell the sizer the
+    // width and grow the panel to the wrapped height.
+    m_top_panel->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        e.Skip();
+        const int w = e.GetSize().x;
+        if (w <= 0)
+            return;
+        m_top_sizer->InformFirstDirection(wxHORIZONTAL, w, -1);
+        const int h = std::max(m_top_sizer->CalcMin().y, 3 * m_em_unit);
+        if (m_top_panel->GetMinSize().y == h)
+            return;
+        m_top_panel->SetMinSize(wxSize(-1, h));
+        CallAfter([this]() {
+            for (wxWindow* w = m_top_panel->GetParent(); w != nullptr; w = w->GetParent()) {
+                w->Layout();
+                D5X::Theme::refit_sidebar(w); // the sidebar page grows with it
+                if (w->IsTopLevel())
+                    break;
+            }
+        });
+    });
+#endif
     if (m_presets_choice)
         m_main_sizer->Add(m_top_panel, 0, wxEXPAND | wxUP | wxDOWN, FromDIP(SidebarProps::ContentMarginV()));
     else
