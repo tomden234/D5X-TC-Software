@@ -11,6 +11,7 @@
 //   xyprobe <gpio>      (separate contact pin from ~/.dtc-sim/xy_probe)
 
 #include <fcntl.h>
+#include <math.h> // fabs
 #include <limits.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -43,7 +44,7 @@ static int axis_count;
 static int64_t *tower_steps;
 static char simulation_paths[3][PATH_MAX];
 
-struct sim_heater { int pin, adc; double gain, tau, temp, last; };
+struct sim_heater { int pin, adc; double gain, tau, temp, last, duty_avg; };
 static struct sim_heater heaters[8];
 static int heater_count, rig_loaded;
 
@@ -161,6 +162,11 @@ heat_factor(void)
     return v;
 }
 
+// Heater speed-up applies fully from this drive on (K between the temperature the duty would reach and now)
+#define HEAT_FAST_FROM 25.
+#define HEAT_FAST_SPAN 50.
+#define HEAT_AVG_S 4.
+
 // Temperature of the sensor on the given analog channel (used by analog.c)
 double
 d5x_sim_temperature(int channel)
@@ -188,10 +194,26 @@ d5x_sim_temperature(int channel)
         double duty = on / dt;
         if (duty > 1.)
             duty = 1.;
-        double step = dt * heat_factor() / h->tau;
+        // Faster heating (simulation only, factor from the twin) only where the heater drives hard: with the
+        // whole model faster, Klipper's PID (tuned for the real, slow heater) swung 216..224 C at 220 and
+        // M109 never finished (Tom 21.12.: 5x while heating hangs, no lines). Near its balance the heater now
+        // reacts in real time, so the controller settles as on the machine.
+        // the drive is judged on the duty averaged over HEAT_AVG_S: the PWM of a settling PID swings 0..1 within
+        // a second (instantaneous drive always large, measured: bang-bang around the target with factor 5)
+        // heat-model-begin (test/d5x/test_sim_heizmodell.py compiles this block)
+        double k = dt / HEAT_AVG_S;
+        h->duty_avg += (duty - h->duty_avg) * (k > 1. ? 1. : k);
+        double drive = 22. + h->duty_avg * h->gain - h->temp;
+        double w = (fabs(drive) - HEAT_FAST_FROM) / HEAT_FAST_SPAN;
+        if (w < 0.)
+            w = 0.;
+        if (w > 1.)
+            w = 1.;
+        double step = dt * (1. + (heat_factor() - 1.) * w) / h->tau;
         if (step > 1.)
             step = 1.;
         h->temp += (22. + duty * h->gain - h->temp) * step;
+        // heat-model-end
         h->last = t;
         return h->temp;
     }
