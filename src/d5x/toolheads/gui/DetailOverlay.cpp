@@ -398,9 +398,14 @@ void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector
 
 } // namespace
 
+// Detail detection switched off (Tom 2026-12-21): nothing is computed, not only hidden.
+static bool detail_off() { return GUI::wxGetApp().app_config != nullptr && GUI::wxGetApp().app_config->get("d5x_auto_detail") == "0"; }
+
 void render_purpose_colours(const GUI::GLCanvas3D &canvas)
 {
     using namespace GUI;
+    if (detail_off())
+        return;
     read_show_purposes();
     if (!g_show_purposes)
         return;
@@ -474,6 +479,10 @@ void                           detail_set_choice(int row, int tool)
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
     using namespace GUI;
+    if (detail_off()) {
+        if (!g_info.empty()) { g_info.clear(); ++g_rev; } // the sidebar list goes away too
+        return;
+    }
     read_show_purposes();
     const Model *model = canvas.get_model();
     auto *       bundle = wxGetApp().preset_bundle;
