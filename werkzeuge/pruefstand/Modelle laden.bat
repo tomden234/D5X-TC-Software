@@ -1,6 +1,6 @@
 @echo off
 rem Laedt die freien Thingi10K-Modelle nach Downloads\D5X-Modelle. Bricht die Verbindung ab, wird es nach 30 s erneut versucht.
-title D5X Modelle laden
+title DTC (5X) Modelle laden
 cd /d "%~dp0"
 set HF_HUB_DISABLE_XET=1
 set PYTHONIOENCODING=utf-8

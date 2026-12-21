@@ -1,5 +1,5 @@
 ﻿# Zeigt den Fortschritt des Modell-Downloads (Thingi10K, 4,09 GB) live an.
-$Host.UI.RawUI.WindowTitle = "D5X Modelle laden - Fortschritt"
+$Host.UI.RawUI.WindowTitle = "DTC (5X) Modelle laden - Fortschritt"
 $gesamt = 4085347936
 $hub = Join-Path $env:USERPROFILE ".cache\huggingface\hub\datasets--Thingi10K--Thingi10K\blobs"
 $log = "C:\dev\d5x-pruefstand\modelle_laden.log"
@@ -9,7 +9,7 @@ while ($true) {
     # eine liegengebliebene Teildatei zählt nicht, wenn das Paket schon vollständig da ist
     if (Get-ChildItem $hub -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "*.incomplete" -and $_.Length -eq $gesamt }) { $f = $null }
     Clear-Host
-    Write-Host "D5X Modelle laden (Thingi10K, nur freie Lizenzen)`n"
+    Write-Host "DTC (5X) Modelle laden (Thingi10K, nur freie Lizenzen)`n"
     if ($f) {
         # die Verzeichnisangabe hinkt hinterher, die echte Größe liefert ein offenes Handle
         try { $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite'); $jetzt = $s.Length; $s.Close() } catch { $jetzt = $f.Length }
