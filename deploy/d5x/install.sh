@@ -95,17 +95,22 @@ if [ $SIM = 1 ]; then
     python3 "$(dirname "$0")/sim/patch_timer.py" "$B/src/linux/timer.c"
     make -C "$B" olddefconfig >/dev/null
     make -C "$B" -j2 >"$B/make.log" 2>&1 || { tail -30 "$B/make.log"; exit 1; }
+    # simulation only: Zeitraffer, one clock for virtual boards and Klipper (Tom 21.12., Issue 43: 5x = only the time
+    # 5x faster). The twin sets the factor through dtc_watch /instant/zeit; without the library everything is 1x.
+    gcc -O2 -shared -fPIC -o "$B/out/zeitraffer.so" "$B/deploy/d5x/sim/zeitraffer.c" -ldl
+    gcc -O2 -DZR_MAIN -o "$B/out/zeitraffer_set" "$B/deploy/d5x/sim/zeitraffer.c" -ldl
+    ZR="\nEnvironment=LD_PRELOAD=$B/out/zeitraffer.so"
     for board in kraken octopus; do
         service "sim-mcu-$board" "DTC virtual board $board" \
             "$B/out/klipper.elf -I /tmp/klipper_sim_$board" \
-            "User=$ME\nCPUSchedulingPolicy=rr\nCPUSchedulingPriority=5\nEnvironment=D5X_SIM_RIG=$B/deploy/d5x/sim/rig_$board.txt"
+            "User=$ME\nCPUSchedulingPolicy=rr\nCPUSchedulingPriority=5\nEnvironment=D5X_SIM_RIG=$B/deploy/d5x/sim/rig_$board.txt$ZR"
         UNITS="sim-mcu-$board $UNITS"
     done
 fi
 
 service klipper "Klipper (D5X)" \
     "$HOME/klippy-env/bin/python -m klippy $DATA/config/printer.cfg -l $DATA/logs/klippy.log -a $DATA/comms/klippy.sock" \
-    "User=$ME\nWorkingDirectory=$HOME/klipper"
+    "User=$ME\nWorkingDirectory=$HOME/klipper${ZR:-}"
 service moonraker "Moonraker" \
     "$HOME/moonraker-env/bin/python $HOME/moonraker/moonraker/moonraker.py -d $DATA" \
     "User=$ME"

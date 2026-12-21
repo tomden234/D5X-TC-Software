@@ -22,6 +22,37 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# Zeitraffer of the simulation (deploy/d5x/sim/zeitraffer.c): shared file seq, magic, real0, virt0, x
+ZEIT_FILE = os.environ.get("D5X_ZEIT", "/dev/shm/d5x_zeit")
+
+
+def zeit_set(x):
+    """New factor, anchored at now so the simulated clock does not jump (same rule as zr_set in zeitraffer.c)."""
+    import mmap, struct
+    with open(ZEIT_FILE, "r+b") as f:
+        m = mmap.mmap(f.fileno(), 32)
+        try:
+            seq, magic, r0, v0, x0 = struct.unpack_from("<IIddd", m, 0)
+            if magic != 0x5a524431 or not x0 > 0:
+                raise RuntimeError("Zeitraffer-Datei ungueltig")
+            r = time.monotonic()
+            v = v0 + (r - r0) * x0
+            struct.pack_into("<I", m, 0, seq + 1)
+            struct.pack_into("<ddd", m, 8, r, v, float(x))
+            struct.pack_into("<I", m, 0, seq + 2)
+        finally:
+            m.close()
+
+
+def zeit_get():
+    import struct
+    try:
+        with open(ZEIT_FILE, "rb") as f:
+            seq, magic, r0, v0, x = struct.unpack("<IIddd", f.read(32))
+        return x if magic == 0x5a524431 and x > 0 else None
+    except (OSError, struct.error):
+        return None
+
 import numpy as np
 from PIL import Image
 
@@ -369,6 +400,24 @@ def instant_server():
                     if "error" in out:
                         raise RuntimeError(str(out["error"].get("message", out["error"])))
                     code, body = 200, json.dumps(dict(out.get("result", {}), ok=True))
+                except Exception as e:
+                    code, body = 500, json.dumps({"ok": False, "error": str(e)})
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body.encode())
+                return
+            if self.path.startswith("/zeit"):
+                # Simulation only (Tom 21.12., Issue 43): ONE time factor for the whole simulated printer. The virtual
+                # boards and klippy run with deploy/d5x/sim/zeitraffer.so (LD_PRELOAD), whose clock is read from this
+                # shared file: x = 5 lets heaters, controller, moves and waits run 5 times as fast, all alike.
+                try:
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    x = max(1.0, min(200.0, float(q.get("x", ["1"])[0])))
+                    if not os.path.exists(ZEIT_FILE):
+                        raise RuntimeError("Zeitraffer der Simulation nicht aktiv (zeitraffer.so fehlt)")
+                    zeit_set(x)
+                    code, body = 200, json.dumps({"ok": True, "x": x})
                 except Exception as e:
                     code, body = 500, json.dumps({"ok": False, "error": str(e)})
                 self.send_response(code)
