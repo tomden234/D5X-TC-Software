@@ -40,6 +40,11 @@ namespace Slic3r { namespace GUI {
  // BBS: modify param ui style
     constexpr int titleWidth = 20;
     constexpr int ctrlWidth = 50;
+#ifdef D5X_ENABLE
+    // D5X: narrowest label column (em); long labels wrap instead of pushing the
+    // fields out of a narrow sidebar.
+    constexpr int D5X_LABEL_MIN_EM = 8;
+#endif
 
 #define DISABLE_BLINKING
 #define DISABLE_UNDO_SYS
@@ -93,7 +98,96 @@ OG_CustomCtrl::OG_CustomCtrl(   wxWindow*            parent,
     this->Bind(wxEVT_MOTION,    &OG_CustomCtrl::OnMotion, this);
     this->Bind(wxEVT_LEFT_DOWN, &OG_CustomCtrl::OnLeftDown, this);
     this->Bind(wxEVT_LEAVE_WINDOW, &OG_CustomCtrl::OnLeaveWin, this);
+#ifdef D5X_ENABLE
+    this->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        e.Skip();
+        d5x_fit_labels(e.GetSize().x);
+    });
+#endif
 }
+
+int OG_CustomCtrl::label_px() const
+{
+    const int full = int(opt_group->label_width * m_em_unit);
+#ifdef D5X_ENABLE
+    if (m_label_px > 0 && m_label_px < full)
+        return m_label_px;
+#endif
+    return full;
+}
+
+int OG_CustomCtrl::label_line_height(const wxString& label)
+{
+#ifdef D5X_ENABLE
+    wxClientDC dc(this);
+    dc.SetFont(m_font);
+    wxString multiline_text;
+    const wxSize sz = Label::split_lines(dc, label_px(), label, multiline_text);
+    const int one   = std::max(dc.GetTextExtent(label).y, dc.GetCharHeight());
+    return std::max(sz.y, one) + m_v_gap;
+#else
+    wxSize label_sz = GetTextExtent(label);
+    return label_sz.y * (label_sz.GetWidth() > label_px() ? 2 : 1) + m_v_gap;
+#endif
+}
+
+int OG_CustomCtrl::min_ctrl_width()
+{
+    const int nominal = (ctrlWidth + get_title_width() - titleWidth) * m_em_unit;
+#ifdef D5X_ENABLE
+    if (opt_group->label_width != 0) {
+        const int full = int(opt_group->label_width * m_em_unit);
+        return nominal - full + std::min(full, D5X_LABEL_MIN_EM * m_em_unit);
+    }
+#endif
+    return nominal;
+}
+
+#ifdef D5X_ENABLE
+// D5X: give the label column whatever the fields leave over, between
+// D5X_LABEL_MIN_EM and label_width; labels wrap, rows grow, fields stay visible.
+void OG_CustomCtrl::d5x_fit_labels(int width)
+{
+    if (opt_group->label_width == 0 || width <= 0)
+        return;
+    const int full = int(opt_group->label_width * m_em_unit);
+    const int rest = (ctrlWidth + get_title_width() - titleWidth) * m_em_unit - full;
+    const int lo   = std::min(full, D5X_LABEL_MIN_EM * m_em_unit);
+    const int want = std::clamp(width - rest, lo, full);
+    if (want == label_px())
+        return;
+    m_label_px = want;
+
+    wxCoord v_pos = 0;
+    for (CtrlLine& line : ctrl_lines) {
+        if (line.draw_just_act_buttons || line.og_line.label.IsEmpty())
+            line.correct_items_positions();
+        else
+            line.msw_rescale(); // new label height + field positions
+        if (line.is_visible)
+            v_pos += (wxCoord)line.height;
+    }
+    // multi-line group title, as in update_visibility()
+    SetFont(Label::Head_16);
+    wxSize title_sz = GetTextExtent(GetLabel());
+    SetFont(m_font);
+    const int title_line = title_sz.y;
+    const int h_pos2     = get_title_width() * m_em_unit;
+    while (h_pos2 > 0 && title_sz.x > h_pos2) {
+        title_sz.x -= h_pos2;
+        title_sz.y += title_line;
+    }
+    SetMinSize(wxSize(min_ctrl_width(), std::max<int>(v_pos, GetLabel().IsEmpty() ? 0 : title_sz.y)));
+    Refresh();
+    CallAfter([this]() {
+        if (wxWindow* parent = GetParent()) {
+            parent->Layout();
+            if (wxWindow* gp = parent->GetParent())
+                gp->Layout();
+        }
+    });
+}
+#endif
 
 void OG_CustomCtrl::init_ctrl_lines()
 {
@@ -131,9 +225,9 @@ void OG_CustomCtrl::init_ctrl_lines()
                 if (option_set.size() > 1) // BBS
                     height = (label_sz.y + m_v_gap2) * option_set.size() + m_v_gap - m_v_gap2;
                 else
-                    height = label_sz.y * (label_sz.GetWidth() > int(opt_group->label_width * m_em_unit) ? 2 : 1) + m_v_gap;
+                    height = label_line_height(line.label);
             } else {
-                height = label_sz.y * (label_sz.GetWidth() > int(opt_group->label_width * m_em_unit) ? 2 : 1) + m_v_gap;
+                height = label_line_height(line.label);
             }
             ctrl_lines.emplace_back(CtrlLine(height, this, line, false, opt_group->staticbox));
         }
@@ -216,7 +310,7 @@ wxPoint OG_CustomCtrl::get_pos(const Line& line, Field* field_in/* = nullptr*/)
             }
             wxString label = line.label;
             if (opt_group->label_width != 0)
-                add_label_width(ctrl_line, label, opt_group->label_width * m_em_unit);
+                add_label_width(ctrl_line, label, label_px());
 
             int blinking_button_width = m_bmp_blinking_sz.GetWidth() + m_h_gap;
 
@@ -563,7 +657,7 @@ bool OG_CustomCtrl::update_visibility(ConfigOptionMode mode)
     }
     if (v_pos < label_sz.y) v_pos = label_sz.y;
 
-    this->SetMinSize(wxSize(h_pos, v_pos));
+    this->SetMinSize(wxSize(std::min<int>(h_pos, min_ctrl_width()), v_pos));
 
     return has_visible_lines;
 }
@@ -679,7 +773,7 @@ void OG_CustomCtrl::msw_rescale()
     }
     if (v_pos < label_sz.y) v_pos = label_sz.y;
     // BBS: new layout
-    this->SetMinSize(wxSize(h_pos, v_pos));
+    this->SetMinSize(wxSize(std::min<int>(h_pos, min_ctrl_width()), v_pos));
 
     GetParent()->Layout();
 }
@@ -760,9 +854,9 @@ void OG_CustomCtrl::CtrlLine::msw_rescale()
             if (option_set.size() > 1)
                 height = (label_sz.y + ctrl->m_v_gap2) * option_set.size() + ctrl->m_v_gap - ctrl->m_v_gap2;
             else
-                height = label_sz.y * (label_sz.GetWidth() > int(ctrl->opt_group->label_width * ctrl->m_em_unit) ? 2 : 1) + ctrl->m_v_gap;
+                height = ctrl->label_line_height(og_line.label);
         } else {
-            height = label_sz.y * (label_sz.GetWidth() > int(ctrl->opt_group->label_width * ctrl->m_em_unit) ? 2 : 1) + ctrl->m_v_gap;
+            height = ctrl->label_line_height(og_line.label);
         }
     }
 
@@ -897,7 +991,7 @@ void OG_CustomCtrl::CtrlLine::render(wxDC& dc, wxCoord h_pos, wxCoord v_pos)
         }
         is_url_string = !suppress_hyperlinks && !og_line.label_path.empty();
         // BBS
-        h_pos = draw_text(dc, wxPoint(h_pos, v_pos), label /* + ":" */, text_clr, h_pos + ctrl->opt_group->label_width * ctrl->m_em_unit - h_pos, is_url_string, true);
+        h_pos = draw_text(dc, wxPoint(h_pos, v_pos), label /* + ":" */, text_clr, ctrl->label_px(), is_url_string, true);
     }
 
     // If there's a widget, build it and set result to the correct position.

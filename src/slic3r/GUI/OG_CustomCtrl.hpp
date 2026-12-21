@@ -58,6 +58,10 @@ class OG_CustomCtrl :public wxPanel
     ScalableBitmap m_bmp_multi_extruder; // ORCA multi extruder icon drawn on left margin for variant options
 
     int     m_max_win_width{0};
+#ifdef D5X_ENABLE
+    // D5X: label column width in px, shrinks with the sidebar (0 = full label_width)
+    int     m_label_px{0};
+#endif
 
     struct CtrlLine {
         wxCoord           width{ wxDefaultCoord };
@@ -135,6 +139,16 @@ public:
 
     wxPoint get_pos(const Line& line, Field* field = nullptr);
     int     get_height(const Line& line);
+
+    // Width of the label column in px (D5X: narrower when the sidebar is narrow).
+    int     label_px() const;
+    // Height of a line whose label is wrapped into label_px().
+    int     label_line_height(const wxString& label);
+    // Minimum width of this control (D5X: with the narrowest label column).
+    int     min_ctrl_width();
+#ifdef D5X_ENABLE
+    void    d5x_fit_labels(int width);
+#endif
 
     OptionsGroup*  opt_group;
 

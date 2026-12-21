@@ -1,4 +1,5 @@
 //#include "slic3r/Utils/Serial.hpp"
+#include <wx/wrapsizer.h> // D5X: preset row wraps in a narrow sidebar
 #include "Tab.hpp"
 #include "PresetHints.hpp"
 #include "libslic3r/IMEXHelpers.hpp"
@@ -472,7 +473,13 @@ void Tab::create_preset_tab()
     m_default_text_clr      = wxGetApp().get_label_clr_default();
 
     m_main_sizer = new wxBoxSizer( wxVERTICAL );
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): preset name + buttons wrap into two rows in a narrow sidebar
+    // instead of shortening the name ("0.25mm S...")
+    m_top_sizer = new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+#else
     m_top_sizer = new wxBoxSizer( wxHORIZONTAL );
+#endif
 
     m_top_sizer->Add(m_undo_btn, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(SidebarProps::ContentMargin()));
     // BBS: model config

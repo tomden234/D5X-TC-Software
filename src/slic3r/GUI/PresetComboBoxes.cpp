@@ -1678,7 +1678,9 @@ TabPresetComboBox::TabPresetComboBox(wxWindow* parent, Preset::Type preset_type)
 {
     GetDropDown().SetUseContentWidth(true,true);
 #ifdef D5X_ENABLE
-    SetMinSize(wxSize(10 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10)); // D5X: narrow sidebar (Tom 21.12.)
+    // D5X (Tom 21.12.): the whole preset name stays readable; in a narrow sidebar
+    // the buttons beside it wrap into a second row (wxWrapSizer in Tab::create_preset_tab)
+    SetMinSize(wxSize(22 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10));
 #endif
 }
 
@@ -1945,8 +1947,8 @@ void TabPresetComboBox::msw_rescale()
     PresetComboBox::msw_rescale();
     // BBS: new layout
 #ifdef D5X_ENABLE
-    // D5X (Tom 21.12.): the preset row of the settings (name + 4 buttons) must fit a narrow sidebar
-    wxSize sz = wxSize(10 * m_em_unit, 30 * m_em_unit / 10);
+    // D5X (Tom 21.12.): whole name readable, the buttons wrap below it when narrow
+    wxSize sz = wxSize(22 * m_em_unit, 30 * m_em_unit / 10);
 #else
     wxSize sz = wxSize(20 * m_em_unit, 30 * m_em_unit / 10);
 #endif

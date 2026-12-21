@@ -3446,6 +3446,21 @@ Sidebar::Sidebar(Plater *parent)
     sizer_filaments2->Add(p->sizer_filaments, 0, wxEXPAND, 0);
     p->m_panel_filament_content->SetSizer(sizer_filaments2);
     p->m_panel_filament_content->Layout();
+#ifdef D5X_ENABLE
+    // D5X: in a narrow sidebar two filament columns only leave room for
+    // "Ge..."; below 30 em the columns are stacked (left column, then right).
+    p->m_panel_filament_content->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        e.Skip();
+        const int  want = e.GetSize().x < 30 * wxGetApp().em_unit() ? wxVERTICAL : wxHORIZONTAL;
+        if (p->sizer_filaments->GetOrientation() == want)
+            return;
+        p->sizer_filaments->SetOrientation(want);
+        CallAfter([this]() {
+            p->m_panel_filament_content->Layout();
+            update_filaments_area_height();
+        });
+    });
+#endif
     
     update_filaments_area_height(); // ORCA
 
@@ -5513,7 +5528,13 @@ void Sidebar::update_filaments_area_height()
     // ORCA use a height with user preference
     auto left_sizer          = p->sizer_filaments->GetItem((size_t) 0)->GetSizer();
     auto combo_sizer         = left_sizer->GetItem((size_t) 0)->GetSizer();
+#ifdef D5X_ENABLE
+    // D5X: one column when the sidebar is narrow (see the size handler in Sidebar())
+    const double columns     = p->sizer_filaments->GetOrientation() == wxVERTICAL ? 1.0 : 2.0;
+    int  preferred_rows      = std::ceil(std::stoi(wxGetApp().app_config->get("filaments_area_preferred_count")) / columns);
+#else
     int  preferred_rows      = std::ceil(0.5 * std::stoi(wxGetApp().app_config->get("filaments_area_preferred_count")));
+#endif
     auto height_with_borders = combo_sizer->GetSize().GetHeight(); // gets height from sizer instead static numbers
     p->m_panel_filament_content->SetMaxSize(wxSize{-1, preferred_rows * height_with_borders});
 
