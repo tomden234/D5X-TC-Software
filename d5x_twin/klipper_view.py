@@ -616,7 +616,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         job_kind = ""
         if key and len(path[0]):
             job_kind = "plot" if bool((path[0][:, 7] == 5).any()) else "print"
-        heat = [("extruder", "T%d" % max(tool, 0), tool if tool >= 0 else None), ("heater_bed", "Bett", None),
+        heat = [("extruder", "T%d" % tool if tool >= 0 else "", tool if tool >= 0 else None), ("heater_bed", "Bett", None),
                 ("heater_generic chamber", "Kammer", None)]
         temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
                   "temperature": st[k].get("temperature", 0.0), "target": st[k].get("target", 0.0)}
