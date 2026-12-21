@@ -1680,7 +1680,7 @@ TabPresetComboBox::TabPresetComboBox(wxWindow* parent, Preset::Type preset_type)
 #ifdef D5X_ENABLE
     // D5X (Tom 21.12.): the whole preset name stays readable; in a narrow sidebar
     // the buttons beside it wrap into a second row (wxWrapSizer in Tab::create_preset_tab)
-    SetMinSize(wxSize(22 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10));
+    SetMinSize(wxSize(10 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10)); // widened to the name by Tab's size handler
 #endif
 }
 
@@ -1948,7 +1948,7 @@ void TabPresetComboBox::msw_rescale()
     // BBS: new layout
 #ifdef D5X_ENABLE
     // D5X (Tom 21.12.): whole name readable, the buttons wrap below it when narrow
-    wxSize sz = wxSize(22 * m_em_unit, 30 * m_em_unit / 10);
+    wxSize sz = wxSize(10 * m_em_unit, 30 * m_em_unit / 10); // widened to the name by Tab's size handler
 #else
     wxSize sz = wxSize(20 * m_em_unit, 30 * m_em_unit / 10);
 #endif

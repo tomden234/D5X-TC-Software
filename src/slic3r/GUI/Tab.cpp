@@ -546,12 +546,32 @@ void Tab::create_preset_tab()
         const int w = e.GetSize().x;
         if (w <= 0)
             return;
+        // Round 5: the preset combo wants the width of its whole name (so the
+        // buttons wrap below it), but never more than the row has.
+        if (m_presets_choice) {
+            const int sel     = m_presets_choice->GetSelection();
+            const wxString nm = sel == wxNOT_FOUND ? wxString() : m_presets_choice->GetString(sel);
+            const int name_w  = m_presets_choice->GetTextExtent(nm).x + 4 * m_em_unit; // arrow + padding
+            int row_w = w - 2 * FromDIP(SidebarProps::ContentMargin()) - FromDIP(SidebarProps::ElementSpacing());
+            if (m_undo_btn && m_undo_btn->IsShown())
+                row_w -= m_undo_btn->GetSize().x;
+            const int want = std::max(10 * m_em_unit, std::min(name_w, row_w));
+            if (m_presets_choice->GetMinSize().x != want)
+                m_presets_choice->SetMinSize(wxSize(want, m_presets_choice->GetMinSize().y));
+        }
         m_top_sizer->InformFirstDirection(wxHORIZONTAL, w, -1);
         const int h = std::max(m_top_sizer->CalcMin().y, 3 * m_em_unit);
         if (m_top_panel->GetMinSize().y == h)
             return;
         m_top_panel->SetMinSize(wxSize(-1, h));
         CallAfter([this]() {
+            // Round 5: the Tab sits in ParamsPanel with proportion 0, so its cached
+            // best size must be dropped or the second row stays cut off.
+            for (wxWindow* w = m_top_panel; w != nullptr; w = w->GetParent()) {
+                w->InvalidateBestSize();
+                if (w->IsTopLevel())
+                    break;
+            }
             for (wxWindow* w = m_top_panel->GetParent(); w != nullptr; w = w->GetParent()) {
                 w->Layout();
                 D5X::Theme::refit_sidebar(w); // the sidebar page grows with it

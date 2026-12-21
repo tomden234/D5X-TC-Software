@@ -43,7 +43,7 @@ namespace Slic3r { namespace GUI {
 #ifdef D5X_ENABLE
     // D5X: narrowest label column (em); long labels wrap instead of pushing the
     // fields out of a narrow sidebar.
-    constexpr int D5X_LABEL_MIN_EM = 8;
+    constexpr int D5X_LABEL_MIN_EM = 6; // round 5: 8 em still left a scroll bar at 300 px
 #endif
 
 #define DISABLE_BLINKING
