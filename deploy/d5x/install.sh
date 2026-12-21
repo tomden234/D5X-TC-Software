@@ -26,7 +26,7 @@ fi
 mkdir -p "$DATA"/{config,logs,gcodes,comms,database}
 
 # --- config: never overwrite a printer.cfg that was already filled in -------
-cp "$HOME"/klipper/config/d5x/{d5x_macros,d5x_filament,d5x_lights,d5x_station,d5x_calibrate,d5x_mesh,d5x_indx_probe,printer_v15}.cfg "$DATA/config/"
+cp "$HOME"/klipper/config/d5x/{d5x_macros,d5x_pen,d5x_filament,d5x_lights,d5x_station,d5x_calibrate,d5x_bremse,d5x_input_shaper,d5x_mesh,d5x_indx_probe,printer_v15}.cfg "$DATA/config/"
 cp "$HOME"/klipper/config/d5x/head_hull_v15.json "$DATA/config/"
 if [ $SIM = 1 ]; then
     cp "$HOME/klipper/deploy/d5x/config/printer_sim.cfg" "$DATA/config/printer.cfg"

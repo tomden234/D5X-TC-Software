@@ -35,8 +35,8 @@ def test_brakes_fall_in_without_power_and_on_shutdown():
 
 
 def test_release_before_homing_and_close_before_motors_off():
-    assert render("G28") == ["_DX_BREMSE AUF=1", "_DX_BASE_G28"]
-    assert render("M84") == ["_DX_BREMSE AUF=0", "_DX_BASE_M84"]
+    assert render("G28") == ["_DX_BREMSE AUF=1", "G9028"]
+    assert render("M84") == ["_DX_BREMSE AUF=0", "M9084"]
     assert render("M18") == ["M84"]
     assert render("_DX_BREMSE", {"AUF": "1"}) == ["SET_PIN PIN=dx_bremse VALUE=1", "G4 P150"]
     assert render("_DX_BREMSE", {"AUF": "0"}) == ["M400", "SET_PIN PIN=dx_bremse VALUE=0", "G4 P150"]
