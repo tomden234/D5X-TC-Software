@@ -1,0 +1,43 @@
+{
+ "uebersicht": {
+  "scrollHeight": 915,
+  "viewport": 915,
+  "scroll_noetig": false,
+  "nav_top": 853.90625,
+  "daumen": 1,
+  "werkzeuge": 0,
+  "ueberdeckt": 0,
+  "text": "DTC (5X)\n▾\nverbunden\nÜbersicht\nBild wird geladen …\n💡\nVollbild\nK1\nÜbersicht\nK2\nDocks\nK3\nErste Schicht\ngross.gcode\n0 %\nDruck läuft\nRestzeit wird berechnet …\n\nStart\nWechsel\nDrucken\nPause\nnoch offen\nTempo\nLeise\n50 %\nStandard\n100 %\nSport\n124 %\nTurbo\n166 %\nDüse T9\n220 °C\n→ 220 °C\nBett\n60 °C\n→ 60 °C\nKammer\n22 °C\n→ aus\nDüse\nBett\nletzte 10 min, oben 240 °C\nWerkzeug T9\nWerkzeuge ›\nPause\nStopp (halten)\nDruc"
+ },
+ "kamera": {
+  "scrollHeight": 915,
+  "viewport": 915,
+  "scroll_noetig": false,
+  "nav_top": 853.90625,
+  "daumen": 0,
+  "werkzeuge": 0,
+  "ueberdeckt": 0,
+  "text": "DTC (5X)\n▾\nverbunden\nAlle Kameras\nK1 Übersicht\nK2 Docks\nK3 Erste Schicht\nDrucker\nKamera\nDateien\nMehr"
+ },
+ "dateien": {
+  "scrollHeight": 915,
+  "viewport": 915,
+  "scroll_noetig": false,
+  "nav_top": 853.90625,
+  "daumen": 0,
+  "werkzeuge": 0,
+  "ueberdeckt": 0,
+  "text": "DTC (5X)\n▾\nverbunden\nDateien\nVerlauf\nZeichnen\nDateien auf dem Drucker\nSuchen\n\n2 Dateien\n\ngross.gcode\n21.12.2026, 15:58:20\nDrucken\nDTC_Test_Benchy_3Lagen.gcode\n19.12.2026, 21:47:33\nDrucken\nDrucker\nKamera\nDateien\nMehr"
+ },
+ "mehr": {
+  "scrollHeight": 1895,
+  "viewport": 915,
+  "scroll_noetig": true,
+  "nav_top": 853.90625,
+  "daumen": 0,
+  "werkzeuge": 0,
+  "ueberdeckt": 0,
+  "text": "DTC (5X)\n▾\nverbunden\n💡 Licht – an\nLicht einzeln\nStation\nKamera K1\nKamera K2\nKammer\nNOT-AUS\nWartung\nDruckplatte reinigen\nnoch nie · in 19 h · alle 20 h Druckzeit\nErledigt\nWischstation leeren\nnoch nie · in 49 h · alle 50 h Druckzeit\nErledigt\nDüsen prüfen\nnoch nie · in 99 h · alle 100 h Druckzeit\nErledigt\nArme, Gelenke, Riemen prüfen\nnoch nie · in 199 h · alle 200 h Druckzeit\nErledigt\nDocks und Werk"
+ },
+ "_fehler": []
+}

@@ -1,0 +1,93 @@
+{
+ "Fortschritt": {
+  "quelle": "virtual_sdcard.progress",
+  "aenderungen_klipper": 0,
+  "in_app": 0,
+  "verzoegerung_s_median": null,
+  "abonniert": true
+ },
+ "Dateiposition": {
+  "quelle": "virtual_sdcard.file_position",
+  "aenderungen_klipper": 4,
+  "in_app": 4,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Status": {
+  "quelle": "print_stats.state",
+  "aenderungen_klipper": 1,
+  "in_app": 1,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Düse Ist": {
+  "quelle": "extruder.temperature",
+  "aenderungen_klipper": 330,
+  "in_app": 330,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Düse Soll": {
+  "quelle": "extruder.target",
+  "aenderungen_klipper": 2,
+  "in_app": 2,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Bett Ist": {
+  "quelle": "heater_bed.temperature",
+  "aenderungen_klipper": 305,
+  "in_app": 305,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Werkzeug": {
+  "quelle": "d5x_kinematics.tool",
+  "aenderungen_klipper": 1,
+  "in_app": 1,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Tempo": {
+  "quelle": "gcode_move.speed_factor",
+  "aenderungen_klipper": 1,
+  "in_app": 1,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Schicht": {
+  "quelle": "print_stats.info",
+  "aenderungen_klipper": 1,
+  "in_app": 1,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Druckdauer": {
+  "quelle": "print_stats.print_duration",
+  "aenderungen_klipper": 174,
+  "in_app": 174,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ },
+ "Meldung": {
+  "quelle": "display_status.message",
+  "aenderungen_klipper": 0,
+  "in_app": 0,
+  "verzoegerung_s_median": null,
+  "abonniert": true
+ },
+ "Pause (Sofort-Weg)": {
+  "quelle": "d5x_instant.hold",
+  "aenderungen_klipper": 0,
+  "in_app": 0,
+  "verzoegerung_s_median": null,
+  "abonniert": true
+ },
+ "Licht Kammer": {
+  "quelle": "output_pin light_chamber.value",
+  "aenderungen_klipper": 2,
+  "in_app": 2,
+  "verzoegerung_s_median": 0.15,
+  "abonniert": true
+ }
+}
