@@ -1090,6 +1090,10 @@ const IDLE = [0, 0, 250];
 // Picture size as a share of the window pixels, lowered one step whenever four seconds in a row stay below 26
 // pictures a second. From 0.6 on the light model is used as well. It never steps up again by itself (no pumping).
 const STEPS = [2, 1, 0.75, 0.6, 0.5, 0.4], LIGHT_FROM = 3;
+// Tom 21.12.2026: höchstens 120 Bilder/s (Bildschirme mit 144/165/240 Hz zeichneten sonst jedes Bild neu).
+// ?fps=0 schaltet die Grenze ab (nur zum Messen), ?fps=N setzt eine andere.
+const FPS_MAX = Q.has('fps') ? Math.max(0, +Q.get('fps') || 0) : 120, FRAME_MS = FPS_MAX > 0 ? 1000 / FPS_MAX : 0;
+let frameDue = 0;
 let tPrev = null, fpsN = 0, fpsT = 0, slow = 0, step = SOFT ? LIGHT_FROM : 0, dprCap = STEPS[step], shown = {tcp: IDLE, tool: -1}, uiT = 0;
 let stepFrom = 0, stepCheck = 0, stepStop = false;     // a smaller picture that does not help is taken back (software rendering: the size hardly matters)
 function stepDown(f) {
@@ -1314,6 +1318,10 @@ function cameraStep(tn, tcp, carried, s, W, H) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
 }
 function frame(tn) {
+  if (FRAME_MS) {          // skip this refresh: the next picture is not due yet (1 ms slack for a 120 Hz screen)
+    if (tn < frameDue - 1) { requestAnimationFrame(frame); return; }
+    frameDue = Math.max(frameDue + FRAME_MS, tn);
+  }
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
   clockStep(dt); smStep(Math.min(dt, 0.1));
   const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
