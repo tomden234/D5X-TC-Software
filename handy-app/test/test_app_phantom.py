@@ -86,7 +86,7 @@ def test_verbindet_ohne_eingabe_und_zeigt_bereit(page):
 
 
 def test_datei_starten_fortschritt_pause_weiter(page, phantom):
-    page.click("nav.unten button[data-id=dateien]")
+    gehe(page, "dateien")
     page.wait_for_selector("text=demo_app.gcode")
     page.click("li:has-text('demo_app.gcode') button.k-pe")
     page.click("dialog button[value=ja]")
@@ -107,7 +107,7 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
 
 
 def test_kamera_livestream_und_umschalter(page, phantom):
-    page.click("nav.unten button[data-id=kamera]")
+    gehe(page, "kamera")
     page.wait_for_selector(".kamwahl button:has-text('K4')", timeout=20000)
     names = page.locator(".kamwahl button").all_inner_texts()
     assert names == ["K1", "K2", "K3", "K4"]
@@ -127,7 +127,7 @@ def test_kamera_livestream_und_umschalter(page, phantom):
 
 
 def test_werkzeuge_und_temperatur(page, phantom):
-    page.click("nav.unten button[data-id=werkzeuge]")
+    gehe(page, "werkzeuge")
     page.wait_for_selector(".wz >> nth=9")
     assert page.locator(".wz").count() == 10 and page.locator(".wz.an").count() == 1
     shot(page, "04_werkzeuge.png")
@@ -144,43 +144,55 @@ def test_werkzeuge_und_temperatur(page, phantom):
     assert st["result"]["status"]["extruder6"]["target"] == 190
 
 
+def gehe(page, seite):
+    if page.locator(f"nav.unten button[data-id={seite}]").count():
+        page.click(f"nav.unten button[data-id={seite}]")
+    else:
+        page.evaluate(f"window.dispatchEvent(new CustomEvent('dtc-gehe', {{detail: '{seite}'}}))")
+    page.wait_for_timeout(300)
+
+
 def test_licht_hell_dunkel_und_testmeldung(page):
-    page.click("nav.unten button[data-id=mehr]")
+    gehe(page, "mehr")
     t0 = page.locator("#licht").inner_text()
     page.click("#licht")
     page.wait_for_function(f"document.querySelector('#licht').innerText !== {t0!r}", timeout=10000)
-    page.click("#thw button:has-text('Hell')")
-    assert page.evaluate("document.documentElement.dataset.theme") == "hell"
+    # hell/dunkel folgt der Handy-Einstellung (Tom 21.12., Vorschlag 16 B), keine Wahl in der App
+    assert page.locator("#thw").count() == 0
+    page.emulate_media(color_scheme="light")
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(244, 247, 247)"
     shot(page, "05_mehr_hell.png")
-    page.click("#thw button:has-text('Dunkel')")
+    page.emulate_media(color_scheme="dark")
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(18, 23, 24)"
     page.click("#test")
     page.wait_for_function("window.__meldungen.some(m => m.text.includes('Testmeldung'))", timeout=5000)
     shot(page, "06_mehr_dunkel.png")
 
 
-def test_stopp_mit_rueckfrage_und_verlauf(page):
+def test_stopp_halten_und_verlauf(page):
     # Start a fresh print once any earlier job has finished.
-    page.click("nav.unten button[data-id=uebersicht]")
+    gehe(page, "uebersicht")
     page.wait_for_selector("#zst.standby, #zst.complete, #zst.cancelled", timeout=120000)
-    page.click("nav.unten button[data-id=dateien]")
+    gehe(page, "dateien")
     page.click("li:has-text('demo_app.gcode') button.k-pe")
     page.click("dialog button[value=ja]")
     page.wait_for_selector("#zst.printing", timeout=30000)
+    # Stopp nur durch 1 s Halten (Tom 21.12., Vorschlag 05 B): kurzes Tippen stoppt nicht, zeigt nur den Hinweis
     page.click("#stopp")
-    page.click("dialog button[value=nein]")
+    page.wait_for_selector(".toast:has-text('halten')", timeout=3000)
     page.wait_for_timeout(1000)
     assert page.locator("#zst").get_attribute("class").endswith("printing")
-    page.click("#stopp")
-    page.click("dialog button[value=ja]")
+    box = page.locator("#stopp").bounding_box()
+    page.mouse.move(box["x"] + 20, box["y"] + 20); page.mouse.down(); page.wait_for_timeout(1200); page.mouse.up()
     page.wait_for_selector("#zst.cancelled, #zst.standby", timeout=30000)
     page.wait_for_function("window.__meldungen.some(m => m.titel.includes('abgebrochen'))", timeout=10000)
-    page.click("nav.unten button[data-id=verlauf]")
-    page.wait_for_selector("li:has-text('demo_app.gcode')", timeout=10000)
+    gehe(page, "verlauf")
+    page.wait_for_selector(".vkachel:has-text('demo_app.gcode')", timeout=10000)
     shot(page, "07_verlauf.png")
 
 
 def test_notaus_doppelt_bestaetigt(page, phantom):
-    page.click("nav.unten button[data-id=mehr]")
+    gehe(page, "mehr")
     page.click("#notaus")
     page.click("dialog button[value=ja]")                      # erste Bestätigung
     page.click("dialog button[value=nein]")                    # zweite abgelehnt -> nichts passiert

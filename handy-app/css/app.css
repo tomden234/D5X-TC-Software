@@ -108,10 +108,80 @@ dialog::backdrop { background: #0008; }
 dialog p { margin: 0 0 14px; font-size: 16px; }
 dialog .zeile { display: flex; gap: 10px; }
 dialog input { width: 100%; padding: 12px; font: inherit; border-radius: 12px; border: 1px solid var(--linie); background: var(--bg); color: var(--text); margin-bottom: 14px; }
-.toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #1D2223ee; color: #fff; padding: 10px 16px; border-radius: 14px; z-index: 20; font-size: 14px; max-width: 90%; }
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: #1D2223ee; color: #fff; padding: 10px 16px; border-radius: 14px; z-index: 20; font-size: 14px; max-width: 90%; }
 .vollbild { position: fixed; inset: 0; z-index: 30; background: #000; display: grid; place-items: center; }
 .vollbild img { max-width: 100%; max-height: 100%; }
 .vollbild button { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; background: #0009; color: #fff; padding: 10px 14px; border-radius: 12px; }
 .login { max-width: 420px; margin: 8vh auto 0; padding: 0 16px; text-align: center; }
 .login img { width: 84px; }
 .login form { text-align: left; }
+/* ---------- Tom 21.12.: Auswahl der Vorschläge (App 01–20) ---------- */
+/* 05 B: Stopp nur durch Halten, der Knopf füllt sich */
+.halten { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.halten::after { content: ""; position: absolute; inset: 0; background: #fff4; transform: scaleX(0); transform-origin: left; }
+.halten.haelt::after { transform: scaleX(1); transition: transform var(--halten, 1000ms) linear; }
+/* 04 C: farbige Zeitleiste wie im Twin */
+.zeitleiste { position: relative; height: 14px; border-radius: 7px; background: var(--balken); margin: 10px 0 4px; overflow: hidden; }
+.zeitleiste i { position: absolute; top: 0; bottom: 0; }
+.zeitleiste .jetzt { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.ph-start { background: #6C8EBF; } .ph-wechsel { background: var(--orange); } .ph-drucken { background: #2E9E5B; } .ph-pause { background: #E5C04A; }
+.ph-unbekannt { background: repeating-linear-gradient(45deg, var(--linie) 0 4px, transparent 4px 8px); } .ph-rest { background: var(--balken); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--leise); }
+.legende span { display: inline-flex; align-items: center; gap: 4px; }
+.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+/* 06 C: Kurve der letzten 10 Minuten */
+.kurve { width: 100%; height: 90px; margin-top: 10px; background: var(--bg); border-radius: 10px; }
+.kurve polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.kurve polyline.soll { stroke-dasharray: 4 4; stroke-width: 1; opacity: .7; }
+.kurve line { stroke: var(--linie); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* 13 A: vier Tempo-Stufen */
+.tempo { margin-top: 12px; } .tempo > small { color: var(--leise); font-size: 12px; }
+.tempo .wahl { flex-wrap: nowrap; margin-top: 4px; } .tempo .wahl button { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6px 2px; line-height: 1.1; }
+.tempo .wahl small { font-size: 11px; opacity: .8; }
+/* 10 B: Fehler mit Kamerabild vom Moment */
+.fehlerbild { margin-top: 8px; } .fehlerbild img { width: 100%; border-radius: 12px; display: block; } .fehlerbild small { color: var(--leise); font-size: 12px; }
+.hinweis { display: block; width: 100%; text-align: left; font-weight: 600; color: var(--orange-2); }
+button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align: left; min-height: 44px; }
+.werkzeugzeile .weiter { margin-left: auto; color: var(--petrol); font-size: 14px; }
+/* 14 C: Licht im Kamerabild */
+.kam .licht { position: absolute; right: 8px; top: 6px; background: #0008; color: #fff; border-radius: 10px; min-width: 44px; min-height: 44px; opacity: .55; }
+.kam .licht.an { opacity: 1; background: #F6C343cc; }
+/* 02 B: Vollbild quer, Bedienung erst nach Tippen */
+.vollbild video { max-width: 100%; max-height: 100%; }
+.vb-leiste { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; padding: 12px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 12px; background: linear-gradient(transparent, #000c); }
+.vb-leiste .vb-pz { color: #fff; font-size: 26px; font-weight: 750; flex: 1; }
+.vollbild .vb-leiste button { position: static; min-height: 48px; padding: 0 18px; border-radius: 14px; font-weight: 700; }
+.vollbild .vb-leiste .k-or { background: var(--orange); color: #1D2223; } .vollbild .vb-leiste .k-rot { background: var(--rot); color: #fff; }
+.vollbild .teilen { top: auto !important; bottom: calc(16px + env(safe-area-inset-bottom)); }
+/* 03 C: Raster aller Kameras */
+.kamraster { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kamraster .kam { padding: 0; } .kamraster .tag::before { content: ""; }
+.zurueck { width: 100%; margin-bottom: 10px; min-height: 44px; }
+/* 12 A+B+C: Startdialog */
+.startdialog h3 { margin: 0 0 10px; font-size: 16px; overflow-wrap: anywhere; }
+.startdialog .frage { margin: 8px 0; font-weight: 600; }
+.werkzeuge { list-style: none; padding: 0; margin: 0 0 14px; font-size: 14px; } .werkzeuge li { padding: 3px 0; } .werkzeuge li.warn { color: var(--orange-2); font-weight: 650; }
+/* 11 B: Verlauf als Kacheln mit Bild */
+.verlauf { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.vkachel { border-radius: 14px; background: var(--bg); overflow: hidden; }
+.vkachel .vbild { position: relative; aspect-ratio: 16 / 9; background: #0d1213; }
+.vkachel .vbild img { width: 100%; height: 100%; object-fit: cover; display: block; } .vkachel .vbild img.vorschau { object-fit: contain; background: var(--balken); }
+.vkachel .ergebnis { position: absolute; left: 8px; top: 8px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: #2E9E5B; color: #fff; }
+.vkachel.abgebrochen .ergebnis, .vkachel.unterbrochen .ergebnis { background: #6B7676; } .vkachel.fehler .ergebnis { background: var(--rot); }
+.vkachel .info { padding: 8px 10px 0; } .vkachel .info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vkachel .info small { color: var(--leise); }
+.vkachel .zeile { display: flex; gap: 8px; padding: 8px 10px 10px; justify-content: flex-end; } .vkachel .zeile button { padding: 10px 14px; border-radius: 12px; font-weight: 650; min-height: 44px; }
+/* 18 B: Drucker oben im Titel umschalten */
+.druckerwahl { flex: 1; display: flex; align-items: center; gap: 6px; background: none; padding: 0; text-align: left; min-height: 44px; }
+.druckerwahl h1 { flex: none !important; } .druckerwahl span { color: var(--leise); }
+.druckermenue .liste li button { min-width: 44px; }
+/* 09 B: Meldungen je Ereignis und Nachtruhe */
+.schalter { display: flex; align-items: center; gap: 10px; min-height: 44px; } .schalter input { width: 22px; height: 22px; accent-color: var(--petrol); }
+.ruhezeit { display: flex; gap: 14px; margin: 4px 0 12px; } .ruhezeit input { font: inherit; padding: 6px; min-height: 44px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg); color: var(--text); }
+/* 19 A: Wartung */
+.liste li.faellig b { color: var(--orange-2); }
+/* 17 A: Reiter oben in „Dateien“ (Dateien, Verlauf, Zeichnen) */
+.reiter { margin-bottom: 12px; } .reiter button { flex: 1; }
+/* 20 A+B: Zeichnen */
+.dateiwahl { display: flex; align-items: center; justify-content: center; width: 100%; margin-bottom: 12px; }
+.blatt { width: 100%; max-width: 360px; display: block; margin: 12px auto 6px; border-radius: 6px; box-shadow: var(--schatten); background: #fff; }
+.werte { font-size: 13px; color: var(--leise); text-align: center; }

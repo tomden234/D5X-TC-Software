@@ -14,7 +14,11 @@ from test_app_phantom import APP, http, phantom, page, shot   # noqa: F401  (Fix
 
 
 def gehe(pg, seite):
-    pg.click(f"nav.unten button[data-id={seite}]")
+    # vier Tabs unten (Tom 21.12., Vorschlag 17 A); Werkzeuge, Verlauf, Zeichnen hängen an einem Tab
+    if pg.locator(f"nav.unten button[data-id={seite}]").count():
+        pg.click(f"nav.unten button[data-id={seite}]")
+    else:
+        pg.evaluate(f"window.dispatchEvent(new CustomEvent('dtc-gehe', {{detail: '{seite}'}}))")
     pg.wait_for_timeout(300)
 
 
@@ -112,9 +116,16 @@ def test_dateisuche_mit_200_dateien(page, phantom):
 
 
 # ------------------------------------------------------------------ Livestream härten
+def kamera_gross(page):
+    # Kamera-Seite zeigt zuerst alle Kameras als Raster (Tom 21.12., Vorschlag 03 C); Tippen öffnet eine groß mit Umschalter
+    gehe(page, "kamera")
+    page.wait_for_selector(".kamraster .kam", timeout=20000)
+    page.click(".kamraster .kam >> nth=0")
+
+
 def test_kamera_offline_markiert_und_verbindet_selbst_neu(page):
     page.route("**/webcam/K3/stream*", lambda r: r.abort())
-    gehe(page, "kamera")
+    kamera_gross(page)
     page.wait_for_selector(".kamwahl button:has-text('K3')", timeout=20000)
     page.click(".kamwahl button:has-text('K3')")
     page.wait_for_selector(".kam.offline", timeout=10000)
@@ -133,7 +144,7 @@ def test_kamera_offline_markiert_und_verbindet_selbst_neu(page):
 
 
 def test_stream_pausiert_im_hintergrund(page):
-    gehe(page, "kamera")
+    kamera_gross(page)
     page.click(".kamwahl button:has-text('K2')")
     page.wait_for_function("document.querySelector('.kam img').src.includes('/stream')", timeout=10000)
     page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
@@ -147,6 +158,8 @@ SEITEN = ["uebersicht", "kamera", "werkzeuge", "dateien", "verlauf", "mehr"]
 
 TIPP_JS = """() => [...document.querySelectorAll('button, input, select, a[href]')].filter(e => {
   const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  const lab = e.tagName === 'INPUT' && e.closest('label');          // Häkchen im Schalter: die ganze Zeile ist die Tippfläche
+  if (lab) { const q = lab.getBoundingClientRect(); if (Math.min(q.width, q.height) >= 44) return false; }
   return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !e.closest('[hidden]');
 }).map(e => { const r = e.getBoundingClientRect(); return {t: (e.innerText || e.id || e.className || e.tagName).slice(0, 30), w: Math.round(r.width), h: Math.round(r.height)}; })
 .filter(x => Math.min(x.w, x.h) < 44)"""

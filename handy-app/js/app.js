@@ -2,25 +2,40 @@
 // Neue Funktion = neue Datei in js/modules/ + Eintrag in MODULE (nichts sonst anfassen).
 import {Moonraker, loadConn, saveConn} from './api.js';
 import {loadLang, setLang} from './i18n.js';
-import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden} from './core.js';
+import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden, standbild, frage} from './core.js';
 import uebersicht from './modules/uebersicht.js';
 import kamera from './modules/kamera.js';
 import werkzeuge from './modules/werkzeuge.js';
 import dateien from './modules/dateien.js';
 import verlauf from './modules/verlauf.js';
 import mehr from './modules/mehr.js';
+import zeichnen from './modules/zeichnen.js';
+import {endbildMerken} from './modules/verlauf.js';
+import {pruefen as wartungPruefen} from './modules/wartung.js';
 
-export const MODULE = [uebersicht, kamera, werkzeuge, dateien, verlauf, mehr];
+export const MODULE = [uebersicht, kamera, werkzeuge, dateien, verlauf, zeichnen, mehr];
+// Vier Tabs unten (Tom 21.12., Vorschlag 17 A): Drucker, Kamera, Dateien, Mehr. Die übrigen Seiten hängen an einem Tab.
+const TAB = {werkzeuge: 'uebersicht', verlauf: 'dateien', zeichnen: 'dateien'};
 app.module = MODULE;
 
 // ------------------------------------------------------------------ Meldungen (über die App selbst)
-const melde = {letzt: null, ace: null, fe: null, offlineSeit: 0, offlineGemeldet: false};
+const melde = {letzt: null, ace: null, fe: null, schicht: null, offlineSeit: 0, offlineGemeldet: false};
 function pruefeMeldungen(st) {
   const l = lage(st), name = t('app.drucker');
   if (melde.letzt && melde.letzt !== l.zustand && ['paused', 'cancelled', 'error', 'complete', 'shutdown'].includes(l.zustand)) {
-    const key = l.zustand === 'shutdown' ? 'notaus' : l.zustand;
-    melden(`${name}: ${t('melde.' + key)}`, l.meldung || l.datei, 'zustand');
+    const key = l.zustand === 'shutdown' ? 'notaus' : l.zustand, datei = l.datei;
+    // Kamerabild vom Moment (Fehler 10 B, Meldung mit Bild 09 C, Kachel im Verlauf 11 B)
+    standbild().then(bild => {
+      if (['error', 'shutdown', 'cancelled'].includes(l.zustand) && bild) app.fehlerbild = {bild, zeit: Date.now()};
+      if (['complete', 'cancelled', 'error'].includes(l.zustand)) endbildMerken(datei, bild);
+      melden(`${name}: ${t('melde.' + key)}`, l.meldung || datei, l.zustand === 'shutdown' ? 'error' : l.zustand, {bild, knoepfe: false});
+    });
   }
+  if (l.drucken && melde.schicht === 1 && l.schicht >= 2) {           // erste Schicht fertig (09 A), mit Bild und Knopf „Pause“ (09 C)
+    standbild().then(bild => melden(`${name}: ${t('melde.erste_schicht')}`, l.datei, 'erste_schicht', {bild, knoepfe: true}));
+  }
+  if (l.drucken && melde.letzt !== 'printing') app.fehlerbild = null;
+  melde.schicht = l.drucken ? l.schicht : null;
   melde.letzt = l.zustand;
   const ace = st.d5x_ace;                                         // Filament leer (ACE-Modul 2.1)
   if (ace && ace.alert && ace.alert.reason && ace.alert.time !== melde.ace) {
@@ -29,7 +44,7 @@ function pruefeMeldungen(st) {
   } else if (ace && melde.ace === null) melde.ace = 0;
   const fe = st.d5x_fehlererkennung;                              // Fehlererkennung K1/K2 (2.4)
   if (fe && fe.last_event && fe.last_event !== melde.fe) {
-    if (melde.fe !== null) melden(`${name}: ${t('melde.fehlererkennung', {m: fe.last_event})}`, '', 'fehlererkennung');
+    if (melde.fe !== null) standbild().then(bild => melden(`${name}: ${t('melde.fehlererkennung', {m: fe.last_event})}`, '', 'fehlererkennung', {bild, knoepfe: true}));
     melde.fe = fe.last_event;
   } else if (fe && melde.fe === null) melde.fe = '';
 }
@@ -50,17 +65,42 @@ function zeige(id) {
   app.aktiv = m; localStorage.setItem('dtc_control_seite', m.id);
   app.el.main.replaceChildren(); m.zeigen(app.el.main);
   if (m.status) m.status(app.status);
-  document.querySelectorAll('nav.unten button').forEach(b => b.classList.toggle('an', b.dataset.id === m.id));
+  document.querySelectorAll('nav.unten button').forEach(b => b.classList.toggle('an', b.dataset.id === (TAB[m.id] || m.id)));
   scrollTo(0, 0);
 }
 window.addEventListener('dtc-gehe', e => zeige(e.detail));
 
 function rahmen() {
   document.body.replaceChildren(
-    h(`<header class="kopf"><img src="icons/logo.svg" alt=""><h1>${t('app.drucker')}</h1><span class="punkt" id="verb">${t('zustand.offline')}</span></header>`),
+    h(`<header class="kopf"><img src="icons/logo.svg" alt=""><button class="druckerwahl" id="dwahl"><h1>${esc(druckerName())}</h1><span>▾</span></button><span class="punkt" id="verb">${t('zustand.offline')}</span></header>`),
     app.el.main = h('<main id="seite"></main>'),
-    h(`<nav class="unten">${MODULE.map(m => `<button data-id="${m.id}">${m.icon}<span>${t('nav.' + m.id)}</span></button>`).join('')}</nav>`));
+    h(`<nav class="unten">${MODULE.filter(m => m.nav !== false).map(m => `<button data-id="${m.id}">${m.icon}<span>${t('nav.' + m.id)}</span></button>`).join('')}</nav>`));
   document.querySelectorAll('nav.unten button').forEach(b => b.onclick = () => zeige(b.dataset.id));
+  $('#dwahl').onclick = druckerMenue;
+}
+
+// Mehrere Drucker (Tom 21.12., Vorschlag 18 B): Umschalten oben im Titel. Gemerkt werden Adresse und Anmeldung je Drucker.
+const DRUCKER = 'dtc_control_drucker';
+function druckerListe() { try { return JSON.parse(localStorage.getItem(DRUCKER) || '[]'); } catch (e) { return []; } }
+function druckerName(c = loadConn()) { const d = druckerListe().find(x => x.base === c.base); return (d && d.name) || t('app.drucker'); }
+function druckerMerken(conn, name) {
+  const l = druckerListe().filter(x => x.base !== conn.base);
+  l.push({name: name || druckerName(conn), base: conn.base, conn}); localStorage.setItem(DRUCKER, JSON.stringify(l));
+}
+function druckerMenue() {
+  const akt = loadConn(), l = druckerListe();
+  if (!l.some(x => x.base === akt.base)) l.unshift({name: t('app.drucker'), base: akt.base, conn: akt});
+  const d = h(`<dialog class="druckermenue"><h3>${t('drucker.titel')}</h3><ul class="liste">${l.map((x, i) => `<li><div class="info"><b>${x.base === akt.base ? '● ' : ''}${esc(x.name)}</b><small>${esc(x.base)}</small></div>
+    <button class="k-grau" data-i="${i}" data-a="umb">✎</button>${x.base === akt.base ? '' : `<button class="k-pe" data-i="${i}" data-a="wahl">${t('drucker.wechseln')}</button>`}</li>`).join('')}</ul>
+    <div class="zeile"><button class="knopf k-grau" data-a="zu">${t('knopf.abbrechen')}</button><button class="knopf k-pe" data-a="neu">+ ${t('drucker.neu')}</button></div></dialog>`);
+  document.body.append(d); d.showModal(); d.onclose = () => d.remove();
+  d.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    const x = l[b.dataset.i];
+    if (b.dataset.a === 'zu') d.close();
+    else if (b.dataset.a === 'neu') { d.close(); druckerMerken(akt, druckerName(akt)); app.mr && app.mr.stop(); saveConn({}); loginSeite(); }
+    else if (b.dataset.a === 'wahl') { druckerMerken(akt, druckerName(akt)); app.mr && app.mr.stop(); saveConn(Object.assign({}, x.conn, {gemerkt: true})); location.reload(); }
+    else if (b.dataset.a === 'umb') { d.close(); const n = await frage(t('drucker.name'), {eingabe: x.name, ja: t('knopf.speichern'), text: true}); if (n) { druckerMerken(x.conn, n); if (x.base === akt.base) $('#dwahl h1').textContent = n; } }
+  });
 }
 
 function loginSeite(fehler) {
@@ -115,6 +155,7 @@ async function start() {
   });
   zeige(localStorage.getItem('dtc_control_seite') || 'uebersicht');
   app.mr.connect();
+  app.mr.addEventListener('online', e => { if (e.detail) wartungPruefen(); });          // meldet nur einmal je Start
 }
 async function erreichbar(conn) {        // läuft die App vom Drucker selbst (nginx /dtc/ oder Phantom), geht es ohne Eingabe
   try { const r = await fetch((conn.base || location.origin) + '/server/info'); return r.ok; } catch (e) { return false; }

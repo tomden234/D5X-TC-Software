@@ -9,7 +9,7 @@ const DUESEN_MM = [0.25, 0.5, 0.5, 0.5, null, null, 0.5, 0.5, 0.5, 1.0];   // fe
 let el = null;
 
 export default {
-  id: 'werkzeuge', icon: ICON,
+  id: 'werkzeuge', icon: ICON, nav: false,
   zeigen(main) { el = h(`<section class="karte"><h2>${t('werkzeuge.titel')}</h2><div class="raster" id="wzr"></div></section>`); main.append(el); },
   verlassen() { el = null; },
   status(st) {

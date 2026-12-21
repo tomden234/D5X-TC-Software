@@ -2,7 +2,7 @@
 // Der Stream läuft nur, solange die Seite sichtbar ist (Last am Drucker gering halten).
 // Aufgabe 1 (JETZT2): bricht ein Stream ab, zeigt die App „Kamera offline“ und verbindet selbst neu
 // (nach 1, 2, 4, 8, 16, dann alle 30 s); eine ausgefallene Kamera wird im Umschalter markiert, die anderen laufen weiter.
-import {app, h, esc, t} from '../core.js';
+import {app, h, esc, t, lage, befehl, halten, lichtAn} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>';
 export const offline = new Set();            // Kameras, deren letzter Versuch fehlschlug (für den Umschalter)
@@ -19,7 +19,7 @@ export function kamName(name) {
 
 export function kameraBild(box, klein) {
   let img = null, aus = false, versuch = 0, wieder = null;
-  const root = h(`<div><div class="kam"><img alt=""><span class="tag"></span><span class="leer">${t('kamera.laedt')}</span><button class="voll">${t('knopf.vollbild')}</button></div>
+  const root = h(`<div><div class="kam"><img alt=""><span class="tag"></span><span class="leer">${t('kamera.laedt')}</span><button class="licht" title="${t('knopf.licht')}">💡</button><button class="voll">${t('knopf.vollbild')}</button></div>
     <div class="kamwahl"></div></div>`);
   box.replaceChildren(root);
   img = root.querySelector('img');
@@ -61,12 +61,11 @@ export function kameraBild(box, klein) {
       return b;
     }));
   }
-  root.querySelector('.voll').onclick = () => {
-    const v = h(`<div class="vollbild"><img alt=""><button>✕</button></div>`);
-    v.querySelector('img').src = img.src; v.querySelector('button').onclick = () => v.remove();
-    document.body.append(v);
-    if (v.requestFullscreen) v.requestFullscreen().catch(() => null);
-  };
+  // Licht direkt im Kamerabild (Tom 21.12., Vorschlag 14 C)
+  const lichtKn = root.querySelector('.licht');
+  lichtKn.onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
+  const lichtT = setInterval(() => { if (!root.isConnected) return clearInterval(lichtT); lichtKn.classList.toggle('an', lichtAn(app.status)); }, 1000);
+  root.querySelector('.voll').onclick = () => vollbild(img.src);
   const neu = () => { knoepfe(); quelle(); };
   window.addEventListener('dtc-kameras', neu);
   neu();
@@ -77,13 +76,63 @@ export function kameraBild(box, klein) {
   };
 }
 
-let bild = null;
+// Vollbild (Tom 21.12., Vorschlag 02 B): dreht beim Querhalten mit (Android: quer gesperrt, solange es offen ist),
+// Bedienung ausgeblendet bis Tippen, nach 3 s wieder weg. Unten Fortschritt, Pause und Stopp (1 s halten).
+export function vollbild(src) {
+  const v = h(`<div class="vollbild"><img alt=""><button class="zu">✕</button>
+    <div class="vb-leiste" hidden><span class="vb-pz"></span><button class="k-or vb-pause"></button><button class="k-rot vb-stopp">${t('knopf.stopp_halten')}</button></div></div>`);
+  v.querySelector('img').src = src;
+  let weg = null;
+  const zeigen = () => { const l = v.querySelector('.vb-leiste'); l.hidden = false; clearTimeout(weg); weg = setTimeout(() => { l.hidden = true; }, 3000); };
+  const neu = () => { const l = lage(), laeuft = l.drucken || l.pause;
+    v.querySelector('.vb-pz').textContent = laeuft ? Math.floor(l.p * 100) + ' %' : t('status.kein_druck');
+    const p = v.querySelector('.vb-pause'); p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause'); p.disabled = !laeuft; v.querySelector('.vb-stopp').disabled = !laeuft; };
+  const tk = setInterval(neu, 1000); neu();
+  v.onclick = e => { if (e.target === v || e.target.tagName === 'IMG') zeigen(); };      // irgendwo ins Bild tippen
+  v.querySelector('.vb-pause').onclick = () => { zeigen(); const l = lage(); befehl(() => (l.pause ? app.mr.resume() : app.mr.pause())); };
+  halten(v.querySelector('.vb-stopp'), () => befehl(() => app.mr.cancel()));
+  v.querySelector('.zu').onclick = () => { clearInterval(tk); clearTimeout(weg); try { screen.orientation.unlock(); } catch (e) { /* */ } if (document.fullscreenElement) document.exitFullscreen().catch(() => null); v.remove(); };
+  document.body.append(v);
+  if (v.requestFullscreen) v.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => null);
+}
+
+// Kamera-Seite (Tom 21.12., Vorschlag 03 C): Raster aller Kameras als Standbilder (je 3 s neu, schont den Drucker),
+// Tippen öffnet die Kamera groß mit Livebild.
+let bild = null, raster = null, rasterT = null;
+function rasterZeigen(box) {
+  raster = h(`<div class="kamraster"></div>`);
+  box.replaceChildren(h(`<h2>${t('kamera.alle')}</h2>`), raster);
+  const neu = () => {
+    if (!raster || !raster.isConnected) return;
+    if (raster.children.length !== app.cams.length) raster.replaceChildren(...app.cams.map(c => {
+      const b = h(`<button class="kam"><img alt=""><span class="tag">${esc(kamName(c.name).id)} ${esc(kamName(c.name).text)}</span></button>`);
+      b.onclick = () => einzeln(box, c.name); return b;
+    }));
+    app.cams.forEach((c, i) => { const im = raster.children[i].querySelector('img');
+      if (im.dataset.laedt) return;                                   // nie mehrere Abfragen je Kamera gleichzeitig
+      im.dataset.laedt = '1'; im.onload = im.onerror = () => { delete im.dataset.laedt; };
+      if (c.snapshot_url) im.src = app.mr.abs(c.snapshot_url) + (c.snapshot_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now();
+      im.style.transform = `${c.flip_horizontal ? 'scaleX(-1)' : ''} ${c.flip_vertical ? 'scaleY(-1)' : ''} rotate(${c.rotation || 0}deg)`; });
+    if (!app.cams.length) raster.replaceChildren(h(`<p>${t('kamera.keine')}</p>`));
+  };
+  neu(); clearInterval(rasterT); rasterT = setInterval(neu, 3000);
+  window.addEventListener('dtc-kameras', neu);
+}
+function einzeln(box, name) {
+  clearInterval(rasterT); raster = null;
+  app.cam = name; localStorage.setItem('dtc_control_kamera', name);
+  const zur = h(`<button class="k-grau knopf zurueck">‹ ${t('kamera.alle')}</button>`), platz = h('<div></div>');
+  box.replaceChildren(zur, platz);
+  bild = kameraBild(platz, false);
+  zur.onclick = () => { bild && bild.ende(); bild = null; rasterZeigen(box); };
+}
+
 export default {
   id: 'kamera', icon: ICON,
   zeigen(main) {
     const box = h('<section class="karte"></section>'); main.append(box);
-    bild = kameraBild(box, false);
+    rasterZeigen(box);
   },
-  verlassen() { bild && bild.ende(); bild = null; },
-  sichtbar(v) { bild && (v ? bild.weiter() : bild.stopp()); },
+  verlassen() { bild && bild.ende(); bild = null; clearInterval(rasterT); raster = null; },
+  sichtbar(v) { if (bild) v ? bild.weiter() : bild.stopp(); else if (raster) { clearInterval(rasterT); if (v) rasterZeigen(raster.parentElement); } },
 };
