@@ -1,0 +1,38 @@
+{
+ "vorher_ohne_grenze": {
+  "fps_mittel": 266.0,
+  "fps_min": 239.4,
+  "fps_max": 293.9,
+  "cpu_kerne": 2.13,
+  "quality": {
+   "soft": true,
+   "light": true,
+   "scale": 0.6,
+   "triangles": 744
+  }
+ },
+ "nachher_120": {
+  "fps_mittel": 120.0,
+  "fps_min": 120.0,
+  "fps_max": 120.0,
+  "cpu_kerne": 2.19,
+  "quality": {
+   "soft": true,
+   "light": true,
+   "scale": 0.6,
+   "triangles": 744
+  }
+ },
+ "nachher_60_schirm": {
+  "fps_mittel": 60.0,
+  "fps_min": 60.0,
+  "fps_max": 60.0,
+  "cpu_kerne": 1.82,
+  "quality": {
+   "soft": true,
+   "light": true,
+   "scale": 0.6,
+   "triangles": 744
+  }
+ }
+}
