@@ -628,6 +628,11 @@ td:first-child{overflow-wrap:anywhere}
         el("input", { type: "checkbox", style: "width:auto", checked: !!state.autoDetail, onchange: function (e) { send("set_option", { key: "auto_detail", value: e.target.checked ? "1" : "0" }); } }),
         el("span", { text: "bei neuen Modellen automatisch" })));
     var box = el("div", {}, bar);
+    // Tom 21.12.2026: Detailerkennung zentral aus (d5x_detail_on), es wird nichts berechnet
+    if (state.detailOn === false) {
+      box = el("div", {}, note("Die Detailerkennung ist ausgeschaltet (Toms Vorgabe vom 21.12.). Es wird nichts analysiert, auch nicht im Hintergrund. Einschalten: in der Slicer-Einstellungsdatei d5x_detail_on = 1.", "warn"));
+      return box;
+    }
     if (a) {
       if (a.stale) box.appendChild(note("Modell, Platte oder Düsen haben sich geändert. Bitte neu analysieren.", "warn"));
       var open = a.proposals.filter(function (p) { return p.applicable && !p.applied; });
@@ -750,6 +755,7 @@ td:first-child{overflow-wrap:anywhere}
     not_sliced: function () { return "Die Platte ist noch nicht gesliced."; },
     already_booked: function () { return "Dieser Druck wurde schon abgebucht."; },
     no_spool_weight: function () { return "Bei den benutzten Werkzeugen ist kein Spulenrest eingetragen."; },
+    detail_off: function () { return "Die Detailerkennung ist ausgeschaltet. Es wurde nichts analysiert."; },
     nothing_to_analyse: function () { return "Auf der aktuellen Platte liegt kein Modell."; },
     analysis_stale: function () { return "Die Analyse ist veraltet. Bitte neu analysieren."; },
     preset_unavailable: function () { return "Dieses Filament passt nicht zum gewählten Drucker."; },

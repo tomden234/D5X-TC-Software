@@ -1,6 +1,7 @@
 // D5XSlicer (DTC) - see DetailOverlay.hpp.
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "DetailOverlay.hpp"
+#include "DetailSwitch.hpp"
 #include "d5x/ToolDockIds.hpp"
 
 #include "d5x/segmentation/SegmentPaint.hpp"
@@ -289,6 +290,8 @@ bool in_detail(const DetailPaint &d, const Vec3d (&p)[3])
 // then the detected details with their tool (they win over the purposes)
 int apply_purposes(const std::vector<Tool> &tools, double finest_stroke, const std::vector<DetailPaint> &details = {})
 {
+    if (!detail_detection_on()) // segmentation would run here (wait = true)
+        return 0;
     using namespace GUI;
     Plater    *plater = wxGetApp().plater();
     Model     &model  = plater->model();
@@ -401,6 +404,8 @@ void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector
 void render_purpose_colours(const GUI::GLCanvas3D &canvas)
 {
     using namespace GUI;
+    if (!detail_detection_on()) // no segmentation worker, no mesh copy (DetailSwitch.hpp)
+        return;
     read_show_purposes();
     if (!g_show_purposes)
         return;
@@ -474,6 +479,14 @@ void                           detail_set_choice(int row, int tool)
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
     using namespace GUI;
+    if (!detail_detection_on()) { // no relief worker, no mesh copy, no list (DetailSwitch.hpp)
+        if (!g_info.empty() || !g_tools.empty()) {
+            g_info.clear();
+            g_tools.clear();
+            ++g_rev;
+        }
+        return;
+    }
     read_show_purposes();
     const Model *model = canvas.get_model();
     auto *       bundle = wxGetApp().preset_bundle;
