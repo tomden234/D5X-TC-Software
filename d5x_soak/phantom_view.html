@@ -114,9 +114,8 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 :root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
 :root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
 .follow .playonly{display:none}
-/* live printer: the bar at the bottom stays as a progress bar of the running job (no jumping: that is only possible in the replay) */
-.follow #scrub canvas,.follow #scrubinfo>span:nth-child(2){display:none}
-.follow #scrub{cursor:default}
+/* live printer: the bar at the bottom shows the coloured sections of the running job; a click jumps there in a replay */
+.follow #scrub{cursor:pointer}
 #livefill{display:none;position:absolute;left:0;top:0;bottom:0;width:0;background:var(--p-print);opacity:.55}
 .follow #livefill{display:block}
 /* live printer: the whole side bar fits on one page (down to a 1280 x 720 window) and no card changes its height while a job runs */
@@ -196,7 +195,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
     <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
-  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Düse und Bett heizen viel schneller auf" hidden>Aufheizen überspringen</button></div>
+  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="sheet" class="btn" title="Ein DIN-A4-Blatt aufs Bett legen, leicht verschoben und gedreht wie von Hand; der Slicer richtet die Zeichnung über die Kameras daran aus">DIN-A4-Blatt platzieren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
@@ -381,7 +380,11 @@ in vec2 q; uniform mat4 VP; uniform vec3 size; out vec2 x; void main(){ x = q*si
 const GFS = `#version 300 es
 precision highp float; in vec2 x; uniform float R; uniform int mode; uniform vec3 ink; out vec4 o;
 float line(float v, float step, float width){ float f = abs(fract(v/step + 0.5) - 0.5)*step; return 1.0 - smoothstep(width, width + fwidth(v), f); }
+uniform vec4 sheet;
 void main(){ float r = length(x);
+  if (mode == 2) { float c = cos(sheet.z), sn = sin(sheet.z); vec2 d = x - sheet.xy; d = vec2(c*d.x + sn*d.y, -sn*d.x + c*d.y);
+    vec2 e = vec2(105.0, 148.5) - abs(d); if (min(e.x, e.y) < 0.0) discard; float edge = 1.0 - smoothstep(0.0, 1.2, min(e.x, e.y));
+    o = vec4(mix(vec3(0.97, 0.97, 0.95), vec3(0.55, 0.55, 0.52), edge), 1.0); return; }
   if (mode == 1) { float a = 0.34*(1.0 - smoothstep(180.0, 720.0, r)); o = vec4(0.0,0.0,0.0,a); return; }
   float inside = 1.0 - smoothstep(R - 0.5, R + 0.5, r);
   float a = max(line(x.x, 10.0, 0.18), line(x.y, 10.0, 0.18))*0.16;
@@ -462,7 +465,8 @@ function looseMatrix(q) { const p = q.pivot, c = [q.center[0], q.center[1], 0]; 
   return M.mul(turn, tip); }
 // ------------------------------------------------------------------ model
 let model = null;
-// View "Kopf": a strut or tower between the eye and the head is drawn faint for as long as it covers the head (Wunsch 22).
+// Views that look at the head: a strut, tower, camera, the rail or a parked tool between the eye and the head is drawn faint
+// for as long as it covers the head (Wunsch 22, Tom 20.12. "wirklich alles").
 function boxOf(pos) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } return {lo, hi}; }
 function covers(box, a, b, pad) {       // does the line a..b pass the box (grown by pad)? slab test
   let t0 = 0, t1 = 1;
@@ -477,7 +481,11 @@ function sightStep(e, tcp, on) {        // fades the covering frame parts out an
   if (!model) return; const now = performance.now(), dt = Math.min(0.25, (now - sightT) / 1000); sightT = now;
   const c = [tcp[0], tcp[1], tcp[2] + 45], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - SIGHT_STOP / Math.max(len, 1));
   const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
-  for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; } }
+  for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; }
+  const K = model.kin;                    // parked tools: box around the dock (nozzle at the bottom, inlet about 200 mm higher)
+  for (let i = 0; K && i < K.docks.length; i++) { const d = K.docks[i], box = {lo: [d[0] - 22, d[1] - 60, d[2] - 5], hi: [d[0] + 22, d[1] + 30, d[2] + 210]};
+    const want = on && covers(box, e, to, SIGHT_PAD) ? 1 : 0; toolHide[i] = (toolHide[i] || 0) + (want - (toolHide[i] || 0)) * k; if (Math.abs(want - toolHide[i]) < 0.01) toolHide[i] = want; } }
+const toolHide = [];
 let lightModel = SOFT, modelBusy = false;        // which model is shown or being fetched
 let packs = null;
 function packMesh(list) {             // several bodies in one mesh; ranges: where each body lies in the index buffer
@@ -498,7 +506,7 @@ function buildPacks(list) {
     for (const a of new Set(list.filter(b => b.layer === layer).map(b => b.arm))) o[a] = packMesh(list.filter(b => b.layer === layer && b.arm === a)); return o; };
   const moving = ['shell', 'tool', 'toolfar', 'head', 'carriage', 'arm', 'frame', 'equipment'];
   packs = {always: of(b => !moving.includes(b.layer)), frame: of(b => b.layer === 'frame' && !b.box), solo: of(b => b.layer === 'frame' && b.box),
-           equipment: of(b => b.layer === 'equipment'), head: of(b => b.layer === 'head'), tool: of(b => b.layer === 'tool'), toolfar: of(b => b.layer === 'toolfar'),
+           equipment: of(b => b.layer === 'equipment' && !b.box), equipsolo: of(b => b.layer === 'equipment' && b.box), head: of(b => b.layer === 'head'), tool: of(b => b.layer === 'tool'), toolfar: of(b => b.layer === 'toolfar'),
            carriage: by('carriage'), arm: by('arm'), glass: list.filter(b => b.layer === 'shell')};
   list.forEach(b => { b.cpu = null; });
 }
@@ -515,12 +523,12 @@ async function loadModel() {
   const base = 4 + len;
   H.list = H.bodies.map(b => { let o = base + b.at; const pos = new Float32Array(buf, o, 3 * b.nv); o += 12 * b.nv; const nrm = new Int8Array(buf, o, 4 * b.nv); o += 4 * b.nv;
     const idx = new Uint32Array(buf.slice(o, o + 12 * b.nf)); const m = H.materials[b.mat];
-    return {...meshVAO(pos, nrm, idx), cpu: wantLight ? {pos, nrm, idx} : null, layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: b.layer === 'frame' && b.arm >= 1000 ? boxOf(pos) : null, hide: 0}; });
+    return {...meshVAO(pos, nrm, idx), cpu: wantLight ? {pos, nrm, idx} : null, layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: (b.layer === 'frame' && b.arm >= 1000) || b.layer === 'equipment' ? boxOf(pos) : null, hide: 0}; });
   if (model) model.list.forEach(dropMesh);      // changed to the light model while running
   dropPacks(); if (wantLight) buildPacks(H.list);
   model = H; P = wantLight ? P_LIGHT : P_FULL; labelKey = ''; $('load').style.display = 'none'; buildLabels();
   if (H.cad === 'stick') { const w = document.createElement('div'); w.textContent = 'CAD-Modell nicht gefunden: nur vereinfachte Darstellung ohne Rahmen und Kopf';
-    w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px';
+    w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px;pointer-events:none';
     document.body.appendChild(w); }
 }
 // ------------------------------------------------------------------ job data: timeline and printed lines
@@ -666,6 +674,16 @@ async function loadJob(key) {
     $('notes').innerHTML = L.notes.map(s => '<li>' + esc(s) + '</li>').join('') + '<li>Im Slicer: Drucker vom Typ Moonraker, Adresse 127.0.0.1:7125.</li>';
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
+}
+// Live printer: the coloured bar of the running job (phases of the print). Only the bar; the head follows the printer.
+let ltl = null, ltlLoading = false;
+async function loadLiveBar(key) {
+  ltlLoading = true;
+  try {
+    const r = await fetch('/phantom/timeline?key=' + encodeURIComponent(key));
+    if (r.ok) { ltl = unpackTimeline(await r.arrayBuffer()); scrubDirty = true; }
+  } catch (x) { /* next status tries again */ }
+  ltlLoading = false;
 }
 async function loadFollow(key) {
   loading = key;
@@ -834,7 +852,9 @@ function followUi(tcp, carried) {
   setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
   setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
   setText('layer', L.layer != null ? L.layer + (L.layers ? '/' + L.layers : '') : '–');
-  const pc = (100 * (L.progress || 0)).toFixed(2) + '%'; $('livefill').style.width = pc; $('head').style.left = pc; $('scrub').title = 'Fortschritt des laufenden Auftrags';
+  const onBar = ltl && L.tl_key === ltl.key && L.tl_duration ? L.tl_t / L.tl_duration : null;
+  const pc = (100 * (onBar != null ? onBar : (L.progress || 0))).toFixed(2) + '%'; $('livefill').style.width = onBar != null ? '0' : pc; $('head').style.left = pc;
+  $('scrub').title = onBar != null ? 'Farben: Abschnitte des Auftrags. Klicken zeigt diese Stelle im Twin (der Drucker druckt weiter)' : 'Fortschritt des laufenden Auftrags';
   setText('tnow', L.job ? (ph[0] + (L.layer != null && L.layers ? ' · Schicht ' + L.layer + '/' + L.layers : '') + ' · ' + Math.floor(100 * (L.progress || 0)) + ' %') : 'kein Auftrag');
   setText('tend', run && L.remaining_s ? 'noch etwa ' + dur(L.remaining_s) : '');
 }
@@ -861,7 +881,7 @@ async function poll() {
   try {
     const t0 = performance.now();
     const response = await fetch('/phantom/live', {cache: 'no-store'});
-    if (!response.ok) throw new Error('Klipper nicht erreichbar');
+    if (!response.ok) { let w = null; try { w = JSON.parse((await response.json()).detail); } catch (e) { /* plain text */ } throw Object.assign(new Error('Klipper nicht erreichbar'), {why: w}); }
     const s = await response.json();
     if (s.follow && last?.follow && s.revision !== last.revision) {
       dropPart(); tl = null; part = {vao: null, n: 0, seg: null};
@@ -874,11 +894,19 @@ async function poll() {
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await (s.follow ? loadFollow : loadJob)(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
+    if (s.follow && s.tl_key && (!ltl || ltl.key !== s.tl_key) && !ltlLoading) loadLiveBar(s.tl_key);
+    if (s.follow && !s.tl_key && ltl) { ltl = null; scrubDirty = true; }
     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
     try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
+    { const sb = $('sheet'); if (sb) { sb.textContent = s.sheet ? 'Blatt wegnehmen' : 'DIN-A4-Blatt platzieren'; sb.disabled = s.state === 'printing' && !s.sheet; } }
     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
     panel(s);
-  } catch (x) { if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: 'Klipper nicht erreichbar'}; $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }
+  } catch (x) {
+    const w = x && x.why, starting = !!(w && w.starting), msg = w ? w.why : 'Twin-Server antwortet nicht';
+    if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: msg};
+    $('state').textContent = starting ? 'Simulation startet …' : 'nicht verbunden'; $('state').className = 'pill ' + (starting ? 'warn' : 'bad'); $('state').title = msg;
+    clock.running = false;
+  }
   setTimeout(poll, 250);
 }
 const post = url => fetch(url, {method: 'POST'}).then(() => { clock.snap = true; });
@@ -889,12 +917,12 @@ function panel(s) {
   const j = s.job || {};
   const checking = j.state === 'prüft';
   const st = checking ? ['wird geprüft', 'warn'] : {standby: ['bereit', ''], printing: s.paused ? ['pausiert', 'warn'] : s.pause_asked ? ['Pause kommt', 'warn'] : ['druckt', 'ok'], complete: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], error: ['Fehler', 'bad']}[s.state] || [s.state, ''];
-  setText('state', st[0]); $('state').className = 'pill ' + st[1];
+  setText('state', st[0]); $('state').className = 'pill ' + st[1]; $('state').title = s.follow ? 'verbunden mit ' + (s.printer_url || 'Klipper') : 'Wiedergabe im Twin';
   setText('file', j.name || 'kein Auftrag');
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
   $('recover').hidden = !(s.follow && ((s.klippy && s.klippy !== 'ready') || (s.job && s.job.state === 'error')));
-  $('heatskip').hidden = !(s.follow && s.state === 'printing' && (!s.paused || /Angehalten/.test(s.activity || '')) && (/heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
+  $('heatskip').hidden = !(s.follow && s.state === 'printing' && (!s.paused || /Angehalten/.test(s.activity || '')) && (s.phase_label === 'Vorbereitung' || /heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
   $('pp').disabled = !(s.state === 'printing' || replay); $('cancel').disabled = !(s.state === 'printing' || checking);
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.x - s.time_scale) < 0.5));
   const has = !!s.key && (s.state === 'printing' || s.state === 'complete');
@@ -917,6 +945,7 @@ $('heatskip').onclick = () => post('/phantom/heatskip');
 $('recover').onclick = () => post('/phantom/recover');
 $('replay').onclick = () => post('/phantom/replay?x=20');
 $('clear').onclick = () => post('/phantom/platte_leeren');
+$('sheet').onclick = async () => { const on = last && last.sheet; const r = await fetch('/phantom/sheet?action=' + (on ? 'remove' : 'place'), {method: 'POST'}); if (!r.ok) { try { $('sheet').title = (await r.json()).detail; } catch (e) { /* */ } } clock.snap = true; };
 $('tolive').onclick = () => post('/phantom/replay/stop');
 $('speed').addEventListener('click', e => { const x = e.target.dataset.x; if (x) post('/phantom/speed?x=' + x); });
 $('skip').onclick = () => post('/phantom/seek?to=print');
@@ -940,12 +969,14 @@ function drawScrub() {
   if (!scrubDirty && scrubCv.width === w) return;
   scrubDirty = false; scrubCv.width = w; scrubCv.height = h;
   const g = scrubCv.getContext('2d'); g.clearRect(0, 0, w, h);
-  if (!tl) return;
+  const B = barTimeline(); if (!B) return;
   const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(PHASES[k][1]);
-  tl.steps.forEach((s, i) => { const e = i + 1 < tl.steps.length ? tl.steps[i + 1].t : tl.duration; g.fillStyle = col(s.phase);
-    g.fillRect(s.t / tl.duration * w, 0, Math.max(1, (e - s.t) / tl.duration * w + 0.6), h); });
+  B.steps.forEach((s, i) => { const e = i + 1 < B.steps.length ? B.steps[i + 1].t : B.duration; g.fillStyle = col(s.phase);
+    g.fillRect(s.t / B.duration * w, 0, Math.max(1, (e - s.t) / B.duration * w + 0.6), h); });
 }
-$('scrub').addEventListener('pointerdown', e => { if (!tl) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * tl.duration).toFixed(1)); });
+// the timeline the bar shows: the replay's own, or (live printer) the one of the running job
+function barTimeline() { return tl && tl.duration ? tl : (last && last.follow && ltl && ltl.duration ? ltl : null); }
+$('scrub').addEventListener('pointerdown', e => { const B = barTimeline(); if (!B) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * B.duration).toFixed(1)); });
 // ------------------------------------------------------------------ camera (z up): presets, mouse, SpaceMouse
 const PRESETS = {
   gesamt: {tgt: [0, -60, 560], dist: 3100, yaw: -1.36, pitch: 0.22},
@@ -1066,7 +1097,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.VP, false, VP); gl.uniform3fv(P.u.eye, e);
     const vis = {frame: $('showFrame').checked, equipment: $('showEquip').checked};
     let tools = [], glass = [], faint = [];
-    if (shell) sightStep(e, tcp, view === 'kopf');
+    if (shell) sightStep(e, tcp, view !== 'gesamt');      // Tom 20.12.: in every view that looks at the head, everything in the way fades
     if (packs) {
       gl.enable(gl.CULL_FACE);                                       // closed bodies: the faces turned away are not drawn (a tenth faster)
       gl.useProgram(PK.p); gl.uniformMatrix4fv(PK.u.VP, false, VP); gl.uniform3fv(PK.u.eye, e); gl.uniform3f(PK.u.tint, 0.5, 0.5, 0.5); gl.uniform1f(PK.u.grey, 0);
@@ -1077,7 +1108,9 @@ function scene(VP, e, tcp, carried, s, shell) {
           if (!shell || !packs.solo.ranges.some(r => r.b.hide > 0.02)) all(packs.solo, M.I);
           else { gl.uniformMatrix4fv(PK.u.Mo, false, M.I); gl.bindVertexArray(packs.solo.vao);      // some are faded out (view "Kopf"): the others one by one
             for (const r of packs.solo.ranges) { if (r.b.hide > 0.02) faint.push(r.b); else gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, 4 * r.start); } } } }
-      if (vis.equipment) all(packs.equipment, M.I);
+      if (vis.equipment) { all(packs.equipment, M.I);       // cameras, rail, station: each one fades while it covers the head
+        if (packs.equipsolo) { gl.uniformMatrix4fv(PK.u.Mo, false, M.I); gl.bindVertexArray(packs.equipsolo.vao);
+          for (const r of packs.equipsolo.ranges) { if (shell && r.b.hide > 0.02) faint.push(r.b); else gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, 4 * r.start); } } }
       all(packs.head, headMo);
       for (const a in packs.carriage) all(packs.carriage[a], M.move(0, 0, sol.zc[a] - K.refZc[a]));
       for (const a in packs.arm) all(packs.arm[a], armMatrix(K, sol, +a));
@@ -1086,7 +1119,9 @@ function scene(VP, e, tcp, carried, s, shell) {
         if (kind === 'empty' && i !== carried) continue;
         const off = kind !== 'nozzle' || !colors[i];
         gl.uniform3fv(PK.u.tint, hex(off ? '#8a8a8a' : colors[i])); gl.uniform1f(PK.u.grey, off ? 1 : 0);
-        all(i === carried || !packs.toolfar ? packs.tool : packs.toolfar, lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]));
+        const tm = i === carried || !packs.toolfar ? packs.tool : packs.toolfar, tMo = lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]);
+        if (shell && i !== carried && toolHide[i] > 0.02) { faint.push({vao: tm.vao, n: tm.n, spec: [0.3, 24], col: off ? [0.54, 0.54, 0.54] : hex(colors[i]), hide: toolHide[i], Mo: tMo}); continue; }
+        all(tm, tMo);
       }
       glass = packs.glass; gl.disable(gl.CULL_FACE); gl.useProgram(P.p);
     }
@@ -1142,6 +1177,8 @@ function scene(VP, e, tcp, carried, s, shell) {
     }
     // build plate grid
     gl.useProgram(PG.p); gl.bindVertexArray(QUAD); blendOn(); gl.uniform1i(PG.u.mode, 0); gl.uniform1f(PG.u.R, K.printR); gl.uniform3f(PG.u.ink, 0.93, 0.9, 0.82); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.05); gl.drawArrays(gl.TRIANGLES, 0, 6); blendOff();
+    // DIN-A4 sheet laid on the bed (Tom, Issue 17 point 10)
+    if (last && last.sheet) { const q = last.sheet; gl.useProgram(PG.p); gl.bindVertexArray(QUAD); gl.uniform1i(PG.u.mode, 2); gl.uniform4f(PG.u.sheet, q.x, q.y, q.deg * Math.PI / 180, 0); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.08); gl.drawArrays(gl.TRIANGLES, 0, 6); }
     // printed part, up to the nozzle
     if ($('showPart').checked && part.vao && part.n && s) {
       const cut = FV.filter(v => v.k === 'cut').reduce((a, v) => Math.min(a, v.seg), s.seg), bend = FV.find(v => v.k === 'warp'), free = FV.find(v => v.k === 'loose');
@@ -1151,7 +1188,7 @@ function scene(VP, e, tcp, carried, s, shell) {
         gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
         gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
-    if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
+    if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, b.Mo || M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
   }
 }
@@ -1274,6 +1311,7 @@ function frame(tn) {
   // text and bars, ten times a second
   if (tn - uiT > (lightModel ? 250 : 100)) { uiT = tn; ui(s, tcp, carried); }
   // the bar below: every picture, in the light mode together with the texts (it is drawn by the processor there)
+  if (last && last.follow && (!lightModel || uiT === tn)) drawScrub();    // live: coloured bar of the running job (only redrawn when it changed)
   if (!(last && last.follow) && (!lightModel || uiT === tn)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
   fpsN++;
   if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT);
@@ -1326,6 +1364,8 @@ function renderOnly() {
 }
 if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
 fetch('/phantom/app').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('applink').hidden = false; }).catch(() => {});
+// Tom 2026-12-20: the app always opens in the size of a Galaxy S23 Ultra (412 x 915 CSS pixels), also on the PC
+$('applink').addEventListener('click', e => { e.preventDefault(); window.open('/dtc/', 'dtc_app', 'popup=yes,width=412,height=915'); });
 poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
 </script>
 </body>

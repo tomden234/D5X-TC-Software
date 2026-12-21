@@ -387,7 +387,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         step = at.get("step") or {}
         m = re.search(r"Schicht (\d+)/(\d+)", step.get("label", "") if isinstance(step, dict) else "")
         prog = t / tl.duration if tl.duration else 1.0
-        return {"follow": False, "replay": True, "state": "complete" if done else "printing", "paused": rep["paused"],
+        return {"follow": False, "replay": True, "from_live": bool(rep.get("from_live")), "state": "complete" if done else "printing", "paused": rep["paused"],
                 "halted": rep["paused"], "manual": False, "time_scale": rep["x"], "play_rate": rep["x"], "t": t,
                 "duration": tl.duration, "epoch": rep["epoch"], "key": rep["key"], "tool": at["tool"],
                 "phase_label": "Wiedergabe %g×" % rep["x"],
@@ -398,6 +398,34 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": rep["name"] + " (Wiedergabe, nur im Twin)", "state": "fertig" if done else "spielt",
                         "findings": [], "checked": True}, "jobs": []}
+
+    # The coloured bar of the running job (Tom 2026-12-20: also live, with jumping). Built once per file in the background.
+    livetl: dict = {}
+
+    def livetl_for(name: str):
+        """Timeline of the job that Klipper prints, or None while it is still being built."""
+        if not name:
+            return None
+        if livetl.get("name") == name:
+            return livetl if livetl.get("tl") is not None else None
+        livetl.clear()
+        livetl.update(name=name, tl=None)
+
+        def build():
+            from d5x_soak import timeline
+            try:
+                text = klipper.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
+                tl = timeline.build(text, kin)
+                colors, types = timeline.filament_info(text)
+                key = "live:%s:%d" % (name, int(time.time()))
+                data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
+                if livetl.get("name") == name:
+                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types)
+            except Exception as e:                      # a file the timeline cannot read: no bar, the print is not touched
+                if livetl.get("name") == name:
+                    livetl.update(error=str(e)[:120])
+        threading.Thread(target=build, daemon=True).start()
+        return None
 
     @app.post("/phantom/replay")
     def replay(name: str = "", x: float = 20.0):
@@ -460,6 +488,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         threading.Thread(target=run, daemon=True).start()
 
     pending = {}
+    recovering = {}
 
     def live_speed(x: float):
         """Simulation only: the running print is played faster (speed factor plus higher velocity and acceleration limits
@@ -480,7 +509,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             if x <= 1.0:
                 fast["base"] = None
             later(lambda: gcode("M220 S%d\nSET_VELOCITY_LIMIT VELOCITY=%g ACCEL=%g" % (int(x * 100), v * x, a * x)))
-        threading.Thread(target=heat_fast, args=(x,), daemon=True).start()
+        if x > 1.0:
+            heat_skip(0.0)       # heaters follow the governor, never the playback factor itself
         return {"ok": True, "time_scale": x}
 
     @app.post("/phantom/speed")
@@ -493,7 +523,17 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     @app.post("/phantom/seek")
     def seek(t: float | None = None, to: str = ""):
         if not rep:
-            raise HTTPException(409, "nur in der Wiedergabe")
+            # Live: a click on the bar shows that place of the job in the twin (replay from there). The printer itself
+            # goes on printing; "Zurück zum Drucker" shows it again.
+            lt = livetl if livetl.get("tl") is not None else None
+            if lt is None or t is None:
+                raise HTTPException(409, "Zeitleiste des Auftrags ist noch nicht fertig")
+            key = "wiedergabe:%s:%d" % (lt["name"], int(time.time()))
+            from d5x_soak import timeline
+            data = lt["tl"].pack({"colors": lt["colors"], "types": lt["types"], "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
+            rep.clear()
+            rep.update(name=lt["name"], key=key, tl=lt["tl"], data=data, x=max(1.0, fast["x"]), t=0.0, wall=time.time(),
+                       paused=False, epoch=1, from_live=True)
         tl = rep["tl"]
         if to == "print":
             t = tl.start_end
@@ -506,9 +546,27 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     @app.get("/phantom/timeline")
     def timeline_bin(key: str):
-        if not rep or key != rep["key"]:
-            raise HTTPException(404, "keine Wiedergabe")
-        return Response(rep["data"], media_type="application/octet-stream")
+        if rep and key == rep["key"]:
+            return Response(rep["data"], media_type="application/octet-stream")
+        if livetl.get("tl") is not None and key == livetl.get("key"):
+            return Response(livetl["data"], media_type="application/octet-stream")
+        raise HTTPException(404, "keine Zeitleiste")
+
+    started_at = time.time()
+
+    def why_not_connected() -> dict:
+        """Why the twin has no printer yet, for the page's connection badge. While the simulation is starting (the twin
+        server is young, or tools\\klipper_start.ps1 has just started the VM: file tools/.sim_startet) it says so instead
+        of "keine Verbindung"."""
+        marker = Path(__file__).resolve().parents[1] / "tools" / ".sim_startet"
+        try:
+            since = time.time() - marker.stat().st_mtime
+        except OSError:
+            since = time.time() - started_at
+        where = urllib.parse.urlsplit(klipper.url).netloc
+        if since < 180:
+            return {"connected": False, "starting": True, "why": "Simulation startet (seit %d s), Drucker %s antwortet noch nicht" % (since, where)}
+        return {"connected": False, "starting": False, "why": "Drucker %s antwortet nicht (läuft die Simulation?)" % where}
 
     @app.get("/phantom/live")
     def live():
@@ -522,7 +580,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 info = json.loads(klipper.get("/printer/info", timeout=3.0))["result"]
                 st = {"webhooks": {"state": info.get("state", "shutdown"), "state_message": info.get("state_message", "")}}
             except (OSError, ValueError, KeyError):
-                raise HTTPException(503, "Klipper nicht erreichbar")
+                raise HTTPException(503, json.dumps(why_not_connected(), ensure_ascii=False))
         ps, dk = st.get("print_stats") or {}, st.get("d5x_kinematics") or {}
         sv = (st.get("save_variables") or {}).get("variables") or {}
         mr = st.get("motion_report") or {}
@@ -661,13 +719,24 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if hold:
             activity = "Angehalten (Pause mitten im Ablauf, Heizung bleibt an)" + (" · " + activity if activity else "")
         asked = state == "printing" and not hold and time.time() - pending.get("pause", 0.0) < 120
-        return {"follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
+        # coloured bar of the job: where the printer is on it (start sequence by its share of the time, then by progress)
+        lt = livetl_for(name) if state in ("printing", "paused") else (livetl if livetl.get("tl") is not None and livetl.get("name") == name else None)
+        bar = {}
+        if lt is not None:
+            ltl = lt["tl"]
+            if phase == "Vorbereitung" or not progress:
+                spent = float((st.get("print_stats") or {}).get("total_duration") or 0.0) * max(1.0, fast["x"])
+                at_t = min(0.97 * ltl.start_end, spent)
+            else:
+                at_t = ltl.start_end + min(1.0, progress) * (ltl.duration - ltl.start_end)
+            bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": ltl.duration}
+        return {**bar, "follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
-                "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
+                "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
-                "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
+                "klippy": ready, "printer_url": urllib.parse.urlsplit(klipper.url).netloc, "message": (st.get("webhooks") or {}).get("state_message", ""),
                 "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}
@@ -682,6 +751,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return Response(path[0].tobytes(), media_type="application/octet-stream")
 
     heatctl = {"until": 0.0}
+    HEATERS = ("extruder", "heater_bed", "heater_generic bed_outer", "heater_generic chamber")
     opts = {"skip_start": False}
 
     @app.post("/phantom/options")
@@ -689,6 +759,39 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         """The page's switch "Aufheizen immer überspringen" (the phantom printer has the same address)."""
         opts["skip_start"] = bool(skip_start)
         return {"result": "ok", "skip_start": opts["skip_start"]}
+    # "DIN-A4-Blatt platzieren" (Tom, Issue 17 Punkt 10): a person lays a sheet of paper on the bed, never exactly
+    # where the drawing expects it. The twin shows it (and keeps its true pose here), so the slicer's alignment via the
+    # cameras can be tried and checked against the truth. Pose: centre x/y in mm, rotation in degrees.
+    sheet = {"pose": None}
+
+    @app.get("/phantom/sheet")
+    def sheet_get():
+        return {"sheet": sheet["pose"]}
+
+    @app.post("/phantom/sheet")
+    def sheet_set(action: str = "place", x: float | None = None, y: float | None = None, deg: float | None = None):
+        if action == "remove":
+            sheet["pose"] = None
+            return {"ok": True, "sheet": None}
+        ps = klipper.state().get("print_stats") or {}
+        if ps.get("state") == "printing":
+            raise HTTPException(409, "Waehrend des Auftrags wird kein Blatt hingelegt")
+        import random
+        rnd = random.Random()
+        pose = {"x": rnd.uniform(-15.0, 15.0) if x is None else float(x), "y": rnd.uniform(-15.0, 15.0) if y is None else float(y),
+                "deg": rnd.uniform(-12.0, 12.0) if deg is None else float(deg), "w": 210.0, "h": 297.0}
+        # the sheet must lie on the bed: every corner inside the print circle
+        import math
+        a = math.radians(pose["deg"])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                cx = pose["x"] + math.cos(a) * sx * 105.0 - math.sin(a) * sy * 148.5
+                cy = pose["y"] + math.sin(a) * sx * 105.0 + math.cos(a) * sy * 148.5
+                if math.hypot(cx, cy) > BED_R:
+                    raise HTTPException(422, "Blatt laege ueber den Bettrand hinaus")
+        sheet["pose"] = {k: round(v, 2) for k, v in pose.items()}
+        return {"ok": True, "sheet": sheet["pose"]}
+
     hidden = {"name": None}      # "Platte leeren": the finished job of this file is taken off the plate (print or drawing + paper)
 
     @app.post("/phantom/platte_leeren")
@@ -729,32 +832,36 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return False
 
     def heat_watch():
-        """Fast heating, slower near the target so the controller does not overshoot; at most 3 minutes."""
-        heatctl["until"] = time.time() + 180
-        cur = 0.0
-        try:
-            while time.time() < heatctl["until"]:
+        """Simulation only: governs the factor of the virtual heaters. While every heated part is far from its target
+        they run fast; as soon as one is close, real time,
+        so Klipper's controller does not overshoot. Active for 3 minutes after "skip heating" and for as long as the
+        print is played faster than 1x. (Before, the playback factor itself was the heater factor: at 20x and 100x the
+        bed swung up to 100 degrees.) One thread for the life of the server; the factor is written again every 5 s."""
+        cur, sent = 0.0, 0.0
+        while True:
+            time.sleep(0.4)
+            want = 0.0
+            if time.time() < heatctl["until"] or fast["x"] > 1.0:
                 try:
                     st = klipper.state()
                 except OSError:
-                    time.sleep(1)
                     continue
-                gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in ("extruder", "heater_bed", "heater_generic bed_outer")
-                        if (st.get(k) or {}).get("target", 0) > 0]
-                gap = max(gaps) if gaps else 0.0
-                if gap <= 1.0:
-                    break
-                want = 20.0 if gap > 30 else 6.0 if gap > 12 else 2.0
-                if want != cur:
-                    cur = want
-                    heat_fast(cur)
-                time.sleep(0.5)
-        finally:
-            heatctl["until"] = 0.0
-            heat_fast(0)
+                # One factor for all virtual heaters: the heater closest to its target decides, or a bed that sits at
+                # 55 degrees would swing while the nozzle is still far away (seen: bed at 70 during a pause).
+                # A part that is hotter than its target is left out: faster cooling does not help there, the controller's
+                # D term switches the heater on against it (measured: bed 93 -> 55 stays at 88 with factor 20).
+                gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in HEATERS if (st.get(k) or {}).get("target", 0) > 0]
+                devs = [abs(g) for g in gaps if g > -2.0]
+                dev = min(devs) if devs else 0.0
+                want = 20.0 if dev > 30 else 6.0 if dev > 12 else 2.0 if dev > 2 else 0.0
+            if want != cur or (want and time.time() - sent > 5):
+                if heat_fast(want) or not want:
+                    cur, sent = want, time.time()
 
-    def heat_skip():
-        if not heatctl["until"]:
+    def heat_skip(seconds: float = 180.0):
+        heatctl["until"] = max(heatctl["until"], time.time() + seconds)
+        if not heatctl.get("on"):
+            heatctl["on"] = True
             threading.Thread(target=heat_watch, daemon=True).start()
 
     def forward(what: str):
@@ -764,8 +871,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             heat_skip()
         try:
             if what == "cancel":
-                # A macro that is running (heating, homing, calibration) holds Klipper's G-code lock and the stop waits behind
-                # it. After 8 s the host is restarted instead: heaters off, job ended, the head stays, Home works again.
+                # A macro that is running (heating, homing, calibration) holds Klipper's G-code lock and the normal stop
+                # waits behind it. The printer side ends that macro at once (/instant/stop: heaters off, waits interrupted,
+                # then CANCEL_PRINT). On an older printer side: normal cancel, and after 8 s a host restart.
+                if (instant("stop") or {}).get("stop"):
+                    return {"ok": True, "instant": True}
                 try:
                     urllib.request.urlopen(urllib.request.Request(klipper.url + "/printer/print/cancel", method="POST", data=b""), timeout=8).read()
                 except (OSError, TimeoutError):
@@ -795,22 +905,41 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     @app.post("/phantom/recover")
     def recover():
         """After a crash or an error ("Probe triggered prior to movement", nozzle in the plate): clears the error so the printer
-        can be homed and used again. A stopped Klipper (shutdown) is restarted, a failed job is reset."""
+        can be homed and used again. A stopped Klipper (shutdown) is restarted, a failed job is reset. Answers at once: the
+        work runs in the background, and a second click while Klipper restarts does not start a second restart."""
         try:
             info = json.loads(klipper.get("/printer/info"))["result"]
-            if info.get("state") != "ready":
-                klipper.post("/printer/firmware_restart")
-                return {"ok": True, "what": "restart"}
-            gcode("SDCARD_RESET_FILE\nCLEAR_PAUSE\nRESPOND MSG=\"D5X: Fehler quittiert, bitte neu referenzieren\"")
-            hidden["name"] = None
-            return {"ok": True, "what": "reset"}
         except OSError as e:
+            if time.time() - recovering.get("restart", 0.0) < 25:
+                return {"ok": True, "what": "restarting"}
             raise HTTPException(502, "Klipper: %s" % e)
+        if info.get("state") != "ready":
+            if time.time() - recovering.get("restart", 0.0) < 25:
+                return {"ok": True, "what": "restarting"}
+            recovering["restart"] = time.time()
+            threading.Thread(target=lambda: klipper.post("/printer/firmware_restart"), daemon=True).start()
+            return {"ok": True, "what": "restart"}
+
+        def reset():
+            try:
+                running = (klipper.state().get("print_stats") or {}).get("state") in ("printing", "paused")
+            except OSError:
+                running = False
+            if running:              # a macro still runs: end it, or the reset would wait behind it
+                instant("stop")
+                time.sleep(0.6)
+            gcode("SDCARD_RESET_FILE\nCLEAR_PAUSE\nRESPOND MSG=\"D5X: Fehler quittiert, bitte neu referenzieren\"")
+        later(reset)
+        hidden["name"] = None
+        return {"ok": True, "what": "reset"}
 
     @app.post("/phantom/heatskip")
     def heatskip():
+        """"Alles überspringen" (Tom 2026-12-20): heaters fast, and while the start macro runs its remaining steps are left
+        out (printer side /instant/skip_start): the print begins from where the head is."""
         heat_skip()
-        return {"ok": True}
+        out = instant("skip_start")
+        return {"ok": True, "start_skipped": bool(out and out.get("skip"))}
 
     @app.post("/phantom/pause")
     def pause():
