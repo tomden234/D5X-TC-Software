@@ -226,5 +226,11 @@
   "The part uses more than one filament; the spiral prints one endless line.": "Das Teil nutzt mehr als ein Filament; die Spirale druckt eine einzige endlose Linie.",
   "Switch spiral vase mode off.": "Spiralvasen-Modus ausschalten.",
   "Apply: spiral vase off": "Übernehmen: Spiralvase aus",
-  "the plate": "der Platte"
+  "the plate": "der Platte",
+  "%1% mm wide, the plate is %2% mm across": "%1% mm breit, die Platte hat %2% mm Durchmesser",
+  "%1% mm high, the printer prints up to %2% mm": "%1% mm hoch, der Drucker druckt bis %2% mm",
+  "Fix: scale it to %1% %% (right click > Scale), lay it down flat, or cut it into parts (Cut tool).": "Lösung: auf %1% %% verkleinern (Rechtsklick > Skalieren), flach hinlegen oder in Teile schneiden (Werkzeug Schneiden).",
+  "The project was made for another plate. Its objects are now arranged on the round DTC (5X) plate.": "Das Projekt wurde für eine andere Platte gemacht. Seine Objekte sind jetzt auf der runden DTC (5X)-Platte angeordnet.",
+  "These objects do not fit the plate:": "Diese Objekte passen nicht auf die Platte:",
+  "Objects arranged": "Objekte angeordnet"
 }
