@@ -1,0 +1,6 @@
+{"label": "vorher", "mode": "live", "druckt_s": 0.15, "bahnen_erste_s": 11.05, "zeitleiste_erste_s": 16.51, "bahnen_ganz_s": 10.89, "zeitleiste_ganz_s": 16.41, "live_laengste_antwort_s": 1.496}
+{"label": "vorher", "mode": "live", "druckt_s": 0.25, "bahnen_erste_s": 11.76, "zeitleiste_erste_s": 17.43, "bahnen_ganz_s": 11.58, "zeitleiste_ganz_s": 17.32, "live_laengste_antwort_s": 1.124}
+{"label": "nachher2", "mode": "live", "druckt_s": 0.04, "bahnen_erste_s": 0.58, "zeitleiste_erste_s": 0.76, "bahnen_ganz_s": 6.69, "zeitleiste_ganz_s": 11.59, "live_laengste_antwort_s": 0.18}
+{"label": "nachher2", "mode": "live", "druckt_s": 0.16, "bahnen_erste_s": 0.75, "zeitleiste_erste_s": 0.91, "bahnen_ganz_s": 6.18, "zeitleiste_ganz_s": 11.66, "live_laengste_antwort_s": 0.197}
+{"label": "vorher", "mode": "replay", "replay_antwort_s": 9.86, "teil": null, "zeitleiste_erste_s": 9.96, "ganz_s": 9.96, "live_laengste_antwort_s": 0.007}
+{"label": "nachher", "mode": "replay", "replay_antwort_s": 0.61, "teil": true, "zeitleiste_erste_s": 0.62, "ganz_s": 9.5, "live_laengste_antwort_s": 0.06}

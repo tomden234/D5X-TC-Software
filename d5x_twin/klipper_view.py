@@ -56,6 +56,74 @@ def smooth_rest(name, progress: float, used: float) -> float:
     return max(_REST["rest"] - (used - _REST["used"]), 0.0)
 
 
+# Big jobs load in parts (Tom 21.12.: "Zeitleiste und alles sofort, in Teilen"). The first FIRST_PART bytes of a file
+# are read at once in the server (0.2-0.5 s for 2 MB), so the page shows the first lines and the start of the coloured
+# bar right away; the whole file is read in a separate process, so the twin keeps answering while a 50 MB file takes
+# 5-12 s (before, both jobs ran in threads of the server and held its pages and the head positions back).
+FIRST_PART = 2_000_000
+PART_MARK = "#teil"
+_POOL: dict = {}
+
+
+def first_part(text: str) -> str | None:
+    """The first ~FIRST_PART bytes up to a line end, or None when the file is small enough to read at once."""
+    if len(text) <= 2 * FIRST_PART:
+        return None
+    return text[:text.rfind("\n", 0, FIRST_PART) + 1]
+
+
+def _pool():
+    """One worker pool for the whole-file jobs (spawn: the same on Windows and Linux). None: no pool, run in a thread."""
+    if "pool" not in _POOL:
+        try:
+            import concurrent.futures
+            import multiprocessing
+            _POOL["pool"] = concurrent.futures.ProcessPoolExecutor(max_workers=2, mp_context=multiprocessing.get_context("spawn"))
+        except (OSError, ImportError, NotImplementedError):
+            _POOL["pool"] = None
+    return _POOL["pool"]
+
+
+def in_worker(fn, *args):
+    """fn(*args) in the worker pool; in the calling thread when there is none or it broke."""
+    pool = _pool()
+    if pool is not None:
+        try:
+            return pool.submit(fn, *args).result()
+        except Exception as e:  # noqa: BLE001 - a broken pool (killed worker): do it here, once
+            if type(e).__name__ != "BrokenProcessPool":
+                raise
+            _POOL["pool"] = None
+    return fn(*args)
+
+
+def _fetch_text(url: str, name: str) -> str:
+    with urllib.request.urlopen(url + "/server/files/gcodes/" + urllib.parse.quote(name), timeout=60) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def worker_toolpath(url: str, name: str):
+    """In the worker: whole toolpath of a file (rows, offsets, colours, object ranges)."""
+    ranges: dict = {}
+    rows, offsets, colours = parse_toolpath(_fetch_text(url, name), ranges)
+    return rows, offsets, colours, ranges
+
+
+_KIN: dict = {}
+
+
+def worker_timeline(url: str, name: str):
+    """In the worker: whole timeline of a file and its filament colours/types."""
+    from d5x_soak import timeline
+    if "kin" not in _KIN:
+        from d5x_twin import Kinematics, load_machine
+        _KIN["kin"] = Kinematics(load_machine())
+    text = _fetch_text(url, name)
+    tl = timeline.build(text, _KIN["kin"])
+    colors, types = timeline.filament_info(text)
+    return tl, colors, types
+
+
 def parse_toolpath(text: str, object_ranges=None):
     """(float32 rows x0 y0 z0 x1 y1 z1 index tool, byte offset of every row, filament colours)."""
     pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
@@ -178,12 +246,32 @@ class Klipper:
         self.at = 0.0
         self.print_revision = 0
         self.jobs: dict[str, tuple] = {}      # file name -> toolpath
+        self.partial: set[str] = set()        # files of which jobs holds only the first part so far
         self.loading: set[str] = set()        # files being fetched and parsed right now (one worker per file)
         self.load_lock = threading.Lock()
 
     def get(self, path: str, timeout: float = 4.0) -> bytes:
         with urllib.request.urlopen(self.url + path, timeout=timeout) as r:
             return r.read()
+
+    def file_head(self, name: str) -> tuple[str, bool]:
+        """(text, whole): the first FIRST_PART bytes of a print file up to a line end, or the whole file when it is not
+        bigger than 2 * FIRST_PART. Asks Moonraker for a byte range, so a 50 MB file is not fetched twice."""
+        path = "/server/files/gcodes/" + urllib.parse.quote(name)
+        try:
+            req = urllib.request.Request(self.url + path, headers={"Range": "bytes=0-%d" % (2 * FIRST_PART - 1)})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data, partial = r.read(), r.status == 206
+        except OSError:         # no byte ranges on the way: the whole file
+            data, partial = self.get(path, timeout=60), False
+        if not partial or len(data) < 2 * FIRST_PART:
+            if partial:     # range answered but the file is that short: it is all there
+                return data.decode("utf-8", "replace"), True
+            text = data.decode("utf-8", "replace")
+            head = first_part(text)
+            return (text, True) if head is None else (head, False)
+        cut = data.rfind(b"\n", 0, FIRST_PART) + 1
+        return data[:cut].decode("utf-8", "replace"), False
 
     def post(self, path: str):
         urllib.request.urlopen(urllib.request.Request(self.url + path, method="POST", data=b""), timeout=60).read()
@@ -232,20 +320,30 @@ class Klipper:
             revision = self.print_revision
         if cached is not None:
             return cached
-        text = self.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
-        object_ranges = {}
-        rows, offsets, colours = parse_toolpath(text, object_ranges)
-        path = (rows, offsets, colours, object_ranges)
+        head, whole = self.file_head(name)
+        if whole:
+            object_ranges = {}
+            rows, offsets, colours = parse_toolpath(head, object_ranges)
+            path = (rows, offsets, colours, object_ranges)
+        else:
+            object_ranges = {}
+            rows, offsets, colours = parse_toolpath(head, object_ranges)
+            with self.lock:                     # the first part at once, marked as part
+                if self.print_revision == revision:
+                    self.jobs = {name: (rows, offsets, colours, object_ranges)}
+                    self.partial = {name}
+            path = in_worker(worker_toolpath, self.url, name)
         with self.lock:
             if self.print_revision == revision:
                 self.jobs = {name: path}
+                self.partial = set()
         return path
 
     def toolpath_async(self, name: str):
         """Starts loading a toolpath once. The page asks about 30 times a second; before this every ask started another
         thread that fetched and parsed the whole G-code, so a long job filled the memory with copies (27 GB seen)."""
         with self.load_lock:
-            if name in self.loading or name in self.jobs:
+            if name in self.loading or (name in self.jobs and name not in self.partial):
                 return
             self.loading.add(name)
 
@@ -412,7 +510,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     def rep_status() -> dict:
         tl, t = rep["tl"], rep_t()
-        done = t >= tl.duration
+        done = t >= tl.duration and not rep.get("part")
         at = tl.at(t)
         step = at.get("step") or {}
         m = re.search(r"Schicht (\d+)/(\d+)", step.get("label", "") if isinstance(step, dict) else "")
@@ -444,13 +542,24 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         def build():
             from d5x_soak import timeline
             try:
-                text = klipper.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
-                tl = timeline.build(text, kin)
-                colors, types = timeline.filament_info(text)
-                key = "live:%s:%d" % (name, int(time.time()))
+                head, whole = klipper.file_head(name)
+                text = head if whole else None
+                if not whole:                   # the start of the bar at once, the rest from the worker
+                    tl = timeline.build(head, kin)
+                    colors, types = timeline.filament_info(head)
+                    key = "live:%s:%d%s" % (name, int(time.time() * 1000), PART_MARK)
+                    data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES), "part": True})
+                    if livetl.get("name") != name:
+                        return
+                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types, part=True)
+                    tl, colors, types = in_worker(worker_timeline, klipper.url, name)
+                else:
+                    tl = timeline.build(text, kin)
+                    colors, types = timeline.filament_info(text)
+                key = "live:%s:%d" % (name, int(time.time() * 1000))
                 data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
                 if livetl.get("name") == name:
-                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types)
+                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types, part=False)
             except Exception as e:                      # a file the timeline cannot read: no bar, the print is not touched
                 if livetl.get("name") == name:
                     livetl.update(error=str(e)[:120])
@@ -472,13 +581,31 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if not name:
             raise HTTPException(404, "keine Druckdatei gefunden")
         text = klipper.get("/server/files/gcodes/" + urllib.parse.quote(name), timeout=60).decode("utf-8", "replace")
-        tl = timeline.build(text, kin)
-        colors, types = timeline.filament_info(text)
-        key = "wiedergabe:%s:%d" % (name, int(time.time()))
+        head = first_part(text)
+        tl = timeline.build(head if head is not None else text, kin)
+        colors, types = timeline.filament_info(head if head is not None else text)
+        del text
+        key = "wiedergabe:%s:%d" % (name, int(time.time() * 1000)) + (PART_MARK if head is not None else "")
         data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
         rep.clear()
-        rep.update(name=name, key=key, tl=tl, data=data, x=max(1.0, min(200.0, x)), t=0.0, wall=time.time(), paused=False, epoch=1)
-        return {"ok": True, "name": name, "duration_s": round(tl.duration, 1)}
+        rep.update(name=name, key=key, tl=tl, data=data, x=max(1.0, min(200.0, x)), t=0.0, wall=time.time(), paused=False, epoch=1,
+                   part=head is not None)
+        if head is not None:            # playback starts with the first part; the whole file follows from the worker
+            first_key = key
+
+            def rest():
+                try:
+                    full, colors2, types2 = in_worker(worker_timeline, klipper.url, name)
+                except Exception:       # noqa: BLE001 - the first part keeps playing
+                    return
+                if rep.get("key") != first_key:
+                    return
+                key2 = "wiedergabe:%s:%d" % (name, int(time.time() * 1000))
+                data2 = full.pack({"colors": colors2, "types": types2, "key": key2, "notes": list(timeline.SEQUENCE_NOTES)})
+                rep_mark()
+                rep.update(key=key2, tl=full, data=data2, part=False)
+            threading.Thread(target=rest, daemon=True).start()
+        return {"ok": True, "name": name, "duration_s": round(tl.duration, 1), "part": head is not None}
 
     @app.post("/phantom/replay/stop")
     def replay_stop():
@@ -625,7 +752,9 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         path = klipper.jobs.get(name)
         if name and path is not None and state in ("printing", "paused", "complete", "cancelled"):
             _, offsets, colours, object_ranges = path
-            key = name
+            key = name + PART_MARK if name in klipper.partial else name
+            if key != name:
+                klipper.toolpath_async(name)
             pos = (st.get("virtual_sdcard") or {}).get("file_position", 0)
             seg = bisect.bisect_right(offsets, pos) - 1
             objects = st.get("exclude_object") or {}
@@ -754,12 +883,15 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         bar = {}
         if lt is not None:
             ltl = lt["tl"]
-            if phase == "Vorbereitung" or not progress:
+            if lt.get("part"):                  # only the first part of the file so far: by the time spent, inside the part
+                spent = float((st.get("print_stats") or {}).get("total_duration") or 0.0) * max(1.0, fast["x"])
+                at_t = min(0.97 * ltl.duration, spent)
+            elif phase == "Vorbereitung" or not progress:
                 spent = float((st.get("print_stats") or {}).get("total_duration") or 0.0) * max(1.0, fast["x"])
                 at_t = min(0.97 * ltl.start_end, spent)
             else:
                 at_t = ltl.start_end + min(1.0, progress) * (ltl.duration - ltl.start_end)
-            bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": ltl.duration}
+            bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": ltl.duration, "tl_part": bool(lt.get("part"))}
         return {**bar, "follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
@@ -775,7 +907,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     def toolpath(key: str):
         if rep and key == rep["key"]:
             return Response(rep["tl"].path.tobytes(), media_type="application/octet-stream")
-        path = klipper.jobs.get(key)
+        path = klipper.jobs.get(key[:-len(PART_MARK)] if key.endswith(PART_MARK) else key)
         if path is None:
             raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
         return Response(path[0].tobytes(), media_type="application/octet-stream")
