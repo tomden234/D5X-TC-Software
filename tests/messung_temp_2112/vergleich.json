@@ -1,0 +1,9218 @@
+[
+{
+"t": 0.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 21.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 21°) · Kopf trägt T0"
+},
+{
+"t": 1.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 22.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 22.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 22°) · Kopf trägt T0"
+},
+{
+"t": 2.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 24.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 24.43,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 24°) · Kopf trägt T0"
+},
+{
+"t": 3.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 26.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 26.43,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 26°) · Kopf trägt T0"
+},
+{
+"t": 5.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 28.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 28.45,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 28°) · Kopf trägt T0"
+},
+{
+"t": 6.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 30.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 30.45,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 30°) · Kopf trägt T0"
+},
+{
+"t": 7.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 32.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 32.42,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 32°) · Kopf trägt T0"
+},
+{
+"t": 8.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 34.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 34.86,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 34°) · Kopf trägt T0"
+},
+{
+"t": 10.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 36.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 36.65,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: alle drei Türme zusammen nach oben · Bett heizt auf 55° (jetzt 36°) · Kopf trägt T0"
+},
+{
+"t": 11.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 38.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 38.33,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 38°) · Kopf trägt T0"
+},
+{
+"t": 12.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 39.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 39.93,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 39°) · Kopf trägt T0"
+},
+{
+"t": 13.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 41.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 41.31,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 41°) · Kopf trägt T0"
+},
+{
+"t": 15.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 42.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 42.54,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 42°) · Kopf trägt T0"
+},
+{
+"t": 16.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 44.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 44.02,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 44°) · Kopf trägt T0"
+},
+{
+"t": 17.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 45.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 45.17,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 45°) · Kopf trägt T0"
+},
+{
+"t": 18.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 46.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 46.23,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 1 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 46°) · Kopf trägt T0"
+},
+{
+"t": 20.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 47.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 47.08,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 2 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 47°) · Kopf trägt T0"
+},
+{
+"t": 21.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 47.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 47.82,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 2 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 47°) · Kopf trägt T0"
+},
+{
+"t": 22.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 48.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 48.62,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 2 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 48°) · Kopf trägt T0"
+},
+{
+"t": 23.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 49.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 49.54,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 2 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 49°) · Kopf trägt T0"
+},
+{
+"t": 25.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 50.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 50.27,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 2 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 50°) · Kopf trägt T0"
+},
+{
+"t": 26.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 50.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 50.92,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 50°) · Kopf trägt T0"
+},
+{
+"t": 27.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 51.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 51.38,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 51°) · Kopf trägt T0"
+},
+{
+"t": 28.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 51.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 51.9,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 51°) · Kopf trägt T0"
+},
+{
+"t": 30.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 52.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 52.53,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 52°) · Kopf trägt T0"
+},
+{
+"t": 31.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 53.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 53.02,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 53°) · Kopf trägt T0"
+},
+{
+"t": 32.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 53.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 53.39,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 1/7: Türme oben referenzieren (fährt von der jetzigen Stelle nach oben) · Kalibrieren: Turm 3 tastet oben an den Endschalter · Bett heizt auf 55° (jetzt 53°) · Kopf trägt T0"
+},
+{
+"t": 33.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 53.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 53.67,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Bett heizt auf 55° (jetzt 53°) · Kopf trägt T0"
+},
+{
+"t": 35.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 54.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 54.03,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 36.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 54.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 54.4,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 37.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 54.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 54.67,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 38.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 54.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 54.85,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 40.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 55.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.09,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 41.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 42.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.54,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 44.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.67,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 45.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 46.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.98,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 47.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.16,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 2/7: einmal um die Druckplatte · Kalibrieren: fährt einmal um die Druckplatte · Kopf trägt T0"
+},
+{
+"t": 49.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.28,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 50.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.32,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 51.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.4,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 52.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.49,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 54.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.59,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 55.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.66,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 56.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 57.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.68,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 59.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.77,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 60.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.83,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 61.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.81,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 62.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.82,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 64.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.85,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 65.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.88,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 66.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.89,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 67.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.91,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 69.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.86,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 70.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.89,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 71.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.89,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 72.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.89,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 74.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 75.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 76.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 77.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 79.0,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.82,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 80.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.8,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 81.5,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.76,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 82.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.75,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 84.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.76,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 85.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.73,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 86.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.68,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 87.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 89.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 90.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.68,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 91.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.62,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 92.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.6,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 94.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.57,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 95.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.54,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 96.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.56,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 97.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.52,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 99.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.46,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 100.3,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.46,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 101.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.45,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 102.8,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.44,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 104.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.41,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 105.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.38,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 106.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 4/7: wartet auf das Bett (55 °C) · Kopf trägt T0"
+},
+{
+"t": 107.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 109.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.31,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 110.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 111.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.3,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 112.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.24,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 114.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.25,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 115.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.23,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 116.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.24,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 117.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.23,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 119.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.17,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 120.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.15,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 121.6,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.19,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 122.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.14,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 124.1,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.15,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 125.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.1,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 126.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.05,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 127.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.06,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 129.2,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.07,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 130.4,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.1,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.06,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 131.7,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.04,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 132.9,
+"klipper": {
+"extruder": {
+"ist": 21.9,
+"soll": 0.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 21.91,
+"target": 0.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.99,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 134.2,
+"klipper": {
+"extruder": {
+"ist": 24.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 24.55,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.0,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 24°) · Kopf trägt T0"
+},
+{
+"t": 135.4,
+"klipper": {
+"extruder": {
+"ist": 34.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 34.57,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 56.0,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 34°) · Kopf trägt T0"
+},
+{
+"t": 136.7,
+"klipper": {
+"extruder": {
+"ist": 46.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 56.0,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 46.29,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.98,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 46°) · Kopf trägt T0"
+},
+{
+"t": 137.9,
+"klipper": {
+"extruder": {
+"ist": 60.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 60.84,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.94,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 60°) · Kopf trägt T0"
+},
+{
+"t": 139.2,
+"klipper": {
+"extruder": {
+"ist": 72.0,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 71.98,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.92,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 71°) · Kopf trägt T0"
+},
+{
+"t": 140.4,
+"klipper": {
+"extruder": {
+"ist": 82.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 82.66,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.91,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 82°) · Kopf trägt T0"
+},
+{
+"t": 141.7,
+"klipper": {
+"extruder": {
+"ist": 92.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 92.89,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.93,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 92°) · Kopf trägt T0"
+},
+{
+"t": 142.9,
+"klipper": {
+"extruder": {
+"ist": 102.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 102.67,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.91,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 102°) · Kopf trägt T0"
+},
+{
+"t": 144.2,
+"klipper": {
+"extruder": {
+"ist": 112.0,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 112.03,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.86,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 112°) · Kopf trägt T0"
+},
+{
+"t": 145.4,
+"klipper": {
+"extruder": {
+"ist": 123.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 123.18,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.84,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 123°) · Kopf trägt T0"
+},
+{
+"t": 146.7,
+"klipper": {
+"extruder": {
+"ist": 131.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 131.69,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.85,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 131°) · Kopf trägt T0"
+},
+{
+"t": 148.0,
+"klipper": {
+"extruder": {
+"ist": 139.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 139.85,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.87,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 139°) · Kopf trägt T0"
+},
+{
+"t": 149.2,
+"klipper": {
+"extruder": {
+"ist": 147.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 147.68,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.78,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 147°) · Kopf trägt T0"
+},
+{
+"t": 150.5,
+"klipper": {
+"extruder": {
+"ist": 155.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 155.21,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.86,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 155°) · Kopf trägt T0"
+},
+{
+"t": 151.7,
+"klipper": {
+"extruder": {
+"ist": 162.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.9,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 162.42,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.85,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 162°) · Kopf trägt T0"
+},
+{
+"t": 153.0,
+"klipper": {
+"extruder": {
+"ist": 171.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 171.06,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.83,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 171°) · Kopf trägt T0"
+},
+{
+"t": 154.2,
+"klipper": {
+"extruder": {
+"ist": 177.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 177.66,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.79,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 177°) · Kopf trägt T0"
+},
+{
+"t": 155.5,
+"klipper": {
+"extruder": {
+"ist": 184.0,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 184.01,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.75,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 184°) · Kopf trägt T0"
+},
+{
+"t": 156.7,
+"klipper": {
+"extruder": {
+"ist": 189.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 189.53,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.79,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 189°) · Kopf trägt T0"
+},
+{
+"t": 158.0,
+"klipper": {
+"extruder": {
+"ist": 194.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 194.58,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.77,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 194°) · Kopf trägt T0"
+},
+{
+"t": 159.2,
+"klipper": {
+"extruder": {
+"ist": 199.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 199.8,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.74,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 199°) · Kopf trägt T0"
+},
+{
+"t": 160.5,
+"klipper": {
+"extruder": {
+"ist": 203.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 203.43,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.67,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 203°) · Kopf trägt T0"
+},
+{
+"t": 161.7,
+"klipper": {
+"extruder": {
+"ist": 206.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 205.35,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.76,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 205°) · Kopf trägt T0"
+},
+{
+"t": 163.0,
+"klipper": {
+"extruder": {
+"ist": 208.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.8,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 208.72,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.75,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 208°) · Kopf trägt T0"
+},
+{
+"t": 164.2,
+"klipper": {
+"extruder": {
+"ist": 211.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 211.38,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.7,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 211°) · Kopf trägt T0"
+},
+{
+"t": 165.5,
+"klipper": {
+"extruder": {
+"ist": 213.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 213.28,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.67,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 213°) · Kopf trägt T0"
+},
+{
+"t": 166.7,
+"klipper": {
+"extruder": {
+"ist": 215.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 215.05,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 215°) · Kopf trägt T0"
+},
+{
+"t": 168.0,
+"klipper": {
+"extruder": {
+"ist": 216.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 216.15,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.7,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 216°) · Kopf trägt T0"
+},
+{
+"t": 169.3,
+"klipper": {
+"extruder": {
+"ist": 217.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 217.48,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Düse heizt auf 220° (jetzt 217°) · Kopf trägt T0"
+},
+{
+"t": 170.5,
+"klipper": {
+"extruder": {
+"ist": 218.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 218.93,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.64,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 171.8,
+"klipper": {
+"extruder": {
+"ist": 219.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 219.38,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.68,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 173.0,
+"klipper": {
+"extruder": {
+"ist": 219.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.7,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 219.62,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.66,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 174.3,
+"klipper": {
+"extruder": {
+"ist": 220.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.65,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.61,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 175.5,
+"klipper": {
+"extruder": {
+"ist": 221.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.31,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.57,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 176.8,
+"klipper": {
+"extruder": {
+"ist": 221.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.41,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.62,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 178.0,
+"klipper": {
+"extruder": {
+"ist": 221.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.61,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.6,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 179.3,
+"klipper": {
+"extruder": {
+"ist": 221.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.6,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.9,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.59,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 180.5,
+"klipper": {
+"extruder": {
+"ist": 222.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.55,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.53,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 181.8,
+"klipper": {
+"extruder": {
+"ist": 222.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.8,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.53,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 183.0,
+"klipper": {
+"extruder": {
+"ist": 222.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.93,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.53,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 184.3,
+"klipper": {
+"extruder": {
+"ist": 222.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.48,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.55,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 185.5,
+"klipper": {
+"extruder": {
+"ist": 222.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.53,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.53,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 186.8,
+"klipper": {
+"extruder": {
+"ist": 223.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.13,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.49,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 188.1,
+"klipper": {
+"extruder": {
+"ist": 223.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.33,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.47,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 189.3,
+"klipper": {
+"extruder": {
+"ist": 223.0,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.04,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.48,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 190.6,
+"klipper": {
+"extruder": {
+"ist": 222.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.58,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.46,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 191.8,
+"klipper": {
+"extruder": {
+"ist": 222.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.84,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.46,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 5/7: Düse T0 heizt auf 220 °C · Kopf trägt T0"
+},
+{
+"t": 193.1,
+"klipper": {
+"extruder": {
+"ist": 223.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.35,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.41,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 194.3,
+"klipper": {
+"extruder": {
+"ist": 223.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.32,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.41,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 195.6,
+"klipper": {
+"extruder": {
+"ist": 222.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.93,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.43,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 196.8,
+"klipper": {
+"extruder": {
+"ist": 222.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.5,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.65,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.47,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 198.1,
+"klipper": {
+"extruder": {
+"ist": 222.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.77,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.44,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 199.3,
+"klipper": {
+"extruder": {
+"ist": 223.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 223.14,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.41,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 200.6,
+"klipper": {
+"extruder": {
+"ist": 222.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.74,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.38,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 201.8,
+"klipper": {
+"extruder": {
+"ist": 222.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.47,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.38,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 203.1,
+"klipper": {
+"extruder": {
+"ist": 222.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.12,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.39,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 204.3,
+"klipper": {
+"extruder": {
+"ist": 222.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.67,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.4,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 205.6,
+"klipper": {
+"extruder": {
+"ist": 222.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.77,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.37,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 206.9,
+"klipper": {
+"extruder": {
+"ist": 222.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.93,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.35,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 208.1,
+"klipper": {
+"extruder": {
+"ist": 221.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.81,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.33,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 209.4,
+"klipper": {
+"extruder": {
+"ist": 221.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.64,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.3,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 210.6,
+"klipper": {
+"extruder": {
+"ist": 222.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.09,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.36,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 211.9,
+"klipper": {
+"extruder": {
+"ist": 222.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 222.14,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.31,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 213.1,
+"klipper": {
+"extruder": {
+"ist": 221.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.74,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.29,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 214.4,
+"klipper": {
+"extruder": {
+"ist": 221.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.52,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.31,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 215.6,
+"klipper": {
+"extruder": {
+"ist": 221.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.96,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.34,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 216.9,
+"klipper": {
+"extruder": {
+"ist": 221.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.86,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.36,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 218.1,
+"klipper": {
+"extruder": {
+"ist": 222.0,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.97,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.35,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 219.4,
+"klipper": {
+"extruder": {
+"ist": 221.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.18,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.33,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 220.6,
+"klipper": {
+"extruder": {
+"ist": 221.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.21,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.29,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 221.9,
+"klipper": {
+"extruder": {
+"ist": 221.7,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.65,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.31,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 223.1,
+"klipper": {
+"extruder": {
+"ist": 221.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.61,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.33,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 224.4,
+"klipper": {
+"extruder": {
+"ist": 221.8,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.4,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.8,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.35,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 225.6,
+"klipper": {
+"extruder": {
+"ist": 221.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.46,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.3,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 226.9,
+"klipper": {
+"extruder": {
+"ist": 220.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.93,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.32,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 228.2,
+"klipper": {
+"extruder": {
+"ist": 220.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.95,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.33,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 229.4,
+"klipper": {
+"extruder": {
+"ist": 221.4,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.43,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.29,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 230.7,
+"klipper": {
+"extruder": {
+"ist": 221.5,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.46,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.3,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 231.9,
+"klipper": {
+"extruder": {
+"ist": 221.1,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.75,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.26,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 233.2,
+"klipper": {
+"extruder": {
+"ist": 220.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.56,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.23,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 234.4,
+"klipper": {
+"extruder": {
+"ist": 220.6,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.63,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.25,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 235.7,
+"klipper": {
+"extruder": {
+"ist": 221.2,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.16,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.24,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 236.9,
+"klipper": {
+"extruder": {
+"ist": 221.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 221.26,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.26,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Start-Makro läuft · Kopf trägt T0"
+},
+{
+"t": 238.2,
+"klipper": {
+"extruder": {
+"ist": 220.9,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.3,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.89,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.26,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 7/7: Bett-Höhe und Bett-Mesh messen · Kopf trägt T0"
+},
+{
+"t": 239.4,
+"klipper": {
+"extruder": {
+"ist": 220.3,
+"soll": 220.0
+},
+"heater_bed": {
+"ist": 55.2,
+"soll": 55.0
+},
+"heater_generic chamber": {
+"ist": 21.9,
+"soll": 0.0
+}
+},
+"klipper_tool": "extruder",
+"zustand": "printing",
+"twin": [
+{
+"name": "extruder",
+"label": "T0",
+"tool": 0,
+"active": true,
+"temperature": 220.45,
+"target": 220.0
+},
+{
+"name": "heater_bed",
+"label": "Bett",
+"tool": null,
+"active": false,
+"temperature": 55.23,
+"target": 55.0
+},
+{
+"name": "heater_generic chamber",
+"label": "Kammer",
+"tool": null,
+"active": false,
+"temperature": 21.91,
+"target": 0.0
+}
+],
+"twin_tool": 0,
+"twin_phase": "Vorbereitung",
+"twin_activity": "Schritt 7/7: Bett-Höhe und Bett-Mesh messen · Kopf trägt T0"
+}
+]

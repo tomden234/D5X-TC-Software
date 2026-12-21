@@ -236,7 +236,7 @@ let colors = PALETTE.slice(), types = Array(NT).fill('PLA');
 const fill10 = (a, d) => d.map((c, i) => (a && a[i]) || c);       // the server may send fewer entries than there are docks
 const hex = h => typeof h === 'string' && /^#[0-9a-fA-F]{6}/.test(h) ? [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255) : [0.55, 0.55, 0.55];   // never throw inside the render loop
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d);
+const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d).replace(/^-(0[.,]?0*)$/, '$1');   // no "-0" (21.12.)
 function dur(s) { s = Math.max(0, Math.round(s)); const h = s / 3600 | 0, m = s % 3600 / 60 | 0; return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + (s % 60) + ' s' : s + ' s'; }
 // theme and layout: ?theme=system|hell|dunkel, ?layout=rechts|links|unten
 const store = {get: k => { try { return localStorage.getItem(k); } catch (x) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (x) {} }};
@@ -934,10 +934,22 @@ function panel(s) {
   setHTML($('finds'), checking || j.checked === false ? 'wird geprüft … (Erreichbarkeit, Kollision, Dynamik)' : !j.name ? '–' : F.length ? F.map(f => `<div class="find">${esc(f.text)}: ${esc(f.detail)}${f.line ? ' (Zeile ' + f.line + ')' : ''}</div>`).join('') : '<span class="pill ok">keine Fehler gefunden</span>');
   setHTML($('jobs'), (s.jobs || []).map(x => `<div><span title="${esc(x.name)}">${esc(x.name)}</span><span><span class="pill ${x.findings.length ? 'bad' : x.state.startsWith('fertig') ? 'ok' : ''}">${esc(x.state)}</span><a data-n="${encodeURIComponent(x.name)}">nochmal</a><a href="/phantom/report/${encodeURIComponent(x.name)}" target="_blank">Bericht</a></span></div>`).join('') || '<div><span>noch keine Datei bekommen</span><span></span></div>');
 }
+// Tom 21.12. ("Temperaturen im Twin falsch"), compared with Klipper and the slicer (tests/messung_temp_2112):
+// - nozzle: with the head empty a tool that heats in its dock (PRINT_START heats T0 before it is picked up) showed "–";
+//   now that tool is shown, marked "im Dock";
+// - "Bett außen" showed "– / –" with Klipper, which has one bed heater only: the box is left out when no source sends it,
+//   and the bed is then just "Bett";
+// - each box says where its value comes from (Klipper or the simulation of the twin) when the mouse rests on it.
 function temps(s) {
-  const T = s.temps || [], by = n => T.find(h => h.name === n), act = T.find(h => h.active);
-  const box = (label, h) => `<div><span>${label}</span><b>${h ? fmt(h.temperature, 0) : '–'}</b><small> / ${h ? fmt(h.target, 0) : '–'} °C</small></div>`;
-  return box(act ? 'Düse ' + act.label : 'Düse (Kopf leer)', act) + box('Kammer', by('heater_generic chamber')) + box('Bett innen', by('heater_bed')) + box('Bett außen', by('heater_generic bed_outer'));
+  const T = s.temps || [], by = n => T.find(h => h.name === n), noz = T.filter(h => /^extruder\d*$/.test(h.name));
+  const act = noz.find(h => h.active) || noz.find(h => h.target > 0), outer = by('heater_generic bed_outer');
+  const src = s.follow ? 'Klipper' : 'Simulation im Twin';
+  const box = (label, h) => `<div title="${h ? 'Quelle: ' + src + ' (' + esc(h.name) + '), Ist / Soll' : 'kein Wert von ' + src}"><span>${label}</span><b>${h ? fmt(h.temperature, 0) : '–'}</b><small> / ${h ? fmt(h.target, 0) : '–'} °C</small></div>`;
+  const list = [box(act ? ('Düse ' + act.label).trim() + (act.active ? '' : act.label ? ' im Dock' : ' (Kopf leer)') : 'Düse (Kopf leer)', act), box('Kammer', by('heater_generic chamber')),
+    box(outer ? 'Bett innen' : 'Bett', by('heater_bed'))];
+  if (outer) list.push(box('Bett außen', outer));
+  $('temps').style.gridTemplateColumns = s.follow ? `repeat(${list.length},1fr)` : '';
+  return list.join('');
 }
 $('jobs').addEventListener('click', e => { const n = e.target.dataset && e.target.dataset.n; if (n) post('/printer/print/start?filename=' + n); });
 $('pp').onclick = () => post(last && last.paused ? '/phantom/resume' : '/phantom/pause');
@@ -959,7 +971,7 @@ function toolTiles(carried) {
   const html = colors.map((c, i) => { const h = temps.find(x => x.tool === i), on = i === carried;
     if (i === 4) return `<div class="tool" title="T4: bleibt leer, Wechselplatz"><div class="dot" style="background:transparent;border:2px dashed rgba(128,128,128,.7);box-shadow:none"></div><b>T4</b><span>leer</span><span class="where">zum Tauschen</span></div>`;
     if (i === 5) return `<div class="tool${on ? ' on' : ''}" title="T5: Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>T5</b><span>Stift</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
-    return `<div class="tool${on ? ' on' : ''}"><div class="dot" style="background:${c}"></div><b>T${i}</b><span>${esc(types[i])}${h && h.target > 0 ? ' · ' + fmt(h.temperature, 0) + '°' : ''}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`; }).join('');
+    return `<div class="tool${on ? ' on' : ''}"><div class="dot" style="background:${c}"></div><b>T${i}</b><span>${esc(types[i])}${h && h.target > 0 ? ' · ' + fmt(h.temperature, 0) + '/' + fmt(h.target, 0) + '°' : ''}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`; }).join('');
   if (html !== toolsKey) { $('tools').innerHTML = html; toolsKey = html; }
   setText('headtool', carried >= 0 ? 'T' + carried + ' im Kopf' : 'Kopf leer');
 }
