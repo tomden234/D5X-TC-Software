@@ -53,7 +53,7 @@ HELP = {
     "T5": "Stift T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
     "T8": "Werkzeug T8 holen", "T9": "Werkzeug T9 holen",
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
-    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "WERT=0..1 (Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
+    "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "KANAL=alle|station|k1|k2|kamera|kammer WERT=0..1 (ohne KANAL: Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
     "DX_CALIBRATE": "Maschine kalibrieren: Türme oben, Düse aufs Bett, Netz (Simulation)", "DX_CAL_TOWER": "TOWER=1|2|3 allein oben antasten",
     "DX_CAL_TOP": "Alle drei Türme zusammen, dann Turm 1, 2, 3 einzeln oben antasten", "DX_CAL_RIM": "Einmal rund um die Platte fahren", "DX_CAL_BED": "Düse auf dem Bett kalibrieren",
@@ -707,9 +707,21 @@ class Hub:
 
     # LICHT / LICHT_UMSCHALTEN of klipper/d5x_bedienung.cfg (phone app "DTC Control", touch screen): the twin has
     # other channels (light_*) than the cloud printer.cfg (licht_dock/ring/decke), so here: scene normal or off.
+    # KANAL= wie das Makro LICHT in config/d5x/d5x_lights.cfg (Klipper): alle|station|k1|k2|kammer|kamera.
+    LICHT_KANAL = {"station": ("light_station",), "k1": ("light_cam_k1",), "k2": ("light_cam_k2",),
+                   "kamera": ("light_cam_k1", "light_cam_k2"), "kammer": ("light_chamber",), "alle": LIGHTS}
+
     def c_licht(self, par):
-        w = _num(par, "WERT", _num(par, "VALUE", 0.6))
-        self.c_dx_light_scene({"NAME": "normal" if w and w > 0 else "off"})
+        w = _num(par, "WERT", _num(par, "VALUE"))
+        k = par.get("KANAL", "").lower()
+        if not k or (k == "alle" and w is None):
+            self.c_dx_light_scene({"NAME": "normal" if w is None or w > 0 else "off"})
+            return
+        if k not in self.LICHT_KANAL:
+            raise GcodeError(f"LICHT: unbekannter Kanal '{k}' (alle, station, k1, k2, kamera, kammer)")
+        w = 0.6 if w is None else max(0.0, min(1.0, w))
+        for pin in self.LICHT_KANAL[k]:
+            self.lights[pin] = w
 
     def c_licht_umschalten(self, par):
         self.c_licht({"WERT": 0.0 if any(v > 0 for v in self.lights.values()) else 0.6})
