@@ -40,7 +40,7 @@ Methode: dasselbe Feld wird alle 0,1 s direkt bei Moonraker abgefragt und mit de
 | Pause (Sofort-Weg) | `d5x_instant.hold` | abonniert, im Lauf nicht ausgelöst | – | 0/0 |
 | Licht Kammer | `output_pin light_chamber.value` | ja | 0.15 s | 2/2 |
 
-Befund nebenbei: „Weiter“ 10 s nach „Pause“ (Kopf parkte noch) blieb ohne Wirkung, der Druck stand danach in Pause; ein späteres „Weiter“ ging. Prüfe ich als Nächstes in Klipper.
+Befund nebenbei: „Weiter“ wirkt, braucht aber in der Sim 40 s bis „Drucken“ (Messung 21.12. 18:50: Pause → Düse auf 150 °C, nach 10 s „Weiter“ → M109 auf 220 °C ca. 25 s, Düse an der Station abstreifen ca. 14 s). In dieser Zeit zeigt die App weiter „Pause“ ohne Hinweis. Im ersten Messlauf (Druck mit langen Fahrten) dauerte es über 60 s.
 
 Hinweise: „Restzeit“ braucht `estimated_time` in den Datei-Metadaten. „Schicht“ braucht `SET_PRINT_STATS_INFO` im G-Code (der Slicer schreibt das). `d5x_instant.hold` ändert sich nur beim Sofort-Halt über `/instant/hold`, nicht bei der normalen Pause.
 
