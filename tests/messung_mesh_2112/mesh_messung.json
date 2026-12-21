@@ -1,0 +1,194 @@
+{
+ "gpu": false,
+ "hinweis": "Cloud ohne Grafikkarte (SwiftShader), Weg wie mit Grafikkarte (?soft=0)",
+ "messungen": [
+  {
+   "linien": 200000,
+   "zeilen_auf_karte": 30182,
+   "puffer_mb": 7.4,
+   "laden_s": 0.6,
+   "hochladen_ms": 4,
+   "zusammenfassen_ms": 32,
+   "gezeichnete_zeilen": 30182,
+   "bild_stehend": {
+    "p50_ms": 116.7,
+    "p95_ms": 166.8,
+    "max_ms": 183.3,
+    "bilder": 49
+   },
+   "bild_drehend": {
+    "p50_ms": 100,
+    "p95_ms": 133.3,
+    "max_ms": 133.4,
+    "bilder": 60
+   },
+   "bild_drehend_2": {
+    "p50_ms": 116.7,
+    "p95_ms": 149.9,
+    "max_ms": 150,
+    "bilder": 51
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 149.9,
+    "p95_ms": 166.6,
+    "max_ms": 166.7,
+    "bilder": 22
+   },
+   "js_heap_mb": [
+    21.8,
+    13.6,
+    13.7
+   ],
+   "fest": true,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  },
+  {
+   "linien": 1000000,
+   "zeilen_auf_karte": 151087,
+   "puffer_mb": 36.8,
+   "laden_s": 0.8,
+   "hochladen_ms": 28,
+   "zusammenfassen_ms": 197,
+   "gezeichnete_zeilen": 151087,
+   "bild_stehend": {
+    "p50_ms": 416.6,
+    "p95_ms": 483.3,
+    "max_ms": 483.3,
+    "bilder": 15
+   },
+   "bild_drehend": {
+    "p50_ms": 583.2,
+    "p95_ms": 633.4,
+    "max_ms": 633.4,
+    "bilder": 12
+   },
+   "bild_drehend_2": {
+    "p50_ms": 566.6,
+    "p95_ms": 600,
+    "max_ms": 600,
+    "bilder": 12
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 416.7,
+    "p95_ms": 600,
+    "max_ms": 600,
+    "bilder": 7
+   },
+   "js_heap_mb": [
+    83.7,
+    42.8,
+    42.9
+   ],
+   "fest": true,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  },
+  {
+   "linien": 2000000,
+   "zeilen_auf_karte": 302248,
+   "puffer_mb": 73.7,
+   "laden_s": 1.5,
+   "hochladen_ms": 56,
+   "zusammenfassen_ms": 431,
+   "gezeichnete_zeilen": 302248,
+   "bild_stehend": {
+    "p50_ms": 899.9,
+    "p95_ms": 933.3,
+    "max_ms": 933.3,
+    "bilder": 5
+   },
+   "bild_drehend": {
+    "p50_ms": 816.8,
+    "p95_ms": 866.6,
+    "max_ms": 866.6,
+    "bilder": 5
+   },
+   "bild_drehend_2": {
+    "p50_ms": 1166.5,
+    "p95_ms": 1183.3,
+    "max_ms": 1183.3,
+    "bilder": 5
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 883.3,
+    "p95_ms": 899.9,
+    "max_ms": 899.9,
+    "bilder": 4
+   },
+   "js_heap_mb": [
+    89.1,
+    79.4,
+    79.4
+   ],
+   "fest": true,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  },
+  {
+   "linien": 5000000,
+   "zeilen_auf_karte": 755741,
+   "puffer_mb": 184.2,
+   "laden_s": 2.7,
+   "hochladen_ms": 155,
+   "zusammenfassen_ms": 624,
+   "gezeichnete_zeilen": 755741,
+   "bild_stehend": {
+    "p50_ms": 2016.6,
+    "p95_ms": 2050,
+    "max_ms": 2050,
+    "bilder": 3
+   },
+   "bild_drehend": {
+    "p50_ms": 1899.9,
+    "p95_ms": 1949.9,
+    "max_ms": 1949.9,
+    "bilder": 3
+   },
+   "bild_drehend_2": {
+    "p50_ms": 2333.2,
+    "p95_ms": 2666.5,
+    "max_ms": 2666.5,
+    "bilder": 3
+   },
+   "bild_nach_loslassen": {
+    "p50_ms": 2149.9,
+    "p95_ms": 2166.5,
+    "max_ms": 2166.5,
+    "bilder": 3
+   },
+   "js_heap_mb": [
+    189.2,
+    189.2,
+    189.2
+   ],
+   "fest": true,
+   "optik": "A",
+   "quality": {
+    "soft": false,
+    "light": false,
+    "scale": 2,
+    "triangles": 744
+   },
+   "fehler": []
+  }
+ ]
+}
