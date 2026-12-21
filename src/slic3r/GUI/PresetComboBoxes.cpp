@@ -1566,8 +1566,14 @@ void PlaterPresetComboBox::update()
 #ifdef __WXMSW__
     // Use this part of code just on Windows to avoid of some layout issues on Linux
     // Update control min size after rescale (changed Display DPI under MSW)
-    if (GetMinWidth() != 10 * m_em_unit)
-        SetMinSize(wxSize(10 * m_em_unit, GetSize().GetHeight()));
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): two filament columns must fit a narrow sidebar (300 px); the name is shortened instead
+    const int min_em = 6;
+#else
+    const int min_em = 10;
+#endif
+    if (GetMinWidth() != min_em * m_em_unit)
+        SetMinSize(wxSize(min_em * m_em_unit, GetSize().GetHeight()));
 #endif //__WXMSW__
 }
 
@@ -1671,6 +1677,9 @@ TabPresetComboBox::TabPresetComboBox(wxWindow* parent, Preset::Type preset_type)
     PresetComboBox(parent, preset_type, wxSize(20 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10))
 {
     GetDropDown().SetUseContentWidth(true,true);
+#ifdef D5X_ENABLE
+    SetMinSize(wxSize(10 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10)); // D5X: narrow sidebar (Tom 21.12.)
+#endif
 }
 
 void TabPresetComboBox::OnSelect(wxCommandEvent &evt)
@@ -1935,7 +1944,12 @@ void TabPresetComboBox::msw_rescale()
 {
     PresetComboBox::msw_rescale();
     // BBS: new layout
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): the preset row of the settings (name + 4 buttons) must fit a narrow sidebar
+    wxSize sz = wxSize(10 * m_em_unit, 30 * m_em_unit / 10);
+#else
     wxSize sz = wxSize(20 * m_em_unit, 30 * m_em_unit / 10);
+#endif
     SetMinSize(sz);
     SetSize(sz);
 }

@@ -405,7 +405,14 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
 
 #else
     ParamsPanel*panel = this;
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): vertical, so the column gets exactly the width of the sidebar. In a horizontal sizer it got at
+    // least the width of its widest row, and everything in it (title rows, tempo tiles, settings) was laid out wider
+    // than the sidebar and cut off at the right (seen at 300 px).
+    m_top_sizer = new wxBoxSizer(wxVERTICAL);
+#else
     m_top_sizer = new wxBoxSizer(wxHORIZONTAL);
+#endif
     m_top_sizer->SetSizeHints(panel);
     panel->SetSizer(m_top_sizer);
 #endif //__WXOSX__
