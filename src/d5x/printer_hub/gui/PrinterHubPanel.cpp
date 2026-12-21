@@ -28,6 +28,8 @@
 #include "slic3r/Utils/PrintHost.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/property_tree/ptree.hpp>
+#include <boost/property_tree/json_parser.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/log/trivial.hpp>
 
@@ -792,6 +794,47 @@ bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::
     if (model == nullptr || !D5X::is_printer_model(model->value))
         return true;
     return confirm_spools(Toolheads::plate_grams(plate_idx), host, api_key);
+}
+
+// A2 (Tom 22.12.): Moonraker refuses an upload with "File is loaded, upload not permitted" while a file of the
+// same name is printing or paused. Before the upload the slicer asks the printer; if that file is running, it
+// asks the user whether to end the running print (then cancels and waits until the printer is free).
+bool confirm_busy_printer(std::string host, const std::string &api_key, const std::string &upload_name)
+{
+    if (host.empty() || upload_name.empty())
+        return true;
+    if (host.find("://") == std::string::npos)
+        host = "http://" + host;
+    while (!host.empty() && host.back() == '/')
+        host.pop_back();
+    auto print_stats = [&]() -> std::pair<std::string, std::string> { // state, filename
+        const std::string body = http_text(Http::get(host + "/printer/objects/query?print_stats"), api_key);
+        try {
+            std::stringstream ss(body);
+            boost::property_tree::ptree pt;
+            boost::property_tree::read_json(ss, pt);
+            return {pt.get<std::string>("result.status.print_stats.state", ""), pt.get<std::string>("result.status.print_stats.filename", "")};
+        } catch (const std::exception &) {
+            return {"", ""};
+        }
+    };
+    const auto [state, file] = print_stats();
+    const bool busy = state == "printing" || state == "paused";
+    if (!busy || boost::filesystem::path(file).filename().string() != boost::filesystem::path(upload_name).filename().string())
+        return true;
+    if (wxMessageBox(tr("This file is printing on the printer right now. End the running print and send again?"), tr("Printer busy"),
+                     wxYES_NO | wxICON_QUESTION, GUI::wxGetApp().mainframe) != wxYES)
+        return false;
+    http_text(Http::post(host + "/printer/print/cancel"), api_key);
+    wxBusyCursor wait;
+    for (int i = 0; i < 60; ++i) { // up to 30 s: CANCEL_PRINT parks the head and switches heaters off
+        const auto [s, f] = print_stats();
+        if (s != "printing" && s != "paused")
+            return true;
+        wxMilliSleep(500);
+    }
+    wxMessageBox(tr("The printer did not end the print. Please try again."), tr("Printer busy"), wxOK | wxICON_WARNING, GUI::wxGetApp().mainframe);
+    return false;
 }
 
 void add_printer_hub_tab(::Notebook *book)

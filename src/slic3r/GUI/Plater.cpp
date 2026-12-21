@@ -21487,6 +21487,12 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
         upload_job.upload_data.upload_path = pDlg->filename();
         upload_job.upload_data.post_action = pDlg->post_action();
+#ifdef D5X_ENABLE // D5X: A2, the same file is still printing -> ask to end it instead of failing with HTTP 403
+        if (!Slic3r::D5X::hub::gui::confirm_busy_printer(physical_printer_config->opt_string("print_host"),
+                                                         physical_printer_config->opt_string("printhost_apikey"),
+                                                         upload_job.upload_data.upload_path.string()))
+            return;
+#endif
         upload_job.upload_data.group       = pDlg->group();
         upload_job.upload_data.storage     = pDlg->storage();
         upload_job.upload_data.extended_info = pDlg->extendedInfo();
