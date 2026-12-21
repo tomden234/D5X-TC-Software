@@ -5,7 +5,6 @@
 #include "d5x/toolheads/ErrorFix.hpp"
 
 #include "libslic3r/Flow.hpp"
-#include "libslic3r/I18N.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -32,7 +31,7 @@ namespace {
 using GUI::wxGetApp;
 
 // Print::validate() returns its messages translated; the same msgid translated here is the same text.
-bool is(const StringObjectException &e, const char *msgid) { return e.string == I18N::translate(msgid); }
+bool is(const StringObjectException &e, const char *msgid) { return e.string == GUI::I18N::translate_utf8(msgid); }
 
 std::string mm(double v)
 {
@@ -163,10 +162,10 @@ bool explain(const StringObjectException &e, ErrorHelp &out)
         if (nozzle <= 0.)
             return false;
         const double width = fixed_line_width(nozzle, layer);
-        const bool   small = is(e, "Line width too small");
-        out.text = lines(small ? GUI::format(_u8L("The line width \"%1%\" of %2% is too small."), e.opt_key, part_name(mo))
+        const bool   thin  = is(e, "Line width too small");
+        out.text = lines(thin ? GUI::format(_u8L("The line width \"%1%\" of %2% is too small."), e.opt_key, part_name(mo))
                                : GUI::format(_u8L("The line width \"%1%\" of %2% is too large."), e.opt_key, part_name(mo)),
-                         small ? GUI::format(_u8L("A line must be wider than the layer is high (%1% mm). This part prints with the %2% mm nozzle."),
+                         thin ? GUI::format(_u8L("A line must be wider than the layer is high (%1% mm). This part prints with the %2% mm nozzle."),
                                              mm(layer), mm(nozzle))
                                : GUI::format(_u8L("A line may be at most 5 times as wide as its nozzle (%1% mm)."), mm(nozzle)),
                          GUI::format(_u8L("Set %1% mm for this part only."), mm(width)));
