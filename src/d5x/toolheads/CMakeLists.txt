@@ -29,7 +29,6 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailOverlay.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailPanel.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/gui/DetailSwitch.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ErrorHelp.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ErrorHelp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/NozzleFitCheck.hpp
