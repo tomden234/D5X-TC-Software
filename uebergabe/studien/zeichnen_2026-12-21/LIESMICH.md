@@ -21,3 +21,13 @@ Bilder: `vergleich_grace_hopper.png`, `vergleich_testbild.png`, Kennzahlen `verg
 ## Noch offen
 - Gestaltungsvorschläge für den Reiter „Zeichnen“ mit Bildern (Auswahl, Vorschau, Blatt ausrichten über die Kameras, siehe Twin-Knopf „DIN-A4-Blatt“).
 - Übernahme in `png2plot.js` (Slicer): Wellenlinien und XDoG gibt es dort schon in einfacher Form; automatische Wahl fehlt.
+
+## Gestaltung Zeichnen-Reiter: 3 Vorschläge × 3 Bilder (21.12.)
+
+Skizzen, kein echter Slicer-Screenshot. Erzeuger: `gestaltung_gen.py`. Bilder unter `gestaltung/zeichnen_A|B|C/`.
+
+- **A Assistent** (3 Schritte: Bild → Verfahren → Blatt). Für Einsteiger am klarsten, aber 2 Klicks mehr.
+- **B Eine Seite** (links Bild + Verfahrensliste mit Zeit, Mitte Bett mit Blatt, rechts Werte und Regler, Vorher/Nachher-Schieber). Am schnellsten zu bedienen, passt zum Slicer-Aufbau (Seitenleiste links).
+- **C Galerie** (alle 6 Verfahren gleichzeitig als Kacheln, dann groß mit Reglern, dann Kamera-Ausrichtung). Am anschaulichsten, braucht ~1,3 s Rechenzeit für alle Vorschauen.
+
+**Empfehlung: B**, mit der Kamera-Ausrichtung aus C3 als Knopf „Blatt mit Kamera ausrichten“. Optisch wird erst nach Toms Auswahl gebaut.
