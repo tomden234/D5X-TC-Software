@@ -1447,7 +1447,10 @@ function renderOnly() {
 if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
 fetch('/phantom/app').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('applink').hidden = false; }).catch(() => {});
 // Tom 2026-12-20: the app always opens in the size of a Galaxy S23 Ultra (412 x 915 CSS pixels), also on the PC
-$('applink').addEventListener('click', e => { e.preventDefault(); window.open('/dtc/', 'dtc_app', 'popup=yes,width=412,height=915'); });
+// Windows: the twin starts tools/handy_app.ps1 (own window 412 x 915, the same as the start menu); elsewhere a popup as before
+$('applink').addEventListener('click', e => { e.preventDefault();
+  fetch('/phantom/app/fenster', {method: 'POST'}).then(r => r.ok ? r.json() : null).catch(() => null)
+    .then(j => { if (!j || !j.ok) window.open('/dtc/', 'dtc_app', 'popup=yes,width=412,height=915'); }); });
 poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
 </script>
 </body>

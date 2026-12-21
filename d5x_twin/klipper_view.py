@@ -260,6 +260,10 @@ class Klipper:
         threading.Thread(target=work, daemon=True).start()
 
 
+def is_windows() -> bool:
+    return os.name == "nt"
+
+
 def create_app(moonraker: str, data_dir: Path, port: int):
     from d5x_twin import Kinematics, load_machine, viewmesh
 
@@ -1053,7 +1057,20 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     @app.get("/phantom/app")
     def app_there():
-        return {"ok": has_app, "url": "/dtc/" if has_app else None, "drucker": klipper.url}
+        return {"ok": has_app, "url": "/dtc/" if has_app else None, "drucker": klipper.url, "fenster": is_windows()}
+
+    # Tom 21.12.: the link "Handy-App öffnen" opened a popup in the profile of the twin window (wrong size, sometimes
+    # black). On Windows it now starts the same script as the start menu and the slicer: tools/handy_app.ps1 (own Edge
+    # profile, 412 x 915 measured and set after start). Elsewhere the page opens the popup as before.
+    @app.post("/phantom/app/fenster")
+    def app_window():
+        script = Path(__file__).resolve().parents[1] / "tools" / "handy_app.ps1"
+        if not has_app or not is_windows() or not script.is_file():
+            return {"ok": False, "why": "kein Windows oder Skript fehlt: Fenster im Browser"}
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(script)],
+                         creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        return {"ok": True}
 
     if has_app:
         from starlette.staticfiles import StaticFiles
