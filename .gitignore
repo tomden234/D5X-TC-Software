@@ -8,3 +8,4 @@ build/
 .backup_vor_*/
 data_fehl/
 tools/.sim_startet
+tools/dtc_aufraeumen.log
