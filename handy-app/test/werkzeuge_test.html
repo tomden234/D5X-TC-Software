@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- Browser-Test der Werkzeug-Kacheln und der Kopfheizung (ohne Drucker): über einen Webserver im Ordner handy-app
+     öffnen, z. B. python -m http.server und msedge --headless --dump-dom http://127.0.0.1:8000/test/werkzeuge_test.html -->
+<html lang="de"><head><meta charset="utf-8"><base href="../"><title>Werkzeuge-Test</title></head>
+<body><pre id="ergebnis">FEHLER: Test lief nicht durch</pre><main id="m"></main>
+<script type="module">
+import {loadLang} from './js/i18n.js';
+import {app, heizer, lage} from './js/core.js';
+import W from './js/modules/werkzeuge.js';
+const out = document.getElementById('ergebnis'), fehler = [];
+const check = (c, msg) => { if (!c) fehler.push(msg); };
+try {
+  await loadLang('de');
+  const ace = {pen_tool: 5, empty_tools: [4], heads: [], empty: []};
+  // echter Drucker: EINE Kopfheizung, T9 (1,0) am Kopf
+  let st = {toolhead: {extruder: 'extruder'}, extruder: {temperature: 200, target: 210}, d5x_ace: {...ace, active_head: 9}};
+  app.status = st;
+  check(lage(st).werkzeug === 9, 'T9 am Kopf erkannt');
+  check(heizer(st)[0].id === 'extruder' && heizer(st)[0].name.includes('T9'), 'Kopfheizung mit T9 bedienbar');
+  W.zeigen(document.getElementById('m')); W.status(st);
+  const kachel = n => document.querySelector(`.wz[data-t='${n}']`).textContent.replace(/\s+/g, ' ');
+  check(kachel(9).includes('200 °C') && kachel(9).includes('1 mm'), 'T9 zeigt Temperatur und Düse 1 mm: ' + kachel(9));
+  check(kachel(3).includes('im Dock') && !kachel(3).includes('°C') && kachel(3).includes('0.5 mm'), 'T3 im Dock, Düse 0,5: ' + kachel(3));
+  check(kachel(0).includes('0.25 mm'), 'T0 Düse 0,25: ' + kachel(0));
+  check(kachel(5).includes('Stift') && kachel(4).includes('kein Werkzeug'), 'T5 Stift, T4 leer');
+  // Stift am Kopf: Kopfheizung gesperrt
+  st = {...st, d5x_ace: {...ace, active_head: 5}};
+  check(heizer(st)[0].id === null && heizer(st)[0].ist === undefined, 'Stift am Kopf: Kopfheizung gesperrt');
+  // Kalico: Kopf leer (dx_tool_docked) -> kein Werkzeug, Heizung gesperrt
+  st = {...st, d5x_ace: {...ace, active_head: 2}, d5x_kinematics: {tool: 2, tool_known: true}, save_variables: {variables: {dx_tool_docked: 1}}};
+  check(lage(st).werkzeug === -1 && heizer(st)[0].id === null, 'Kopf leer: kein Werkzeug, Heizung gesperrt');
+  // Phantom mit Heizung je Werkzeug: alle zehn Temperaturen wie bisher
+  st = {toolhead: {extruder: 'extruder6'}, extruder: {temperature: 25, target: 0}, extruder6: {temperature: 215, target: 215}, extruder1: {temperature: 30, target: 0}, d5x_ace: {...ace, active_head: 6}};
+  W.status(st);
+  check(kachel(1).includes('30 °C') && kachel(6).includes('215 °C'), 'Phantom: Temperatur je Werkzeug: ' + kachel(1) + ' / ' + kachel(6));
+  out.textContent = fehler.length ? 'FEHLER: ' + fehler.join(' | ') : 'werkzeuge ok (8 Prüfungen)';
+} catch (e) { out.textContent = 'FEHLER: ' + e; }
+</script></body></html>

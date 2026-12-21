@@ -11,7 +11,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || !SHELL.some(p => u.pathname.endsWith(p.replace('./', '/')))) return;
   // erst Netz (neue Version), sonst Speicher (Drucker aus / kein WLAN)
-  e.respondWith(fetch(e.request).then(r => { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); return r; })
+  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); } return r; })   // nur gute Antworten merken
     .catch(() => caches.match(e.request)));
 });
 self.addEventListener('notificationclick', e => {

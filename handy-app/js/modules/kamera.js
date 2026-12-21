@@ -8,6 +8,15 @@ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 export const offline = new Set();            // Kameras, deren letzter Versuch fehlschlug (für den Umschalter)
 export const WARTE_S = [1, 2, 4, 8, 16, 30];
 
+// Moonraker-Namen wie „K1 Uebersicht“: Kürzel und Klartext getrennt, Umlaute richtig (Tom 20.12.: Beschriftung kleiner, schöner)
+const UML = [['Ue', 'Ü'], ['Ae', 'Ä'], ['Oe', 'Ö'], ['ue', 'ü'], ['ae', 'ä'], ['oe', 'ö']];
+export function kamName(name) {
+  const m = /^(K\d+)\s*(.*)$/.exec(name || '');
+  let text = m ? m[2] : (name || '');
+  for (const [a, b] of UML) text = text.split(a).join(b);
+  return {id: m ? m[1] : (name || ''), text};
+}
+
 export function kameraBild(box, klein) {
   let img = null, aus = false, versuch = 0, wieder = null;
   const root = h(`<div><div class="kam"><img alt=""><span class="tag"></span><span class="leer">${t('kamera.laedt')}</span><button class="voll">${t('knopf.vollbild')}</button></div>
@@ -18,7 +27,7 @@ export function kameraBild(box, klein) {
   function laeuft() {
     if (leer.hidden && !kam.classList.contains('offline')) return;
     leer.hidden = true; versuch = 0; kam.classList.remove('offline');
-    root.querySelector('.tag').textContent = `${app.cam} · ${t('kamera.live')}`;
+    root.querySelector('.tag').textContent = kamName(app.cam).text || kamName(app.cam).id;
     if (offline.delete(app.cam)) knoepfe();
   }
   img.onload = laeuft;
@@ -28,7 +37,7 @@ export function kameraBild(box, klein) {
     if (aus || !root.isConnected || !img.src.startsWith('http')) return;
     const s = WARTE_S[Math.min(versuch++, WARTE_S.length - 1)];
     leer.hidden = false; kam.classList.add('offline');
-    root.querySelector('.tag').textContent = `${app.cam} · ${t('kamera.offline_kurz')}`;
+    root.querySelector('.tag').textContent = `${kamName(app.cam).text || kamName(app.cam).id} · ${t('kamera.offline_kurz')}`;
     leer.textContent = t('kamera.offline', {k: app.cam, s});
     if (!offline.has(app.cam)) { offline.add(app.cam); knoepfe(); }
     clearTimeout(wieder);
@@ -39,7 +48,7 @@ export function kameraBild(box, klein) {
     const c = app.cams.find(x => x.name === app.cam);
     if (!c) { img.removeAttribute('src'); leer.hidden = false; leer.textContent = app.cams.length ? t('kamera.laedt') : t('kamera.keine'); return; }
     if (!nochmal) versuch = 0;
-    root.querySelector('.tag').textContent = `${c.name} · ${t('kamera.live')}`;
+    root.querySelector('.tag').textContent = kamName(c.name).text || kamName(c.name).id;
     if (!kam.classList.contains('offline')) { leer.hidden = false; leer.textContent = t('kamera.laedt'); }
     if (!aus) img.src = app.mr.abs(c.stream_url) + (c.stream_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now();
     img.style.transform = `${c.flip_horizontal ? 'scaleX(-1)' : ''} ${c.flip_vertical ? 'scaleY(-1)' : ''} rotate(${c.rotation || 0}deg)`;
@@ -47,7 +56,7 @@ export function kameraBild(box, klein) {
   function knoepfe() {
     const w = root.querySelector('.kamwahl');
     w.replaceChildren(...app.cams.map(c => {
-      const b = h(`<button class="${c.name === app.cam ? 'an' : ''} ${offline.has(c.name) ? 'aus' : ''}" title="${offline.has(c.name) ? esc(t('kamera.offline_kurz')) : ''}">${esc(c.name)}</button>`);
+      const b = h(`<button class="${c.name === app.cam ? 'an' : ''} ${offline.has(c.name) ? 'aus' : ''}" title="${esc(kamName(c.name).text)}${offline.has(c.name) ? ' · ' + esc(t('kamera.offline_kurz')) : ''}"><b>${esc(kamName(c.name).id)}</b><small>${esc(kamName(c.name).text)}</small></button>`);
       b.onclick = () => { app.cam = c.name; localStorage.setItem('dtc_control_kamera', c.name); kam.classList.remove('offline'); knoepfe(); quelle(); };
       return b;
     }));

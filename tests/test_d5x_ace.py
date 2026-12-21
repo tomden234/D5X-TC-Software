@@ -165,14 +165,12 @@ def test_runout_no_spare_pause_park_cooldown_resume(sim):
     assert v['reason'] == 'runout' and v['head'] == 2
     gp = p.gcode_position()
     assert gp[0] == pytest.approx(0.0) and gp[1] == pytest.approx(190.0) and gp[2] == pytest.approx(25.2)
-    assert p.targets['extruder'] == 215 and p.targets['heater_bed'] == 60
+    # Wahl 18.12. (Frage 3 A): Duese sofort auf 150 C, Bett bleibt warm, auch nach langer Pause
+    assert p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
     assert any(m == 'd5x_notify' and kw['level'] == 'error' for m, kw in p.remote_calls)
-    # E4: nach 2 min alles runter (Duese und Bett), nicht vorher
-    p.reactor.advance(118.0)
-    assert p.targets['extruder'] == 215
-    p.reactor.advance(3.0)
-    assert p.targets['extruder'] == 0 and p.targets['heater_bed'] == 0
-    assert p.macros['_D5X_PAUSE_VARS']['variables']['cooled'] is True
+    p.reactor.advance(121.0)                                 # alte Regel: nach 2 min alles aus - jetzt nicht mehr
+    assert p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
+    assert p.macros['_D5X_PAUSE_VARS']['variables']['cooled'] is False
     # Fortsetzen geht nicht, solange das Fach leer ist
     p.gcode('RESUME')
     assert p.is_paused
@@ -183,7 +181,7 @@ def test_runout_no_spare_pause_park_cooldown_resume(sim):
     p.gcode('RESUME')
     assert not p.is_paused and p.print_state == 'printing'
     assert p.targets['extruder'] == 215 and p.targets['heater_bed'] == 60
-    assert 'M190 S60.0' in p.log
+    assert 'M109 S215.0' in p.log                            # Duese wieder auf Drucktemperatur
     gp = p.gcode_position()
     assert gp[0] == pytest.approx(31.0) and gp[1] == pytest.approx(-40.0) and gp[2] == pytest.approx(5.2)
     assert p.offset[0] == pytest.approx(-0.05)              # Versatz von T2 bleibt
@@ -427,3 +425,45 @@ def test_v3_lane_migration():
     assert [h and h['spool_id'] for h in new] == [1, 2, 3, 4, None, None, 5, 6, 7, 8]
     assert all(not h or 'nozzle' not in h for h in new)
     assert A.migrate_heads({'version': 4, 'heads': new}, 10) == new
+
+
+def test_find_spare_other_colour_only_when_allowed():
+    """Wahl 18.12. (Frage 4 C): andere Farbe nur, wenn fuer den Kopf freigegeben; Material und Duese immer gleich."""
+    heads = [H('PLA', 'FF0000'), H('PLA', '00FF00'), H('PETG', 'FF0000'), H('PLA', '0000FF', 1.0)]
+    empty = [False] * 4
+    assert A.find_spare(0, heads, empty) is None                         # nur andere Farben da -> Pause
+    assert A.find_spare(0, heads, empty, any_color=True) == 1           # freigegeben: gruenes PLA 0,5
+    heads[0]['spare'] = 'farbe'
+    assert A.find_spare(0, heads, empty) == 1                           # dasselbe per D5X_HEAD_SET SPARE=farbe
+    heads[1]['material'] = 'PETG'
+    assert A.find_spare(0, heads, empty) is None                        # anderes Material nie, andere Duese nie
+
+
+def test_runout_other_colour_needs_release(sim):
+    p, ace = sim()
+    p.gcode('D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=00FF00')            # T6 jetzt gruen
+    p.gcode('T3')
+    mock_fach(ace, 3, 'set_remaining', 1.0)
+    extrude(p, 5.0)
+    assert p.is_paused and ace.remap[3] == 3                             # nicht freigegeben -> Pause + Warnung
+
+
+def test_runout_other_colour_released(sim):
+    p, ace = sim(spare_any_color='T3')
+    p.gcode('D5X_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=00FF00')
+    p.gcode('T3')
+    mock_fach(ace, 3, 'set_remaining', 1.0)
+    extrude(p, 5.0)
+    assert not p.is_paused and ace.remap[3] == 6
+    assert any('ANDERE Farbe' in kw['message'] for m, kw in p.remote_calls)
+
+def test_long_pause_keeps_standby_and_bed(sim):
+    """Wahl 18.12. (Frage 3 A): auch nach 10 min Pause Duese 150 C, Bett warm, kein Abschalten."""
+    p, ace = sim()
+    p.gcode('T2')
+    p.gcode('PAUSE')
+    assert p.is_paused and p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
+    p.reactor.advance(600.0)
+    assert p.targets['extruder'] == 150 and p.targets['heater_bed'] == 60
+    p.gcode('RESUME')
+    assert not p.is_paused and p.targets['extruder'] == 215

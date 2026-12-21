@@ -34,12 +34,14 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .karte h2 { font-size: 15px; margin: 0 0 10px; color: var(--leise); font-weight: 600; }
 .kam { position: relative; border-radius: 14px; overflow: hidden; background: #0d1213; aspect-ratio: 16 / 9; }
 .kam img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kam .tag { position: absolute; left: 10px; top: 8px; font-size: 12px; color: #fff; background: #0008; padding: 2px 8px; border-radius: 10px; }
+.kam .tag { position: absolute; left: 8px; top: 6px; font-size: 11px; font-weight: 500; letter-spacing: .2px; color: #fff; background: #0006; padding: 1px 7px; border-radius: 8px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kam .tag::before { content: "● "; color: var(--orange); }
 .kam .voll { position: absolute; right: 8px; bottom: 8px; background: #0008; color: #fff; border-radius: 10px; padding: 4px 10px; font-size: 13px; }
 .kam .leer { position: absolute; inset: 0; display: grid; place-items: center; color: #9DA8A6; font-size: 14px; }
 .kamwahl { display: flex; gap: 8px; margin-top: 10px; }
-.kamwahl button { flex: 1; padding: 10px 0; min-height: 44px; border-radius: 12px; background: var(--balken); font-weight: 600; }
+.kamwahl button { flex: 1; min-width: 0; padding: 6px 4px; min-height: 44px; border-radius: 12px; background: var(--balken); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.kamwahl button b { font-size: 14px; font-weight: 700; }
+.kamwahl button small { font-size: 10.5px; opacity: .8; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kamwahl button.aus { box-shadow: inset 0 0 0 2px var(--orange); }
 .kamwahl button.aus::after { content: " ⚠"; color: var(--orange-2); }
 .kam.offline .leer { color: #F6C343; font-weight: 600; text-align: center; padding: 0 16px; }

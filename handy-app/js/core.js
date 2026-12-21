@@ -2,7 +2,7 @@
 import {t, lang} from './i18n.js';
 export {t};
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.3';
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
@@ -51,20 +51,22 @@ export function lage(st = app.status) {
   const kopf = (st.toolhead || {}).extruder || 'extruder';
   const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
   const docked = Number(st.save_variables?.variables?.dx_tool_docked) === 1;
-  let werkzeug = ace.active_head ?? (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
-  if (kin) {
-    if (kin.tool_known === false || docked) werkzeug = -1;
-    else if (Number.isInteger(kin.tool)) werkzeug = kin.tool;
-  }
+  const held = zustand === 'printing' && !!(st.d5x_instant || {}).hold;      // Pause über den Sofort-Weg: Kopf steht, Klipper druckt formal weiter
+  let werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
+  if (kin && (kin.tool_known === false || docked)) werkzeug = -1;          // Kalico (D5X-Klipper): Kopf leer oder unbekannt
+  else if (kin && Number.isInteger(kin.tool)) werkzeug = kin.tool;
   return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
-          meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing', pause: zustand === 'paused'};
+          meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing' && !held, pause: zustand === 'paused' || held};
+}
+// Werkzeug am Kopf ist eine Düse (nicht Stift T5, nicht leeres Dock T4, nicht "kein Werkzeug"): nur dann ist die Kopfheizung bedienbar.
+export function kopfHeizbar(st = app.status, l = lage(st)) {
+  const a = st.d5x_ace || {};
+  return l.werkzeug >= 0 && l.werkzeug !== (a.pen_tool ?? 5) && !(a.empty_tools ?? [4]).includes(l.werkzeug);
 }
 export function heizer(st = app.status) {
-  const l = lage(st), e = st[l.kopf] || st.extruder || {};
-  const pen = st.d5x_ace?.pen_tool ?? 5;
-  const usable = !st.d5x_kinematics || (l.werkzeug >= 0 && l.werkzeug !== pen && !((st.d5x_ace?.empty_tools ?? [4]).includes(l.werkzeug)));
+  const l = lage(st), e = st[l.kopf] || st.extruder || {}, ok = kopfHeizbar(st, l);
   const kam = st['heater_generic chamber'] || st['temperature_sensor kammer_unten'] || st['temperature_sensor kammer'] || null;
-  return [{id: usable ? l.kopf : null, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: usable ? e.temperature : undefined, soll: usable ? e.target : undefined},
+  return [{id: ok ? l.kopf : null, name: t('status.duese') + (l.werkzeug >= 0 ? ` T${l.werkzeug}` : ''), ist: ok ? e.temperature : undefined, soll: ok ? e.target : undefined},
           {id: 'heater_bed', name: t('status.bett'), ist: (st.heater_bed || {}).temperature, soll: (st.heater_bed || {}).target},
           kam ? {id: st['heater_generic chamber'] ? 'chamber' : null, name: t('status.kammer'), ist: kam.temperature, soll: kam.target} : null].filter(Boolean);
 }

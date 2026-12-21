@@ -83,12 +83,26 @@ function loginSeite(fehler) {
   };
 }
 
+// Liefert der Twin am PC die App aus (http://127.0.0.1:8766/dtc/), nennt er in verbindung.json den Drucker, dem er selbst
+// folgt. Dann zeigt die App ohne Einstellung denselben Drucker wie Slicer und Twin. Am echten Drucker gibt es die Datei nicht.
+async function vorgabe() {
+  try {
+    const r = await fetch('verbindung.json', {cache: 'no-store'});
+    const j = r.ok ? await r.json() : null;
+    if (j && typeof j.base === 'string' && /^https?:\/\//.test(j.base)) {
+      const c = loadConn(), base = j.base.replace(/\/+$/, '');
+      if (c.base !== base) saveConn({base, gemerkt: true});
+    }
+  } catch (e) { /* keine Vorgabe: Adresse wie bisher */ }
+}
+
 async function start() {
+  await vorgabe();
   const conn = loadConn();
   if (!conn.gemerkt && !(await erreichbar(conn))) return loginSeite();
   if (!conn.gemerkt) saveConn(Object.assign(conn, {base: conn.base || location.origin, gemerkt: true}));
   app.mr = new Moonraker(loadConn());
-  app.mr.addEventListener('login', () => loginSeite());
+  app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
   rahmen();
   app.mr.addEventListener('online', e => {
     const v = $('#verb'); v.classList.toggle('an', e.detail); v.textContent = t(e.detail ? 'zustand.online' : 'zustand.offline');
