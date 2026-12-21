@@ -106,7 +106,18 @@ $ergebnis.neustart_bis_fenster_s = [math]::Round((Warte-Fenster $p2 $t0 "neustar
 Start-Sleep -Seconds 5
 if (-not $p2.HasExited) { $p2.CloseMainWindow() | Out-Null }
 
-$ergebnis.log_ordner = "$env:APPDATA\OrcaSlicer\log (Zeilen 'D5X: Detailerkennung', 'shutdown', 'did not finish closing')"
+$logdir = @("$env:APPDATA\D5XSlicer\log", "$env:APPDATA\OrcaSlicer\log") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$ergebnis.log_ordner = "$logdir (Zeilen 'D5X Start:', 'D5X: Detailerkennung', 'shutdown', 'did not finish closing')"
+# Startphasen (Tom 21.12.: Start ca. 4 min): die Zeilen "D5X Start: <Phase> nach <ms> ms (+<ms> ms)" des letzten Logs
+if ($logdir) {
+    $log = Get-ChildItem $logdir -File | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+    $phasen = $log | ForEach-Object { Select-String -Path $_.FullName -Pattern "D5X Start: (.+) nach (\d+) ms \(\+(\d+) ms\)" } |
+        ForEach-Object { [pscustomobject]@{ datei = $_.Filename; phase = $_.Matches[0].Groups[1].Value; seit_start_ms = [int]$_.Matches[0].Groups[2].Value; dauer_ms = [int]$_.Matches[0].Groups[3].Value } }
+    if ($phasen) {
+        $phasen | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Ausgabe "startphasen_$Name.csv")
+        $ergebnis.startphasen = ($phasen | ForEach-Object { "{0} {1:N1} s" -f $_.phase, ($_.dauer_ms / 1000) }) -join " | "
+    } else { $ergebnis.startphasen = "keine Zeilen 'D5X Start:' (Stand ohne diesen PR?)" }
+}
 $ergebnis.GetEnumerator() | ForEach-Object { "{0}: {1}" -f $_.Key, $_.Value } | Set-Content $txt
 Get-Content $txt
 Write-Host "Fertig. Dateien: $csv und $txt"

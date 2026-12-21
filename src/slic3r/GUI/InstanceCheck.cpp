@@ -160,7 +160,17 @@ namespace instance_check_internal
 			data_to_send.dwData = 1;
 			data_to_send.cbData = sizeof(TCHAR) * (wcslen(*command_line_args.get()) + 1);
 			data_to_send.lpData = *command_line_args.get();
+#ifdef D5X_ENABLE
+			// D5X (Tom 2026-12-21, restart froze for minutes): SendMessage waits for ever when the old instance hangs while
+			// it closes. Give it 3 s; a hanging old instance does not keep the new one from starting.
+			DWORD_PTR answer = 0;
+			if (!SendMessageTimeout(orca_slicer_hwnd, WM_COPYDATA, 0, (LPARAM)&data_to_send, SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &answer)) {
+				BOOST_LOG_TRIVIAL(warning) << "Instance check: the running instance does not answer (hangs or closes), this one starts on its own";
+				return false;
+			}
+#else
 			SendMessage(orca_slicer_hwnd, WM_COPYDATA, 0, (LPARAM)&data_to_send);
+#endif
 			return true;  
 		}
 	    return false;
@@ -365,7 +375,14 @@ bool instance_check(int argc, char** argv, bool app_config_single_instance)
 	// get_lock() creates the lockfile therefore *cla.should_send is checked after
 	if (instance_check_internal::get_lock(lock_name + ".lock", data_dir() + "/cache/") && *cla.should_send) {
 #endif
+#if defined(D5X_ENABLE) && defined(_WIN32)
+		if (!instance_check_internal::send_message(cla.cl_string, lock_name)) {
+			BOOST_LOG_TRIVIAL(warning) << "Instance check: another instance holds the lock but did not take the message; starting anyway";
+			return false;
+		}
+#else
 		instance_check_internal::send_message(cla.cl_string, lock_name);
+#endif
 		BOOST_LOG_TRIVIAL(error) << "Instance check: Another instance found. This instance will terminate. Lock file of current running instance is located at " << data_dir() << 
 #ifdef _WIN32
 			"\\cache\\"
