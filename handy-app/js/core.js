@@ -51,11 +51,12 @@ export function lage(st = app.status) {
   const kopf = (st.toolhead || {}).extruder || 'extruder';
   const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
   const docked = Number(st.save_variables?.variables?.dx_tool_docked) === 1;
+  const held = zustand === 'printing' && !!(st.d5x_instant || {}).hold;      // Pause über den Sofort-Weg: Kopf steht, Klipper druckt formal weiter
   let werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
   if (kin && (kin.tool_known === false || docked)) werkzeug = -1;          // Kalico (D5X-Klipper): Kopf leer oder unbekannt
   else if (kin && Number.isInteger(kin.tool)) werkzeug = kin.tool;
   return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
-          meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing', pause: zustand === 'paused'};
+          meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing' && !held, pause: zustand === 'paused' || held};
 }
 // Werkzeug am Kopf ist eine Düse (nicht Stift T5, nicht leeres Dock T4, nicht "kein Werkzeug"): nur dann ist die Kopfheizung bedienbar.
 export function kopfHeizbar(st = app.status, l = lage(st)) {

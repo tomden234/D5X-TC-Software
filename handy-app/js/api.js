@@ -122,9 +122,18 @@ export class Moonraker extends EventTarget {
 
   // Befehle: HTTP-Endpunkte von Moonraker (gehen auch, wenn das Abo gerade neu verbindet)
   gcode(script) { return this.post('/printer/gcode/script?script=' + encodeURIComponent(script)); }
-  pause() { return this.post('/printer/print/pause'); }
-  resume() { return this.post('/printer/print/resume'); }
-  cancel() { return this.post('/printer/print/cancel'); }
+  // Pause, Weiter und Stopp zuerst über den Sofort-Weg des Druckers (nginx /instant/ -> dtc_watch -> Klipper direkt):
+  // der normale Moonraker-Befehl wartet hinter einem laufenden Makro (Start, Werkzeugwechsel, Heizen), oft Minuten.
+  // Ohne Sofort-Weg (älterer Drucker, Phantom) wie bisher über Moonraker.
+  async instant(path) {
+    try {
+      const r = await fetch(this.url('/instant/' + path), {method: 'POST'});
+      return r.ok ? await r.json().catch(() => null) : null;
+    } catch (e) { return null; }
+  }
+  async pause() { const j = await this.instant('hold?on=1'); return j && j.hold ? j : this.post('/printer/print/pause'); }
+  async resume() { await this.instant('hold?on=0'); return this.post('/printer/print/resume').catch(e => { if (!/not paused/i.test(e.message)) throw e; return {}; }); }
+  async cancel() { const j = await this.instant('stop'); return j && j.stop ? j : this.post('/printer/print/cancel'); }
   emergencyStop() { return this.post('/printer/emergency_stop'); }
   start(filename) { return this.post('/printer/print/start?filename=' + encodeURIComponent(filename)); }
   files() { return this.get('/server/files/list?root=gcodes'); }
@@ -141,7 +150,7 @@ export function pickObjects(list) {
     print_stats: null, virtual_sdcard: ['progress', 'is_active', 'file_position'], display_status: null,
     toolhead: ['extruder', 'homed_axes', 'position'], heater_bed: ['temperature', 'target', 'power'],
     pause_resume: null, webhooks: null, idle_timeout: ['state'], d5x_ace: null,
-    d5x_kinematics: ['tool', 'tool_known'], save_variables: ['variables'],
+    d5x_kinematics: ['tool', 'tool_known'], save_variables: ['variables'], d5x_instant: ['hold'],
     'gcode_macro LICHT': null, 'gcode_macro _D5X_PAUSE_VARS': null, d5x_fehlererkennung: null,
   };
   const out = {};
