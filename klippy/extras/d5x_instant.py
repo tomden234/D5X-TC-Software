@@ -284,9 +284,13 @@ class D5XInstant:
             heater.set_temp(0.)
             off.append(name)
         busy = gcode.get_mutex().test()
+        stats = self.printer.lookup_object("print_stats", None)
+        printing = stats is not None and stats.state == "printing"
         self.hold = False
         self._hold_end()
-        if busy:
+        if busy or printing:
+            # also between plain moves: the next line of the job is refused, so the job ends at once and does not
+            # print on until CANCEL_PRINT has waited for the queue and parked the head (about 11 s in the twin)
             self._stop = True
             try:
                 gcode.interrupt(WaitInterruption("Stopp"))
@@ -299,8 +303,10 @@ class D5XInstant:
                     self._stop = False
                 # the SD print notes that error right after; cancel afterwards so the job ends as "cancelled"
                 self.reactor.pause(self.reactor.monotonic() + 0.3)
+                if stats is not None and stats.state == "error":
+                    # shown as stopped right away, while CANCEL_PRINT still lifts and parks the head
+                    stats.state, stats.error_message = "cancelled", ""
                 gcode.run_script("CANCEL_PRINT")
-                stats = self.printer.lookup_object("print_stats", None)
                 if stats is not None and stats.state == "error":
                     # the macro ended with the error this stop raised: for the person the job was stopped, not broken
                     stats.state, stats.error_message = "cancelled", ""
