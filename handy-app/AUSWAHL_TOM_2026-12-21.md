@@ -29,4 +29,4 @@ Geprüft im Browser (Chrome, 412 × 915) gegen die Cloud-Simulation (Klipper-Sim
 
 Zusammengeführt bei Mehrfachwahl: 04 A+C = Zahlen oben, Zeitleiste darunter. 06 B+C = Kacheln, Kurve darunter. 09 A+B+C = Ereignisse aus A, Schalter je Ereignis + Nachtruhe aus B, Bild und Knopf aus C in derselben Meldung. 12 A+B+C = ein Dialog statt drei Schritte. 19 A+B = Liste in „Mehr“, Hinweis auf „Drucker“. 20 A+B = eine Seite: oben Foto, unten fertige Zeichnungen.
 
-Tests `test/`: 14 grün, 7 rot. Rot waren schon vorher (ohne meine Änderung, gleiche Cloud): englische Texte, Kamera-Livestream (Twin-Renderer in der Cloud zu langsam), Werkzeuge/Temperatur, Datei starten. An die neue Bedienung angepasst: Navigation, Stopp halten, hell/dunkel, Tippflächen.
+Tests `test/`: 16 grün, 5 rot. Alle 5 sind ohne meine Änderung in derselben Cloud ebenfalls rot: englische Texte, Kamera offline/Livestream (Twin-Renderer in der Cloud zu langsam), Werkzeuge/Temperatur, Datei starten. An die neue Bedienung angepasst: Navigation, Stopp halten, hell/dunkel, Tippflächen.
