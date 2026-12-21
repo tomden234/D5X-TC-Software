@@ -2561,3 +2561,41 @@ TEST_CASE("Custom M104 in filament start G-code wins on a T0-only print", "[Mult
     CHECK(temps_after_t0.front() == slicer_temp);
     CHECK(temps_after_t0.back() == custom_temp);
 }
+
+TEST_CASE("Line widths in percent are checked against the nozzle that prints the feature", "[MultiFilament][D5X]")
+{
+    // D5X (issue 17): a 0.25 mm and a 0.5 mm nozzle, 0.25 mm layers. The part on the 0.5 mm nozzle has its walls
+    // at 100 % = 0.5 mm, which is fine. Before, the check took 100 % of the smallest nozzle on the plate (0.25 mm)
+    // and reported "Line width too small" for it.
+    auto config = multifilament_config(2, {
+        { "nozzle_diameter",       "0.25,0.5" },
+        { "layer_height",          0.25 },
+        { "initial_layer_print_height", 0.2 },
+        { "outer_wall_line_width", "100%" },
+        { "inner_wall_line_width", "110%" },
+        { "enable_prime_tower",    0 },
+    });
+    size_flush_to_nozzles(config);
+    const std::vector<std::vector<ConfigBase::SetDeserializeItem>> overrides = {
+        // the part on the 0.25 mm nozzle: absolute widths wider than the layer
+        { { "outer_wall_line_width", "0.3" }, { "inner_wall_line_width", "0.3" }, { "sparse_infill_line_width", "0.3" },
+          { "internal_solid_infill_line_width", "0.3" }, { "top_surface_line_width", "0.3" } },
+        // the part on the 0.5 mm nozzle
+        { { "outer_wall_filament_id", 2 }, { "inner_wall_filament_id", 2 }, { "sparse_infill_filament_id", 2 },
+          { "internal_solid_filament_id", 2 }, { "top_surface_filament_id", 2 }, { "bottom_surface_filament_id", 2 } },
+    };
+    Print print;
+    Model model;
+    init_print({ cube(20), cube(20) }, print, model, config, &overrides);
+    const std::string error = print.validate().string;
+    INFO(error);
+    CHECK(error.find("Line width too small") == std::string::npos);
+
+    SECTION("a width that is too small for its own nozzle is still reported") {
+        config.set_deserialize_strict("outer_wall_line_width", "0.25");
+        Print print2;
+        Model model2;
+        init_print({ cube(20), cube(20) }, print2, model2, config, &overrides);
+        CHECK_THAT(print2.validate().string, Catch::Matchers::ContainsSubstring("Line width too small"));
+    }
+}
