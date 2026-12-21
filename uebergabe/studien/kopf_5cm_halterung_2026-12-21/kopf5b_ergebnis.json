@@ -1,0 +1,309 @@
+{
+ "gelenke": [
+  [
+   -63.3,
+   39.6
+  ],
+  [
+   -23.3,
+   -29.6
+  ],
+  [
+   23.3,
+   -29.6
+  ],
+  [
+   63.3,
+   39.6
+  ],
+  [
+   40.0,
+   80.0
+  ],
+  [
+   -40.0,
+   80.0
+  ]
+ ],
+ "heute (191)": {
+  "H_J": 191.0,
+  "bauraum": {
+   "0.0": {
+    "wagen_min_bei_z0": 665.0,
+    "z0_erreichbar": 1.0,
+    "z_max": 565.9
+   },
+   "105.0": {
+    "wagen_min_bei_z0": 590.5,
+    "z0_erreichbar": 1.0,
+    "z_max": 540.2
+   },
+   "157.5": {
+    "wagen_min_bei_z0": 535.6,
+    "z0_erreichbar": 1.0,
+    "z_max": 535.5
+   },
+   "210.0": {
+    "wagen_min_bei_z0": 460.2,
+    "z0_erreichbar": 1.0,
+    "z_max": 535.8
+   }
+  },
+  "docks": {
+   "wagen_min": 918.1,
+   "wagen_max": 1250.9,
+   "alle_im_hub": 1.0
+  },
+  "arme_kopf": [
+   33.0,
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "andocken_platte": [
+   3.2,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 0.0,
+    "punkt": [
+     -42.0,
+     -29.5,
+     172.0
+    ]
+   }
+  ],
+  "kopf_platte": {
+   "kopf_oben": 152.5,
+   "platte": [
+    170.0,
+    177.0
+   ],
+   "kopf_durch_platte": false,
+   "luft_gabelfuss_kopf": [
+    12.1,
+    0.1,
+    0.1,
+    12.1,
+    4.2,
+    4.2
+   ]
+  },
+  "andocken_platte_grob": [
+   0.1,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 0.0,
+    "punkt": [
+     -42.0,
+     -29.5,
+     172.0
+    ]
+   }
+  ],
+  "andocken_platte_fein": [
+   3.2,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 0.0,
+    "punkt": [
+     -42.0,
+     -29.5,
+     172.0
+    ]
+   }
+  ]
+ },
+ "Kopf 50 hoeher (141)": {
+  "H_J": 141.0,
+  "bauraum": {
+   "0.0": {
+    "wagen_min_bei_z0": 615.0,
+    "z0_erreichbar": 1.0,
+    "z_max": 615.9
+   },
+   "105.0": {
+    "wagen_min_bei_z0": 540.5,
+    "z0_erreichbar": 1.0,
+    "z_max": 590.2
+   },
+   "157.5": {
+    "wagen_min_bei_z0": 485.6,
+    "z0_erreichbar": 1.0,
+    "z_max": 585.5
+   },
+   "210.0": {
+    "wagen_min_bei_z0": 410.2,
+    "z0_erreichbar": 0.0,
+    "z_max": 585.8
+   }
+  },
+  "docks": {
+   "wagen_min": 868.1,
+   "wagen_max": 1200.9,
+   "alle_im_hub": 1.0
+  },
+  "arme_kopf": [
+   5.1,
+   [
+    -0.0,
+    -210.0,
+    500.0
+   ]
+  ],
+  "andocken_platte": [
+   2.0,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 24.999999999999993,
+    "punkt": [
+     -36.9,
+     -27.1,
+     118.0
+    ]
+   }
+  ],
+  "kopf_platte": {
+   "kopf_oben": 152.5,
+   "platte": [
+    120.0,
+    127.0
+   ],
+   "kopf_durch_platte": true,
+   "luft_gabelfuss_kopf": [
+    12.1,
+    0.1,
+    0.1,
+    12.1,
+    4.2,
+    4.2
+   ]
+  },
+  "andocken_platte_grob": [
+   -14.5,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 0.0,
+    "punkt": [
+     -42.0,
+     -0.3,
+     120.6
+    ]
+   }
+  ],
+  "andocken_platte_fein": [
+   2.0,
+   {
+    "dx": -42.0,
+    "kopf_hinter_dock": 24.999999999999993,
+    "punkt": [
+     -36.9,
+     -27.1,
+     118.0
+    ]
+   }
+  ]
+ },
+ "anhebung": [
+  {
+   "mm": 0,
+   "H_J": 191.0,
+   "r_max_bei_z0": 212.5,
+   "z_max_rand": 535.8,
+   "arme_kopf": 33.0,
+   "andocken_fein": 3.2,
+   "kopf_unter_platte": 17.5
+  },
+  {
+   "mm": 5,
+   "H_J": 186.0,
+   "r_max_bei_z0": 209.7,
+   "z_max_rand": 540.8,
+   "arme_kopf": 28.4,
+   "andocken_fein": 3.2,
+   "kopf_unter_platte": 12.5
+  },
+  {
+   "mm": 10,
+   "H_J": 181.0,
+   "r_max_bei_z0": 206.8,
+   "z_max_rand": 545.8,
+   "arme_kopf": 23.8,
+   "andocken_fein": 3.8,
+   "kopf_unter_platte": 7.5
+  },
+  {
+   "mm": 15,
+   "H_J": 176.0,
+   "r_max_bei_z0": 203.8,
+   "z_max_rand": 550.8,
+   "arme_kopf": 19.4,
+   "andocken_fein": 3.6,
+   "kopf_unter_platte": 2.5
+  },
+  {
+   "mm": 20,
+   "H_J": 171.0,
+   "r_max_bei_z0": 200.7,
+   "z_max_rand": 555.8,
+   "arme_kopf": 15.3,
+   "andocken_fein": 3.5,
+   "kopf_unter_platte": -2.5
+  },
+  {
+   "mm": 25,
+   "H_J": 166.0,
+   "r_max_bei_z0": 197.6,
+   "z_max_rand": 560.8,
+   "arme_kopf": 11.6,
+   "andocken_fein": 3.5,
+   "kopf_unter_platte": -7.5
+  },
+  {
+   "mm": 30,
+   "H_J": 161.0,
+   "r_max_bei_z0": 194.4,
+   "z_max_rand": 565.8,
+   "arme_kopf": 8.5,
+   "andocken_fein": 3.3,
+   "kopf_unter_platte": -12.5
+  },
+  {
+   "mm": 35,
+   "H_J": 156.0,
+   "r_max_bei_z0": 191.1,
+   "z_max_rand": 570.8,
+   "arme_kopf": 6.6,
+   "andocken_fein": 3.2,
+   "kopf_unter_platte": -17.5
+  },
+  {
+   "mm": 40,
+   "H_J": 151.0,
+   "r_max_bei_z0": 187.7,
+   "z_max_rand": 575.8,
+   "arme_kopf": 6.1,
+   "andocken_fein": 3.2,
+   "kopf_unter_platte": -22.5
+  },
+  {
+   "mm": 45,
+   "H_J": 146.0,
+   "r_max_bei_z0": 184.3,
+   "z_max_rand": 580.8,
+   "arme_kopf": 5.6,
+   "andocken_fein": 3.4,
+   "kopf_unter_platte": -27.5
+  },
+  {
+   "mm": 50,
+   "H_J": 141.0,
+   "r_max_bei_z0": 180.7,
+   "z_max_rand": 585.8,
+   "arme_kopf": 5.1,
+   "andocken_fein": 2.0,
+   "kopf_unter_platte": -32.5
+  }
+ ]
+}
