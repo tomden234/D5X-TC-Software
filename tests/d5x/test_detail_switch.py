@@ -43,8 +43,9 @@ def test_switch_is_off_unless_one():
 def test_every_entry_asks_the_switch_first():
     for name, signature, work in ENTRIES:
         b = body((GUI / name).read_text(encoding="utf-8"), signature)
-        gate = b.find("detail_detection_on()")
-        assert gate >= 0, f"{signature}: no detail_detection_on() gate"
+        hits = [i for i in (b.find("detail_detection_on()"), b.find("detail_off()")) if i >= 0]
+        assert hits, f"{signature}: no detail_detection_on() / detail_off() gate"
+        gate = min(hits)
         if work in b:
             assert gate < b.index(work), f"{signature}: work ({work}) before the gate"
 
@@ -83,3 +84,10 @@ def test_no_other_caller_of_the_detection():
             if m.group(1) == "segment" and text[m.start() - 1] in ".>_":
                 ok = True
             assert ok, f"{rel}:{line}: {m.group(1)}() outside the gated functions"
+
+
+def test_tom_switch_auto_detail_0_still_counts():
+    src = (GUI / "DetailOverlay.cpp").read_text(encoding="utf-8")
+    m = re.search(r"static bool detail_off\(\)\s*\{(.*?)\n\}", src, re.S)
+    assert m, "detail_off() from tom/detailerkennung-aus is kept"
+    assert '"d5x_auto_detail") == "0"' in m.group(1) and "!detail_detection_on()" in m.group(1)

@@ -401,10 +401,19 @@ void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector
 
 } // namespace
 
+// Detail detection switched off (Tom 2026-12-21): nothing is computed, not only hidden.
+// Both switches count: d5x_auto_detail=0 (Tom's PC) and the central switch d5x_detail_on (missing = off).
+static bool detail_off()
+{
+    if (GUI::wxGetApp().app_config != nullptr && GUI::wxGetApp().app_config->get("d5x_auto_detail") == "0")
+        return true;
+    return !detail_detection_on();
+}
+
 void render_purpose_colours(const GUI::GLCanvas3D &canvas)
 {
     using namespace GUI;
-    if (!detail_detection_on()) // no segmentation worker, no mesh copy (DetailSwitch.hpp)
+    if (detail_off()) // no segmentation worker, no mesh copy (DetailSwitch.hpp)
         return;
     read_show_purposes();
     if (!g_show_purposes)
@@ -479,8 +488,8 @@ void                           detail_set_choice(int row, int tool)
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
     using namespace GUI;
-    if (!detail_detection_on()) { // no relief worker, no mesh copy, no list (DetailSwitch.hpp)
-        if (!g_info.empty() || !g_tools.empty()) {
+    if (detail_off()) { // no relief worker, no mesh copy, no list (DetailSwitch.hpp)
+        if (!g_info.empty() || !g_tools.empty()) { // the sidebar list goes away too
             g_info.clear();
             g_tools.clear();
             ++g_rev;
