@@ -14,7 +14,7 @@ import struct
 
 import chelper
 from klippy import mathutil
-from klippy.gcode import WaitInterruption
+from klippy.gcode import InterruptToken, WaitInterruption
 
 SIM_PATH = os.path.expanduser("~/.dtc-sim")
 PROBE_FILE = os.path.join(SIM_PATH, "bed_probe")
@@ -101,6 +101,11 @@ class D5XInstant:
         self._hold_hot = {}            # heater name -> target before the hold
         self._reheat = {}              # targets given back; the next move waits for them
         self._hold_timer = None
+        # Held = parked (Tom 2026-12-21, "seit 5.12."): up first, then to the back, like PAUSE (_PARK_HEAD);
+        # going on: over the old spot at park height, down, then the job's next move.
+        self._park_from = None         # toolhead position before parking, None = not parked
+        self._plain_move = None
+        self._waiting = 0              # waits without motion under way (temperature, macro waits)
         webhooks.register_endpoint("d5x/speed", self._handle_speed)
         self.printer.register_event_handler("klippy:connect", self._wrap_moves)
         self.printer.register_event_handler("gcode:command_error", self._hold_end)
@@ -125,6 +130,9 @@ class D5XInstant:
         toolhead = self.printer.lookup_object("toolhead")
         plain_move = toolhead.move
 
+        self._plain_move = plain_move
+        self._watch_waits()
+
         def move(newpos, speed):
             if self._stop:
                 raise self.printer.command_error("Stopp: Ablauf abgebrochen")
@@ -133,6 +141,8 @@ class D5XInstant:
                 self._reheat_wait()
             if self._stop:
                 raise self.printer.command_error("Stopp: Ablauf abgebrochen")
+            if self._park_from is not None:
+                self._unpark()
             if self._speed_base is not None:
                 speed = self._speed_keep(speed)
             return plain_move(newpos, speed)
@@ -149,8 +159,68 @@ class D5XInstant:
             gcode = self.printer.lookup_object("gcode")
             self.reactor.register_callback(lambda e: gcode.run_script("PAUSE"))
             return
+        self._park()
         while self.hold and not self._stopped and not self._stop:
             self.reactor.pause(self.reactor.monotonic() + 0.1)
+
+    # ------------------------------------------------------------------ parking while held
+    PARK_Z_MAX = 480.0             # same cap as _PARK_HEAD; above it the head is in the dock area
+
+    def _park_target(self, pos):
+        """Like _PARK_HEAD: lift by `lift`, at least `park_z`, at most 480 mm, then X0 Y`park_y`. None: stay where it is
+        (not homed, or in the dock area above 480 mm where lifting and driving off could hit a docked tool)."""
+        toolhead = self.printer.lookup_object("toolhead")
+        homed = toolhead.get_status(self.reactor.monotonic()).get("homed_axes", "")
+        if "x" not in homed or "y" not in homed or "z" not in homed or pos[2] > self.PARK_Z_MAX:
+            return None
+        macro = self.printer.lookup_object("gcode_macro _PARK_HEAD", None)
+        var = getattr(macro, "variables", {}) if macro is not None else {}
+        lift, park_y, park_z = (float(var.get("lift", 20.0)), float(var.get("park_y", 150.0)),
+                                float(var.get("park_z", 150.0)))
+        z = min(max(pos[2] + lift, park_z), self.PARK_Z_MAX)
+        return z, park_y
+
+    def _park(self):
+        """Held: drive the head off the part (up, then to the back). Runs in the job's own flow (at its next move) or,
+        while the job only waits for a temperature, right away. Never twice."""
+        if self._park_from is not None or self._plain_move is None:
+            return
+        toolhead = self.printer.lookup_object("toolhead")
+        pos = list(toolhead.get_position())
+        target = self._park_target(pos)
+        if target is None:
+            return
+        z, park_y = target
+        self._park_from = pos
+        self._plain_move([pos[0], pos[1], z] + pos[3:], 50.0)          # up first (F3000 like _PARK_HEAD)
+        self._plain_move([0.0, park_y, z] + pos[3:], 150.0)           # then to the back (F9000)
+
+    def _unpark(self):
+        """Back over the old spot at park height, then down to it; the job's move follows from exactly there."""
+        start, self._park_from = self._park_from, None
+        toolhead = self.printer.lookup_object("toolhead")
+        z = toolhead.get_position()[2]
+        self._plain_move([start[0], start[1], z] + start[3:], 150.0)
+        self._plain_move(list(start), 50.0)
+
+    def _watch_waits(self):
+        """Count the waits without motion (M109/M190, TEMPERATURE_WAIT, macro waits: all go through
+        InterruptToken.wait_while). Such a wait can last minutes inside the start macro; a hold during it parks at
+        once, because nothing of the job moves meanwhile."""
+        # once per process: a restart of Klipper builds a new D5XInstant, the wrapper then counts for the new one
+        plain_wait = getattr(InterruptToken, "_d5x_plain_wait", InterruptToken.wait_while)
+        InterruptToken._d5x_plain_wait = plain_wait
+        owner = self
+
+        def wait_while(token, *args, **kwargs):
+            owner._waiting += 1
+            try:
+                if owner.hold:
+                    owner._park()
+                return plain_wait(token, *args, **kwargs)
+            finally:
+                owner._waiting -= 1
+        InterruptToken.wait_while = wait_while
 
     # ------------------------------------------------------------------ nozzle temperature while held
     def _nozzles(self):
@@ -202,21 +272,26 @@ class D5XInstant:
         """True while the job runs a line that is not a plain move: the start macro, a tool change, priming and wiping,
         waiting for a temperature. Such a line holds the G-code lock for seconds to minutes and PAUSE waits behind it.
         (virtual_sdcard.file_position is the start of the line that runs.)"""
+        word = self._line_word()
+        return word not in ("", "G0", "G1", "G2", "G3", "G92", "M82", "M83", "G90", "G91", "M104", "M140", "M106", "M107",
+                            "SET_PRINT_STATS_INFO", "EXCLUDE_OBJECT_START", "EXCLUDE_OBJECT_END", "PAUSE", "RESUME")
+
+    def _line_word(self):
+        """The command word of the job's line that runs now ("" when no job runs)."""
         sd = self.printer.lookup_object("virtual_sdcard", None)
         if sd is None or not sd.is_active() or not sd.file_path():
-            return False
+            return ""
         try:
             with open(sd.file_path(), "rb") as f:
                 f.seek(sd.file_position)
                 line = f.readline(200).decode("utf-8", "replace")
         except OSError:
-            return False
-        word = line.split(";")[0].strip().upper().split(" ")[0]
-        return word not in ("", "G0", "G1", "G2", "G3", "G92", "M82", "M83", "G90", "G91", "M104", "M140", "M106", "M107",
-                            "SET_PRINT_STATS_INFO", "EXCLUDE_OBJECT_START", "EXCLUDE_OBJECT_END", "PAUSE", "RESUME")
+            return ""
+        return line.split(";")[0].strip().upper().split(" ")[0]
 
     def _hold_end(self, *args):
         self.hold = False
+        self._park_from = None         # error or stop: CANCEL_PRINT parks from where the head is
         if self._hold_timer is not None:
             self.reactor.unregister_timer(self._hold_timer)
             self._hold_timer = None
@@ -351,6 +426,8 @@ class D5XInstant:
         self.hold = on and self._long_command()
         if self.hold:
             self._nozzle_standby()
+            if self._waiting:                   # a wait without motion runs: park now, not after the wait
+                self.reactor.register_callback(lambda e: self._park())
         elif self._hold_hot:
             self._nozzle_back(wait=False)
         web_request.send({"hold": self.hold})
