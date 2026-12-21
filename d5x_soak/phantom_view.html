@@ -574,7 +574,31 @@ function lineVao(S) {
   [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, size, off]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null); return {vao, buf};
 }
-function makePart(S, seg) { const t0 = performance.now(), a = lineVao(S); gl.finish(); const up = performance.now() - t0; partId++; return {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S, lod: buildLod(S), lh: layerHeight(S), ms: {upload: Math.round(up), total: Math.round(performance.now() - t0)}}; }
+// Start ruckeln (Tom 21.12. 15:14: „muss sich jedes Mal erst fangen“): makePart lief in einem Stück, gl.finish() wartete
+// auf das Hochladen (5 Mio. Linien: 138 ms auf der RTX 4070) und das Zusammenfassen der festen Fassung blockierte die
+// Seite am Stück (804 ms). Jetzt: kein gl.finish(), das Zusammenfassen läuft in Häppchen von 6 ms zwischen den Bildern
+// (lodLater); bis es fertig ist, zeichnet die Grafikkarte die genauen Zeilen. ?lodsofort=1 = wie vorher in einem Stück.
+const LOD_LATER = Q.get('lodsofort') !== '1';
+function makePart(S, seg) {
+  const t0 = performance.now(), a = lineVao(S), up = performance.now() - t0; partId++;
+  const later = LOD_LATER && FIXED && LOD_ON && LOD_SHAPE;   // nur mit Grafikkarte: dort sind die genauen Zeilen bis dahin billig
+  const p = {vao: a.vao, buf: a.buf, n: S.length / 8, seg, first: 0, S, lod: later ? null : buildLod(S), lh: layerHeight(S), ms: {upload: Math.round(up), total: Math.round(performance.now() - t0)}};
+  if (later) lodLater(p);
+  return p;
+}
+let lodBusy = 0;                                       // Häppchen, die gerade noch zusammenfassen (Test, Messung)
+function lodLater(p) {
+  const g = shapeSteps(p.S, 8); lodBusy++;
+  const tick = () => {
+    if (p !== part) { lodBusy--; return; }                                     // inzwischen ein anderer Auftrag
+    const r = g.next();
+    if (!r.done) { setTimeout(tick, 0); return; }
+    lodBusy--;
+    if (p.lodAgain) { p.lodAgain = false; lodLater(p); return; }              // Teile wurden währenddessen übersprungen
+    if (r.value) { const v = lineVao(r.value.rows); p.lod = {vao: v.vao, buf: v.buf, n: r.value.n, ends: r.value.ends}; }
+  };
+  setTimeout(tick, 0);
+}
 function layerHeight(S) {          // the most common step between the heights of two following lines (median of the first 4000 steps)
   const n = S.length / 8, d = [];
   for (let i = 1; i < n && d.length < 4000; i++) { const z = S[8 * i + 2], p = S[8 * i - 6]; if (z > p + 0.02 && z - p < 1.2 && p > -1e4) d.push(z - p); }
@@ -615,9 +639,15 @@ function buildLod(S) {
   const L = new Float32Array(rows), v = lineVao(L);
   return {vao: v.vao, buf: v.buf, n: L.length / 8, ends: Int32Array.from(ends)};
 }
-function buildShape(S) {
+function buildShape(S) {            // in einem Stück (Überspringen von Teilen, ?lodsofort=1)
+  const g = shapeSteps(S, 1e9); let r = g.next(); while (!r.done) r = g.next();
+  if (!r.value) return null;
+  const v = lineVao(r.value.rows); return {vao: v.vao, buf: v.buf, n: r.value.n, ends: r.value.ends};
+}
+function* shapeSteps(S, slice) {   // feste Fassung zusammenfassen, gibt nach je `slice` ms ab (yield)
   const n = S.length / 8, rows = new Float32Array(S.length), ends = new Int32Array(n), near = (a, b) => Math.abs(a - b) < 1e-3, t0 = performance.now();
   if (n < 2) return null;
+  let work = 0, ts = performance.now(), busy = 0, block = 0;
   const dev = (i, j) => {   // largest distance of the end points i..j from the line start(i) -> end(j)
     const ax = S[8 * i], ay = S[8 * i + 1], dx = S[8 * j + 3] - ax, dy = S[8 * j + 4] - ay, L = Math.hypot(dx, dy);
     if (L < 1e-6) return 1e9;
@@ -637,10 +667,11 @@ function buildShape(S) {
     rows[r] = S[o]; rows[r + 1] = S[o + 1]; rows[r + 2] = S[o + 2]; rows[r + 3] = S[e + 3]; rows[r + 4] = S[e + 4]; rows[r + 5] = S[e + 5]; rows[r + 6] = S[o + 6]; rows[r + 7] = S[o + 7];
     ends[m++] = j + 1;
     i = j + 1;
+    if ((++work & 255) === 0 && performance.now() - ts > slice) { const d = performance.now() - ts; busy += d; block = Math.max(block, d); yield; ts = performance.now(); }
   }
-  const L = rows.slice(0, 8 * m), v = lineVao(L);
-  lodInfo = {art: 'form', rows: n, merged: m, ms: Math.round(performance.now() - t0)};
-  return {vao: v.vao, buf: v.buf, n: m, ends: ends.slice(0, m)};
+  const d = performance.now() - ts; busy += d; block = Math.max(block, d);
+  lodInfo = {art: 'form', rows: n, merged: m, ms: Math.round(busy), wand_ms: Math.round(performance.now() - t0), block_ms: Math.round(block)};
+  return {rows: rows.slice(0, 8 * m), n: m, ends: ends.slice(0, m)};
 }
 let lodInfo = null;
 function dropLod(p) { if (p && p.lod) { gl.deleteVertexArray(p.lod.vao); gl.deleteBuffer(p.lod.buf); p.lod = null; } }
@@ -681,7 +712,8 @@ function applySkips(list) {
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, part.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, S);
-  if (part.lod) { dropLod(part); part.lod = buildLod(S); }       // the coarse copy hides the skipped rows as well
+  if (LOD_LATER && FIXED && LOD_ON && LOD_SHAPE) { if (part.lod) { dropLod(part); lodLater(part); } else if (lodBusy) part.lodAgain = true; }   // genaue Zeilen bis neu zusammengefasst
+  else if (part.lod) { dropLod(part); part.lod = buildLod(S); }       // the coarse copy hides the skipped rows as well
   for (const c of lineCaches.values()) c.end = 0;
 }
 function dropPart() { if (part.vao) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.buf); } dropLod(part); for (const c of lineCaches.values()) c.end = 0; }
@@ -1516,7 +1548,7 @@ function ui(s, tcp, carried) {
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
-window.d5x = {lod: () => lodInfo, fixed: () => FIXED, optik: () => (OPTIK_A ? 'A' : 'alt'), part: () => ({rows: part.n, merged: part.lod ? part.lod.n : part.n, lh: part.lh, ms: part.ms, bytes: 32 * (part.n + (part.lod ? part.lod.n : 0))}), quality: () => ({soft: SOFT, light: lightModel, scale: STEPS[step], triangles: model ? model.triangles : 0}), lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
+window.d5x = {lod: () => lodInfo, lodBusy: () => lodBusy, fixed: () => FIXED, optik: () => (OPTIK_A ? 'A' : 'alt'), part: () => ({rows: part.n, merged: part.lod ? part.lod.n : part.n, lh: part.lh, ms: part.ms, bytes: 32 * (part.n + (part.lod ? part.lod.n : 0))}), quality: () => ({soft: SOFT, light: lightModel, scale: STEPS[step], triangles: model ? model.triangles : 0}), lines: () => linesDrawn, tcp: () => shown.tcp, tool: () => shown.tool, time: () => clock.t, ready: () => !!model && !!tl, view: setView, cams: () => cams.map(c => ({id: c.id, frames: c.fr})), camera: () => view, step: () => shown.s && tl.steps[shown.s.step].label};
 setView(Q.get('ansicht') || store.get('d5x.view') || 'auto');      // ?ansicht= wins, but is not saved
 // retries: the service may still be starting or building the display model
 function startModel() { loadModel().catch(x => { $('load').textContent = 'Modell nicht geladen (' + x.message + '), neuer Versuch ...'; setTimeout(startModel, 3000); }); }
