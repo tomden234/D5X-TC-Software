@@ -185,3 +185,22 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .dateiwahl { display: flex; align-items: center; justify-content: center; width: 100%; margin-bottom: 12px; }
 .blatt { width: 100%; max-width: 360px; display: block; margin: 12px auto 6px; border-radius: 6px; box-shadow: var(--schatten); background: #fff; }
 .werte { font-size: 13px; color: var(--leise); text-align: center; }
+
+/* Übersicht kompakt (Tom, Issue 43): passt bei 412×915 ohne Scrollen,
+   Pause/Stopp steht unter der Werkzeugzeile statt darüber. */
+.ueb .karte { padding: 12px; margin-bottom: 10px; }
+.ueb .kam { aspect-ratio: 21 / 9; }
+.ueb .kamwahl { margin-top: 8px; }
+.ueb .kamwahl button { flex-direction: row; gap: 5px; }
+.ueb .datei { margin-top: 6px; }
+.ueb .fort .pz { font-size: 36px; }
+.ueb .balken { margin: 8px 0 2px; }
+.ueb .tempo { margin-top: 8px; }
+.ueb .tempo .wahl button { padding: 3px 2px; min-height: 44px; }
+.ueb .tempo .wahl b { font-size: 15px; }
+.ueb .kachel { padding: 7px 10px; }
+.ueb .kachel b { font-size: 17px; }
+.ueb .kurve { height: 56px; margin-top: 8px; }
+.ueb .werkzeugzeile { margin-top: 4px; }
+.ueb .daumen { padding: 6px 0 2px; }
+.ueb .daumen button { min-height: 50px; }

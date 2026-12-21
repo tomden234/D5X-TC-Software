@@ -34,7 +34,7 @@ async function kurve() {
 export default {
   id: 'uebersicht', icon: ICON,
   zeigen(main) {
-    el = h(`<div>
+    el = h(`<div class="ueb">
       <section class="karte">
         <div id="kambox"></div>
         <div class="datei" id="datei"></div>

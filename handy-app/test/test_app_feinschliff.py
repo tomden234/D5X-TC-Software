@@ -77,19 +77,20 @@ def test_temperatur_grenzen_und_rueckfrage_ueber_260(page, phantom):
 
 # ------------------------------------------------------------------ Licht-Kanäle
 def test_licht_kanaele_senden_licht_kanal(page):
+    # Kanalnamen wie im Klipper-Satz (d5x_lights.cfg, Makro LICHT KANAL=station|k1|k2|kammer), Tom 21.12. Issue 43
     gesendet = []
     page.on("request", lambda r: gesendet.append(urllib.parse.unquote(r.url)) if "/printer/gcode/script" in r.url else None)
     gehe(page, "mehr")
-    page.wait_for_selector("#kanaele button[data-k=dock]")
-    assert page.locator("#kanaele button").all_inner_texts() == ["Dock", "Ring", "Decke"]
-    page.click("#kanaele button[data-k=dock]")
-    page.wait_for_function("document.querySelector('#kanaele button[data-k=dock]').classList.contains('an')", timeout=5000)
-    page.click("#kanaele button[data-k=decke]")
-    page.wait_for_timeout(500)
-    page.click("#kanaele button[data-k=dock]")
-    page.wait_for_function("!document.querySelector('#kanaele button[data-k=dock]').classList.contains('an')", timeout=5000)
+    page.wait_for_selector("#kanaele button[data-k=station]")
+    assert page.locator("#kanaele button").all_inner_texts() == ["Station", "Kamera K1", "Kamera K2", "Kammer"]
+    erwartet = []
+    for k in ("station", "k2", "station"):
+        an = page.evaluate(f"document.querySelector('#kanaele button[data-k={k}]').classList.contains('an')")
+        erwartet.append(f"LICHT KANAL={k} WERT={'0' if an else '0.6'}")      # Knopf schaltet gegen den gemeldeten Stand
+        page.click(f"#kanaele button[data-k={k}]")
+        page.wait_for_function(f"document.querySelector('#kanaele button[data-k={k}]').classList.contains('an') === {'false' if an else 'true'}", timeout=5000)
     s = [g.split("script=")[1] for g in gesendet if "script=LICHT" in g]
-    assert s[:3] == ["LICHT KANAL=dock WERT=0.6", "LICHT KANAL=decke WERT=0.6", "LICHT KANAL=dock WERT=0"]
+    assert s[:3] == erwartet
 
 
 # ------------------------------------------------------------------ Dateien: 200 Stück, Suche, wenige Anfragen
