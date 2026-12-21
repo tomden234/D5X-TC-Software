@@ -427,7 +427,11 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
         //int width, height;
         // BBS: new layout
         m_mode_region = new SwitchButton(m_top_panel);
+#ifdef D5X_ENABLE
+        m_mode_region->SetMaxSize({em_unit(this) * 20, -1}); // D5X: at 12 em "Allgemein" was half hidden behind "Objekte"
+#else
         m_mode_region->SetMaxSize({em_unit(this) * 12, -1});
+#endif
         m_mode_region->SetLabels(_L("Global"), _L("Objects"));
         //m_mode_region->GetSize(&width, &height);
         m_tips_arrow = new ScalableButton(m_top_panel, wxID_ANY, "tips_arrow");
@@ -560,6 +564,12 @@ ParamsPanel::ParamsPanel( wxWindow* parent, wxWindowID id, const wxPoint& pos, c
     m_page_view->SetSizer(m_page_sizer);
     m_page_view->SetScrollbars(1, FromDIP(20), 1, 2);
     //m_page_view->SetScrollRate( 5, 5 );
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): the settings page must not make the whole panel wider than the sidebar. Before, its widest row
+    // set the width of the panel, so the title rows, the view switch and the tempo tiles above it were laid out wider
+    // than the sidebar and cut off at the right. A row of the page that is still too wide scrolls sideways now.
+    m_page_view->SetMinSize(wxSize(FromDIP(60), -1));
+#endif
 
     if (m_mode_region)
         m_mode_region->Bind(wxEVT_TOGGLEBUTTON, &ParamsPanel::OnToggled, this);
@@ -578,7 +588,7 @@ void ParamsPanel::create_layout()
     m_left_sizer = new wxBoxSizer( wxVERTICAL );
     // BBS: new layout
 #ifdef D5X_ENABLE
-    m_left_sizer->SetMinSize( wxSize(30 * em_unit(this), -1 ) ); // D5X: follows the sidebar width
+    m_left_sizer->SetMinSize( wxSize(20 * em_unit(this), -1 ) ); // D5X: follows the sidebar width
 #else
     m_left_sizer->SetMinSize( wxSize(40 * em_unit(this), -1 ) );
 #endif
@@ -626,6 +636,22 @@ void ParamsPanel::create_layout()
         d5x_rows->Add(mode_and_favourites, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(SidebarProps::TitlebarMargin()));
         d5x_rows->Add(d5x_speed.window, 0, wxEXPAND | wxALL, FromDIP(SidebarProps::TitlebarMargin()));
         m_top_panel->SetSizer(d5x_rows);
+        // D5X (Tom 21.12.): when the sidebar is narrow the word "Parameters" next to the icon goes (the tab above says
+        // it), so the switch "Global | Objects" and the buttons keep their room instead of being cut off
+        m_top_panel->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+            e.Skip();
+            if (m_title_label == nullptr || m_mode_sizer == nullptr)
+                return;
+            const bool shown = m_title_label->IsShown();
+            const int  label = m_title_label->GetBestSize().x + FromDIP(SidebarProps::ElementSpacing());
+            const int  need  = m_mode_sizer->CalcMin().x + (shown ? 0 : label);
+            const bool show  = e.GetSize().x >= need;
+            if (show != shown)
+                CallAfter([this, show] {
+                    m_title_label->Show(show);
+                    m_top_panel->Layout();
+                });
+        });
 #else
         m_top_panel->SetSizer(m_mode_sizer);
 #endif
@@ -904,7 +930,7 @@ void ParamsPanel::msw_rescale()
     if (m_compare_btn) m_compare_btn->msw_rescale();
     if (m_tips_arrow) m_tips_arrow->msw_rescale();
 #ifdef D5X_ENABLE
-    m_left_sizer->SetMinSize(wxSize(30 * em_unit(this), -1)); // D5X: follows the sidebar width
+    m_left_sizer->SetMinSize(wxSize(20 * em_unit(this), -1)); // D5X: follows the sidebar width
 #else
     m_left_sizer->SetMinSize(wxSize(40 * em_unit(this), -1));
 #endif
