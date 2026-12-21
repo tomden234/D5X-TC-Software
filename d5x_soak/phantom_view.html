@@ -195,7 +195,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
     <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
-  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="sheet" class="btn" title="Ein DIN-A4-Blatt aufs Bett legen, leicht verschoben und gedreht wie von Hand; der Slicer richtet die Zeichnung über die Kameras daran aus">DIN-A4-Blatt platzieren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
+  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="sheet" class="btn" title="Ein DIN-A4-Blatt aufs Bett legen. Danach mit der Maus auf dem Blatt ziehen = verschieben, mit rechter Maustaste ziehen = drehen; der Slicer richtet die Zeichnung über die Kameras daran aus">DIN-A4-Blatt platzieren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
@@ -876,7 +876,7 @@ function clockStep(dt) {
   clock.err -= fix; clock.t = Math.min(clock.end, clock.t + Math.max(0, dt * clock.rate + fix));
 }
 // ------------------------------------------------------------------ server
-let last = null;
+let last = null, sheetLocal = null;   // sheetLocal: pose being dragged / just sent, shown until the twin confirms it
 async function poll() {
   try {
     const t0 = performance.now();
@@ -887,6 +887,7 @@ async function poll() {
       dropPart(); tl = null; part = {vao: null, n: 0, seg: null};
       renderedPath = null; pathFault = null;
     }
+    if (sheetLocal && (drag?.sheet || performance.now() < sheetLocal.until)) s.sheet = sheetLocal.q; else sheetLocal = null;
     last = s; camsWanted = !!s.cams_wanted; camSetFull(!!s.cams_full); pruneTubes(faultList());
     const lf = s.light == null ? '' : `brightness(${(0.35 + 0.65 * s.light).toFixed(2)})`; if (cv.style.filter !== lf) cv.style.filter = lf;   // chamber light
     document.documentElement.classList.toggle('follow', !!s.follow); document.documentElement.classList.toggle('replay', !!s.replay);
@@ -1028,9 +1029,31 @@ function orbit(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.5, Math.
 function zoom(f) { cam.dist = Math.max(60, Math.min(7000, cam.dist * f)); }
 let drag = null;
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointerdown', e => { drag = {b: e.button, x: e.clientX, y: e.clientY, shift: e.shiftKey}; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); $('viewpanel').classList.remove('open'); });
-cv.addEventListener('pointerup', () => { drag = null; cv.classList.remove('drag'); });
+// DIN-A4 sheet by mouse (Tom 21.12.): drag on the sheet moves it, right button on the sheet turns it; the pose goes to the twin on release
+function bedPoint(e) {   // where the mouse ray meets the bed plane z = 0 (mm), or null
+  const r = cv.getBoundingClientRect(), ey = eye(), t = cam.tgt, fy = 0.65, a = r.width / r.height;
+  let f = [t[0] - ey[0], t[1] - ey[1], t[2] - ey[2]]; let l = Math.hypot(...f); f = f.map(v => v / l);
+  let x = [f[1], -f[0], 0]; l = Math.hypot(...x) || 1; x = x.map(v => v / l);
+  const u = [x[1] * f[2] - x[2] * f[1], x[2] * f[0] - x[0] * f[2], x[0] * f[1] - x[1] * f[0]];
+  const nx = (e.clientX - r.left) / r.width * 2 - 1, ny = 1 - (e.clientY - r.top) / r.height * 2, k = Math.tan(fy / 2);
+  const d = [0, 1, 2].map(i => f[i] + x[i] * nx * k * a + u[i] * ny * k);
+  if (Math.abs(d[2]) < 1e-6) return null; const s = -ey[2] / d[2]; if (s <= 0) return null;
+  return [ey[0] + d[0] * s, ey[1] + d[1] * s];
+}
+function onSheet(p) { const q = last && last.sheet; if (!q || !p) return false; const a = q.deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), dx = p[0] - q.x, dy = p[1] - q.y;
+  return Math.abs(c * dx + sn * dy) <= 105 && Math.abs(-sn * dx + c * dy) <= 148.5; }
+function sheetFits(q) {   // every corner inside 205 mm, the same limit as BED_R in klipper_view.py
+  const a = q.deg * Math.PI / 180; for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+  if (Math.hypot(q.x + Math.cos(a) * sx * 105 - Math.sin(a) * sy * 148.5, q.y + Math.sin(a) * sx * 105 + Math.cos(a) * sy * 148.5) > 205) return false; } return true; }
+cv.addEventListener('pointerdown', e => { drag = {b: e.button, x: e.clientX, y: e.clientY, shift: e.shiftKey}; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); $('viewpanel').classList.remove('open');
+  const p = bedPoint(e); if (!e.shiftKey && last && last.state !== 'printing' && onSheet(p)) { drag.sheet = {p, q: {...last.sheet}}; cv.style.cursor = e.button === 0 ? 'move' : 'alias'; } });
+cv.addEventListener('pointerup', () => { const d = drag; drag = null; cv.classList.remove('drag'); cv.style.cursor = '';
+  if (d && d.sheet && last && last.sheet) { const q = last.sheet; sheetLocal = {q, until: performance.now() + 2000}; post('/phantom/sheet?action=place&x=' + q.x.toFixed(1) + '&y=' + q.y.toFixed(1) + '&deg=' + q.deg.toFixed(1)); } });
 cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; if (!dx && !dy) return;
+  if (drag.sheet) { const p = bedPoint(e), S = drag.sheet; if (!p || !S.p) return; const q = {...S.q};
+    if (drag.b === 0) { q.x = S.q.x + p[0] - S.p[0]; q.y = S.q.y + p[1] - S.p[1]; }
+    else { q.deg = S.q.deg + (Math.atan2(p[1] - S.q.y, p[0] - S.q.x) - Math.atan2(S.p[1] - S.q.y, S.p[0] - S.q.x)) * 180 / Math.PI; }
+    if (sheetFits(q)) { last.sheet = q; sheetLocal = {q, until: 0}; clock.snap = true; } return; }
   hands(); if (drag.b === 0 && !drag.shift) orbit(dx, dy); else pan(dx, dy); });
 cv.addEventListener('wheel', e => { e.preventDefault(); hands(); zoom(Math.exp(e.deltaY * 0.0012)); }, {passive: false});
 cv.addEventListener('dblclick', () => setView('kopf'));
