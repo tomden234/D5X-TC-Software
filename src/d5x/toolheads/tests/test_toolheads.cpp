@@ -3,6 +3,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "d5x/toolheads/DetailAnalysis.hpp"
+#include "d5x/toolheads/NozzleFit.hpp"
 #include "d5x/toolheads/Proposals.hpp"
 #include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/Segmentation.hpp"
@@ -310,4 +311,31 @@ TEST_CASE("purpose detection: faces of a cube, a pin and a bore", "[d5x][toolhea
     CHECK(sbore.holes.front().diameter == Approx(16.).epsilon(0.01));
     CHECK(sbore.area[int(Purpose::Hole)] == Approx(2. * PI * 8. * 15. + 2. * PI * 64.).epsilon(0.02)); // wall and both bottoms
     CHECK(std::string(purpose_name(Purpose::Hole)) == "Loch");
+}
+
+TEST_CASE("layer height and nozzle: the DTC (5X) Mixed nozzles limits", "[d5x][toolheads][nozzlefit]")
+{
+    // nozzle_diameter, min_layer_height, max_layer_height of "DTC (5X) Mixed nozzles"
+    const auto slots = limits_of({0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0}, {0.05, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2},
+                                 {0.19, 0.375, 0.375, 0.375, 0.375, 0.375, 0.375, 0.75});
+    REQUIRE(slots.size() == 8);
+    CHECK_FALSE(layer_fits(slots[0], 0.25)); // the reported case: 0.25 mm layers on the 0.25 mm head
+    CHECK(layer_fits(slots[0], 0.12));
+    CHECK(layer_fits(slots[1], 0.25));
+    CHECK_FALSE(layer_fits(slots[1], 0.08));
+    CHECK(layer_fits(slots[7], 0.5));
+    CHECK_FALSE(layer_fits(slots[7], 0.12));
+    CHECK(first_filament_for(slots, 0.25, 2) == 2);
+    CHECK(first_filament_for(slots, 0.12, 2) == 2);
+    CHECK(first_filament_for(slots, 0.08, 2) == 1);
+    CHECK(first_filament_for(slots, 0.5, 2) == 8);
+    CHECK(first_filament_for(slots, 0.9, 2) == 0);
+    CHECK(layer_fits(NozzleLimits{0.4, 0., 0.}, 0.3)); // no limits given: 75 % of the diameter
+    CHECK_FALSE(layer_fits(NozzleLimits{0.4, 0., 0.}, 0.32));
+    CHECK(nozzle_key(0.25) == "d5x_process_nozzle_0.25");
+    CHECK(nozzle_key(0.5) == "d5x_process_nozzle_0.5");
+    CHECK(nozzle_key(1.0) == "d5x_process_nozzle_1");
+    CHECK(default_process_for(0.25) == "0.12mm Standard 0.25 nozzle @DTC (5X)");
+    CHECK(default_process_for(0.5) == "0.25mm Standard 0.5 nozzle @DTC (5X)");
+    CHECK(default_process_for(1.0) == "0.50mm Standard 1.0 nozzle @DTC (5X)");
 }

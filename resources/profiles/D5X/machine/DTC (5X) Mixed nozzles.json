@@ -1,7 +1,7 @@
 {
 	"type": "machine",
 	"name": "DTC (5X) Mixed nozzles",
-	"renamed_from": "D5X-TC Mixed nozzles;DTC Mixed nozzles",
+	"renamed_from": "D5X-TC Mixed nozzles;DTC Mixed nozzles;D5X-TC 0.4 nozzle;DTC 0.4 nozzle;DTC (5X) 0.4 nozzle",
 	"inherits": "fdm_machine_d5x_common",
 	"from": "system",
 	"setting_id": "owm1DpdQzXEeM8z8",

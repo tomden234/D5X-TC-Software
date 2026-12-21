@@ -1186,7 +1186,11 @@ void GUI_App::post_init()
                 this->preset_updater->sync(http_url, language, network_ver, sys_preset ? preset_bundle : nullptr);
             }
 
+#ifndef D5X_ENABLE
+            // D5X: no version check at start. The fork is not updated from OrcaSlicer's releases, and the dialog
+            // "New version of Orca Slicer" came up after every start, in the stealth mode as well.
             this->check_new_version_sf();
+#endif
             if (!cw_showed)
                 this->check_legacy_user_filament_presets(false);
             const auto cloud_provider = get_printer_cloud_provider();
@@ -3872,6 +3876,11 @@ bool GUI_App::on_init_inner()
     // D5X: start the digital twin if the selected printer is the local one and nothing answers
     if (is_editor())
         CallAfter([] { D5X::hub::gui::ensure_twin_running(); });
+    // D5X (Tom 2026-12-20, 2.5 A): the view "Global | Objects" of the last session
+    CallAfter([this] {
+        if (ParamsPanel *panel = params_panel())
+            panel->d5x_restore_view();
+    });
 #endif
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }

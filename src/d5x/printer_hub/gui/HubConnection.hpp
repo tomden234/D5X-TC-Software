@@ -68,6 +68,17 @@ private:
     void on_status(const nlohmann::json &st, double t);
     void on_link(LinkState s, const std::string &msg);
     void touch(); // generation++
+    // Puts the connect thread aside and joins the ones that have ended (wait: all of them, for the destructor).
+    void retire_connect_thread(bool wait);
+
+    // A connect thread that a newer connect or a disconnect has overtaken. It may still sit in a request to a
+    // printer that does not answer; it ends by itself after that request and is joined then, never from the
+    // GUI thread while it runs.
+    struct Retired
+    {
+        std::thread                        thread;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
 
     mutable std::mutex               m_mutex;
     std::shared_ptr<IHttp>           m_http;
@@ -77,6 +88,8 @@ private:
     StatusModel                      m_model;
     HubSnapshot                      m_snap;
     std::thread                      m_connect_thread;
+    std::shared_ptr<std::atomic<bool>> m_connect_done; // set by m_connect_thread when it ends
+    std::vector<Retired>             m_retired;        // GUI thread only
     std::thread                      m_twin_thread;
     std::thread                      m_info_thread;
     std::atomic<bool>                m_info_busy{false};

@@ -1,7 +1,6 @@
 {
 	"type": "machine",
 	"name": "DTC (5X) 0.4 nozzle",
-	"renamed_from": "D5X-TC 0.4 nozzle;DTC 0.4 nozzle",
 	"inherits": "fdm_machine_d5x_common",
 	"from": "system",
 	"instantiation": "false",

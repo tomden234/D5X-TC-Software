@@ -69,15 +69,13 @@ def test_mixed_processes(name, bundle, ofl, mixed):
     assert lo6 <= combined <= hi6, "the combined layer must fit the infill nozzle"
     layers = combined / lh
     assert layers == pytest.approx(round(layers)) and round(layers) >= 2, "whole layers per combined layer"
-    # the walls (T0) print every layer
-    _, lo0, hi0 = nozzle(mixed, 0)
-    if lh > hi0:
-        pytest.xfail(f"open: walls on the 0.25 mm head, layer {lh} above its maximum {hi0}")
-    assert lo0 <= lh
+    # The walls print every layer with the tool of the object. New objects go to the first 0.5 mm head (slot 2,
+    # D5X::default_filament); an object on the 0.25 mm head is caught by the question before slicing
+    # (src/d5x/toolheads/NozzleFit.hpp), so the layers only have to fit the 0.5 mm head.
+    _, lo1, hi1 = nozzle(mixed, 1)
+    assert lo1 <= lh <= hi1
     first_layer = float(cfg["initial_layer_print_height"])
-    assert lo0 <= first_layer
-    if first_layer > hi0:
-        pytest.xfail(f"open: first layer {first_layer} above the maximum {hi0} of the 0.25 mm head")
+    assert lo1 <= first_layer <= hi1
     # line widths in % of the nozzle, so that every feature scales with the nozzle of its tool
     for key, value in cfg.items():
         if key.endswith("line_width") and key != "bridge_line_width":

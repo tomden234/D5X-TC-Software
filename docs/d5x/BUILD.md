@@ -6,6 +6,13 @@
 > Orca-Anleitung, dem Skript `build_win.bat` aus v2.5.3 und der Orca-CI. Der erste echte Build
 > (lokal bei Tom oder über die CI) muss sie bestätigen; Abweichungen bitte hier nachtragen.
 
+> **Nachtrag 19./20.12.2026: lokal gebaut auf Hendriks PC** (Windows 11, Ryzen 9 9950X3D, 94 GB RAM).
+> Visual Studio 2022 **Build Tools** 17.14 (MSVC 14.44, Windows SDK 10.0.26100, CMake 3.31.6 der Build Tools),
+> Strawberry Perl 5.42. `build_win.bat -d -j 16`: 26 min, `build_win.bat -s --build-dir build-d5x -j 16` mit
+> `D5X_ENABLE=ON`: 11 min 27 s, zusammen 37 min, 0 Fehler. Erneuter Bau nach einer Änderung: etwa 60 s.
+> Das Windows-11-SDK 10.0.22621 aus der Anleitung war nicht nötig. `ctest -R "^d5x_"`: 10 von 11 bestanden
+> (`d5x_theme` rot, Kontrast der Akzentfarbe). Die Schätzung in Abschnitt 2 (1,5 bis 2,5 h) galt für den Laptop.
+
 Basis: OrcaSlicer `v2.5.3` (Commit `40c05129f566f3aef354ef4f9a6b3761fc678365`), Branch `ap0-fork-setup`.
 
 Quellen:
@@ -135,6 +142,12 @@ Keine „Developer Command Prompt“ nötig; `build_win.bat` sucht Visual Studio
    ```
 6. **Nach Code-Änderungen** schneller neu bauen: `.\build_win.bat -s --build-dir build-d5x --no-configure`
    (die Option `D5X_ENABLE` bleibt im CMake-Cache von `build-d5x` gespeichert).
+   **Deutsche D5X-Texte:** Der Bau schreibt am Ende die Sprachkataloge neu (`scripts/run_gettext.bat`).
+   Die deutschen D5X-Texte stehen nicht in Orcas `.po`-Dateien, sondern in `resources/d5x/i18n/de.json`,
+   und kommen erst durch `python src/d5x/tools/build_translations.py` in `resources/i18n/de/OrcaSlicer.mo`.
+   `build_win.bat` ruft das Skript bei einem D5X-Baum selbst auf (`py -3`, sonst `python`). Mit
+   `--no-gettext` oder ohne Python muss es von Hand laufen, sonst steht im Slicer z. B. „Toolheads“
+   statt „Werkzeugköpfe“. Fehlende deutsche Texte listet das Skript auf, die Kataloge schreibt es trotzdem.
 7. **In Visual Studio öffnen:** `build-d5x\OrcaSlicer.slnx` (VS 2026) bzw. `OrcaSlicer.sln`,
    Konfiguration `Release`, Startprojekt `OrcaSlicer_app_gui`.
 
@@ -163,6 +176,7 @@ Kosten siehe `docs/d5x/UPSTREAM.md`, Abschnitt 6.
 ## 8. Stolperstellen
 | Problem | Lösung |
 | --- | --- |
+| D5X-Texte im Slicer englisch („Toolheads“, „Parameters“) | `python src/d5x/tools/build_translations.py` laufen lassen und den Slicer neu starten (Abschnitt 5, Schritt 6) |
 | VS Insiders wird nicht gefunden | stabile VS-Ausgabe installieren (Abschnitt 3); `vswhere` ohne `-prerelease` |
 | `cmake --version` zeigt die CMake aus Strawberry Perl | in den System-Umgebungsvariablen `C:\Program Files\CMake\bin` vor `C:\Strawberry\c\bin` setzen (`build_win.bat` umgeht das selbst, direkte CMake-Aufrufe nicht) |
 | „Unknown argument“ bei `--slicer-args` | Umgebungsvariable `ORCA_SLICER_CMAKE_ARGS` nutzen (Abschnitt 5) |

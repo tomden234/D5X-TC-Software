@@ -17,6 +17,7 @@ set(D5X_DEPS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../deps_src" CACHE PATH "Orc
 add_library(d5x_color STATIC
     ColorSpace.hpp      ColorSpace.cpp
     ColorReduction.hpp  ColorReduction.cpp
+    ImportColours.hpp
     LabeledMesh.hpp     LabeledMesh.cpp
     ToolChanges.hpp     ToolChanges.cpp
     IslandMerge.hpp     IslandMerge.cpp
@@ -79,6 +80,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/PaintingBridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorToolsDialog.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ColorToolsDialog.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ImportColoursDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/ImportColoursDialog.cpp
     )
     target_link_libraries(libslic3r_gui d5x_color)
 endif ()

@@ -35,6 +35,8 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"Not every spool is sufficient for this print. Print anyway?", "Nicht jede Spule reicht für diesen Druck. Trotzdem drucken?"},
         {"Spools", "Spulen"},
         {"needs", "braucht"},
+        {"Spool check", "Spulenprüfung"},
+        {"Asking the printer for the spools ...", "Der Drucker wird nach den Spulen gefragt ..."},
         {"on the spool", "auf der Spule"},
         {"remaining weight unknown", "Restgewicht unbekannt"},
         {"NOT ENOUGH", "REICHT NICHT"},

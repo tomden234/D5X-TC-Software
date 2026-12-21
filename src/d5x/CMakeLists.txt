@@ -160,3 +160,18 @@ add_subdirectory(printer_hub)
 
 # Tab "Toolheads": eight tools, nozzles, spools, detail detection (src/d5x/toolheads).
 add_subdirectory(toolheads)
+
+# German D5X texts. resources/i18n/<language>/OrcaSlicer.mo is a build result, written by tools/build_translations.py
+# from OrcaSlicer's .po files and resources/d5x/i18n/de.json. build_win.bat ran the script, a build started in
+# another way (cmake --build, Visual Studio) did not: the German interface then kept the texts of an older run and
+# showed the newer ones in English (Tom 2026-12-20). So every build of the D5X tree runs it, about two seconds.
+if (Python3_EXECUTABLE)
+    add_custom_target(d5x_translations ALL
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/src/d5x/tools/build_translations.py --lenient
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "D5X: translation catalogs with the German D5X texts"
+        VERBATIM)
+    set_target_properties(d5x_translations PROPERTIES FOLDER "d5x")
+else ()
+    message(WARNING "D5X: no Python found, run src/d5x/tools/build_translations.py by hand for the German D5X texts")
+endif ()

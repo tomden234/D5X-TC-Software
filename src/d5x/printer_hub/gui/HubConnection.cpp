@@ -38,6 +38,7 @@ HubConnection::HubConnection() : m_http(make_default_http()) {}
 HubConnection::~HubConnection()
 {
     disconnect();
+    retire_connect_thread(true); // the object goes away: now the threads that still use it have to end
     if (m_info_thread.joinable())
         m_info_thread.join();
     if (m_twin_thread.joinable())
@@ -104,13 +105,28 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
     }
     add_log("connect " + client->endpoint().base_url);
 
-    m_connect_thread = std::thread([this, session, client]() {
-        std::vector<std::string> objects = hub_subscription(m_model.names().subscription(), {});
-        auto info = client->server_info();
-        if (session != m_session)
-            return;
+    // The thread is no longer joined by disconnect() (see there), so a newer session can start while it still
+    // runs. Everything it writes is therefore checked against its session under the mutex.
+    auto done      = std::make_shared<std::atomic<bool>>(false);
+    m_connect_done = done;
+    m_connect_thread = std::thread([this, session, client, done]() {
+        struct Finish
+        {
+            std::shared_ptr<std::atomic<bool>> flag;
+            ~Finish() { *flag = true; }
+        } finish{done};
+        std::vector<std::string> objects;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
+            if (session != m_session)
+                return;
+            objects = hub_subscription(m_model.names().subscription(), {});
+        }
+        auto info = client->server_info();
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (session != m_session)
+                return;
             m_snap.reachable = info.ok;
             if (info.ok) {
                 m_snap.moonraker_version = info.value.value("moonraker_version", "");
@@ -124,16 +140,24 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
         if (info.ok) {
             if (auto p = client->printer_info(); p.ok) {
                 std::lock_guard<std::mutex> lock(m_mutex);
-                m_snap.hostname = p.value.value("hostname", "");
+                if (session == m_session)
+                    m_snap.hostname = p.value.value("hostname", "");
             }
-            if (auto l = client->objects_list(); l.ok)
-                objects = hub_subscription(m_model.names().subscription(), l.value);
-            if (auto q = client->query(objects); q.ok && q.value.contains("status"))
+            if (auto l = client->objects_list(); l.ok) {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                if (session == m_session)
+                    objects = hub_subscription(m_model.names().subscription(), l.value);
+            }
+            if (session != m_session)
+                return;
+            if (auto q = client->query(objects); q.ok && q.value.contains("status") && session == m_session)
                 on_status(q.value["status"], q.value.value("eventtime", 0.0));
             if (auto cams = client->webcams(); cams.ok) {
                 std::lock_guard<std::mutex> lock(m_mutex);
-                m_snap.webcams = cams.value;
-                touch();
+                if (session == m_session) {
+                    m_snap.webcams = cams.value;
+                    touch();
+                }
             }
         }
         if (session != m_session)
@@ -150,22 +174,45 @@ void HubConnection::connect(const std::string &url_in, const std::string &api_ke
                     on_link(s, msg);
             });
         stream->start();
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_stream = std::move(stream);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (session == m_session) { // disconnect() counts the session up under this mutex
+                m_stream = std::move(stream);
+                return;
+            }
+        }
+        stream->stop(); // overtaken while the stream started; not under the mutex, its callbacks take it
     });
     check_twin();
 }
 
+void HubConnection::retire_connect_thread(bool wait)
+{
+    if (m_connect_thread.joinable())
+        m_retired.push_back({std::move(m_connect_thread), m_connect_done});
+    for (auto it = m_retired.begin(); it != m_retired.end();) {
+        if (wait || it->done->load()) {
+            it->thread.join();
+            it = m_retired.erase(it);
+        } else
+            ++it;
+    }
+}
+
 void HubConnection::disconnect()
 {
-    ++m_session;
-    if (m_connect_thread.joinable())
-        m_connect_thread.join();
     std::unique_ptr<StatusStream> stream;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_session; // under the mutex: the connect thread installs its stream only for its own session
         stream = std::move(m_stream);
     }
+    // Not joined here any more. This runs on the GUI thread (button "Verbinden", the address watch of the hub
+    // panel every 500 ms, the printer choice), and the connect thread may sit in a request to a printer that
+    // accepts the connection and does not answer. Measured 2026-12-20: the window stood still for 3 s on a
+    // second "Verbinden" one second after the first (request timeout 4 s). The thread sees the new session
+    // after its request and ends by itself.
+    retire_connect_thread(false);
     if (stream)
         stream->stop();
     std::lock_guard<std::mutex> lock(m_mutex);

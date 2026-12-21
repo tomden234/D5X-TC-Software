@@ -1,6 +1,8 @@
 #include "Plater.hpp"
 #include "d5x/toolheads/gui/DetailPanel.hpp"
 #include "d5x/toolheads/gui/ObjectStrip.hpp"
+#include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
+#include "d5x/color/gui/ImportColoursDialog.hpp" // D5X: more colours than 0.5 mm heads
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -7255,6 +7257,8 @@ enum ExportingStatus{
 // Plater / private
 struct Plater::priv
 {
+    bool d5x_foreign_loaded{false}; // D5X: the last project file was made for another printer (see load_files)
+
     // PIMPL back pointer ("Q-Pointer")
     Plater *q;
     Sidebar *  sidebar;
@@ -8038,6 +8042,9 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
     // Orca: Make sidebar dockable
     m_aui_mgr.AddPane(sidebar, AuiMgr::sidebar_pane_info());
+#ifdef D5X_ENABLE
+    m_aui_mgr.d5x_grip(sidebar, [this](bool collapse) { collapse_sidebar(collapse); }); // D5X: visible grip, double click collapses
+#endif
 
     // UV editor pane for GLGizmoTextureDisplacement's LSCM unwrap preview - a resizable/dockable
     // sibling of "sidebar"/"main" like everything else registered on this same AUI manager, not a
@@ -8752,6 +8759,11 @@ void Plater::priv::update_sidebar(bool force_update) {
             needs_update = true;
         }
     }
+#ifdef D5X_ENABLE
+    // D5X: the strip with the grip stands in for the collapsed sidebar
+    if (m_aui_mgr.d5x_show_strip(sidebar_layout.is_enabled && sidebar_layout.is_collapsed && !sidebar.IsFloating()))
+        needs_update = true;
+#endif
 
     if (needs_update) {
         notification_manager->set_sidebar_collapsed(sidebar.IsShown());
@@ -9045,6 +9057,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
     bool dlg_cont = true;
     bool is_user_cancel = false;
     bool translate_old = false;
+    bool d5x_plain_geometry = false; // D5X: a file without a filament of its own was put on the default head
     int current_width = 0, current_depth = 0;
     double current_height = 0;
 
@@ -9374,6 +9387,26 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     };
                     // Untagged files up to 2.3.2 may also come from OrcaSlicer, which only started tagging its 3MFs after it.
                     const bool is_bambu_studio_project = en_3mf_file_type == En3mfType::From_BBS && file_version > Semver(2, 3, 2);
+#ifdef D5X_ENABLE
+                    // D5X (Tom 2026-12-19): a project made for another printer brings its objects only. The DTC (5X)
+                    // printer and the process stay selected, whatever the "Load behavior" preference says.
+                    bool d5x_foreign_project = false;
+                    if (load_config && !config_loaded.empty()) {
+                        const DynamicPrintConfig &d5x_ours  = wxGetApp().preset_bundle->printers.get_edited_preset().config;
+                        const auto               *d5x_model = config_loaded.option<ConfigOptionString>("printer_model");
+                        if (D5X::is_printer_model(d5x_ours.opt_string("printer_model")) && (d5x_model == nullptr || !D5X::is_printer_model(d5x_model->value))) {
+                            d5x_foreign_project = true;
+                            // Tom 2026-12-20: never save over a file made for another printer. Treated like a published
+                            // file below: the project gets no path, so "Save" asks where to save.
+                            d5x_foreign_loaded = true;
+                            if (published_out != nullptr)
+                                *published_out = true;
+                            skip_project_config(_L("The 3MF file was made for another printer. Only the objects are loaded, printer and process stay as they are."));
+                        }
+                    }
+                    if (d5x_foreign_project) {
+                    } else
+#endif
                     if (en_3mf_file_type == En3mfType::From_Prusa) {
                         // do not reset the model config
                         skip_project_config(load_type != LoadType::LoadGeometry ? msg_unsupported_geometry : wxString());
@@ -9438,6 +9471,19 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         }
                     }
 
+#ifdef D5X_ENABLE
+                    // D5X (Tom 2026-12-20, issue 11): a model with more colours than the DTC (5X) has 0.5 mm heads.
+                    // Asks which heads and which colours, then puts the colours of the model on the heads, so
+                    // the list of filaments below does not grow beyond the heads of the printer.
+                    // Only for files of other printers (or without settings): a DTC (5X) project loaded as geometry
+                    // keeps the heads its author chose.
+                    if (load_model && !load_config && (d5x_foreign_project || config_loaded.empty())) {
+                        std::vector<std::string> d5x_file_colours;
+                        if (const auto *d5x_colours = config_loaded.option<ConfigOptionStrings>("filament_colour"))
+                            d5x_file_colours = d5x_colours->values;
+                        D5X::Color::import_model_colours(q, model, d5x_file_colours);
+                    }
+#endif
                     // 1. add extruder for prusa model if the number of existing extruders is not enough
                     // 2. add extruder for BBS or Other model if only import geometry, by choice or by the checks above
                     if (en_3mf_file_type == En3mfType::From_Prusa || (load_model && !load_config)) {
@@ -9904,6 +9950,61 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             is_user_cancel = true;
                             return -1;
                         }, linear, angle, split_compound);
+#ifdef D5X_ENABLE
+                } else if (boost::algorithm::iends_with(path.string(), ".stl")) {
+                    // D5X (Tom 2026-12-20, issue 17): a large STL held the interface still for seconds (1.3 million
+                    // triangles: 4.6 s, of that 3.2 s without any reaction). The profile shows where: the file is
+                    // read and the convex hull of every part is computed in this thread (63 % of the time alone for
+                    // the hull). Reading an STL needs nothing of the interface, so it runs in a thread of its own;
+                    // this thread keeps the progress window alive and passes "Cancel" on. Other formats (STEP, OBJ,
+                    // 3MF) ask questions while they load and stay as they were.
+                    std::atomic<int>   d5x_current{0}, d5x_total{1};
+                    std::atomic<bool>  d5x_cancel{false}, d5x_done{false};
+                    std::string        d5x_id, d5x_code;
+                    std::exception_ptr d5x_error;
+                    std::thread        d5x_reader([&] {
+                        try {
+                            model = Slic3r::Model::read_from_file(
+                                path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version, nullptr,
+                                [&](int current, int total, bool &cancel, std::string &mode_id, std::string &code) {
+                                    d5x_id      = mode_id;
+                                    d5x_code    = code;
+                                    d5x_total   = std::max(total, 1);
+                                    d5x_current = current;
+                                    cancel      = d5x_cancel;
+                                },
+                                nullptr, 0);
+                        } catch (...) {
+                            d5x_error = std::current_exception();
+                        }
+                        d5x_done = true;
+                    });
+                    const wxString d5x_msg = wxString::Format(_L("Loading file: %s"), from_path(real_filename));
+                    int            d5x_last = -1, d5x_same = 0;
+                    while (!d5x_done) {
+                        const int current = d5x_current;
+                        d5x_same          = current == d5x_last ? d5x_same + 1 : 0;
+                        d5x_last          = current;
+                        bool go_on        = true;
+                        if (d5x_same > 10) // the file is read, the hull is being computed: no percentage to show
+                            go_on = dlg.Pulse(d5x_msg);
+                        else {
+                            progress_percent = int(100.0f * (float) i / (float) total_files +
+                                                   INPUT_FILES_RATIO * 100.0f * ((float) current / (float) d5x_total) / (float) total_files);
+                            go_on = dlg.Update(progress_percent, d5x_msg);
+                        }
+                        if (!go_on) {
+                            d5x_cancel     = true;
+                            is_user_cancel = true;
+                        }
+                        wxMilliSleep(15);
+                    }
+                    d5x_reader.join();
+                    designer_model_id     = d5x_id;
+                    designer_country_code = d5x_code;
+                    if (d5x_error)
+                        std::rethrow_exception(d5x_error);
+#endif
                 }else {
                     model = Slic3r::Model:: read_from_file(
                     path.string(), nullptr, nullptr, strategy, &plate_data, &project_presets, &is_xxx, &file_version, nullptr,
@@ -10032,6 +10133,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
                     model.convert_multipart_object(filaments_cnt);
+#ifdef D5X_ENABLE
+                    D5X::Color::import_model_colours(q, model, {}); // D5X: the parts start on the 0.5 mm heads, not on T0 (0.25 mm)
+#endif
                 }
             }
         }
@@ -10055,8 +10159,24 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
 
         int model_idx = 0;
         for (ModelObject *model_object : model.objects) {
-            if (!type_3mf && !type_any_amf)
+            if (!type_3mf && !type_any_amf) {
                 model_object->center_around_origin(false);
+                // D5X: a plain geometry file (STL, STEP, OBJ) names no filament. Model::add_object() has written
+                // the default 1 by now, the 0.25 mm head on the DTC, so the check in load_model_objects() never
+                // sees an object without one and the cube ended up on filament 1. Parts that bring a filament or
+                // a painting of their own keep what the file says.
+                const int d5x_filament = D5X::default_filament(
+                    wxGetApp().preset_bundle->printers.get_edited_preset().config.opt_string("printer_model"));
+                if (d5x_filament != 1 && (!model_object->config.has("extruder") || model_object->config.extruder() <= 1)) {
+                    bool own_choice = false;
+                    for (const ModelVolume *v : model_object->volumes)
+                        own_choice = own_choice || (v->config.has("extruder") && v->config.extruder() > 1) || !v->mmu_segmentation_facets.empty();
+                    if (!own_choice) {
+                        model_object->config.set_key_value("extruder", new ConfigOptionInt(d5x_filament));
+                        d5x_plain_geometry = true;
+                    }
+                }
+            }
 
             // BBS
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ":" << __LINE__ << " " << boost::format("import 3mf IMPORT_LOAD_MODEL_OBJECTS \n");
@@ -10180,6 +10300,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             // to keep relative positioning if auto_drop == false
             if (single_object_answer == wxID_YES || new_model_auto_drop == false)
                 new_model->convert_multipart_object(filaments_cnt);
+#ifdef D5X_ENABLE
+                D5X::Color::import_model_colours(q, *new_model, {}); // D5X: the parts start on the 0.5 mm heads, not on T0 (0.25 mm)
+#endif
         }
 
         // TODO
@@ -10379,6 +10502,16 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             msg.ShowModal();
         }
     }
+    if (d5x_plain_geometry) // D5X: the process follows the nozzle of the head the new objects were put on
+        D5X::Toolheads::follow_nozzle(q);
+    // D5X (Tom 2026-12-20: arrange several imported files automatically). Orca puts each new object on the next free
+    // cell of a 10 mm grid, where large parts overlap. After an import of more than one object the plate is arranged
+    // as with the "Arrange" button (one undo step), once the import has finished.
+    if (d5x_plain_geometry && obj_idxs.size() > 1)
+        wxGetApp().CallAfter([] {
+            if (Plater *plater = wxGetApp().plater())
+                plater->arrange();
+        });
     q->schedule_background_process(true);
     q->mark_plate_toolbar_image_dirty();
     return obj_idxs;
@@ -13848,6 +13981,10 @@ void Plater::priv::on_action_slice_plate(SimpleEvent&)
             }
         }
 
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, partplate_list.get_curr_plate_index())) { // D5X: asks, changes nothing by itself
+            wxGetApp().mainframe->select_tab(TAB_ID_PREPARE); // the slice button has opened the preview tab already: back to the plate
+            return;
+        }
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();
@@ -13896,6 +14033,10 @@ void Plater::priv::on_action_slice_all(SimpleEvent&)
             }
         }
 
+        if (!D5X::Toolheads::confirm_nozzle_fit(q, -1)) { // D5X: asks, changes nothing by itself
+            wxGetApp().mainframe->select_tab(TAB_ID_PREPARE); // the slice button has opened the preview tab already: back to the plate
+            return;
+        }
         //BBS update extruder params and speed table before slicing
         const Slic3r::DynamicPrintConfig& config = wxGetApp().preset_bundle->full_config();
         auto& print = q->get_partplate_list().get_current_fff_print();
@@ -16322,6 +16463,7 @@ void Plater::load_project(wxString const& filename2,
         input_paths.push_back(into_u8(originfile));
 
     bool loaded_published   = false;
+    p->d5x_foreign_loaded   = false;
     std::vector<size_t> res = load_files(input_paths, strategy, false, &loaded_published);
 
     reset_project_dirty_initial_presets();
@@ -16354,6 +16496,10 @@ void Plater::load_project(wxString const& filename2,
             // the file in recents. Only on a successful load (res not empty): a failed or
             // cancelled load must not pollute "Recently opened".
             p->set_project_name(_L("Untitled"));
+#ifdef D5X_ENABLE
+            if (p->d5x_foreign_loaded && !filename.IsEmpty()) // the name of the foreign file as a suggestion, without its folder
+                p->set_project_name(from_u8(into_path(filename).stem().string()));
+#endif
             if (!filename.IsEmpty())
                 wxGetApp().mainframe->add_to_recent_projects(filename);
         }

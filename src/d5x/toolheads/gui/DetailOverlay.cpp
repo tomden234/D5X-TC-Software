@@ -7,6 +7,7 @@
 #include "d5x/toolheads/Relief.hpp"
 #include "d5x/toolheads/Segmentation.hpp"
 
+#include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/3DScene.hpp"
@@ -151,6 +152,25 @@ int                     g_rev = 0;
 // ---- purposes (Segmentation.hpp): one tool per purpose, applied as colour painting
 // every triangle in the colour of its purpose (as in the test bench)
 bool g_show_purposes = true;
+
+// "farbig anzeigen" survives a restart (Tom 2026-12-20): "d5x_show_purposes" in the application settings.
+bool g_show_purposes_read = false;
+
+void read_show_purposes()
+{
+    if (g_show_purposes_read || GUI::wxGetApp().app_config == nullptr)
+        return;
+    g_show_purposes_read     = true;
+    const std::string stored = GUI::wxGetApp().app_config->get("d5x_show_purposes");
+    if (!stored.empty())
+        g_show_purposes = stored != "0";
+}
+
+void store_show_purposes()
+{
+    if (GUI::wxGetApp().app_config != nullptr)
+        GUI::wxGetApp().app_config->set("d5x_show_purposes", g_show_purposes ? "1" : "0");
+}
 
 // tool per purpose: -2 = the suggestion, -1 = no own tool (the part's filament), 0.. = T1..
 int g_purpose_tool[PURPOSE_COUNT] = {-2, -2, -2, -2, -2, -2, -2};
@@ -381,6 +401,7 @@ void build(PurposeModels &pm, const indexed_triangle_set &its, const std::vector
 void render_purpose_colours(const GUI::GLCanvas3D &canvas)
 {
     using namespace GUI;
+    read_show_purposes();
     if (!g_show_purposes)
         return;
     const Model *model  = canvas.get_model();
@@ -453,6 +474,7 @@ void                           detail_set_choice(int row, int tool)
 void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, float sc, float top_margin, float bottom_margin)
 {
     using namespace GUI;
+    read_show_purposes();
     const Model *model = canvas.get_model();
     auto *       bundle = wxGetApp().preset_bundle;
     if (!model || !bundle || model->objects.empty())
@@ -761,8 +783,10 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
         // one row per purpose: its colour, what was found, and the tool (nozzle) it is printed with
         ImGui::TextColored(ImVec4(1.f, .85f, .3f, 1.f), "Zwecke");
         ImGui::SameLine(width * 0.47f);
-        if (ImGui::Checkbox("farbig anzeigen##zweckfarben", &g_show_purposes))
+        if (ImGui::Checkbox("farbig anzeigen##zweckfarben", &g_show_purposes)) {
+            store_show_purposes();
             canvas.set_as_dirty();
+        }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Jedes Dreieck in der Farbe seines Zwecks, wie im Prüfstand.");
         ImGui::Separator();
@@ -782,7 +806,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
             const bool auto_ = g_purpose_tool[k] == -2;
             char       preview[96];
             if (cur >= 0)
-                std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", cur + 1, tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
+                std::snprintf(preview, sizeof preview, "T%d  Düse %.2g mm%s", tool_number(cur), tools[size_t(cur)].nozzle, auto_ ? "  (Vorschlag)" : "");
             else
                 std::snprintf(preview, sizeof preview, "Filament des Teils%s", auto_ ? "  (Vorschlag)" : "");
             ImGui::SameLine(width * 0.47f);
@@ -797,7 +821,7 @@ void render_detail_overlay(GUI::GLCanvas3D &canvas, const GUI::Camera &camera, f
                 for (size_t t = 0; t < tools.size(); ++t) {
                     char item[64];
                     const bool coarse = (p == Purpose::Text || p == Purpose::Logo) && finest > 0. && tools[t].nozzle > finest * 0.5 + 1e-6;
-                    std::snprintf(item, sizeof item, "T%d  Düse %.2g mm%s", int(t) + 1, tools[t].nozzle, coarse ? "  (zu grob)" : "");
+                    std::snprintf(item, sizeof item, "T%d  Düse %.2g mm%s", tool_number(int(t)), tools[t].nozzle, coarse ? "  (zu grob)" : "");
                     const ImVec2 ip = ImGui::GetCursorScreenPos();
                     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(ip.x + 6.f * sc, ip.y + 9.f * sc), 5.f * sc, colour_of(tools[t].colour));
                     ImGui::Dummy(ImVec2(14.f * sc, 0.f));

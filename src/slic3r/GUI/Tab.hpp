@@ -115,6 +115,10 @@ public:
     // Whether the controls have not been shown or hidden for a mode since they were built.
     bool        visibility_pending() const { return !m_visibility_applied; }
     void        clear();
+#ifdef D5X_ENABLE
+    // D5X: shows or hides the controls of the page without destroying them (see Tab::tree_sel_change_delayed)
+    void        show_controls(bool show);
+#endif
     void        msw_rescale();
     void        sys_color_changed();
     void        refresh();

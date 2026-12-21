@@ -12415,20 +12415,33 @@ std::optional<Vec3d> GLCanvas3D::get_camera_orbit_target(ECameraNavigationType n
         return std::nullopt;
 
     Vec3d target = Vec3d::Zero();
+    bool  d5x_found = false; // D5X: a pivot was found, also when it is the origin
     if (m_canvas_type == ECanvasType::CanvasPreview) {
-        if (plate_box.defined)
-            target = plate_box.center();
+        if (plate_box.defined) {
+            target    = plate_box.center();
+            d5x_found = true;
+        }
     } else if (!m_selection.is_empty()) {
-        target = m_selection.get_bounding_box().center();
+        target    = m_selection.get_bounding_box().center();
+        d5x_found = true;
     } else {
         // Orca: Match regular mouse orbit: objects on the active plate, then the plate itself.
         BoundingBoxf3 bbox = volumes_bounding_box(true);
         if (!bbox.defined)
             bbox = plate_box;
-        if (bbox.defined)
-            target = bbox.center();
+        if (bbox.defined) {
+            target    = bbox.center();
+            d5x_found = true;
+        }
     }
 
+#ifdef D5X_ENABLE
+    // D5X (Tom 2026-12-20: in the preview the plate turned about a wrong point). The round bed of the DTC (5X) has
+    // its middle in the origin, so the pivot "middle of the plate" is exactly zero, and zero meant "no pivot" below:
+    // the view then turned about wherever the camera happened to look. Zero is a valid pivot here.
+    if (d5x_found)
+        return std::make_optional(target);
+#endif
     // Orca: Preserve the existing zero sentinel used by regular mouse orbit.
     return target.isZero() ? std::nullopt : std::make_optional(target);
 }

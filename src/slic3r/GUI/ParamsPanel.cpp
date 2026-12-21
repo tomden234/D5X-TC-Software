@@ -786,6 +786,9 @@ void ParamsPanel::OnToggled(wxCommandEvent& event)
     if (m_mode_region && m_mode_region->GetId() == event.GetId()) {
         wxWindowUpdateLocker locker(GetParent());
         set_active_tab(nullptr);
+#ifdef D5X_ENABLE
+        wxGetApp().app_config->set("d5x_view_objects", m_mode_region->GetValue() ? "1" : "0"); // D5X: every view switch is kept
+#endif
         event.Skip();
         return;
     }
@@ -929,7 +932,20 @@ void ParamsPanel::switch_to_global()
 {
     m_mode_region->SetValue(false);
     set_active_tab(nullptr);
+#ifdef D5X_ENABLE
+    wxGetApp().app_config->set("d5x_view_objects", "0");
+#endif
 }
+
+#ifdef D5X_ENABLE
+void ParamsPanel::d5x_restore_view()
+{
+    if (m_mode_region == nullptr || wxGetApp().app_config->get("d5x_view_objects") != "1" || m_mode_region->GetValue())
+        return;
+    m_mode_region->SetValue(true);
+    set_active_tab(nullptr);
+}
+#endif
 
 void ParamsPanel::switch_to_object(bool with_tips)
 {
@@ -937,6 +953,7 @@ void ParamsPanel::switch_to_object(bool with_tips)
     set_active_tab(nullptr);
 #ifdef D5X_ENABLE
     D5X::Theme::show_sidebar_tab(D5X::Theme::PROCESS_TAB); // D5X: the object settings are on this page
+    wxGetApp().app_config->set("d5x_view_objects", "1");
 #endif
     if (with_tips) {
         m_highlighter.init(std::pair(m_tips_arrow, &m_tips_arror_blink), m_top_panel);
