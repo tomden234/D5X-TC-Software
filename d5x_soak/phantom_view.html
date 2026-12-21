@@ -195,7 +195,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
     <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
-  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Düse und Bett heizen viel schneller auf" hidden>Aufheizen überspringen</button></div>
+  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
@@ -907,7 +907,7 @@ function panel(s) {
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
   $('recover').hidden = !(s.follow && ((s.klippy && s.klippy !== 'ready') || (s.job && s.job.state === 'error')));
-  $('heatskip').hidden = !(s.follow && s.state === 'printing' && (!s.paused || /Angehalten/.test(s.activity || '')) && (/heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
+  $('heatskip').hidden = !(s.follow && s.state === 'printing' && (!s.paused || /Angehalten/.test(s.activity || '')) && (s.phase_label === 'Vorbereitung' || /heizt|wartet auf das Bett|Wartet/.test(s.activity || '') || (s.temps || []).some(t => t.target > 0 && t.temperature < t.target - 0.5)));
   $('pp').disabled = !(s.state === 'printing' || replay); $('cancel').disabled = !(s.state === 'printing' || checking);
   document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.x - s.time_scale) < 0.5));
   const has = !!s.key && (s.state === 'printing' || s.state === 'complete');

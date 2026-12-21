@@ -886,8 +886,11 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     @app.post("/phantom/heatskip")
     def heatskip():
+        """"Alles überspringen" (Tom 2026-12-20): heaters fast, and while the start macro runs its remaining steps are left
+        out (printer side /instant/skip_start): the print begins from where the head is."""
         heat_skip()
-        return {"ok": True}
+        out = instant("skip_start")
+        return {"ok": True, "start_skipped": bool(out and out.get("skip"))}
 
     @app.post("/phantom/pause")
     def pause():
