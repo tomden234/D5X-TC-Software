@@ -84,3 +84,20 @@ def test_timeline_bar_takes_the_main_phase_of_each_pixel():
     body = PAGE[PAGE.index("function drawScrub()"):PAGE.index("function barTimeline()")]
     assert "share[x * keys.length + k]" in body
     assert "Math.max(1, (e - s.t)" not in body              # the 1-px minimum painted every step over the others
+
+
+def test_build_reports_progress_and_the_check_waits_for_the_timeline():
+    kin = Kinematics(load_machine())
+    seen = []
+    timeline.build(big(60, 20), kin, progress=seen.append)
+    assert seen and seen[0] == 0.0 and all(0.0 <= f < 1.0 for f in seen)
+    src = (Path(__file__).resolve().parents[1] / "d5x_soak" / "phantom.py").read_text(encoding="utf-8")
+    assert "self._play(job, text, start_check)" in src and "if built:\n            built()" in src
+    assert '"checked", "calc")' in src
+
+
+def test_phantom_answers_the_app_question_without_404(tmp_path):
+    app = phantom.create_app(config.load(), tmp_path, time_scale=50.0)
+    with TestClient(app) as c:
+        r = c.get("/phantom/app")
+        assert r.status_code == 200 and r.json()["ok"] is False

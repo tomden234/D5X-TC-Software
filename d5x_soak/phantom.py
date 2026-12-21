@@ -296,9 +296,18 @@ class Phantom:
                     done.set()
                     self._check_done(job, error)
 
-            threading.Thread(target=check, daemon=True).start()
+            # Tom 21.12. (2709 tool changes, 199 MB: 162 s until the timeline was there): the check ran beside the
+            # timeline and both shared one Python interpreter lock, so each took about twice as long. The check now
+            # starts once the timeline is built; the playback does not wait for it either way.
+            started = []
+
+            def start_check():
+                if not started:
+                    started.append(1)
+                    threading.Thread(target=check, daemon=True).start()
             if not self.cancel.is_set():
-                self._play(job, text)
+                self._play(job, text, start_check)
+            start_check()                                 # a cancelled job is still checked, as before
             # 1.1 (12-09): the print ends when its file has run out. It no longer waits for the reachability/collision
             # check: on a slow PC (25 % clock) that check took minutes, the job stood at 100 % "printing" and the next
             # upload from the slicer was refused ("Es läuft schon ein Phantom-Druck"). The findings follow in the report.
@@ -331,7 +340,7 @@ class Phantom:
                 self._save()
             self._write_report(job)
 
-    def _play(self, job: dict, text: str):
+    def _play(self, job: dict, text: str, built=None):
         """Compute the timeline of the whole job and run its clock to the end; switch the simulated heaters on the way."""
         pr = self.pr
         begin, carried = None, -1
@@ -341,10 +350,18 @@ class Phantom:
             pr.hub.take_head()
             if moved:
                 begin, carried = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"]), pr.carried
+        job["calc"] = 0.0
+
+        def calc(f):                                  # shown on the device page while the timeline is computed
+            job["calc"] = round(f, 3)
         try:
-            tl = timeline.build(text, pr.kin, begin, carried, stop=self.cancel.is_set)
+            tl = timeline.build(text, pr.kin, begin, carried, stop=self.cancel.is_set, progress=calc)
         except timeline.Cancelled:
             return                                   # cancelled while computing: _run marks the job "abgebrochen"
+        finally:
+            job.pop("calc", None)
+        if built:
+            built()
         colors, types = timeline.filament_info(text)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
         from .hub import file_metadata                # lazy: hub imports this module
@@ -1036,13 +1053,19 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                               **(pl.tl.skip_entry(e["name"], e.get("seg", -1)) if pl and key else {"ranges": [], "from": 0, "height": None})}
                              for e in hub.excluded],
                 "job": None if job is None else {k: job.get(k) for k in ("name", "key", "state", "findings", "estimate_s", "duration_s",
-                                                                        "slicer_s", "start_end_s", "colors", "filament_types", "checked")},
+                                                                        "slicer_s", "start_end_s", "colors", "filament_types", "checked", "calc")},
                 "jobs": [{k: j.get(k) for k in ("name", "state", "findings", "checked")} for j in ph.jobs[:12]]}
 
     def timeline_of(key: str):
         if key not in ph.timelines:
             raise HTTPException(404, "kein Ablauf zu diesem Auftrag")
         return ph.timelines[key]
+
+    @app.get("/phantom/app")
+    def app_link():
+        """The device page asks whether it may show the link to the phone app. Only the Klipper twin serves the app;
+        the phantom said 404 here, which showed up as an error in the browser console (Tom 21.12.)."""
+        return {"ok": False, "why": "Handy-App nur mit dem Klipper-Twin"}
 
     @app.get("/phantom/timeline")
     def timeline_bin(key: str):
