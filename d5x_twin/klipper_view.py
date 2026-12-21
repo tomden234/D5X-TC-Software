@@ -552,6 +552,22 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             return Response(livetl["data"], media_type="application/octet-stream")
         raise HTTPException(404, "keine Zeitleiste")
 
+    started_at = time.time()
+
+    def why_not_connected() -> dict:
+        """Why the twin has no printer yet, for the page's connection badge. While the simulation is starting (the twin
+        server is young, or tools\\klipper_start.ps1 has just started the VM: file tools/.sim_startet) it says so instead
+        of "keine Verbindung"."""
+        marker = Path(__file__).resolve().parents[1] / "tools" / ".sim_startet"
+        try:
+            since = time.time() - marker.stat().st_mtime
+        except OSError:
+            since = time.time() - started_at
+        where = urllib.parse.urlsplit(klipper.url).netloc
+        if since < 180:
+            return {"connected": False, "starting": True, "why": "Simulation startet (seit %d s), Drucker %s antwortet noch nicht" % (since, where)}
+        return {"connected": False, "starting": False, "why": "Drucker %s antwortet nicht (läuft die Simulation?)" % where}
+
     @app.get("/phantom/live")
     def live():
         if rep:
@@ -564,7 +580,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 info = json.loads(klipper.get("/printer/info", timeout=3.0))["result"]
                 st = {"webhooks": {"state": info.get("state", "shutdown"), "state_message": info.get("state_message", "")}}
             except (OSError, ValueError, KeyError):
-                raise HTTPException(503, "Klipper nicht erreichbar")
+                raise HTTPException(503, json.dumps(why_not_connected(), ensure_ascii=False))
         ps, dk = st.get("print_stats") or {}, st.get("d5x_kinematics") or {}
         sv = (st.get("save_variables") or {}).get("variables") or {}
         mr = st.get("motion_report") or {}
@@ -720,7 +736,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
-                "klippy": ready, "message": (st.get("webhooks") or {}).get("state_message", ""),
+                "klippy": ready, "printer_url": urllib.parse.urlsplit(klipper.url).netloc, "message": (st.get("webhooks") or {}).get("state_message", ""),
                 "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}

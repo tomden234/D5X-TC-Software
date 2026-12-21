@@ -872,7 +872,7 @@ async function poll() {
   try {
     const t0 = performance.now();
     const response = await fetch('/phantom/live', {cache: 'no-store'});
-    if (!response.ok) throw new Error('Klipper nicht erreichbar');
+    if (!response.ok) { let w = null; try { w = JSON.parse((await response.json()).detail); } catch (e) { /* plain text */ } throw Object.assign(new Error('Klipper nicht erreichbar'), {why: w}); }
     const s = await response.json();
     if (s.follow && last?.follow && s.revision !== last.revision) {
       dropPart(); tl = null; part = {vao: null, n: 0, seg: null};
@@ -891,7 +891,12 @@ async function poll() {
     try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
     panel(s);
-  } catch (x) { if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: 'Klipper nicht erreichbar'}; $('state').textContent = 'keine Verbindung'; $('state').className = 'pill bad'; clock.running = false; }
+  } catch (x) {
+    const w = x && x.why, starting = !!(w && w.starting), msg = w ? w.why : 'Twin-Server antwortet nicht';
+    if (last?.follow) last = {...last, klippy: 'disconnected', tcp: null, message: msg};
+    $('state').textContent = starting ? 'Simulation startet …' : 'nicht verbunden'; $('state').className = 'pill ' + (starting ? 'warn' : 'bad'); $('state').title = msg;
+    clock.running = false;
+  }
   setTimeout(poll, 250);
 }
 const post = url => fetch(url, {method: 'POST'}).then(() => { clock.snap = true; });
@@ -902,7 +907,7 @@ function panel(s) {
   const j = s.job || {};
   const checking = j.state === 'prüft';
   const st = checking ? ['wird geprüft', 'warn'] : {standby: ['bereit', ''], printing: s.paused ? ['pausiert', 'warn'] : s.pause_asked ? ['Pause kommt', 'warn'] : ['druckt', 'ok'], complete: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], error: ['Fehler', 'bad']}[s.state] || [s.state, ''];
-  setText('state', st[0]); $('state').className = 'pill ' + st[1];
+  setText('state', st[0]); $('state').className = 'pill ' + st[1]; $('state').title = s.follow ? 'verbunden mit ' + (s.printer_url || 'Klipper') : 'Wiedergabe im Twin';
   setText('file', j.name || 'kein Auftrag');
   const replay = s.state === 'complete' && s.t < s.duration;
   setText('pp', s.paused ? 'Weiter' : 'Pause');
