@@ -461,7 +461,8 @@ function looseMatrix(q) { const p = q.pivot, c = [q.center[0], q.center[1], 0]; 
   return M.mul(turn, tip); }
 // ------------------------------------------------------------------ model
 let model = null;
-// View "Kopf": a strut or tower between the eye and the head is drawn faint for as long as it covers the head (Wunsch 22).
+// Views that look at the head: a strut, tower, camera, the rail or a parked tool between the eye and the head is drawn faint
+// for as long as it covers the head (Wunsch 22, Tom 20.12. "wirklich alles").
 function boxOf(pos) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } return {lo, hi}; }
 function covers(box, a, b, pad) {       // does the line a..b pass the box (grown by pad)? slab test
   let t0 = 0, t1 = 1;
@@ -476,7 +477,11 @@ function sightStep(e, tcp, on) {        // fades the covering frame parts out an
   if (!model) return; const now = performance.now(), dt = Math.min(0.25, (now - sightT) / 1000); sightT = now;
   const c = [tcp[0], tcp[1], tcp[2] + 45], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - SIGHT_STOP / Math.max(len, 1));
   const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
-  for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; } }
+  for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; }
+  const K = model.kin;                    // parked tools: box around the dock (nozzle at the bottom, inlet about 200 mm higher)
+  for (let i = 0; K && i < K.docks.length; i++) { const d = K.docks[i], box = {lo: [d[0] - 22, d[1] - 60, d[2] - 5], hi: [d[0] + 22, d[1] + 30, d[2] + 210]};
+    const want = on && covers(box, e, to, SIGHT_PAD) ? 1 : 0; toolHide[i] = (toolHide[i] || 0) + (want - (toolHide[i] || 0)) * k; if (Math.abs(want - toolHide[i]) < 0.01) toolHide[i] = want; } }
+const toolHide = [];
 let lightModel = SOFT, modelBusy = false;        // which model is shown or being fetched
 let packs = null;
 function packMesh(list) {             // several bodies in one mesh; ranges: where each body lies in the index buffer
@@ -497,7 +502,7 @@ function buildPacks(list) {
     for (const a of new Set(list.filter(b => b.layer === layer).map(b => b.arm))) o[a] = packMesh(list.filter(b => b.layer === layer && b.arm === a)); return o; };
   const moving = ['shell', 'tool', 'toolfar', 'head', 'carriage', 'arm', 'frame', 'equipment'];
   packs = {always: of(b => !moving.includes(b.layer)), frame: of(b => b.layer === 'frame' && !b.box), solo: of(b => b.layer === 'frame' && b.box),
-           equipment: of(b => b.layer === 'equipment'), head: of(b => b.layer === 'head'), tool: of(b => b.layer === 'tool'), toolfar: of(b => b.layer === 'toolfar'),
+           equipment: of(b => b.layer === 'equipment' && !b.box), equipsolo: of(b => b.layer === 'equipment' && b.box), head: of(b => b.layer === 'head'), tool: of(b => b.layer === 'tool'), toolfar: of(b => b.layer === 'toolfar'),
            carriage: by('carriage'), arm: by('arm'), glass: list.filter(b => b.layer === 'shell')};
   list.forEach(b => { b.cpu = null; });
 }
@@ -514,7 +519,7 @@ async function loadModel() {
   const base = 4 + len;
   H.list = H.bodies.map(b => { let o = base + b.at; const pos = new Float32Array(buf, o, 3 * b.nv); o += 12 * b.nv; const nrm = new Int8Array(buf, o, 4 * b.nv); o += 4 * b.nv;
     const idx = new Uint32Array(buf.slice(o, o + 12 * b.nf)); const m = H.materials[b.mat];
-    return {...meshVAO(pos, nrm, idx), cpu: wantLight ? {pos, nrm, idx} : null, layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: b.layer === 'frame' && b.arm >= 1000 ? boxOf(pos) : null, hide: 0}; });
+    return {...meshVAO(pos, nrm, idx), cpu: wantLight ? {pos, nrm, idx} : null, layer: b.layer, mat: b.mat, arm: b.arm, col: hex(m[0]), spec: [m[1], m[2]], box: (b.layer === 'frame' && b.arm >= 1000) || b.layer === 'equipment' ? boxOf(pos) : null, hide: 0}; });
   if (model) model.list.forEach(dropMesh);      // changed to the light model while running
   dropPacks(); if (wantLight) buildPacks(H.list);
   model = H; P = wantLight ? P_LIGHT : P_FULL; labelKey = ''; $('load').style.display = 'none'; buildLabels();
@@ -1086,7 +1091,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.VP, false, VP); gl.uniform3fv(P.u.eye, e);
     const vis = {frame: $('showFrame').checked, equipment: $('showEquip').checked};
     let tools = [], glass = [], faint = [];
-    if (shell) sightStep(e, tcp, view === 'kopf');
+    if (shell) sightStep(e, tcp, view !== 'gesamt');      // Tom 20.12.: in every view that looks at the head, everything in the way fades
     if (packs) {
       gl.enable(gl.CULL_FACE);                                       // closed bodies: the faces turned away are not drawn (a tenth faster)
       gl.useProgram(PK.p); gl.uniformMatrix4fv(PK.u.VP, false, VP); gl.uniform3fv(PK.u.eye, e); gl.uniform3f(PK.u.tint, 0.5, 0.5, 0.5); gl.uniform1f(PK.u.grey, 0);
@@ -1097,7 +1102,9 @@ function scene(VP, e, tcp, carried, s, shell) {
           if (!shell || !packs.solo.ranges.some(r => r.b.hide > 0.02)) all(packs.solo, M.I);
           else { gl.uniformMatrix4fv(PK.u.Mo, false, M.I); gl.bindVertexArray(packs.solo.vao);      // some are faded out (view "Kopf"): the others one by one
             for (const r of packs.solo.ranges) { if (r.b.hide > 0.02) faint.push(r.b); else gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, 4 * r.start); } } } }
-      if (vis.equipment) all(packs.equipment, M.I);
+      if (vis.equipment) { all(packs.equipment, M.I);       // cameras, rail, station: each one fades while it covers the head
+        if (packs.equipsolo) { gl.uniformMatrix4fv(PK.u.Mo, false, M.I); gl.bindVertexArray(packs.equipsolo.vao);
+          for (const r of packs.equipsolo.ranges) { if (shell && r.b.hide > 0.02) faint.push(r.b); else gl.drawElements(gl.TRIANGLES, r.count, gl.UNSIGNED_INT, 4 * r.start); } } }
       all(packs.head, headMo);
       for (const a in packs.carriage) all(packs.carriage[a], M.move(0, 0, sol.zc[a] - K.refZc[a]));
       for (const a in packs.arm) all(packs.arm[a], armMatrix(K, sol, +a));
@@ -1106,7 +1113,9 @@ function scene(VP, e, tcp, carried, s, shell) {
         if (kind === 'empty' && i !== carried) continue;
         const off = kind !== 'nozzle' || !colors[i];
         gl.uniform3fv(PK.u.tint, hex(off ? '#8a8a8a' : colors[i])); gl.uniform1f(PK.u.grey, off ? 1 : 0);
-        all(i === carried || !packs.toolfar ? packs.tool : packs.toolfar, lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]));
+        const tm = i === carried || !packs.toolfar ? packs.tool : packs.toolfar, tMo = lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]);
+        if (shell && i !== carried && toolHide[i] > 0.02) { faint.push({vao: tm.vao, n: tm.n, spec: [0.3, 24], col: off ? [0.54, 0.54, 0.54] : hex(colors[i]), hide: toolHide[i], Mo: tMo}); continue; }
+        all(tm, tMo);
       }
       glass = packs.glass; gl.disable(gl.CULL_FACE); gl.useProgram(P.p);
     }
@@ -1171,7 +1180,7 @@ function scene(VP, e, tcp, carried, s, shell) {
         gl.uniform1f(PP.u.looseSeg, free ? free.seg : -1e9); gl.uniform3f(PP.u.looseC, ...(free ? [free.center[0], free.center[1], free.radius] : [0, 0, 0])); gl.uniformMatrix4fv(PP.u.looseM, false, free ? looseMatrix(free) : M.I);
         gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
-    if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
+    if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, b.Mo || M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
     if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
   }
 }
