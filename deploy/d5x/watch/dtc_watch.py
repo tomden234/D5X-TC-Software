@@ -330,12 +330,29 @@ def instant_server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.path.startswith("/abort"):
+            if self.path.startswith(("/abort", "/stop")):
+                # /stop ends a running macro and cancels the job (no restart); /abort restarts the host (last resort).
                 try:
-                    out = klippy_call("d5x/abort", {}, timeout=3)
-                    code, body = 200, json.dumps(out.get("result", out))
+                    out = klippy_call("d5x/stop" if self.path.startswith("/stop") else "d5x/abort", {}, timeout=3)
+                    if "error" in out:
+                        raise RuntimeError(str(out["error"].get("message", out["error"])))
+                    code, body = 200, json.dumps(dict(out.get("result", out), ok=True))
                 except Exception as e:
                     code, body = 500, json.dumps({"error": str(e)})
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body.encode())
+                return
+            if self.path.startswith("/skip_start"):
+                try:
+                    out = klippy_call("d5x/skip_start", {}, timeout=3)
+                    if "error" in out:
+                        raise RuntimeError(str(out["error"].get("message", out["error"])))
+                    res = out.get("result", {})
+                    code, body = 200, json.dumps(dict(res, ok=bool(res.get("skip"))))
+                except Exception as e:
+                    code, body = 500, json.dumps({"ok": False, "error": str(e)})
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
