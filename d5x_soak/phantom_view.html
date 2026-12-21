@@ -114,9 +114,8 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 :root.follow{--bg:#eff1f0;--panel:#fafbfa;--panel2:#f1f3f2;--line:#dce1e0;--text:#1d2223;--accent:#0a7a80;--accent-ink:#fff;--top:#1d2122;--top-ink:#e2e7e6}
 :root.follow[data-theme="dark"]{--bg:#141718;--panel:#1d2122;--panel2:#242a2b;--line:#2f3637;--text:#e2e7e6;--accent:#18a2a9;--accent-ink:#05191a;--top:#0f1112}
 .follow .playonly{display:none}
-/* live printer: the bar at the bottom stays as a progress bar of the running job (no jumping: that is only possible in the replay) */
-.follow #scrub canvas,.follow #scrubinfo>span:nth-child(2){display:none}
-.follow #scrub{cursor:default}
+/* live printer: the bar at the bottom shows the coloured sections of the running job; a click jumps there in a replay */
+.follow #scrub{cursor:pointer}
 #livefill{display:none;position:absolute;left:0;top:0;bottom:0;width:0;background:var(--p-print);opacity:.55}
 .follow #livefill{display:block}
 /* live printer: the whole side bar fits on one page (down to a 1280 x 720 window) and no card changes its height while a job runs */
@@ -667,6 +666,16 @@ async function loadJob(key) {
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
 }
+// Live printer: the coloured bar of the running job (phases of the print). Only the bar; the head follows the printer.
+let ltl = null, ltlLoading = false;
+async function loadLiveBar(key) {
+  ltlLoading = true;
+  try {
+    const r = await fetch('/phantom/timeline?key=' + encodeURIComponent(key));
+    if (r.ok) { ltl = unpackTimeline(await r.arrayBuffer()); scrubDirty = true; }
+  } catch (x) { /* next status tries again */ }
+  ltlLoading = false;
+}
 async function loadFollow(key) {
   loading = key;
   try {
@@ -834,7 +843,9 @@ function followUi(tcp, carried) {
   setHTML($('pct'), Math.floor(100 * (L.progress || 0)) + '<small> %</small>'); $('progbar').style.width = (100 * (L.progress || 0)).toFixed(2) + '%';
   setHTML($('rest'), run && L.remaining_s ? 'Restzeit etwa ' + dur(L.remaining_s) + '<small></small>' : '–<small></small>');
   setText('layer', L.layer != null ? L.layer + (L.layers ? '/' + L.layers : '') : '–');
-  const pc = (100 * (L.progress || 0)).toFixed(2) + '%'; $('livefill').style.width = pc; $('head').style.left = pc; $('scrub').title = 'Fortschritt des laufenden Auftrags';
+  const onBar = ltl && L.tl_key === ltl.key && L.tl_duration ? L.tl_t / L.tl_duration : null;
+  const pc = (100 * (onBar != null ? onBar : (L.progress || 0))).toFixed(2) + '%'; $('livefill').style.width = onBar != null ? '0' : pc; $('head').style.left = pc;
+  $('scrub').title = onBar != null ? 'Farben: Abschnitte des Auftrags. Klicken zeigt diese Stelle im Twin (der Drucker druckt weiter)' : 'Fortschritt des laufenden Auftrags';
   setText('tnow', L.job ? (ph[0] + (L.layer != null && L.layers ? ' · Schicht ' + L.layer + '/' + L.layers : '') + ' · ' + Math.floor(100 * (L.progress || 0)) + ' %') : 'kein Auftrag');
   setText('tend', run && L.remaining_s ? 'noch etwa ' + dur(L.remaining_s) : '');
 }
@@ -874,6 +885,8 @@ async function poll() {
     if (s.key && (!tl || tl.key !== s.key) && !loading && performance.now() > retry) await (s.follow ? loadFollow : loadJob)(s.key);
     if (!s.key && s.job && s.job.key && tl && tl.key !== s.job.key) { tl = null; part.n = 0; }
     if (s.follow && !s.key && tl) { tl = null; part.n = 0; }
+    if (s.follow && s.tl_key && (!ltl || ltl.key !== s.tl_key) && !ltlLoading) loadLiveBar(s.tl_key);
+    if (s.follow && !s.tl_key && ltl) { ltl = null; scrubDirty = true; }
     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
     try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
@@ -940,12 +953,14 @@ function drawScrub() {
   if (!scrubDirty && scrubCv.width === w) return;
   scrubDirty = false; scrubCv.width = w; scrubCv.height = h;
   const g = scrubCv.getContext('2d'); g.clearRect(0, 0, w, h);
-  if (!tl) return;
+  const B = barTimeline(); if (!B) return;
   const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(PHASES[k][1]);
-  tl.steps.forEach((s, i) => { const e = i + 1 < tl.steps.length ? tl.steps[i + 1].t : tl.duration; g.fillStyle = col(s.phase);
-    g.fillRect(s.t / tl.duration * w, 0, Math.max(1, (e - s.t) / tl.duration * w + 0.6), h); });
+  B.steps.forEach((s, i) => { const e = i + 1 < B.steps.length ? B.steps[i + 1].t : B.duration; g.fillStyle = col(s.phase);
+    g.fillRect(s.t / B.duration * w, 0, Math.max(1, (e - s.t) / B.duration * w + 0.6), h); });
 }
-$('scrub').addEventListener('pointerdown', e => { if (!tl) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * tl.duration).toFixed(1)); });
+// the timeline the bar shows: the replay's own, or (live printer) the one of the running job
+function barTimeline() { return tl && tl.duration ? tl : (last && last.follow && ltl && ltl.duration ? ltl : null); }
+$('scrub').addEventListener('pointerdown', e => { const B = barTimeline(); if (!B) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * B.duration).toFixed(1)); });
 // ------------------------------------------------------------------ camera (z up): presets, mouse, SpaceMouse
 const PRESETS = {
   gesamt: {tgt: [0, -60, 560], dist: 3100, yaw: -1.36, pitch: 0.22},
@@ -1274,6 +1289,7 @@ function frame(tn) {
   // text and bars, ten times a second
   if (tn - uiT > (lightModel ? 250 : 100)) { uiT = tn; ui(s, tcp, carried); }
   // the bar below: every picture, in the light mode together with the texts (it is drawn by the processor there)
+  if (last && last.follow && (!lightModel || uiT === tn)) drawScrub();    // live: coloured bar of the running job (only redrawn when it changed)
   if (!(last && last.follow) && (!lightModel || uiT === tn)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
   fpsN++;
   if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT);
