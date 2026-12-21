@@ -1,0 +1,25 @@
+{
+ "vorher": {
+  "lod": null,
+  "linien": 68682,
+  "bild_ms_p50": 166.6,
+  "bild_ms_max": 233.4,
+  "bilder_s": 6.0,
+  "schritt": "Drucken mit T1",
+  "fehler": []
+ },
+ "nachher": {
+  "lod": {
+   "art": "form",
+   "rows": 1485369,
+   "merged": 233060,
+   "ms": 222
+  },
+  "linien": 131609,
+  "bild_ms_p50": 250.1,
+  "bild_ms_max": 450,
+  "bilder_s": 3.7,
+  "schritt": "Drucken mit T1",
+  "fehler": []
+ }
+}
