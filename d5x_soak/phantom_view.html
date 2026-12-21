@@ -744,7 +744,7 @@ function poseAt(dt) {
     const span = b[i][0] - b[i - 1][0];
     if (span > 0.8 || b[i - 1][4] !== b[i][4] && span > 0.15) return null;
     const k = (tq - b[i - 1][0]) / span;
-    return {...at(b[i - 1]), p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k)};
+    return {...at(b[i - 1]), p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k), pathNext: b[i][5]};
   }
   return at(b[b.length - 1]);
 }
@@ -784,14 +784,24 @@ function timedPath(sample, nozzle) {
   if (pathFault?.confirmed) return prior || {key: sample.key, job, seg: -1, frac: 0};
   let seg = completed, frac = 1;
   if (active > completed && active < part.n) {
-    const data = part.S, i = active * 8;
-    const direction = [0, 1, 2].map(j => data[i + 3 + j] - data[i + j]);
-    const lengthSq = direction.reduce((sum, d) => sum + d * d, 0);
-    if (lengthSq > 0) {
-      seg = active;
-      const projection = direction.reduce((sum, d, j) => sum + (nozzle[j] - data[i + j]) * d, 0);
-      frac = Math.min(1, Math.max(0, projection / lengthSq));
-      const gap = Math.hypot(...direction.map((d, j) => data[i + j] + frac * d - sample.p[j]));
+    // The pose is interpolated between two motor samples (30 per second), its toolpath clock is the earlier one's. At 5x
+    // the head passes many short lines between two samples (measured: 10 lines, 3..12 mm away from the earlier active
+    // one), so the pose is matched against every line up to the next sample's active line, not only the first.
+    const next = sample.pathNext && sample.pathNext[0] === job ? Math.min(part.n - 1, sample.pathNext[2], active + 4000) : active;
+    const data = part.S;
+    let gap = Infinity;
+    for (let a = active; a <= Math.max(active, next); a++) {
+      const i = a * 8, direction = [0, 1, 2].map(j => data[i + 3 + j] - data[i + j]);
+      const lengthSq = direction.reduce((sum, d) => sum + d * d, 0);
+      if (!(lengthSq > 0)) continue;
+      const pr = Math.min(1, Math.max(0, direction.reduce((sum, d, j) => sum + (sample.p[j] - data[i + j]) * d, 0) / lengthSq));
+      const g = Math.hypot(...direction.map((d, j) => data[i + j] + pr * d - sample.p[j]));
+      if (g < gap - 1e-6) {
+        gap = g; seg = a;
+        frac = Math.min(1, Math.max(0, direction.reduce((sum, d, j) => sum + (nozzle[j] - data[i + j]) * d, 0) / lengthSq));
+      }
+    }
+    if (gap < Infinity) {
       if (gap > 3) {
         const since = pathFault?.since ?? performance.now();
         pathFault = {key: sample.key, job, since, confirmed: performance.now() - since >= 350};
