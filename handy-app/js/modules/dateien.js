@@ -1,17 +1,53 @@
 // Dateien auf dem Drucker: suchen, auswählen und starten (Rückfrage "Bett frei?").
 // Aufgabe 1 (JETZT2): Suchfeld (Name, ohne Groß/Klein), Anzahl, Vorschau/Dauer nur für sichtbare Zeilen und
 // höchstens 4 Abfragen gleichzeitig (200 Dateien = sonst 200 gleichzeitige Anfragen an den Mini-PC).
-import {app, h, esc, t, dauer, frage, befehl, lage, gehe} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, gehe, standbild} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>';
 let el = null, beobachter = null;
 const PARALLEL = 4;
 
+// Druck starten (Tom 21.12., Vorschlag 12 A+B+C, zusammengeführt in EINEN Dialog): Datei antippen → Dialog mit
+// Kamerabild „Bett leer?“ (C), den Werkzeugen des Drucks und ob das Filament reicht (B), dann „Drucken“ (A).
 export async function drucken(datei) {
   if (lage().drucken || lage().pause) return;
-  if (await frage(t('frage.starten', {datei}), {ja: t('knopf.starten')})) {
-    if (await befehl(() => app.mr.start(datei)) !== null) gehe('uebersicht');
+  const d = h(`<dialog class="startdialog"><h3>${esc(datei)}</h3>
+    <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t('start.bett_leer')}</p>
+    <ul class="werkzeuge" id="wzl"><li>${t('start.pruefe')}</li></ul>
+    <div class="zeile"><button class="knopf k-grau" value="nein">${t('knopf.abbrechen')}</button><button class="knopf k-pe" value="ja">${t('knopf.starten')}</button></div></dialog>`);
+  document.body.append(d); d.showModal();
+  standbild(app.cams.some(c => /^K1/.test(c.name)) ? app.cams.find(c => /^K1/.test(c.name)).name : app.cam, 640).then(b => {
+    const im = d.querySelector('img'), le = d.querySelector('.leer');
+    if (b) { im.src = b; le.hidden = true; } else le.textContent = t('kamera.keine');
+  });
+  app.mr.metadata(datei).then(m => d.querySelector('#wzl').replaceChildren(...startPruefung(m, app.status).map(z =>
+    h(`<li class="${z.ok === false ? 'warn' : ''}">${z.ok === false ? '⚠ ' : z.ok ? '✓ ' : '• '}${esc(z.text)}</li>`)))).catch(() =>
+    d.querySelector('#wzl').replaceChildren(h(`<li>${t('start.keine_daten')}</li>`)));
+  const ok = await new Promise(res => { d.querySelectorAll('.zeile button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { res(d.returnValue === 'ja'); d.remove(); }; });
+  if (ok && await befehl(() => app.mr.start(datei)) !== null) gehe('uebersicht');
+}
+
+// Werkzeuge des Drucks und Filament: aus den Metadaten (referenced_tools, Filamentmenge) und dem ACE-Stand (leer, Restmenge)
+export function startPruefung(m, st) {
+  const ace = (st && st.d5x_ace) || {}, heads = ace.heads || [], leer = ace.empty || [], stift = ace.pen_tool ?? 5, ohne = ace.empty_tools || [4];
+  const tools = (m.referenced_tools || []).map(Number).filter(Number.isInteger);
+  const out = [];
+  if (!tools.length) out.push({text: t('start.werkzeuge_unbekannt')});
+  for (const i of tools) {
+    const k = heads[i] || {}, rest = k.remaining_g ?? k.weight ?? null;
+    if (ohne.includes(i)) out.push({ok: false, text: t('start.kein_werkzeug', {n: i})});
+    else if (i === stift) out.push({ok: true, text: t('start.stift', {n: i})});
+    else if (leer[i]) out.push({ok: false, text: t('start.leer', {n: i})});
+    else out.push({ok: rest === null ? null : true, text: `T${i}` + (k.material ? ' · ' + k.material : '') + (k.nozzle ? ' · ' + k.nozzle + ' mm' : '') + (rest !== null ? ' · ' + t('start.rest', {g: Math.round(rest)}) : '')});
   }
+  const brauch = m.filament_weight_total || null;
+  if (brauch) {
+    const reste = tools.map(i => (heads[i] || {}).remaining_g ?? (heads[i] || {}).weight ?? null);
+    const bekannt = reste.length && reste.every(r => r !== null), summe = reste.reduce((a, b) => a + (b || 0), 0);
+    out.push(bekannt ? {ok: summe >= brauch, text: t(summe >= brauch ? 'start.reicht' : 'start.reicht_nicht', {g: Math.round(brauch), r: Math.round(summe)})}
+      : {text: t('start.brauch', {g: Math.round(brauch)})});
+  }
+  return out;
 }
 
 // kleine Warteschlange für Metadaten (Vorschaubild, Dauer)
@@ -27,6 +63,12 @@ function weiter() {
   }
 }
 
+// Navigation mit vier Tabs (Tom 21.12., Vorschlag 17 A): Dateien, Verlauf und Zeichnen teilen sich den Tab „Dateien“
+export function umschalter(akt) {
+  return `<div class="wahl reiter">${['dateien', 'verlauf', 'zeichnen'].map(id => `<button data-geh="${id}" class="${id === akt ? 'an' : ''}">${t('nav.' + id)}</button>`).join('')}</div>`;
+}
+export function umschalterAn(root) { root.querySelectorAll('[data-geh]').forEach(b => b.onclick = () => gehe(b.dataset.geh)); }
+
 export function passt(name, such) {
   const s = such.trim().toLowerCase();
   return !s || s.split(/\s+/).every(w => name.toLowerCase().includes(w));
@@ -35,10 +77,10 @@ export function passt(name, such) {
 export default {
   id: 'dateien', icon: ICON,
   async zeigen(main) {
-    el = h(`<section class="karte"><h2>${t('dateien.titel')}</h2>
+    el = h(`<section class="karte">${umschalter('dateien')}<h2>${t('dateien.titel')}</h2>
       <label class="feld"><span>${t('dateien.suche')}</span><input type="search" id="such" autocomplete="off" enterkeyhint="search"></label>
       <p class="anzahl" id="anz"></p><ul class="liste" id="li"></ul></section>`);
-    main.append(el);
+    main.append(el); umschalterAn(el);
     const r = await befehl(() => app.mr.files());
     if (!el) return;
     const li = el.querySelector('#li'), fs = (r || []).filter(f => /\.(gcode|g|gco|3mf)$/i.test(f.path)).sort((a, b) => b.modified - a.modified);

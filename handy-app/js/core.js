@@ -2,7 +2,7 @@
 import {t, lang} from './i18n.js';
 export {t};
 
-export const VERSION = '1.1.3';
+export const VERSION = '1.2.0';
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
@@ -18,9 +18,9 @@ export function uhr(d) { return d.toLocaleTimeString(lang, {hour: '2-digit', min
 export function toast(msg) {
   const d = h(`<div class="toast">${esc(msg)}</div>`); document.body.append(d); setTimeout(() => d.remove(), 3200);
 }
-export function frage(text, {ja = t('knopf.ok'), klasse = 'k-pe', eingabe = null} = {}) {
+export function frage(text, {ja = t('knopf.ok'), klasse = 'k-pe', eingabe = null, text: alsText = false} = {}) {
   return new Promise(res => {
-    const d = h(`<dialog><p>${esc(text)}</p>${eingabe !== null ? `<input type="number" inputmode="decimal" value="${esc(eingabe)}">` : ''}
+    const d = h(`<dialog><p>${esc(text)}</p>${eingabe !== null ? (alsText ? `<input type="text" value="${esc(eingabe)}">` : `<input type="number" inputmode="decimal" value="${esc(eingabe)}">`) : ''}
       <div class="zeile"><button class="knopf k-grau" value="nein">${t('knopf.abbrechen')}</button><button class="knopf ${klasse}" value="ja">${esc(ja)}</button></div></dialog>`);
     document.body.append(d);
     d.querySelectorAll('button').forEach(b => b.onclick = () => { d.close(b.value); });
@@ -91,21 +91,68 @@ export async function setTemp(hz) {
 }
 
 // ------------------------------------------------------------------ Darstellung
-export function setTheme(v) {
-  if (v) localStorage.setItem('dtc_control_theme', v);
-  v = localStorage.getItem('dtc_control_theme') || 'auto';
-  if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v;
-  const dark = v === 'dunkel' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  $('meta[name=theme-color]').content = dark ? '#121718' : '#F4F7F7';
+// Tom 21.12. (Vorschlag 16 B): hell/dunkel folgt immer der Handy-Einstellung, keine eigene Wahl mehr
+export function setTheme() {
+  localStorage.removeItem('dtc_control_theme');
+  document.documentElement.removeAttribute('data-theme');
+  $('meta[name=theme-color]').content = matchMedia('(prefers-color-scheme: dark)').matches ? '#121718' : '#F4F7F7';
 }
 
+// Tom 21.12. (Vorschlag 05 B): Stopp nur durch 1 s Halten, kein Dialog. Der Knopf füllt sich beim Halten.
+export function halten(btn, fn, ms = 1000) {
+  let tm = null;
+  btn.classList.add('halten');
+  const ab = () => { clearTimeout(tm); tm = null; btn.classList.remove('haelt'); };
+  btn.addEventListener('pointerdown', e => {
+    if (btn.disabled) return; e.preventDefault(); btn.style.setProperty('--halten', ms + 'ms'); btn.classList.add('haelt');
+    tm = setTimeout(() => { tm = null; btn.classList.remove('haelt'); fn(); }, ms);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, ab));
+  btn.addEventListener('click', e => { if (!tm) toast(t('knopf.halten_hinweis')); e.preventDefault(); });
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+// Standbild der gewählten (oder genannten) Kamera als data:-URL, klein genug zum Speichern (Fehlerbild, Verlauf, „Bett leer?“)
+export async function standbild(name = app.cam, breite = 480) {
+  const c = app.cams.find(x => x.name === name) || app.cams[0];
+  if (!c || !c.snapshot_url) return null;
+  try {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.src = app.mr.abs(c.snapshot_url) + (c.snapshot_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now();
+    await img.decode();
+    const k = Math.min(1, breite / img.naturalWidth), cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.7);
+  } catch (e) { return null; }
+}
+
+// Tom 21.12. (Vorschlag 09 A+B+C): Meldungen je Ereignis einstellbar, mit Nachtruhe; mit Kamerabild und Knöpfen in der Meldung.
+export const EREIGNISSE = ['complete', 'error', 'erste_schicht', 'paused', 'cancelled', 'runout', 'fehlererkennung', 'offline', 'wartung'];
+export function meldeEinst() {
+  const d = {an: Object.fromEntries(EREIGNISSE.map(e => [e, e !== 'paused'])), ruhe: false, von: '22:00', bis: '07:00'};
+  try { return Object.assign(d, JSON.parse(localStorage.getItem('dtc_control_meldeeinst') || '{}')); } catch (e) { return d; }
+}
+export function nachtruhe(e = meldeEinst(), jetzt = new Date()) {
+  if (!e.ruhe) return false;
+  const m = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+  const n = jetzt.getHours() * 60 + jetzt.getMinutes(), v = m(e.von), b = m(e.bis);
+  return v <= b ? n >= v && n < b : n >= v || n < b;
+}
 // Meldung über die App selbst (Benachrichtigung, sonst Hinweis unten)
-export async function melden(titel, text, tag) {
+export async function melden(titel, text, tag, {bild = null, knoepfe = false} = {}) {
   if (localStorage.getItem('dtc_control_meldungen') === 'aus') return;
-  window.dispatchEvent(new CustomEvent('dtc-meldung', {detail: {titel, text, tag}}));   // für Tests und die APK-Brücke
+  const e = meldeEinst();
+  if (tag && tag !== 'test' && e.an[tag] === false) return;                       // dieses Ereignis ist abgeschaltet
+  const ruhe = tag !== 'test' && tag !== 'error' && nachtruhe(e);                  // Fehler kommen auch in der Nachtruhe
+  window.dispatchEvent(new CustomEvent('dtc-meldung', {detail: {titel, text, tag, ruhe, bild: !!bild}}));   // für Tests und die APK-Brücke
+  if (ruhe) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') { toast(`${titel}: ${text}`); return; }
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opt = {body: text, tag: tag || titel, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true};
+  const opt = {body: text, tag: tag || titel, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true,
+    data: {base: app.mr ? app.mr.base : ''}};
+  if (bild) opt.image = bild;                                                       // Android zeigt das Kamerabild groß in der Meldung
+  if (knoepfe && reg) opt.actions = [{action: 'pause', title: t('knopf.pause')}, {action: 'oeffnen', title: t('knopf.oeffnen')}];
   if (reg) reg.showNotification(titel, opt); else new Notification(titel, opt);
 }
 // Seitenwechsel aus einem Modul heraus

@@ -141,6 +141,14 @@ export class Moonraker extends EventTarget {
   history(limit = 50) { return this.get('/server/history/list?limit=' + limit + '&order=desc'); }
   webcams() { return this.get('/server/webcams/list'); }
   fileUrl(rel) { return this.url('/server/files/gcodes/' + rel.split('/').map(encodeURIComponent).join('/')); }
+  tempStore() { return this.get('/server/temperature_store?include_monitors=false'); }
+  totals() { return this.get('/server/history/totals'); }
+  timelapses() { return this.get('/server/files/list?root=timelapse'); }
+  timelapseUrl(rel) { return this.url('/server/files/timelapse/' + rel.split('/').map(encodeURIComponent).join('/')); }
+  // kleine Einstellungen der App auf dem Drucker (Moonraker-Datenbank): gelten für alle Handys
+  async dbGet(key, vorgabe) { try { return (await this.get('/server/database/item?namespace=dtc_control&key=' + encodeURIComponent(key))).value; } catch (e) { return vorgabe; } }
+  dbSet(key, value) { return this.post('/server/database/item', {namespace: 'dtc_control', key, value}); }
+  speed(pct) { return this.gcode('M220 S' + Math.round(pct)); }
   abs(u) { return !u ? '' : /^https?:/.test(u) ? u : this.url(u.startsWith('/') ? u : '/' + u); }
 }
 
@@ -148,7 +156,7 @@ export class Moonraker extends EventTarget {
 export function pickObjects(list) {
   const want = {
     print_stats: null, virtual_sdcard: ['progress', 'is_active', 'file_position'], display_status: null,
-    toolhead: ['extruder', 'homed_axes', 'position'], heater_bed: ['temperature', 'target', 'power'],
+    toolhead: ['extruder', 'homed_axes', 'position'], gcode_move: ['speed_factor'], heater_bed: ['temperature', 'target', 'power'],
     pause_resume: null, webhooks: null, idle_timeout: ['state'], d5x_ace: null,
     d5x_kinematics: ['tool', 'tool_known'], save_variables: ['variables'], d5x_instant: ['hold'],
     'gcode_macro LICHT': null, 'gcode_macro _D5X_PAUSE_VARS': null, d5x_fehlererkennung: null,
