@@ -73,6 +73,7 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .daumen button, .knopf { flex: 1; min-height: 54px; border-radius: 16px; font-weight: 700; font-size: 17px; }
 .k-or { background: var(--orange); color: #1D2223; }          /* weiß auf Orange: Kontrast 2,4 (Aufgabe 1) */
 .k-pe { background: var(--petrol); color: var(--auf-petrol); }
+.k-pe.weiter-laeuft { background: linear-gradient(90deg, var(--petrol) var(--anteil, 0%), color-mix(in srgb, var(--petrol) 55%, #000) var(--anteil, 0%)); font-size: 14px; white-space: normal; line-height: 1.2; }
 .k-rot { background: var(--rot); color: #fff; }
 .k-grau { background: var(--balken); }
 button:disabled { opacity: .45; }

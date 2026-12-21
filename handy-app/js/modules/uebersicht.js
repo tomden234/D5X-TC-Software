@@ -10,6 +10,22 @@ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 // Tempo-Stufen wie bei Bambu (Tom 21.12., Vorschlag 13 A)
 export const TEMPO = [['leise', 50], ['standard', 100], ['sport', 124], ['turbo', 166]];
 let el = null, bild = null, kurveT = null;
+// Fortschritt nach „Fortsetzen“ (Tom 21.12., Issue 43: ja): der Drucker heizt die Düse wieder auf (M109) und reinigt
+// sie an der Station, das dauert in der Simulation rund 40 s. Bisher stand so lange nur „Pause“ da. Jetzt zeigt der
+// Knopf selbst, was gerade läuft, mit Füllbalken (keine neue Zeile, die Übersicht bleibt ohne Scrollen).
+let weiter = null;                                  // {t0, start, heiss} seit dem Druck auf „Fortsetzen“
+export const WEITER_REINIGEN_S = 15;                // Station nach dem Aufheizen, gemessen 14 s (Sim 21.12.)
+export function weiterFortschritt(w, ist, soll, jetzt = Date.now()) {
+  const sek = (jetzt - w.t0) / 1000;
+  const heizt = soll > 0 && ist < soll - 1.5;           // M109 wartet bis kurz vor Soll (Sim: 219,4 bei 220)
+  if (!heizt && !w.heiss) w.heiss = jetzt;
+  if (heizt) {
+    const fh = soll > w.start ? Math.min(1, Math.max(0, (ist - w.start) / (soll - w.start))) : 0;
+    return {phase: 'heizt', anteil: 0.65 * fh, sek};
+  }
+  const nach = (jetzt - (w.heiss || jetzt)) / 1000;
+  return {phase: 'reinigt', anteil: 0.65 + 0.30 * Math.min(1, nach / WEITER_REINIGEN_S), sek};
+}
 
 // Kurve der letzten 10 Minuten für Düse (Werkzeug am Kopf) und Bett aus Moonrakers Temperaturspeicher (1 Wert je Sekunde)
 async function kurve() {
@@ -55,6 +71,7 @@ export default {
     bild = kameraBild(el.querySelector('#kambox'), true);
     el.querySelector('#pause').onclick = async () => {
       const l = lage();
+      if (l.pause) { const e = app.status[l.kopf] || app.status.extruder || {}; weiter = {t0: Date.now(), start: e.temperature || 0, heiss: 0}; }
       await befehl(() => (l.pause ? app.mr.resume() : app.mr.pause()));
     };
     halten(el.querySelector('#stopp'), () => befehl(() => app.mr.cancel()));
@@ -96,8 +113,20 @@ export default {
     q('#wz').innerHTML = (w >= 0 ? `<span class="farbe" style="background:#${esc((kopf && kopf.color) || '9DA8A6')}"></span><span>${t('status.werkzeug')} <b>T${w}</b>${kopf ? ' · ' + esc(kopf.material || '') + (kopf.nozzle ? ' · ' + kopf.nozzle + ' mm' : '') : ''}</span>`
       : `<span>${t('status.kein_werkzeug')}</span>`) + `<span class="weiter">${t('nav.werkzeuge')} ›</span>`;
     const p = q('#pause');
-    p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause');
-    p.className = l.pause ? 'k-pe' : 'k-or';
+    if (!l.pause) weiter = null;
+    if (weiter) {
+      const e = st[l.kopf] || st.extruder || {}, f = weiterFortschritt(weiter, e.temperature || 0, e.target || 0);
+      const pz = Math.round(f.anteil * 100);
+      p.textContent = f.sek > 180 ? t('weiter.lange', {s: Math.round(f.sek)})
+        : f.phase === 'heizt' ? t('weiter.heizt', {ist: Math.round(e.temperature || 0), soll: Math.round(e.target || 0), p: pz})
+        : t('weiter.reinigt', {p: pz});
+      p.className = 'k-pe weiter-laeuft';
+      p.style.setProperty('--anteil', pz + '%');
+    } else {
+      p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause');
+      p.className = l.pause ? 'k-pe' : 'k-or';
+      p.style.removeProperty('--anteil');
+    }
     p.disabled = !laeuft; q('#stopp').disabled = !laeuft;
   },
 };

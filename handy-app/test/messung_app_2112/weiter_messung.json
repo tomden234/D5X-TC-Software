@@ -1,0 +1,79 @@
+[
+ {
+  "s": 3.2,
+  "knopf": "Fortsetzen: Düse heizt 174/220 °C · 16 %",
+  "duese": 175.5,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 6.5,
+  "knopf": "Fortsetzen: Düse heizt 194/220 °C · 37 %",
+  "duese": 193.6,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 9.7,
+  "knopf": "Fortsetzen: Düse heizt 204/220 °C · 48 %",
+  "duese": 205.1,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 13.0,
+  "knopf": "Fortsetzen: Düse heizt 210/220 °C · 54 %",
+  "duese": 211.3,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 16.2,
+  "knopf": "Fortsetzen: Düse heizt 214/220 °C · 59 %",
+  "duese": 214.4,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 19.3,
+  "knopf": "Fortsetzen: Düse reinigen, zurück zum Teil · 66 %",
+  "duese": 216.8,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 22.5,
+  "knopf": "Fortsetzen: Düse reinigen, zurück zum Teil · 73 %",
+  "duese": 218.1,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 25.5,
+  "knopf": "Fortsetzen: Düse reinigen, zurück zum Teil · 79 %",
+  "duese": 218.8,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 28.8,
+  "knopf": "Fortsetzen: Düse reinigen, zurück zum Teil · 85 %",
+  "duese": 219.2,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 32.0,
+  "knopf": "Fortsetzen: Düse reinigen, zurück zum Teil · 92 %",
+  "duese": 219.4,
+  "soll": 220.0,
+  "zustand": "paused"
+ },
+ {
+  "s": 35.3,
+  "knopf": "Pause",
+  "duese": 219.6,
+  "soll": 220.0,
+  "zustand": "printing"
+ }
+]
