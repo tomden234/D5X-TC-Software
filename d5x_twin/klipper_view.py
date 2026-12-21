@@ -264,6 +264,32 @@ def is_windows() -> bool:
     return os.name == "nt"
 
 
+HEAT_X_MAX = 5.0  # fastest virtual heaters while the print is played faster than 1x
+
+
+def heat_factor_for(gaps, playback_x):
+    """Simulation only: factor for the virtual heaters (see heat_watch). gaps = target - temperature of each heated part.
+
+    One factor for all: the part closest to its target decides, or a bed sitting at 55 degrees would swing while the
+    nozzle is still far away (seen: bed at 70 during a pause). A part hotter than its target is left out: faster cooling
+    does not help, the controller's D term switches the heater on against it (measured: bed 93 -> 55 stays at 88 with
+    factor 20). Within 2 K of the target real time.
+
+    Tom 21.12.: at 5x the heating has to run 5x as well (before, the ladder below gave M109 100 s instead of 108 s at
+    1x). With playback faster than 1x the heaters now run at the playback factor, capped at HEAT_X_MAX: the virtual
+    board speeds up only a heater that drives hard (klipper deploy/d5x/sim/gpio.c), above 5x the settling takes longer
+    again (cloud sim: M109 S220 5x 31 s, 20x 88 s, 1x 108 s). "Skip heating" at 1x keeps the ladder."""
+    devs = [abs(g) for g in gaps if g > -2.0]
+    if playback_x > 1.0:
+        # every heater still far away counts: a bed already at 60 C must not hold back the nozzle (before: the bed at its
+        # target set the factor to 0, so 5x never heated faster). Needs the new virtual board (klipper PR 48), which
+        # keeps a heater near its target in real time; with the old board the bed would swing.
+        return min(playback_x, HEAT_X_MAX) if devs and max(devs) > 2 else 0.0
+    if not devs:
+        return 0.0
+    dev = min(devs)
+    return 20.0 if dev > 30 else 6.0 if dev > 12 else 2.0 if dev > 2 else 0.0
+
 def create_app(moonraker: str, data_dir: Path, port: int):
     from d5x_twin import Kinematics, load_machine, viewmesh
 
@@ -850,14 +876,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     st = klipper.state()
                 except OSError:
                     continue
-                # One factor for all virtual heaters: the heater closest to its target decides, or a bed that sits at
-                # 55 degrees would swing while the nozzle is still far away (seen: bed at 70 during a pause).
-                # A part that is hotter than its target is left out: faster cooling does not help there, the controller's
-                # D term switches the heater on against it (measured: bed 93 -> 55 stays at 88 with factor 20).
                 gaps = [st[k]["target"] - st[k].get("temperature", 0) for k in HEATERS if (st.get(k) or {}).get("target", 0) > 0]
-                devs = [abs(g) for g in gaps if g > -2.0]
-                dev = min(devs) if devs else 0.0
-                want = 20.0 if dev > 30 else 6.0 if dev > 12 else 2.0 if dev > 2 else 0.0
+                want = heat_factor_for(gaps, fast["x"])
             if want != cur or (want and time.time() - sent > 5):
                 if heat_fast(want) or not want:
                     cur, sent = want, time.time()
