@@ -1,0 +1,2 @@
+{"label":"vorher","speed":{"ok":true,"time_scale":5},"bilder":3595,"bilder_s":59.8,"median_ms":17,"p95_ms":17,"max_ms":133,"ueber_100ms":1,"ueber_250ms":0,"fehler":[]}
+{"label":"nachher","speed":{"ok":true,"time_scale":5,"zeitraffer":true},"bilder":3505,"bilder_s":58.4,"median_ms":17,"p95_ms":17,"max_ms":183,"ueber_100ms":1,"ueber_250ms":0,"fehler":[]}
