@@ -1,0 +1,2 @@
+Fall B Halt bei {'t': 48.8, 'tag': 'vorbereitung', 'x': 0.0, 'y': 0.0, 'z': 10.0, 'duese_soll': 220.0, 'duese_ist': 21.9, 'zustand': 'printing', 'homed': 'xyz'}
+weiter letzte: {'t': 309.2, 'tag': 'weiter_heizen', 'x': -16.1, 'y': 5.0, 'z': 10.9, 'duese_soll': 200.0, 'duese_ist': 198.6, 'zustand': 'printing', 'homed': 'xyz'}
