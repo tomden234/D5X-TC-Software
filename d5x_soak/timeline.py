@@ -683,9 +683,18 @@ def used_tools(lines: list[str]) -> set[int]:
     return used
 
 
-def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timeline:
+class Cancelled(Exception):
+    """build() was stopped from outside (the print was cancelled while its timeline was computed)."""
+
+
+STOP_EVERY = 20000      # build(stop=...): lines between two looks at the stop function
+
+
+def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None) -> Timeline:
     """Timeline of a whole G-code file (bed coordinates = world, the bed of v15 is fixed). start/tool: where the
-    head is and what it carries when the file begins (default: parked above the bed, empty)."""
+    head is and what it carries when the file begins (default: parked above the bed, empty).
+    stop: optional function; when it returns True, build raises Cancelled (Tom 21.12.: a cancel during the check of a
+    big file blocked the next start for 7-13 s in the cloud, because the timeline was computed to the end first)."""
     raw = text.splitlines()
     lines = []
     for r in raw:
@@ -720,6 +729,8 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1) -> Timelin
         return False
 
     for i, s in enumerate(lines):
+        if stop is not None and i % STOP_EVERY == 0 and stop():
+            raise Cancelled()
         if s.startswith(("G0 ", "G1 ", "G2 ", "G3 ")):
             w = {k: float(v) for k, v in WORD.findall(s[2:])}
             if "F" in w:

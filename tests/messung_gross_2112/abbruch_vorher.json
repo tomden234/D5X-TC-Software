@@ -1,0 +1,30 @@
+[
+ {
+  "fall": "abbruch_in_pruefung",
+  "zustand_beim_abbruch": "prüft",
+  "antwort_s": 0.21,
+  "bis_nicht_mehr_druckt_s": 0.69,
+  "bis_neuer_start_geht_s": 12.79
+ },
+ {
+  "fall": "abbruch_beim_drucken",
+  "zustand_beim_abbruch": "druckt",
+  "antwort_s": 0.54,
+  "bis_nicht_mehr_druckt_s": 2.8,
+  "bis_neuer_start_geht_s": 2.9
+ },
+ {
+  "fall": "abbruch_in_pruefung",
+  "zustand_beim_abbruch": "prüft",
+  "antwort_s": 0.39,
+  "bis_nicht_mehr_druckt_s": 0.75,
+  "bis_neuer_start_geht_s": 7.45
+ },
+ {
+  "fall": "abbruch_beim_drucken",
+  "zustand_beim_abbruch": "druckt",
+  "antwort_s": 0.16,
+  "bis_nicht_mehr_druckt_s": 2.02,
+  "bis_neuer_start_geht_s": 2.1
+ }
+]

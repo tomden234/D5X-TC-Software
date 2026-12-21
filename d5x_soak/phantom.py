@@ -341,7 +341,10 @@ class Phantom:
             pr.hub.take_head()
             if moved:
                 begin, carried = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"]), pr.carried
-        tl = timeline.build(text, pr.kin, begin, carried)
+        try:
+            tl = timeline.build(text, pr.kin, begin, carried, stop=self.cancel.is_set)
+        except timeline.Cancelled:
+            return                                   # cancelled while computing: _run marks the job "abgebrochen"
         colors, types = timeline.filament_info(text)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
         from .hub import file_metadata                # lazy: hub imports this module
