@@ -103,8 +103,30 @@ class D5XInstant:
         self._hold_timer = None
         webhooks.register_endpoint("d5x/speed", self._handle_speed)
         self.printer.register_event_handler("klippy:connect", self._wrap_moves)
+        self.printer.register_event_handler("klippy:connect", self._route_cancel)
         self.printer.register_event_handler("gcode:command_error", self._hold_end)
         self.printer.register_event_handler("klippy:shutdown", self._hold_end)
+
+    def _route_cancel(self):
+        """Stop from the slicer, Mainsail or Moonraker ("pause_resume/cancel") while a macro holds the G-code lock
+        (Tom 2026-12-21, "Haenger nach Druckabbruch"): that request runs CANCEL_PRINT, which waited behind the running
+        macro. In the simulation an M109 whose nozzle never settled within 1 degree kept the job and the cancel
+        waiting for minutes. Now such a cancel takes the instant stop (d5x/stop): heaters off, the wait is interrupted,
+        then CANCEL_PRINT. With the lock free (plain printing) the request runs as before."""
+        webhooks = self.printer.lookup_object("webhooks")
+        endpoints = getattr(webhooks, "_endpoints", None)
+        plain = endpoints.get("pause_resume/cancel") if endpoints is not None else None
+        if plain is None or getattr(plain, "_d5x_cancel", False):
+            return
+        gcode = self.printer.lookup_object("gcode")
+
+        def cancel(web_request):
+            if gcode.get_mutex().test():
+                logging.info("d5x: cancel while a macro runs: instant stop")
+                return self._handle_stop(web_request)
+            return plain(web_request)
+        cancel._d5x_cancel = True
+        endpoints["pause_resume/cancel"] = cancel
 
     def _handle_pin(self, web_request):
         name = web_request.get_str("name")

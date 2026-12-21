@@ -1,0 +1,14 @@
+[
+ {
+  "phase": "m109",
+  "antwort_s": "keine Antwort in 120 s",
+  "bis_abgebrochen_s": 140.38,
+  "zustand": "cancelled"
+ },
+ {
+  "phase": "m190",
+  "antwort_s": "keine Antwort in 120 s",
+  "bis_abgebrochen_s": 143.88,
+  "zustand": "cancelled"
+ }
+]
