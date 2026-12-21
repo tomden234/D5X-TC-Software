@@ -1,0 +1,220 @@
+{
+ "annahmen": {
+  "schlauch_masse_kg_m": {
+   "wert": 0.0245,
+   "bereich": null,
+   "quelle": "PTFE 4/2 mit PLA 1,75 (Studie 20.12., gerechnet aus Dichten)"
+  },
+  "L_frei_max_m": {
+   "wert": 1.218,
+   "bereich": null,
+   "quelle": "fw22: weiteste Kopflage, Deckenleiste y -210 / z 1340"
+  },
+  "hub_m": {
+   "wert": 0.584,
+   "bereich": null,
+   "quelle": "fw22: Unterschied laengste/kuerzeste freie Laenge ueber alle 8536 Lagen"
+  },
+  "a_max": {
+   "wert": 18.0,
+   "bereich": null,
+   "quelle": "printer_v15.cfg max_accel 18000 mm/s2"
+  },
+  "luft_min_mm": {
+   "wert": 16.0,
+   "bereich": null,
+   "quelle": "fw22: kleinste Luft Schlauch-Arme (geparkte Werkzeuge 8 mm, aber dort steht der Kopf)"
+  },
+  "kopf_masse_kg": {
+   "wert": 0.345,
+   "bereich": null,
+   "quelle": "Kopf mit Werkzeug, Studie 20.12."
+  },
+  "werkzeug_gewicht_N": {
+   "wert": 1.5,
+   "bereich": [
+    1.0,
+    2.0
+   ],
+   "quelle": "ANNAHME: INDX-Werkzeug rund 150 g (nicht gewogen)"
+  },
+  "dock_magnet_N": {
+   "wert": 20.0,
+   "bereich": [
+    10.0,
+    30.0
+   ],
+   "quelle": "ANNAHME: 2 Magnete je Dock (Bondtech nennt keine Kraft), je 5-15 N"
+  },
+  "mu": {
+   "wert": 0.15,
+   "bereich": [
+    0.1,
+    0.25
+   ],
+   "quelle": "ANNAHME: PLA auf PTFE, Literatur 0,05-0,3, kein belastbarer Messwert gefunden"
+  },
+  "E_PLA_GPa": {
+   "wert": 3.5,
+   "bereich": [
+    3.0,
+    4.0
+   ],
+   "quelle": "Datenblaetter PLA 3-4 GPa"
+  },
+  "spiel_mm": {
+   "wert": 0.125,
+   "bereich": [
+    0.1,
+    0.2
+   ],
+   "quelle": "radial: Schlauch innen 2,0, Filament 1,75"
+  },
+  "spule_N": {
+   "wert": 1.0,
+   "bereich": [
+    0.5,
+    1.5
+   ],
+   "quelle": "ANNAHME: Abrollwiderstand der Spule im ACE"
+  },
+  "extruder_N": {
+   "wert": 34.0,
+   "bereich": null,
+   "quelle": "Bondtech LGX Datenblatt: 3,5 kg Schubkraft bei 700 mA; INDX-Wert unbekannt (Frage an Tom)"
+  },
+  "reibung_anteil": {
+   "wert": 0.25,
+   "bereich": null,
+   "quelle": "ANNAHME Entwurfsregel: Reibung hoechstens 1/4 der Schubkraft, Rest fuer Duese und Reserve"
+  }
+ },
+ "zugkraft": {
+  "untergrenzen": {
+   "straff bei 18 m/s² mit Faktor 2": 2.01182,
+   "Ausschlag quer ≤ halbe Luft (8 mm)": 5.1112037812499995,
+   "Durchhang waagrecht ≤ 15 mm": 2.971313131500001
+  },
+  "obergrenzen": {
+   "Dock hält (Magnete 10 N, Faktor 2)": 5.75,
+   "Dock hält (Magnete 20 N, Faktor 2)": 10.75,
+   "Dock hält (Magnete 30 N, Faktor 2)": 15.75,
+   "Zug ≤ Trägheitskraft des Kopfes bei 18 m/s²": 6.209999999999999
+  },
+  "fenster": [
+   5.1112037812499995,
+   5.75
+  ],
+  "m_bewegt_kg": 0.041995
+ },
+ "varianten": {
+  "A": {
+   "name": "Turm senkrecht über der Leiste",
+   "wege": [
+    [
+     "ACE-Ausgang nach oben",
+     90,
+     120
+    ],
+    [
+     "Rolle oben im Turm R 100",
+     180,
+     100
+    ],
+    [
+     "Trompete in der Deckenleiste (bis 34°)",
+     34,
+     100
+    ],
+    [
+     "Bogen am Werkzeug-Anschluss (bis 53°, R 37 bei 5 N)",
+     53,
+     37
+    ]
+   ],
+   "winkel_summe": 357,
+   "kraft": {
+    "0.10": 4.28,
+    "0.15": 6.67,
+    "0.25": 14.03
+   },
+   "kraft_enge_radien_mu0.15": 9.64,
+   "kraft_kapstan_ohne_steif_mu0.15": 2.55,
+   "kraft_unguenstig": 18.95
+  },
+  "B": {
+   "name": "Speicher liegend auf dem Dach",
+   "wege": [
+    [
+     "ACE-Ausgang nach oben",
+     90,
+     120
+    ],
+    [
+     "nach hinten auf das Dach",
+     90,
+     120
+    ],
+    [
+     "lose Rolle R 100",
+     180,
+     100
+    ],
+    [
+     "zurück, über der Leiste nach unten",
+     90,
+     120
+    ],
+    [
+     "Trompete in der Deckenleiste (bis 34°)",
+     34,
+     100
+    ],
+    [
+     "Bogen am Werkzeug-Anschluss (bis 53°, R 37 bei 5 N)",
+     53,
+     37
+    ]
+   ],
+   "winkel_summe": 537,
+   "kraft": {
+    "0.10": 5.91,
+    "0.15": 10.39,
+    "0.25": 28.41
+   },
+   "kraft_enge_radien_mu0.15": 15.33,
+   "kraft_kapstan_ohne_steif_mu0.15": 4.08,
+   "kraft_unguenstig": 38.44
+  },
+  "C": {
+   "name": "Filament frei, kein Schlauch im Bauraum (Stand v21)",
+   "wege": [
+    [
+     "Austritt ACE-Fenster",
+     20,
+     80
+    ],
+    [
+     "Bogen am Werkzeug-Anschluss",
+     40,
+     37
+    ]
+   ],
+   "winkel_summe": 60,
+   "kraft": {
+    "0.10": 2.78,
+    "0.15": 3.78,
+    "0.25": 6.0
+   },
+   "kraft_kapstan_ohne_steif_mu0.15": 1.17,
+   "kraft_unguenstig": 7.93
+  }
+ },
+ "steifigkeit_kontaktkraft_N": {
+  "R120": 2.07,
+  "R100": 2.69,
+  "R37": 11.71,
+  "R80": 3.74,
+  "R50": 7.45
+ }
+}
