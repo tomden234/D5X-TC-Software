@@ -1,0 +1,102 @@
+{
+ "grace_hopper": {
+  "M1 Konturen": {
+   "striche": 256,
+   "zeichnen_m": 11.35,
+   "leerweg_m": 2.23,
+   "zeit_min": 5.1,
+   "aehnlich": -0.442,
+   "rechenzeit_s": 0.0
+  },
+  "M2 Kreuzschraffur": {
+   "striche": 1531,
+   "zeichnen_m": 55.24,
+   "leerweg_m": 3.72,
+   "zeit_min": 26.0,
+   "aehnlich": 0.907,
+   "rechenzeit_s": 0.1
+  },
+  "M3 Wellenlinien": {
+   "striche": 105,
+   "zeichnen_m": 64.62,
+   "leerweg_m": 0.21,
+   "zeit_min": 18.7,
+   "aehnlich": 0.949,
+   "rechenzeit_s": 0.0
+  },
+  "M4 Spirale": {
+   "striche": 82,
+   "zeichnen_m": 74.44,
+   "leerweg_m": 0.68,
+   "zeit_min": 21.3,
+   "aehnlich": 0.954,
+   "rechenzeit_s": 0.7
+  },
+  "M5 TSP-Linie": {
+   "striche": 1,
+   "zeichnen_m": 17.52,
+   "leerweg_m": 0.0,
+   "zeit_min": 4.9,
+   "aehnlich": 0.617,
+   "rechenzeit_s": 0.5
+  },
+  "M6 XDoG-Strich": {
+   "striche": 135,
+   "zeichnen_m": 4.82,
+   "leerweg_m": 1.63,
+   "zeit_min": 2.4,
+   "aehnlich": 0.012,
+   "rechenzeit_s": 0.0
+  }
+ },
+ "testbild": {
+  "M1 Konturen": {
+   "striche": 14,
+   "zeichnen_m": 1.74,
+   "leerweg_m": 0.17,
+   "zeit_min": 0.6,
+   "aehnlich": 0.826,
+   "rechenzeit_s": 0.0
+  },
+  "M2 Kreuzschraffur": {
+   "striche": 532,
+   "zeichnen_m": 2.17,
+   "leerweg_m": 1.0,
+   "zeit_min": 4.3,
+   "aehnlich": 0.978,
+   "rechenzeit_s": 0.1
+  },
+  "M3 Wellenlinien": {
+   "striche": 67,
+   "zeichnen_m": 13.71,
+   "leerweg_m": 0.13,
+   "zeit_min": 4.3,
+   "aehnlich": 0.932,
+   "rechenzeit_s": 0.0
+  },
+  "M4 Spirale": {
+   "striche": 68,
+   "zeichnen_m": 14.13,
+   "leerweg_m": 0.63,
+   "zeit_min": 4.4,
+   "aehnlich": 0.88,
+   "rechenzeit_s": 0.4
+  },
+  "M5 TSP-Linie": {
+   "striche": 1,
+   "zeichnen_m": 3.95,
+   "leerweg_m": 0.0,
+   "zeit_min": 1.1,
+   "aehnlich": 0.959,
+   "rechenzeit_s": 0.2
+  },
+  "M6 XDoG-Strich": {
+   "striche": 7,
+   "zeichnen_m": 0.87,
+   "leerweg_m": 0.17,
+   "zeit_min": 0.3,
+   "aehnlich": 0.927,
+   "rechenzeit_s": 0.0
+  }
+ }
+}
