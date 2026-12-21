@@ -1,0 +1,3 @@
+{"linien": 1000000, "art": "vorher", "zusammenfassen_ms": 177, "laengster_block_ms": 177, "zusammenfassen_wand_ms": 178, "zeilen": 151087, "groesste_bildluecken_ms": [500, 567, 717], "bild_p50_ms": 400.0, "fehler": []}
+{"linien": 1000000, "art": "nachher", "zusammenfassen_ms": 137, "laengster_block_ms": 6, "zusammenfassen_wand_ms": 67039, "zeilen": 151087, "groesste_bildluecken_ms": [1783, 1800, 1883], "bild_p50_ms": 1699.8, "fehler": []}
+{"linien": 5000000, "art": "vorher", "zusammenfassen_ms": 549, "laengster_block_ms": 549, "zusammenfassen_wand_ms": 549, "zeilen": 755741, "groesste_bildluecken_ms": [1950, 1967, 2000], "bild_p50_ms": 1933.3, "fehler": []}
