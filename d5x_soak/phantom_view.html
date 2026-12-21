@@ -524,7 +524,7 @@ async function loadModel() {
   dropPacks(); if (wantLight) buildPacks(H.list);
   model = H; P = wantLight ? P_LIGHT : P_FULL; labelKey = ''; $('load').style.display = 'none'; buildLabels();
   if (H.cad === 'stick') { const w = document.createElement('div'); w.textContent = 'CAD-Modell nicht gefunden: nur vereinfachte Darstellung ohne Rahmen und Kopf';
-    w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px';
+    w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;padding:8px 14px;border-radius:8px;background:#b45309;color:#fff;font-size:13px;pointer-events:none';
     document.body.appendChild(w); }
 }
 // ------------------------------------------------------------------ job data: timeline and printed lines
