@@ -195,7 +195,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
     <div class="prog"><i id="progbar"></i></div>
     <div class="facts"><div><b id="layer">–</b><span>Schicht</span></div><div><b id="height">–</b><span>Düsenhöhe mm</span></div><div><b id="speedv">–</b><span>Bahntempo mm/s</span></div></div>
     <div class="buttons"><button id="pp" class="btn primary">Pause</button><button id="cancel" class="btn danger">Stopp</button></div>
-  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
+  <div class="buttons liveonly"><button id="clear" class="btn" disabled>Platte leeren</button><button id="sheet" class="btn" title="Ein DIN-A4-Blatt aufs Bett legen, leicht verschoben und gedreht wie von Hand; der Slicer richtet die Zeichnung über die Kameras daran aus">DIN-A4-Blatt platzieren</button><button id="recover" class="btn" title="Fehler quittieren: Klipper neu starten bzw. den abgebrochenen Auftrag zurücksetzen, danach neu referenzieren" hidden>Fehler quittieren</button><button id="heatskip" class="btn" title="Simulation: Vorbereitung abkürzen (Kalibrieren, Reinigen, Mesh weglassen), Heizungen schnell, der Druck beginnt an der jetzigen Stelle" hidden>Alles überspringen</button></div>
   </div>
   <div class="card">
     <h2><span>Wiedergabe</span></h2>
@@ -380,7 +380,11 @@ in vec2 q; uniform mat4 VP; uniform vec3 size; out vec2 x; void main(){ x = q*si
 const GFS = `#version 300 es
 precision highp float; in vec2 x; uniform float R; uniform int mode; uniform vec3 ink; out vec4 o;
 float line(float v, float step, float width){ float f = abs(fract(v/step + 0.5) - 0.5)*step; return 1.0 - smoothstep(width, width + fwidth(v), f); }
+uniform vec4 sheet;
 void main(){ float r = length(x);
+  if (mode == 2) { float c = cos(sheet.z), sn = sin(sheet.z); vec2 d = x - sheet.xy; d = vec2(c*d.x + sn*d.y, -sn*d.x + c*d.y);
+    vec2 e = vec2(105.0, 148.5) - abs(d); if (min(e.x, e.y) < 0.0) discard; float edge = 1.0 - smoothstep(0.0, 1.2, min(e.x, e.y));
+    o = vec4(mix(vec3(0.97, 0.97, 0.95), vec3(0.55, 0.55, 0.52), edge), 1.0); return; }
   if (mode == 1) { float a = 0.34*(1.0 - smoothstep(180.0, 720.0, r)); o = vec4(0.0,0.0,0.0,a); return; }
   float inside = 1.0 - smoothstep(R - 0.5, R + 0.5, r);
   float a = max(line(x.x, 10.0, 0.18), line(x.y, 10.0, 0.18))*0.16;
@@ -894,6 +898,7 @@ async function poll() {
     if (s.follow && !s.tl_key && ltl) { ltl = null; scrubDirty = true; }
     if (!s.follow && tl && s.key === tl.key) clockSync(s, (performance.now() - t0) / 1000);
     try { applySkips(s.excluded); } catch (e) { console.warn('applySkips', e); }   // a drawing problem must not stop the clock
+    { const sb = $('sheet'); if (sb) { sb.textContent = s.sheet ? 'Blatt wegnehmen' : 'DIN-A4-Blatt platzieren'; sb.disabled = s.state === 'printing' && !s.sheet; } }
     { const cb = $('clear'); if (cb) { cb.disabled = !s.can_clear; cb.title = s.can_clear ? '' : 'Nichts zum Wegr\u00e4umen oder es l\u00e4uft noch'; cb.textContent = s.job_kind === 'plot' ? 'Platte leeren (Blatt und Zeichnung weg)' : 'Druck von der Platte entfernen'; } }
     panel(s);
   } catch (x) {
@@ -940,6 +945,7 @@ $('heatskip').onclick = () => post('/phantom/heatskip');
 $('recover').onclick = () => post('/phantom/recover');
 $('replay').onclick = () => post('/phantom/replay?x=20');
 $('clear').onclick = () => post('/phantom/platte_leeren');
+$('sheet').onclick = async () => { const on = last && last.sheet; const r = await fetch('/phantom/sheet?action=' + (on ? 'remove' : 'place'), {method: 'POST'}); if (!r.ok) { try { $('sheet').title = (await r.json()).detail; } catch (e) { /* */ } } clock.snap = true; };
 $('tolive').onclick = () => post('/phantom/replay/stop');
 $('speed').addEventListener('click', e => { const x = e.target.dataset.x; if (x) post('/phantom/speed?x=' + x); });
 $('skip').onclick = () => post('/phantom/seek?to=print');
@@ -1171,6 +1177,8 @@ function scene(VP, e, tcp, carried, s, shell) {
     }
     // build plate grid
     gl.useProgram(PG.p); gl.bindVertexArray(QUAD); blendOn(); gl.uniform1i(PG.u.mode, 0); gl.uniform1f(PG.u.R, K.printR); gl.uniform3f(PG.u.ink, 0.93, 0.9, 0.82); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.05); gl.drawArrays(gl.TRIANGLES, 0, 6); blendOff();
+    // DIN-A4 sheet laid on the bed (Tom, Issue 17 point 10)
+    if (last && last.sheet) { const q = last.sheet; gl.useProgram(PG.p); gl.bindVertexArray(QUAD); gl.uniform1i(PG.u.mode, 2); gl.uniform4f(PG.u.sheet, q.x, q.y, q.deg * Math.PI / 180, 0); gl.uniform3f(PG.u.size, K.printR + 2, K.printR + 2, 0.08); gl.drawArrays(gl.TRIANGLES, 0, 6); }
     // printed part, up to the nozzle
     if ($('showPart').checked && part.vao && part.n && s) {
       const cut = FV.filter(v => v.k === 'cut').reduce((a, v) => Math.min(a, v.seg), s.seg), bend = FV.find(v => v.k === 'warp'), free = FV.find(v => v.k === 'loose');

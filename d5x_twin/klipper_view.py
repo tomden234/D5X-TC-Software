@@ -732,7 +732,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": ltl.duration}
         return {**bar, "follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
-                "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "tcp": tcp, "held_tcp": held_tcp,
+                "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
@@ -759,6 +759,39 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         """The page's switch "Aufheizen immer überspringen" (the phantom printer has the same address)."""
         opts["skip_start"] = bool(skip_start)
         return {"result": "ok", "skip_start": opts["skip_start"]}
+    # "DIN-A4-Blatt platzieren" (Tom, Issue 17 Punkt 10): a person lays a sheet of paper on the bed, never exactly
+    # where the drawing expects it. The twin shows it (and keeps its true pose here), so the slicer's alignment via the
+    # cameras can be tried and checked against the truth. Pose: centre x/y in mm, rotation in degrees.
+    sheet = {"pose": None}
+
+    @app.get("/phantom/sheet")
+    def sheet_get():
+        return {"sheet": sheet["pose"]}
+
+    @app.post("/phantom/sheet")
+    def sheet_set(action: str = "place", x: float | None = None, y: float | None = None, deg: float | None = None):
+        if action == "remove":
+            sheet["pose"] = None
+            return {"ok": True, "sheet": None}
+        ps = klipper.state().get("print_stats") or {}
+        if ps.get("state") == "printing":
+            raise HTTPException(409, "Waehrend des Auftrags wird kein Blatt hingelegt")
+        import random
+        rnd = random.Random()
+        pose = {"x": rnd.uniform(-15.0, 15.0) if x is None else float(x), "y": rnd.uniform(-15.0, 15.0) if y is None else float(y),
+                "deg": rnd.uniform(-12.0, 12.0) if deg is None else float(deg), "w": 210.0, "h": 297.0}
+        # the sheet must lie on the bed: every corner inside the print circle
+        import math
+        a = math.radians(pose["deg"])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                cx = pose["x"] + math.cos(a) * sx * 105.0 - math.sin(a) * sy * 148.5
+                cy = pose["y"] + math.sin(a) * sx * 105.0 + math.cos(a) * sy * 148.5
+                if math.hypot(cx, cy) > BED_R:
+                    raise HTTPException(422, "Blatt laege ueber den Bettrand hinaus")
+        sheet["pose"] = {k: round(v, 2) for k, v in pose.items()}
+        return {"ok": True, "sheet": sheet["pose"]}
+
     hidden = {"name": None}      # "Platte leeren": the finished job of this file is taken off the plate (print or drawing + paper)
 
     @app.post("/phantom/platte_leeren")
