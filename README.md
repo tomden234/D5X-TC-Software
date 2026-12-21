@@ -1,5 +1,16 @@
 # Software DTC (5X)
 
+Software für den **DTC (5X)**, einen 3D-Drucker mit Delta-Kinematik und Werkzeugwechsler (zehn Plätze, unterschiedliche Düsen und ein Stift). Technikerprojekt von **Hendrik Schuster und Tom Denner**, Rudolf-Diesel-Fachschule Nürnberg.
+
+- **Slicer**: Fork von [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) mit Werkzeugkopf-Verwaltung und Druckerzentrale
+- **Digitaler Zwilling**: simuliert Maschine und Druck, bevor echte Hardware läuft
+- **Firmware**: Klipper/Kalico mit eigenen DTC-Modulen
+- **Handy-App**: Bedienung und Überwachung des Druckers
+
+Entwicklungsstand: in Arbeit, bisher überwiegend in der Simulation getestet. Lizenz: [AGPL-3.0](LICENSE), Einzelheiten unter [Lizenz](#lizenz).
+
+*English: software for the DTC (5X), a delta 3D printer with a tool changer: an OrcaSlicer fork, a digital twin, Klipper/Kalico modules and a mobile app. Work in progress, so far tested mostly in simulation. A technician-school project by Hendrik Schuster and Tom Denner.*
+
 Belegung (Tom, dauerhaft): T0 0,25 · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer · T5 Stift · T6 0,5 · T7 0,5 · T8 0,5 · T9 1,0 mm.
 
 Stand 21.12.2026 (aufgeräumt nach Toms Auftrag in Issue 43). Der **Quellcode liegt in Zweigen**, `main` enthält Planung, Übergaben, Werkzeuge und Doku.
@@ -51,3 +62,17 @@ git clone -b twin https://github.com/tomden234/D5X-TC-Software.git C:\dev\d5x-tw
 | `doku/AUFGABEN.md` | Übersicht der Pakete mit Status |
 | `doku/MASTER_PROMPT.md` | Startprompt für eine KI, die sich das nächste freie Paket nimmt |
 | `slicer/`, `twin/` | `auftraege/` (Pakete), `ergebnisse/` (Ergebnisse je Paket) |
+
+## Lizenz
+
+Copyright (C) 2026 Hendrik Schuster, Tom Denner
+
+Eigener Code und eigene Doku stehen unter der **GNU Affero General Public License, Version 3 oder später** ([LICENSE](LICENSE)), soweit in Datei oder Ordner nichts anderes steht. Fremde Teile behalten ihre eigene Lizenz:
+
+| Teil | Lizenz |
+| --- | --- |
+| Zweig `slicer` (OrcaSlicer-Fork) | AGPL-3.0, siehe `LICENSE.txt` im Zweig |
+| Zweig `twin` | AGPL-3.0, siehe `LICENSE` im Zweig |
+| Zweig `klipper` (Klipper/Kalico) | GPL-3.0, siehe `COPYING` im Zweig |
+| Zweig `arbeitsstand` | AGPL-3.0 wie hier; Klipper-Module laut Dateikopf |
+| `werkzeuge/vm/kalico.tgz`, `werkzeuge/vm/vm-code.tgz` | enthalten Klipper/Kalico, GPL-3.0, `COPYING` liegt im Archiv |
