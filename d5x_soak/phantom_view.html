@@ -1388,7 +1388,8 @@ function ui(s, tcp, carried) {
   setText('height', fmt(tcp[2], 2)); setText('speedv', fmt(s ? s.speed : 0, 0));
   const checking = last && last.job && last.job.state === 'prüft';
   let ph = ['Bereit', '--p-end'], text = 'Warte auf einen Druckauftrag aus dem Slicer', next = '';
-  if (checking) { ph = ['Prüfung', '--p-start']; text = 'Der Twin prüft die Datei und berechnet den Ablauf …'; }
+  if (checking) { ph = ['Prüfung', '--p-start']; const c = last.job.calc;
+    text = 'Der Twin prüft die Datei und berechnet den Ablauf …' + (Number.isFinite(c) ? ' ' + Math.round(100 * c) + ' %' : ''); }
   else if (s) {
     const st = tl.steps[s.step];
     if (st) { ph = PHASES[st.phase]; if (st.label.startsWith('Kalibrierung Werkzeugversatz')) ph = ['Kalibrierung ' + toolNames(tl.cal_tools), ph[1]]; text = st.label; const n = tl.steps.slice(s.step + 1).find(x => x.phase !== st.phase || st.phase !== 'print'); next = n ? 'Danach: ' + n.label : ''; }

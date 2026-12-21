@@ -212,14 +212,17 @@ class Builder:
             self.steps.append({"label": label, "phase": phase, "seg": len(self.P)})
 
     def move(self, p, v: float = V_TRAVEL, kind: int = SEQ, a: float | None = None):
+        # called once per G-code move (1.3 million times for 3000 tool changes): plain comparisons, no generator
         p = (float(p[0]), float(p[1]), float(p[2]))
-        if max(abs(p[i] - self.pos[i]) for i in range(3)) < 1e-6:
+        q = self.pos
+        if abs(p[0] - q[0]) < 1e-6 and abs(p[1] - q[1]) < 1e-6 and abs(p[2] - q[2]) < 1e-6:
             return
         if not self.steps:
             self.step("Drucken", "print")
+        lim = self.lim
         self.P.append(p)
-        self.V.append(min(max(v, 0.1), self.lim["max_velocity"]))
-        self.A.append(min(a or self.lim["max_accel"], self.lim["max_accel"]))
+        self.V.append(min(max(v, 0.1), lim["max_velocity"]))
+        self.A.append(min(a or lim["max_accel"], lim["max_accel"]))
         self.K.append(kind)
         self.T.append(self.tool)
         self.S.append(len(self.steps) - 1)
@@ -690,7 +693,7 @@ class Cancelled(Exception):
 STOP_EVERY = 20000      # build(stop=...): lines between two looks at the stop function
 
 
-def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None) -> Timeline:
+def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None, progress=None) -> Timeline:
     """Timeline of a whole G-code file (bed coordinates = world, the bed of v15 is fixed). start/tool: where the
     head is and what it carries when the file begins (default: parked above the bed, empty).
     stop: optional function; when it returns True, build raises Cancelled (Tom 21.12.: a cancel during the check of a
@@ -729,8 +732,11 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None)
         return False
 
     for i, s in enumerate(lines):
-        if stop is not None and i % STOP_EVERY == 0 and stop():
-            raise Cancelled()
+        if i % STOP_EVERY == 0:
+            if stop is not None and stop():
+                raise Cancelled()
+            if progress is not None:
+                progress(i / len(lines))
         if s.startswith(("G0 ", "G1 ", "G2 ", "G3 ")):
             w = {k: float(v) for k, v in WORD.findall(s[2:])}
             if "F" in w:
