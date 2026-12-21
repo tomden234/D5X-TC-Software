@@ -34,6 +34,8 @@ class _StopHandlers(dict):
         handler = dict.get(self, key, default)
         if owner is not None and owner._skip_pos is not None:
             return owner._skipping(key, handler)
+        if owner is not None and owner._after_skip and key in owner.AFTER_SKIP_KEYS:
+            return owner._after_skip_run(key, handler)
         if owner is not None and owner._fast_wait_until and key in ("M109", "M190"):
             return owner._fast_wait(key, handler)
         return handler
@@ -86,6 +88,7 @@ class D5XInstant:
         webhooks.register_endpoint("d5x/stop", self._handle_stop)
         # "Skip everything" (simulation, Tom 2026-12-20): the start macro that runs is cut short, the print begins
         self._skip_pos = None
+        self._after_skip = None        # after "Alles ueberspringen": wait for the nozzle before the first extrusion
         self._fast_wait_until = 0.0
         webhooks.register_endpoint("d5x/skip_start", self._handle_skip_start)
         gcode = self.printer.lookup_object("gcode")
@@ -332,6 +335,10 @@ class D5XInstant:
         if sd is None or not sd.is_active() or sd.file_position != self._skip_pos:
             self._skip_pos = None                     # the start macro is through: plain printing again
             self._fast_wait_until = self.reactor.monotonic() + 300.0
+            if self._after_skip is not None:
+                self._after_skip["active"] = True
+            if key in self.AFTER_SKIP_KEYS and self._after_skip is not None:
+                return self._after_skip_run(key, handler)
             return handler
         gcode = self.printer.lookup_object("gcode")
         if key in self.SKIP_AS:
@@ -346,6 +353,52 @@ class D5XInstant:
 
     def _skip_one(self, gcmd):
         pass
+
+    # Tom 21.12. (Issue 43): "Alles ueberspringen" jumps to the next tool change and prints on there at once. Heating and
+    # wiping do not start again: the wipe of that change is left out, and before the first extrusion the nozzle is only
+    # waited for if it is not warm (before: M109 became "set only", the print started cold, "Extrude below minimum temp").
+    AFTER_SKIP_KEYS = {"G0", "G1", "_PRIME_STATION", "DX_PRIME_STATION", "D5X_PRIME_STATION"}
+
+    def _after_skip_run(self, key, handler):
+        st = self._after_skip
+        if not st or not st.get("active"):
+            return handler
+        if key != "G0" and key != "G1":
+            return self._skip_one if st.get("jumped") else handler
+        gcode = self.printer.lookup_object("gcode")
+
+        def run(gcmd):
+            if gcmd.get_float("E", 0.) > 0.:
+                self._after_skip = None
+                ext = self.printer.lookup_object("extruder", None)
+                if ext is not None:
+                    heater = ext.get_heater()
+                    target = heater.target_temp or st.get("ext", 0.)
+                    if target > 0. and not heater.target_temp:
+                        gcode.run_script_from_command("M104 S%.1f" % target)
+                    temp, _ = heater.get_temp(self.reactor.monotonic())
+                    if target > 0. and temp < target - 2.:
+                        gcode.run_script_from_command("TEMPERATURE_WAIT SENSOR=extruder MINIMUM=%.1f" % (target - 2.))
+            return handler(gcmd)
+        return run
+
+    def _next_tool_change(self, sd, start):
+        """File offset of the next tool change line (T<n>) after `start`, or None."""
+        import re
+        pat = re.compile(rb"^T\d+\s*(;|$)")
+        try:
+            with open(sd.file_path(), "rb") as f:
+                f.seek(start)
+                pos = start
+                first = True
+                for line in f:
+                    if not first and pat.match(line.rstrip(b"\r\n")):
+                        return pos
+                    first = False
+                    pos += len(line)
+        except OSError:
+            pass
+        return None
 
     def _fast_wait(self, key, handler):
         """For a few minutes after "Alles ueberspringen" (simulation only): M109/M190 wait only until the heater has
@@ -373,22 +426,41 @@ class D5XInstant:
         if not self.sim_probe:
             raise web_request.error("nur am simulierten Drucker")
         sd = self.printer.lookup_object("virtual_sdcard", None)
-        word = ""
+        word = line_text = ""
         if sd is not None and sd.is_active() and sd.file_path():
             try:
                 with open(sd.file_path(), "rb") as f:
                     f.seek(sd.file_position)
-                    word = f.readline(200).decode("utf-8", "replace").split(";")[0].strip().upper().split(" ")[0]
+                    line_text = f.readline(400).decode("utf-8", "replace").split(";")[0].strip().upper()
+                    word = line_text.split(" ")[0]
             except OSError:
                 pass
         if word != "PRINT_START":
-            web_request.send({"skip": False, "why": "kein Start-Makro aktiv"})
+            # while printing: straight to the next tool change (Tom 21.12.: "Alles ueberspringen" springt sofort zum
+            # naechsten Werkzeugwechsel); its wipe is left out, the nozzle stays as it is
+            stats = self.printer.lookup_object("print_stats", None)
+            jump = None
+            if sd is not None and sd.is_active() and stats is not None and stats.state == "printing":
+                jump = self._next_tool_change(sd, sd.file_position)
+            if jump is None:
+                web_request.send({"skip": False, "why": "kein Start-Makro und kein weiterer Werkzeugwechsel"})
+                return
+            self._after_skip = {"ext": 0., "jumped": True, "active": True}
+            sd.next_file_position = jump
+            self.hold = False
+            web_request.send({"skip": True, "sprung": jump})
             return
         self._skip_pos = sd.file_position
+        import re
+        m = re.search(r"\bEXTRUDER=([0-9.]+)", line_text)
+        jump = self._next_tool_change(sd, sd.file_position)
+        self._after_skip = {"ext": float(m.group(1)) if m else 0., "jumped": jump is not None, "active": False}
+        if jump is not None:
+            sd.next_file_position = jump    # taken over when the start macro returns (virtual_sdcard work loop)
         self.hold = False
         # A temperature wait or a homing move that is under way finishes (the twin lets the virtual heaters warm up fast);
         # interrupting it would end the whole job with an error.
-        web_request.send({"skip": True})
+        web_request.send({"skip": True, "sprung": jump})
 
     def _refuse(self, gcmd):
         raise gcmd.error("Stopp: Ablauf abgebrochen")
