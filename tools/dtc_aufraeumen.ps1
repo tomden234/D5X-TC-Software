@@ -11,9 +11,9 @@ $log = "$PSScriptRoot\dtc_aufraeumen.log"
 $vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
 function Log($t) { Add-Content -Path $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $t) }
 function Offen {
-    if (Get-Process -Name "orca-slicer" -ErrorAction SilentlyContinue) { return $true }
+    if (Get-Process -Name "orca-slicer", "D5XSlicer", "d5x-slicer" -ErrorAction SilentlyContinue) { return $true }
     $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" | Where-Object {
-        $_.CommandLine -match "DTC5X-Twin-Fenster|handy-app-edge" -and $_.CommandLine -notmatch "--type=" }
+        $_.CommandLine -match "DTC5X-Twin-Fenster|DTC5X-App-Fenster|handy-app-edge" -and $_.CommandLine -notmatch "--type=" }
     return [bool]$edge
 }
 function Liste {
@@ -21,7 +21,11 @@ function Liste {
     ($p | ForEach-Object { "{0} {1}" -f $_.ProcessId, $_.Name }) -join ", "
 }
 # erst warten, bis eines der drei Programme offen war (sonst wuerde der Start selbst gleich wieder beendet)
-for ($i = 0; $i -lt 120 -and -not (Offen); $i++) { Start-Sleep 1 }
+# Tom 21.12.: der Twin-Server lief 2 Minuten nach dem Slicer-Start nicht mehr. Frueher ging es nach 120 s auch ohne
+# offenes Programm weiter und beendete 15 s spaeter alles. Jetzt: war in 120 s nichts offen, endet nur der Waechter.
+$warOffen = $false
+for ($i = 0; $i -lt 120; $i++) { if (Offen) { $warOffen = $true; break }; Start-Sleep 1 }
+if (-not $warOffen) { Log "In 120 s kein Slicer/Twin/Handy-App-Fenster erkannt: Waechter endet, nichts beendet. $(Liste)"; $mutex.ReleaseMutex(); exit 0 }
 $zu = 0
 while ($true) {
     Start-Sleep 5

@@ -43,3 +43,16 @@ def test_endpoint_elsewhere_popup(tmp_path, monkeypatch):
     make, calls = _app(tmp_path, monkeypatch, False)
     c = TestClient(make())
     assert c.post("/phantom/app/fenster").json()["ok"] is False and not calls
+
+
+def test_watcher_does_not_end_twin_when_nothing_was_open():
+    # Tom 21.12.: Twin-Server lief 2 min nach dem Slicer-Start nicht mehr (Waechter: 120 s warten, dann 15 s -> alles beendet)
+    s = (ROOT / "tools" / "dtc_aufraeumen.ps1").read_text(encoding="utf-8")
+    assert "$warOffen" in s and "Waechter endet, nichts beendet" in s
+    assert "DTC5X-App-Fenster" in s                     # neues Profil der Handy-App zaehlt als offen
+    assert '"D5XSlicer"' in s
+
+
+def test_klipper_start_python_not_fixed_path_only():
+    s = (ROOT / "tools" / "klipper_start.ps1").read_text(encoding="utf-8")
+    assert "$env:D5X_PYTHON" in s and "klipper_start.log" in s
