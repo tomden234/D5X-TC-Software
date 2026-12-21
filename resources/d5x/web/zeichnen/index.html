@@ -19,10 +19,9 @@
   </section>
   <aside id="seite" aria-label="Einstellungen" data-tab="bild">
     <div id="reiter" role="tablist">
-      <button type="button" role="tab" data-tab="bild" aria-selected="true">Bild</button>
-      <button type="button" role="tab" data-tab="linien" aria-selected="false">Linien</button>
-      <button type="button" role="tab" data-tab="lage" aria-selected="false">Lage</button>
-      <button type="button" role="tab" data-tab="ergebnis" aria-selected="false">Ergebnis</button>
+      <button type="button" role="tab" data-tab="bild" aria-selected="true"><b>1</b> Bild</button>
+      <button type="button" role="tab" data-tab="linien" aria-selected="false"><b>2</b> Verfahren</button>
+      <button type="button" role="tab" data-tab="lage" aria-selected="false"><b>3</b> Aufs Blatt</button>
     </div>
     <div id="reiterinhalt">
     <div class="tab" data-tab="bild">
@@ -44,6 +43,20 @@
     </div>
     </div>
     <div class="tab" data-tab="linien">
+    <div class="karte" id="verfahrenkarte">
+      <div class="kopf">Verfahren</div>
+      <div class="seg" id="verfahren" role="radiogroup" aria-label="Verfahren">
+        <button type="button" role="radio" data-v="auto" aria-checked="true">Automatisch</button>
+        <button type="button" role="radio" data-v="xdog" aria-checked="false">Strichbild</button>
+        <button type="button" role="radio" data-v="wellen" aria-checked="false">Foto</button>
+        <button type="button" role="radio" data-v="eigen" aria-checked="false">Eigene</button>
+      </div>
+      <div class="empfehlung" id="autohilfe">Nach dem Laden wählt der Assistent das Verfahren selbst.</div>
+      <div class="klein">Strichbild (Zeichnung, Schrift, Logo) = feine Linien (XDoG). Foto = Wellenlinien. „Eigene“ öffnet alle Einstellungen.</div>
+    </div>
+    <details id="fein">
+    <summary>Feineinstellungen</summary>
+    <div class="feininhalt">
     <div class="karte">
       <div class="kopf">Voreinstellung</div>
       <select id="preset" aria-label="Voreinstellung"></select>
@@ -74,7 +87,15 @@
     <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
       <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
     </div>
+    </details>
+    </div>
     <div class="tab" data-tab="lage">
+    <div class="karte" id="blattkarte">
+      <div class="kopf">Blatt ausrichten <span class="klein">mit K1 + K2</span></div>
+      <button class="btn pet" id="blattfinden" type="button">Blatt mit Kamera finden</button>
+      <label class="check"><input type="checkbox" id="blattauto" checked> Beim Öffnen dieses Schritts automatisch auf das Blatt legen</label>
+      <div class="klein" id="blattstand">Leg ein weißes Blatt auf das Bett. Die Kameras finden Lage und Drehung, das Bild wird mit 10 mm Rand größtmöglich darauf gelegt.</div>
+    </div>
     <div class="karte">
       <div class="kopf">Lage auf dem Bett <span class="klein">Mitte = 0 / 0</span></div>
       <div class="raster">
@@ -89,8 +110,6 @@
       </div>
       <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm).</div>
     </div>
-    </div>
-    <div class="tab" data-tab="ergebnis">
     <div class="karte">
       <div class="kopf">Ergebnis</div>
       <dl id="werte"></dl>
@@ -98,6 +117,10 @@
     </div>
     </div>
     <div id="fuss">
+      <div class="zeile schritte">
+        <button class="btn" id="zurueck" type="button">← Zurück</button>
+        <button class="btn pet" id="weiter" type="button">Weiter →</button>
+      </div>
       <div id="meldung" role="status"></div>
       <div id="dauer" role="status" style="font-weight:600;margin-top:6px"></div>
       <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
@@ -109,6 +132,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="png2plot.js"></script>
 <script src="vogel.js"></script>
+<script src="assistent.js"></script>
 <script src="zeichnen.js"></script>
 </body>
 </html>

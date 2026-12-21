@@ -3,7 +3,7 @@
 // The bed shows the live top view of the cameras K1 + K2 (vogel.js, 0.5 mm per pixel); without a printer a computed test picture.
 (function () {
   "use strict";
-  var P = window.Png2Plot, V = window.Vogel, $ = function (id) { return document.getElementById(id); };
+  var P = window.Png2Plot, V = window.Vogel, A = window.ZeichnenAssistent, $ = function (id) { return document.getElementById(id); };
   var R_BETT = 220, R_MAX = P.R_MAX;
   var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
     mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
@@ -48,6 +48,9 @@
       o: { arten: ["wellen"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
         wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.06 } },
+    strichbild: { name: "Strichbild: feine Linien (XDoG)", hilfe: "Für Zeichnungen, Schrift und Logos: feine Linien an allen Kanten (XDoG), ohne Schraffur. Wählt der Assistent bei wenig Mitteltönen.",
+      o: { arten: ["xdog"], hoch: true, auto: true, detail: 900, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
+        verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
     stich1: { name: "Stich leicht (Konturen + Formlinien)", hilfe: "Saubere Linienzeichnung: Konturen in drei Feinheiten plus Linien, die den Formen folgen.",
       o: { arten: ["xdog", "fluss"], xmulti: true, hoch: true, fmax: 45, auto: true, detail: 1100, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
         verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 2.2, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
@@ -81,16 +84,17 @@
         d.innerHTML = '<label for="o_' + r[0] + '">' + r[1] + '</label><input type="range" id="o_' + r[0] + '" min="' + r[2] + '" max="' + r[3] + '" step="' + r[4] + '"><span id="w_' + r[0] + '"></span>';
         el.appendChild(d);
         d.querySelector("input").oninput = function () {
-          st.o[r[0]] = +this.value; if (r[0] === "schwelle") st.o.schwauto = false;
+          st.modus = "eigen"; st.o[r[0]] = +this.value; if (r[0] === "schwelle") st.o.schwauto = false;
           if (r[0] === "rahmenlaenge") st.o.rahmen = st.o.rahmen ? +this.value : 0;
           optionenFelder(); st.preset = null; $("preset").value = ""; neuRechnen(r[0] === "detail" ? 250 : null, r[0] === "detail");
         };
       });
     });
     var pr = $("preset"); pr.innerHTML = '<option value="">Eigene Einstellung</option>' + Object.keys(PRESETS).map(function (k) { return '<option value="' + k + '">' + PRESETS[k].name + '</option>'; }).join("");
-    pr.onchange = function () { if (!this.value) return; stellOptionen(this.value); optionenFelder(); neuRechnen(0, true); };
+    pr.onchange = function () { if (!this.value) return; st.modus = "eigen"; stellOptionen(this.value); optionenFelder(); neuRechnen(0, true); };
     document.querySelectorAll("button[data-art]").forEach(function (b) {
       b.onclick = function () {
+        st.modus = "eigen";
         var a = st.o.arten, i = a.indexOf(b.dataset.art);
         if (i >= 0) { if (a.length > 1) a.splice(i, 1); } else a.push(b.dataset.art);
         optionenFelder(); neuRechnen(0);
@@ -98,7 +102,7 @@
     });
     [["o_invert", "invert"], ["o_kreuz", "kreuz"], ["o_lokal", "lokal", function (c) { return c ? 0.04 : 0; }], ["o_rahmen", "rahmen", function (c) { return c ? st.o.rahmenlaenge || 0.4 : 0; }],
       ["o_schwauto", "schwauto"], ["o_glatt2", "skal", function (c) { return c ? 2 : 1; }]].forEach(function (c) {
-      $(c[0]).onchange = function () { st.o[c[1]] = c[2] ? c[2](this.checked) : this.checked; optionenFelder(); st.preset = null; $("preset").value = ""; neuRechnen(0); };
+      $(c[0]).onchange = function () { st.modus = "eigen"; st.o[c[1]] = c[2] ? c[2](this.checked) : this.checked; optionenFelder(); st.preset = null; $("preset").value = ""; neuRechnen(0); };
     });
   }
   function optionenFelder() {
@@ -112,11 +116,73 @@
     $("o_invert").checked = !!o.invert; $("o_kreuz").checked = !!o.kreuz; $("o_lokal").checked = !!o.lokal; $("o_rahmen").checked = !!o.rahmen;
     $("o_schwauto").checked = !!o.schwauto; $("o_glatt2").checked = o.skal > 1;
     document.querySelectorAll("button[data-art]").forEach(function (b) { b.setAttribute("aria-pressed", String(o.arten.indexOf(b.dataset.art) >= 0)); });
-    kartenAnordnen();
+    kartenAnordnen(); verfahrenAnzeigen();
     $("modushilfe").textContent = o.arten.map(function (a) { return HILFE[a]; }).join(" ");
     if (st.preset) { $("preset").value = st.preset; $("presethilfe").textContent = PRESETS[st.preset].hilfe; } else $("presethilfe").textContent = "";
   }
   stellOptionen("radierung");
+
+  // ---------- assistant step 2: method chosen by the picture (Tom 2026-12-21, method A) ----------
+  // modus "auto": line art -> preset strichbild (XDoG), photo -> preset wellen; "xdog"/"wellen" fixed; "eigen" = fine settings.
+  var VERFAHREN_PRESET = { auto: null, xdog: "strichbild", wellen: "wellen", eigen: null };
+  st.modus = "auto"; st.auto = null;
+  function verfahrenWaehlen(modus, still) {
+    st.modus = modus;
+    var key = modus === "auto" ? (st.auto ? VERFAHREN_PRESET[st.auto.verfahren] : null) : VERFAHREN_PRESET[modus];
+    if (key) stellOptionen(key);
+    if (modus === "eigen") $("fein").open = true;
+    optionenFelder();
+    if (!still) neuRechnen(0, true);
+  }
+  function autoBewerten() { // on a small copy (300 px), as the phone app does
+    var im = st.quelle; if (!im) return;
+    var s = Math.max(im.naturalWidth, im.naturalHeight) / 300, w = Math.max(1, Math.round(im.naturalWidth / Math.max(s, 1))), h = Math.max(1, Math.round(im.naturalHeight / Math.max(s, 1)));
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d"); x.drawImage(im, 0, 0, w, h);
+    st.auto = A.autoVerfahren(P.grau(x.getImageData(0, 0, w, h).data, w, h));
+  }
+  function verfahrenAnzeigen() {
+    document.querySelectorAll("#verfahren button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.v === st.modus)); });
+    var t = $("autohilfe");
+    if (!st.auto) { t.textContent = "Nach dem Laden wählt der Assistent das Verfahren selbst."; return; }
+    var prozent = Math.round(st.auto.anteil * 100) + " %", name = st.auto.verfahren === "xdog" ? "Strichbild: feine Linien (XDoG)" : "Foto: Wellenlinien";
+    t.textContent = (st.modus === "auto" ? "Gewählt: " : "Empfohlen: ") + name + ". Mitteltöne im Bild " + prozent +
+      (st.auto.verfahren === "xdog" ? " (unter " : " (ab ") + Math.round(A.MITTE_GRENZE * 100) + " % gilt es als " + (st.auto.verfahren === "xdog" ? "Strichbild)." : "Foto).");
+  }
+
+  // ---------- assistant steps 1-2-3 with Back / Next ----------
+  var SCHRITTE = ["bild", "linien", "lage"];
+  function schritt(tab) {
+    if (SCHRITTE.indexOf(tab) < 0) tab = "bild";
+    var vorher = $("seite").dataset.tab;
+    $("seite").dataset.tab = tab;
+    document.querySelectorAll("#reiter button").forEach(function (o) { o.setAttribute("aria-selected", String(o.dataset.tab === tab)); });
+    var i = SCHRITTE.indexOf(tab);
+    $("zurueck").disabled = i === 0;
+    $("weiter").hidden = i === SCHRITTE.length - 1;
+    $("weiter").disabled = !st.img;
+    $("weiter").textContent = i === 0 ? "Weiter: Verfahren →" : "Weiter: aufs Blatt →";
+    if (tab === "lage" && vorher !== "lage" && st.img && $("blattauto").checked && !st.blattGelegt && kam.canvas && !kam.test) blattAusKamera(true);
+  }
+
+  // ---------- assistant step 3: find the paper sheet in the camera top view and lay the picture on it ----------
+  function blattAusKamera(still) {
+    var stand = $("blattstand");
+    function melde(text, art) { stand.textContent = text; stand.className = "klein" + (art ? " " + art : ""); if (!still) toast(text); }
+    if (!st.img) { melde("Erst ein Bild laden.", "err"); return false; }
+    if (!kam.canvas || kam.test) { melde("Kein Kamerabild vom Drucker. Ohne Kamera das Bild mit der Maus oder den Feldern unten aufs Blatt legen.", "err"); return false; }
+    var n = kam.canvas.width, px = kam.canvas.getContext("2d").getImageData(0, 0, n, n).data;
+    var b = A.blattFinden(px, n, VOGEL_MMPX);
+    if (!b) { st.blatt = null; zeichnen(); melde("Kein Blatt erkannt. Liegt ein weißes Blatt auf dem Bett und ist das Licht an?", "err"); return false; }
+    var l = A.aufBlatt(b, st.img.w, st.img.h, 10);
+    st.blatt = b; st.x0 = l.x0; st.y0 = l.y0; st.breite = l.breite; st.dreh = l.dreh; st.blattGelegt = true;
+    platzieren();
+    function z(v) { return String(Math.round(v)).replace("-", "−"); }
+    melde("Blatt erkannt: " + z(b.lang) + " × " + z(b.kurz) + " mm" + (b.a4 ? " (DIN A4)" : "") + ", Mitte " + z(b.x) + " / " + z(b.y) + " mm, gedreht " +
+      String(Math.round(b.grad * 10) / 10).replace(".", ",").replace("-", "−") + "°. Bild " + l.breite + " mm breit mit 10 mm Rand daraufgelegt." +
+      (st.aussen ? " Achtung: Teile liegen außerhalb R " + R_MAX + " mm." : ""), st.aussen ? "err" : "ok");
+    return true;
+  }
 
   // ---------- Linien tab: cards fold, and only what the chosen line types need is shown ----------
   var zu = { r_bild: true, r_linien: true };           // folded cards (by the id of their slider box), remembered
@@ -145,7 +211,7 @@
   var SPEICHER = "d5xZeichnen", letzte = "";
   function einstellungen() {
     return JSON.stringify({ o: st.o, preset: st.preset || null, zu: zu, bildzeigen: $("bildzeigen").checked, kamerazeigen: $("kamerazeigen").checked,
-      rasterzeigen: $("rasterzeigen").checked, tab: $("seite").dataset.tab });
+      rasterzeigen: $("rasterzeigen").checked, tab: $("seite").dataset.tab, modus: st.modus, blattauto: $("blattauto").checked });
   }
   function einstellungenLaden(text) {
     if (!text) return;
@@ -154,6 +220,8 @@
     var alt = st.o, neu = {}; Object.keys(alt).forEach(function (k) { neu[k] = alt[k]; });
     Object.keys(d.o).forEach(function (k) { neu[k] = d.o[k]; });
     st.o = neu; st.preset = d.preset && PRESETS[d.preset] ? d.preset : null; if (d.zu) zu = d.zu;
+    if (VERFAHREN_PRESET[d.modus] !== undefined) st.modus = d.modus;
+    if (typeof d.blattauto === "boolean") $("blattauto").checked = d.blattauto;
     ["bildzeigen", "kamerazeigen", "rasterzeigen"].forEach(function (id) { if (typeof d[id] === "boolean") $(id).checked = d[id]; });
     if (d.tab) { var b = document.querySelector('#reiter button[data-tab="' + d.tab + '"]'); if (b) b.onclick(); }
     letzte = einstellungen(); optionenFelder(); zeichnen();
@@ -205,10 +273,13 @@
   function bildAusQuelle(src, name) {
     var im = new Image();
     im.onload = function () {
-      st.quelle = im; st.name = name; bereiten();
+      st.quelle = im; st.name = name; autoBewerten(); st.blatt = null; st.blattGelegt = false;
+      if (st.modus === "auto" || !st.modus) verfahrenWaehlen("auto", true); else verfahrenAnzeigen();
+      bereiten();
       $("hinweis").hidden = true;
       groesstmoeglich(); st.x0 = 0; st.y0 = 0; st.dreh = 0;
       neuRechnen(0);
+      if ($("seite").dataset.tab === "bild") schritt("linien"); else schritt($("seite").dataset.tab);
     };
     im.onerror = function () { toast("Das Bild konnte nicht gelesen werden."); };
     im.src = src;
@@ -378,7 +449,11 @@
     $("rasterzeigen").onchange = zeichnen;
     $("speichern").onclick = speichern;
   $("senden").onclick = senden;
-    document.querySelectorAll("#reiter button").forEach(function (b) { b.onclick = function () { $("seite").dataset.tab = b.dataset.tab; document.querySelectorAll("#reiter button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); }); }; });
+    document.querySelectorAll("#reiter button").forEach(function (b) { b.onclick = function () { schritt(b.dataset.tab); }; });
+    $("zurueck").onclick = function () { schritt(SCHRITTE[Math.max(0, SCHRITTE.indexOf($("seite").dataset.tab) - 1)]); };
+    $("weiter").onclick = function () { schritt(SCHRITTE[Math.min(SCHRITTE.length - 1, SCHRITTE.indexOf($("seite").dataset.tab) + 1)]); };
+    document.querySelectorAll("#verfahren button").forEach(function (b) { b.onclick = function () { verfahrenWaehlen(b.dataset.v); }; });
+    $("blattfinden").onclick = function () { blattAusKamera(false); };
     ["x0", "y0", "breite", "dreh"].forEach(function (id) {
       $(id).oninput = function () { var v = parseFloat(this.value); if (isFinite(v)) { st[id] = id === "breite" ? Math.max(5, v) : v; platzieren(); } };
       $(id).onblur = felder;
@@ -462,6 +537,15 @@
     var lab = zuBild(R_MAX * Math.cos(-Math.PI / 4), R_MAX * Math.sin(-Math.PI / 4));
     ctx.fillText("Grenze R " + R_MAX + " mm", lab[0] + 6, lab[1] + 12);
     ctx.strokeStyle = farbe("--rand"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c0[0], c0[1], rb, 0, 2 * Math.PI); ctx.stroke();
+    if (st.blatt) { // sheet found by the cameras: green outline
+      var bl = st.blatt, bc = Math.cos(bl.grad * Math.PI / 180), bs = Math.sin(bl.grad * Math.PI / 180);
+      ctx.strokeStyle = farbe("--ok"); ctx.lineWidth = 2; ctx.setLineDash([8, 4]); ctx.beginPath();
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (e, i) {
+        var u = e[0] * bl.lang / 2, v = e[1] * bl.kurz / 2, q = zuBild(bl.x + u * bc - v * bs, bl.y + u * bs + v * bc);
+        if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+      });
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    }
     if (!st.img) return;
 
     // picture (faint) in its box
@@ -539,6 +623,7 @@
   }
 
   bind(); felder(); werte(); groesse();
+  schritt("bild");
   try { var gespeichert = localStorage.getItem(SPEICHER); if (gespeichert) einstellungenLaden(gespeichert); } catch (e) {}
   setInterval(einstellungenSichern, 700);
   window.addEventListener("pagehide", einstellungenSichern);
