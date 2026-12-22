@@ -230,9 +230,10 @@ set_line(struct gpio_line *line, int val)
     if (line->step_axis && val) {
         struct sim_axis *a = &axes[line->step_axis - 1];
         a->pos += gpio_lines[a->dir_pin].state ? 1 : -1;
-        // hard stop 2 mm behind the switch, like the real carriage
-        if (a->pos > a->trigger + 97)
-            a->pos = a->trigger + 97;
+        // hard stop at the switch: after a stall of the PC the late steps drove each carriage a different
+        // distance (up to 8 mm) past its switch, and the calibration at the top failed
+        if (a->pos > a->trigger)
+            a->pos = a->trigger;
         if (tower_steps)
             __atomic_store_n(&tower_steps[line->step_axis - 1], a->trigger - a->pos,
                              __ATOMIC_RELAXED);
