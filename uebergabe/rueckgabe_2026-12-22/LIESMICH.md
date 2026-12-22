@@ -80,3 +80,9 @@ Kleiner: Jeder Eckpunkt der Kontur wird eine G-Code-Zeile. Das D5X-Profil verein
 
 ## A18 Schnell slicen
 Im Menü neben Slicen zwei neue Einträge „Alle Platten schnell“ und „Aktuelle Platte schnell“. Schnell = Kontur mit mindestens 0,05 mm vereinfacht, Kleinstdetails werden zusammengefasst, keine Meldung. Normales Slicen bleibt exakt (Einstellung unverändert). Bild `a18_schnell.png`: dieselbe Stelle der Maske, normal und schnell.
+
+## B4 Kamera öffnet erst über den Vollbild-Knopf
+Jetzt öffnet ein Tippen ins Kamerabild sofort das Vollbild: auf der Übersicht, im Kamera-Raster (mit Livebild) und beim Fehlerbild. Sim: beide Wege geprüft, keine Fehler. Bild `b4_vollbild.png`.
+
+## C5 Zeichenstile
+Vorläufige Liste: Strich, Wellenlinien, Kreuzschraffur, Spirale, Konturen, Punkte. Neu gebaut: Spirale und Punkte. Bild `c5_stile.png`: alle sechs am selben Logo und am selben Foto, mit Zeit und Zahl der Linienzüge. Das Foto ist ein Kamerabild des Twin (kein echtes Foto zur Hand). Punkte am Foto ca. 20 min, die anderen unter 6 min.
