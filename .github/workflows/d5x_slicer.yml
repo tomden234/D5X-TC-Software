@@ -1,0 +1,95 @@
+# D5X: Slicer unter Linux bauen (D5X_ENABLE=ON) und die eigenen Tests laufen lassen: ctest -R "^d5x_".
+# Ergänzt "D5X Windows build check"; die Workflows von OrcaSlicer bleiben unverändert.
+#
+# Zwei Jobs, weil Abhängigkeiten und Slicer ohne Zwischenspeicher zusammen Stunden dauern.
+# Ein PR darf nur Zwischenspeicher des eigenen und des Zielzweigs lesen. Darum läuft der Workflow auch
+# beim Push auf die Zielzweige: Dieser Lauf füllt den Speicher für alle folgenden PRs.
+name: D5X Slicer
+
+on:
+  pull_request:
+    branches: [slicer, tom/slicer-auswahl-2212]
+    paths-ignore: ['**/*.md']
+  push:
+    branches: [slicer, tom/slicer-auswahl-2212, hendrik/ci-slicer]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d5x-slicer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Bauskript aus Paket G. Solange es im Zielzweig fehlt, kommt es aus diesem Commit.
+  BAUSKRIPT_COMMIT: dae71835904c25672a22bffb825fd9ea03033db4
+
+jobs:
+  abhaengigkeiten:
+    name: Abhängigkeiten
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    outputs:
+      schluessel: ${{ steps.schluessel.outputs.wert }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Schlüssel des Zwischenspeichers
+        id: schluessel
+        run: echo "wert=d5x-linux-deps-${{ hashFiles('deps/**', 'build_linux.sh', 'scripts/linux.d/**') }}" >> "$GITHUB_OUTPUT"
+      - name: Zwischenspeicher
+        id: speicher
+        uses: actions/cache@v6
+        with:
+          path: deps/build/OrcaSlicer_dep
+          key: ${{ steps.schluessel.outputs.wert }}
+          lookup-only: true
+      - name: Bauskript holen, falls es noch fehlt
+        if: steps.speicher.outputs.cache-hit != 'true'
+        run: &bauskript |
+          if [ ! -f scripts/d5x/linux_bau.sh ]; then
+            mkdir -p scripts/d5x
+            curl -fsSL -o scripts/d5x/linux_bau.sh \
+              "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$BAUSKRIPT_COMMIT/scripts/d5x/linux_bau.sh"
+          fi
+      - name: Bauen
+        if: steps.speicher.outputs.cache-hit != 'true'
+        run: bash scripts/d5x/linux_bau.sh pakete deps
+
+  tests:
+    name: d5x_-Tests
+    needs: abhaengigkeiten
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bauskript holen, falls es noch fehlt
+        run: *bauskript
+      - name: Abhängigkeiten aus dem Zwischenspeicher
+        uses: actions/cache/restore@v6
+        with:
+          path: deps/build/OrcaSlicer_dep
+          key: ${{ needs.abhaengigkeiten.outputs.schluessel }}
+          fail-on-cache-miss: true
+      - name: ccache laden
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: d5x-linux-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: d5x-linux-ccache-
+      - name: Systempakete
+        run: bash scripts/d5x/linux_bau.sh pakete
+      - name: Tests bauen
+        run: bash scripts/d5x/linux_bau.sh tests
+      - name: ccache sichern
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: d5x-linux-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Tests
+        run: bash scripts/d5x/linux_bau.sh pruefen
