@@ -861,7 +861,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None,
             tool = int(m.group(1)) if m else (wanted if wanted is not None else 0)
             started = True
             if tool not in b.active:
-                raise ValueError(f"T{tool} ist keine Druckduese")
+                raise KeyError(f"T{tool} ist keine Druckduese")
             b.start_sequence(tool, None if prime_follows(i, through_t=True) else 10.0, used_tools(lines), print_area(lines))
             b.start_end = len(b.P)
             away = True
