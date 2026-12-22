@@ -56,6 +56,31 @@ def smooth_rest(name, progress: float, used: float) -> float:
     return max(_REST["rest"] - (used - _REST["used"]), 0.0)
 
 
+_CUM: dict = {}
+
+
+def skipped_share(rows, seg: int, excluded) -> float:
+    """A9 (Tom 22.12.): share of the path still ahead that belongs to skipped parts (0..1). The slicer's M73 progress
+    still counts the skipped parts, so the remaining time is cut by this share right away instead of later."""
+    if not excluded or rows is None or not len(rows):
+        return 0.0
+    if _CUM.get("id") is not rows:
+        seglen = np.hypot(rows[:, 3] - rows[:, 0], rows[:, 4] - rows[:, 1]).astype(np.float64)
+        _CUM.update(id=rows, cum=np.concatenate(([0.0], np.cumsum(seglen))))
+    cum = _CUM["cum"]
+    start = max(0, seg + 1)
+    ahead = cum[-1] - cum[min(start, len(cum) - 1)]
+    if ahead <= 0:
+        return 0.0
+    skip = 0.0
+    for ob in excluded:
+        for a, b in ob.get("ranges", []):
+            a, b = max(a, start), min(b, len(cum) - 1)
+            if b > a:
+                skip += cum[b] - cum[a]
+    return min(1.0, skip / ahead)
+
+
 # Big jobs load in parts (Tom 21.12.: "Zeitleiste und alles sofort, in Teilen"). The first FIRST_PART bytes of a file
 # are read at once in the server (0.2-0.5 s for 2 MB), so the page shows the first lines and the start of the coloured
 # bar right away; the whole file is read in a separate process, so the twin keeps answering while a 50 MB file takes
@@ -906,7 +931,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
-                "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
+                "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used) * (1.0 - skipped_share(path[0] if path else None, seg, excluded)),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "printer_url": urllib.parse.urlsplit(klipper.url).netloc, "message": (st.get("webhooks") or {}).get("state_message", ""),
                 "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
