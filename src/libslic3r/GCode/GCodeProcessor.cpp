@@ -3963,6 +3963,27 @@ void GCodeProcessor::process_buffer(const std::string &buffer)
     });
 }
 
+void GCodeProcessor::ParsedLines::parse(const std::string &gcode)
+{
+    GCodeReader reader;
+    const char *ptr = gcode.c_str();
+    const char *end = ptr + gcode.size();
+    const auto  keep_line = [](GCodeReader&, const GCodeReader::GCodeLine&) {};
+    for (m_count = 0; *ptr != 0; ++ m_count) {
+        if (m_count == m_lines.size())
+            m_lines.emplace_back();
+        GCodeReader::GCodeLine &line = m_lines[m_count];
+        line.reset();
+        ptr = reader.parse_line(ptr, end, line, keep_line);
+    }
+}
+
+void GCodeProcessor::process_lines(const ParsedLines &lines)
+{
+    for (const GCodeReader::GCodeLine &line : lines)
+        this->process_gcode_line(line, false);
+}
+
 void GCodeProcessor::configure_exclusion_volume_path_check(const PrintConfig &config)
 {
     m_exclusion_volume_path_checker.configure(config);

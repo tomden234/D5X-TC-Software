@@ -437,6 +437,10 @@ protected:
         // Formats and write into a file the given data.
         void write_format(const char* format, ...);
 
+        // The two halves of write(), for a pipeline that runs them on different threads.
+        void write_to_file(const std::string& what);
+        void process(const GCodeProcessor::ParsedLines& lines) { m_processor.process_lines(lines); }
+
     private:
         FILE *f = nullptr;
         GCodeProcessor &m_processor;

@@ -1483,6 +1483,20 @@ inline constexpr float DEFAULT_FILAMENT_DENSITY = 1.245f;
             m_result.moves.emplace_back(GCodeProcessorResult::MoveVertex());
         }
         void process_buffer(const std::string& buffer);
+        // All lines of a G-code text, parsed ahead of process_lines(). Parsing depends on no other text, so it may run on
+        // another thread than the processing. A reused buffer parses without allocating.
+        class ParsedLines
+        {
+        public:
+            void parse(const std::string& gcode);
+            const GCodeReader::GCodeLine* begin() const { return m_lines.data(); }
+            const GCodeReader::GCodeLine* end() const { return m_lines.data() + m_count; }
+        private:
+            std::vector<GCodeReader::GCodeLine> m_lines;
+            size_t                              m_count{ 0 };
+        };
+        // Same as process_buffer() for a buffer that has been parsed already.
+        void process_lines(const ParsedLines& lines);
         void finalize(bool post_process);
 
         double get_time(PrintEstimatedStatistics::ETimeMode mode) const;
