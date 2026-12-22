@@ -32,7 +32,8 @@ from d5x_soak.phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
 OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "exclude_object", "d5x_kinematics", "d5x_instant",
-           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber")
+           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber",
+           "output_pin light_station", "output_pin light_cam_k1", "output_pin light_cam_k2")
 
 
 PEN_Z = 0.3      # ink line height above the bed (on the sheet of paper)
@@ -54,6 +55,31 @@ def smooth_rest(name, progress: float, used: float) -> float:
     if _REST.get("key") != (name, progress) or used < _REST.get("used", 0.0):
         _REST.update(key=(name, progress), used=used, rest=used / progress - used)
     return max(_REST["rest"] - (used - _REST["used"]), 0.0)
+
+
+_CUM: dict = {}
+
+
+def skipped_share(rows, seg: int, excluded) -> float:
+    """A9 (Tom 22.12.): share of the path still ahead that belongs to skipped parts (0..1). The slicer's M73 progress
+    still counts the skipped parts, so the remaining time is cut by this share right away instead of later."""
+    if not excluded or rows is None or not len(rows):
+        return 0.0
+    if _CUM.get("id") is not rows:
+        seglen = np.hypot(rows[:, 3] - rows[:, 0], rows[:, 4] - rows[:, 1]).astype(np.float64)
+        _CUM.update(id=rows, cum=np.concatenate(([0.0], np.cumsum(seglen))))
+    cum = _CUM["cum"]
+    start = max(0, seg + 1)
+    ahead = cum[-1] - cum[min(start, len(cum) - 1)]
+    if ahead <= 0:
+        return 0.0
+    skip = 0.0
+    for ob in excluded:
+        for a, b in ob.get("ranges", []):
+            a, b = max(a, start), min(b, len(cum) - 1)
+            if b > a:
+                skip += cum[b] - cum[a]
+    return min(1.0, skip / ahead)
 
 
 # Big jobs load in parts (Tom 21.12.: "Zeitleiste und alles sofort, in Teilen"). The first FIRST_PART bytes of a file
@@ -201,7 +227,8 @@ def parse_toolpath(text: str, object_ranges=None):
         colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E", "#26A69A", "#26A69A", "#26A69A", "#26A69A"]
     elif colours and 4 < len(colours) <= 8:
         colours[4:4] = ["#F4F1E8", "#1A237E"]
-    return np.asarray(rows, np.float32).reshape(-1, 8), offsets, colours
+    # byte offsets as one int64 array: a 200 MB file has 6 million rows, as a Python list that alone was ~220 MB (A1)
+    return np.asarray(rows, np.float32).reshape(-1, 8), np.asarray(offsets, np.int64), colours
 
 
 # Klipper's messages in plain German for the twin's status line (what the printer is doing right now)
@@ -350,8 +377,10 @@ class Klipper:
         def work():
             try:
                 self.toolpath(name)
-            except (OSError, ValueError, MemoryError):
-                time.sleep(5.0)         # no immediate retry storm
+            except Exception as e:  # noqa: BLE001 - A1: any failure (also of the worker process) must not end in a
+                # reload storm that shows only the first part of the file again and again
+                print("Twin: toolpath of %s not loaded: %s" % (name, e), flush=True)
+                time.sleep(10.0)
             finally:
                 with self.load_lock:
                     self.loading.discard(name)
@@ -429,7 +458,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             response.headers["Vary"] = "Origin"
         return response
 
-    app.state.caches = [lambda: klipper.jobs.clear()]
+    def drop_jobs():
+        # A1: the toolpath of the running job is the one thing the page needs; dropping it only made the twin load the
+        # file again and show the small first part meanwhile. Only a job that is no longer printed is dropped.
+        ps = (klipper.status.get("print_stats") or {})
+        keep = ps.get("filename") if ps.get("state") in ("printing", "paused") else None
+        with klipper.lock:
+            klipper.jobs = {k: v for k, v in klipper.jobs.items() if k == keep}
+    app.state.caches = [drop_jobs]
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -534,10 +570,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         """Timeline of the job that Klipper prints, or None while it is still being built."""
         if not name:
             return None
-        if livetl.get("name") == name:
+        if livetl.get("name") == name and livetl.get("revision") == klipper.print_revision:
             return livetl if livetl.get("tl") is not None else None
-        livetl.clear()
-        livetl.update(name=name, tl=None)
+        livetl.clear()          # A1: also a new upload under the same name (new run) gets a new bar
+        livetl.update(name=name, tl=None, revision=klipper.print_revision)
 
         def build():
             from d5x_soak import timeline
@@ -616,6 +652,29 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     def gcode(script: str):
         klipper.post("/printer/gcode/script?script=" + urllib.parse.quote(script))
+
+    # A7 (Tom 22.12.): light in twin, app and printer hub from ONE source, Klipper's four light outputs
+    # (d5x_lights.cfg). Main switch = macro LICHT (all on, scene normal) / LICHT WERT=0; one channel = LICHT KANAL=.. WERT=..
+    LIGHT_PINS = {"station": "light_station", "k1": "light_cam_k1", "k2": "light_cam_k2", "kammer": "light_chamber"}
+    LIGHT_ON = {"station": 0.2, "k1": 0.2, "k2": 0.2, "kammer": 0.6}     # brightness of scene "normal" (DX_LIGHT_SCENE)
+
+    def lights_of(st) -> dict:
+        return {k: (st.get("output_pin " + pin) or {}).get("value") for k, pin in LIGHT_PINS.items()}
+
+    @app.post("/phantom/licht")
+    def light(kanal: str = ""):
+        """Toggles the light: without kanal all four (main switch), otherwise one channel."""
+        now = lights_of(klipper.state())
+        if kanal and kanal not in LIGHT_PINS:
+            raise HTTPException(422, "Kanal unbekannt: station, k1, k2 oder kammer")
+        if kanal:
+            on = (now.get(kanal) or 0) > 0
+            script = "LICHT KANAL=%s WERT=%s" % (kanal, 0 if on else LIGHT_ON[kanal])
+        else:
+            on = any((v or 0) > 0 for v in now.values())
+            script = "LICHT WERT=0" if on else "LICHT"
+        threading.Thread(target=lambda: gcode(script), daemon=True).start()   # in a print it waits in Klipper's queue
+        return {"ok": True, "gcode": script}
 
     def instant(path: str):
         """Printer side switches that do not wait in Klipper's G-code queue (/instant/..., dtc_watch). None: not there
@@ -906,10 +965,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
                 "tool_known": tool_known, "referenced": referenced, "speed": mr.get("live_velocity", 0.0),
-                "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used),
+                "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used) * (1.0 - skipped_share(path[0] if path else None, seg, excluded)),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "printer_url": urllib.parse.urlsplit(klipper.url).netloc, "message": (st.get("webhooks") or {}).get("state_message", ""),
-                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
+                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "lights": lights_of(st), "temps": temps, "skip_start": opts["skip_start"],
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}
 
@@ -1174,16 +1233,23 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return {"ok": True}
 
     @app.get("/webcam/{cid}/snapshot")
-    async def snapshot(cid: str, wait: float = 5.0):
+    async def snapshot(cid: str, wait: float = 5.0, neu: int = 0):
+        """neu=1 (C1, Tom 22.12.): only a picture rendered after this request, so a sheet just laid down is in it."""
         if cid not in ids:
             raise HTTPException(404, "unbekannte Kamera")
         feeds.want()
         feeds.want_full()
-        end = time.time() + min(max(wait, 0.0), 20.0)
-        while not feeds.fresh(cid) and time.time() < end:
+        now = time.time()
+        end = now + min(max(wait, 0.0), 20.0)
+        after = now + 0.6 if neu else 0.0     # the renderer page reads the twin state about twice a second
+
+        def ok():
+            f = feeds.fresh(cid)
+            return f if f and f[1] >= after else None
+        while not ok() and time.time() < end:
             await asyncio.sleep(0.05)
             feeds.want()
-        f = feeds.fresh(cid)
+        f = ok()
         if not f:
             raise HTTPException(503, "noch kein Bild: " + (renderer.error or "der Kamera-Renderer startet"))
         return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-D5X-Simulation": "1"})

@@ -18,7 +18,7 @@ def test_toolpath_of_first_part_matches_start_of_whole_file():
     rows_h, offs_h, _ = kv.parse_toolpath(text[:cut], {})
     rows_w, offs_w, _ = kv.parse_toolpath(text, {})
     assert 0 < len(rows_h) < len(rows_w)
-    assert (rows_w[:len(rows_h)] == rows_h).all() and offs_w[:len(offs_h)] == offs_h
+    assert (rows_w[:len(rows_h)] == rows_h).all() and (offs_w[:len(offs_h)] == offs_h).all()
 
 
 def test_worker_runs_in_thread_when_no_pool(monkeypatch):

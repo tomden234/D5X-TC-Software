@@ -85,6 +85,12 @@ aside{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px;bor
 .tool .dot{width:24px;height:24px;border-radius:50%;margin:0 auto 2px;border:1px solid rgba(128,128,128,.55);box-shadow:inset 0 0 0 5px rgba(255,255,255,.14)}
 .tool b{display:block}.tool span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
 .tool.on span.where{color:var(--accent);font-weight:700}
+.lightch{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.lightch button{font:inherit;font-size:13px;padding:5px 0;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+.lightch button.on{background:#ffd54a;border-color:#e0b400;color:#222}
+#lamps{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+#lamps i{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#9aa0a6;border:2px solid #fff;box-shadow:0 0 0 1px #0005;font-style:normal;font-size:10px;font-weight:700;line-height:22px;text-align:center;color:#fff}
+#lamps i.on{background:#ffd54a;color:#222;box-shadow:0 0 14px 6px #ffd54acc}
 .temps{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 .temps div{background:var(--panel2);border-radius:7px;padding:5px 9px}
 .temps b{font-size:17px;font-variant-numeric:tabular-nums}.temps small{color:var(--muted)}.temps span{display:block;font-size:12px;color:var(--muted)}
@@ -162,7 +168,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
 <section id="left">
   <div id="stage">
     <canvas id="c"></canvas>
-    <div id="labels"></div>
+    <div id="labels"></div><div id="lamps"></div>
     <div id="stepcard" class="chip"><span id="phase">Bereit</span><div id="steptext">Warte auf einen Druckauftrag</div><div id="stepnext"></div></div>
     <button id="viewbtn" class="chip">Anzeige ▾</button>
     <div id="viewpanel" class="chip">
@@ -212,6 +218,11 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
   <div class="card">
     <h2><span>Temperaturen</span><span>simuliert</span></h2>
     <div class="temps" id="temps"></div>
+  </div>
+  <div class="card" id="lightcard">
+    <h2><span>Licht</span><span id="lightstate">–</span></h2>
+    <button id="lightmain" class="btn" style="width:100%">Licht an</button>
+    <div class="lightch" id="lightch"><button data-k="station">Station</button><button data-k="k1">K1</button><button data-k="k2">K2</button><button data-k="kammer">Kammer</button></div>
   </div>
   <div class="card playonly">
     <h2><span>Prüfung im Twin</span></h2>
@@ -1065,6 +1076,7 @@ function panel(s) {
   $('skip').disabled = !(has && tl && s.t < tl.start_end); $('nextc').disabled = !(has && tl && tl.steps.some(x => x.phase === 'change' && x.t > s.t + 0.5));
   $('skipAlways').checked = s.skip_start;
   setHTML($('temps'), temps(s));
+  lightPanel(s.lights);
   const F = j.findings || [];
   setHTML($('finds'), checking || j.checked === false ? 'wird geprüft … (Erreichbarkeit, Kollision, Dynamik)' : !j.name ? '–' : F.length ? F.map(f => `<div class="find">${esc(f.text)}: ${esc(f.detail)}${f.line ? ' (Zeile ' + f.line + ')' : ''}</div>`).join('') : '<span class="pill ok">keine Fehler gefunden</span>');
   setHTML($('jobs'), (s.jobs || []).map(x => `<div><span title="${esc(x.name)}">${esc(x.name)}</span><span><span class="pill ${x.findings.length ? 'bad' : x.state.startsWith('fertig') ? 'ok' : ''}">${esc(x.state)}</span><a data-n="${encodeURIComponent(x.name)}">nochmal</a><a href="/phantom/report/${encodeURIComponent(x.name)}" target="_blank">Bericht</a></span></div>`).join('') || '<div><span>noch keine Datei bekommen</span><span></span></div>');
@@ -1240,6 +1252,35 @@ window.d5xSpaceMouse = (tr, rot) => { sm.t = tr; sm.r = rot; if (!sm.dev) { sm.d
 function smStep(dt) { if (!sm.dev) return; const k = dt * 60 / 350, dz = v => Math.abs(v) < 12 ? 0 : v;
   const [tx, ty, tz] = sm.t.map(dz), [rx, ry, rz] = sm.r.map(dz); if (!(tx || ty || tz || rx || ry || rz)) return;
   hands(); pan(-tx * k * 3, -tz * k * 3); zoom(Math.exp(ty * k * 0.02)); orbit(rz * k * 2.5, -rx * k * 2.5); }   // y = push/pull (zoom)
+// ------------------------------------------------------------------ light (A7, Tom 22.12.)
+// The four light outputs of Klipper (d5x_lights.cfg). The lamps sit where the light is meant to be: station (front right,
+// above the eject point), next to the cameras K1 and K2, chamber ceiling. Positions are ASSUMED until the CAD has the strips.
+const LAMPS = {station: [212, -212, 470], k1: [0, 120, 1060], k2: [350, -153, 840], kammer: [0, 0, 1250]};
+const LAMP_TXT = {station: 'S', k1: 'K1', k2: 'K2', kammer: 'K'};
+let lights = {};
+function lightPanel(l) {
+  lights = l || {};
+  const known = Object.values(lights).some(v => v != null), any = Object.values(lights).some(v => v > 0);
+  setText('lightstate', !known ? 'Drucker meldet kein Licht' : any ? 'an' : 'aus');
+  setText('lightmain', any ? 'Licht aus' : 'Licht an'); $('lightmain').disabled = !known;
+  document.querySelectorAll('#lightch button').forEach(b => { b.classList.toggle('on', lights[b.dataset.k] > 0); b.disabled = lights[b.dataset.k] == null; });
+  if (!$('lamps').children.length) $('lamps').innerHTML = Object.keys(LAMPS).map(k => `<i data-k="${k}">${LAMP_TXT[k]}</i>`).join('');
+  [...$('lamps').children].forEach(el => el.classList.toggle('on', lights[el.dataset.k] > 0));
+}
+async function lightSwitch(kanal) {
+  try { await fetch('/phantom/licht' + (kanal ? '?kanal=' + kanal : ''), {method: 'POST'}); } catch (e) { /* next status shows the truth */ }
+}
+$('lightmain').onclick = () => lightSwitch('');
+document.querySelectorAll('#lightch button').forEach(b => b.onclick = () => lightSwitch(b.dataset.k));
+let lampKey = '', lampVP = null;
+function placeLamps(VP) {
+  const W = cv.clientWidth, H = cv.clientHeight, key = JSON.stringify(lights) + W + '|' + H;
+  if (key === lampKey && sameView(VP, lampVP, W, H)) return; lampKey = key; lampVP = VP;   // still view: nothing to move
+  [...$('lamps').children].forEach(el => { const p = LAMPS[el.dataset.k];
+    const c = [0, 1, 3].map(r => VP[r] * p[0] + VP[4 + r] * p[1] + VP[8 + r] * p[2] + VP[12 + r]);
+    const x = (c[0] / c[2] * 0.5 + 0.5) * W, y = (0.5 - c[1] / c[2] * 0.5) * H, vis = lights[el.dataset.k] != null && c[2] > 0 && x > 0 && x < W && y > 0 && y < H;
+    el.style.display = vis ? '' : 'none'; if (vis) { el.style.left = x + 'px'; el.style.top = y + 'px'; } });
+}
 // ------------------------------------------------------------------ dock labels
 function buildLabels() { if (!model) return; $('labels').innerHTML = model.kin.docks.map((d, i) => `<span style="border-bottom-color:${colors[i]}">T${i}</span>`).join(''); }
 let labelKey = '', labelVP = null;
@@ -1505,7 +1546,7 @@ function frame(tn) {
   const e = eye(), VP = M.mul(M.persp(0.65, w / h, Math.max(2, cam.dist * 0.02), cam.dist * 12 + 3000), M.look(e, cam.tgt, [0, 0, 1]));
   scene(VP, e, tcp, carried, s, true);
   if (model) {
-    placeLabels(VP, carried);
+    placeLabels(VP, carried); placeLamps(VP);
   }
   gl.bindVertexArray(null);
   cameraStep(tn, tcp, carried, s, w, h);
