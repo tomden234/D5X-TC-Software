@@ -2,7 +2,7 @@
 // Pause und Stopp (Stopp nur durch 1 s Halten, 05 B), Tempo in vier Stufen (13 A), Temperaturen als Kacheln mit
 // Kurve der letzten 10 Minuten (06 B+C), Werkzeug, Wartungshinweis (19 B), Fehler mit Kamerabild vom Moment (10 B).
 import {app, h, esc, t, dauer, uhr, lage, heizer, befehl, setTemp, gehe, halten} from '../core.js';
-import {kameraBild} from './kamera.js';
+import {kameraBild, vollbild} from './kamera.js';
 import {erfassen, zeichnen} from './zeitleiste.js';
 import {faellig} from './wartung.js';
 
@@ -69,6 +69,7 @@ export default {
     </div>`);
     main.append(el);
     bild = kameraBild(el.querySelector('#kambox'), true);
+    el.querySelector('#fbild img').onclick = e => { if (e.target.src) vollbild(e.target.src); };   // B4: auch das Fehlerbild
     el.querySelector('#pause').onclick = async () => {
       const l = lage();
       if (l.pause) { const e = app.status[l.kopf] || app.status.extruder || {}; weiter = {t0: Date.now(), start: e.temperature || 0, heiss: 0}; }

@@ -66,6 +66,7 @@ export function kameraBild(box, klein) {
   lichtKn.onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
   const lichtT = setInterval(() => { if (!root.isConnected) return clearInterval(lichtT); lichtKn.classList.toggle('an', lichtAn(app.status)); }, 1000);
   root.querySelector('.voll').onclick = () => vollbild(img.src);
+  kam.onclick = e => { if (!e.target.closest('button') && img.src.startsWith('http')) vollbild(img.src); };   // B4: Tippen ins Bild = Vollbild
   const neu = () => { knoepfe(); quelle(); };
   window.addEventListener('dtc-kameras', neu);
   neu();
@@ -97,8 +98,8 @@ export function vollbild(src) {
 }
 
 // Kamera-Seite (Tom 21.12., Vorschlag 03 C): Raster aller Kameras als Standbilder (je 3 s neu, schont den Drucker),
-// Tippen öffnet die Kamera groß mit Livebild.
-let bild = null, raster = null, rasterT = null;
+// Tippen öffnet sofort das Vollbild mit Livebild (B4, Tom 22.12.).
+let bild = null, raster = null, rasterT = null;   // bild: frühere Einzelansicht, B4 öffnet direkt das Vollbild
 function rasterZeigen(box) {
   raster = h(`<div class="kamraster"></div>`);
   box.replaceChildren(h(`<h2>${t('kamera.alle')}</h2>`), raster);
@@ -106,7 +107,11 @@ function rasterZeigen(box) {
     if (!raster || !raster.isConnected) return;
     if (raster.children.length !== app.cams.length) raster.replaceChildren(...app.cams.map(c => {
       const b = h(`<button class="kam"><img alt=""><span class="tag">${esc(kamName(c.name).id)} ${esc(kamName(c.name).text)}</span></button>`);
-      b.onclick = () => einzeln(box, c.name); return b;
+      b.onclick = () => {                                              // B4 (Tom 22.12.): Tippen öffnet sofort Vollbild mit Livebild
+        app.cam = c.name; localStorage.setItem('dtc_control_kamera', c.name);
+        vollbild(c.stream_url ? app.mr.abs(c.stream_url) + (c.stream_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now() : b.querySelector('img').src);
+      };
+      return b;
     }));
     app.cams.forEach((c, i) => { const im = raster.children[i].querySelector('img');
       if (im.dataset.laedt) return;                                   // nie mehrere Abfragen je Kamera gleichzeitig
@@ -117,14 +122,6 @@ function rasterZeigen(box) {
   };
   neu(); clearInterval(rasterT); rasterT = setInterval(neu, 3000);
   window.addEventListener('dtc-kameras', neu);
-}
-function einzeln(box, name) {
-  clearInterval(rasterT); raster = null;
-  app.cam = name; localStorage.setItem('dtc_control_kamera', name);
-  const zur = h(`<button class="k-grau knopf zurueck">‹ ${t('kamera.alle')}</button>`), platz = h('<div></div>');
-  box.replaceChildren(zur, platz);
-  bild = kameraBild(platz, false);
-  zur.onclick = () => { bild && bild.ende(); bild = null; rasterZeigen(box); };
 }
 
 export default {
