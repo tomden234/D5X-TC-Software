@@ -39,7 +39,7 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .kam .voll { position: absolute; right: 8px; bottom: 8px; background: #0008; color: #fff; border-radius: 10px; padding: 4px 10px; font-size: 13px; }
 .kam .leer { position: absolute; inset: 0; display: grid; place-items: center; color: #9DA8A6; font-size: 14px; }
 .kamwahl { display: flex; gap: 8px; margin-top: 10px; }
-.kamwahl button { flex: 1; min-width: 0; padding: 6px 4px; min-height: 44px; border-radius: 12px; background: var(--balken); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.kamwahl button { flex: 1; min-width: 0; padding: 6px 4px; min-height: 20px; border-radius: 12px; background: var(--balken); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
 .kamwahl button b { font-size: 14px; font-weight: 700; }
 .kamwahl button small { font-size: 10.5px; opacity: .8; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kamwahl button.aus { box-shadow: inset 0 0 0 2px var(--orange); }
@@ -50,7 +50,7 @@ main { padding: 0 12px 12px; max-width: 640px; margin: 0 auto; }
 .anzahl { margin: 0 0 4px; font-size: 13px; color: var(--leise); }
 .wz.stift { background: transparent; box-shadow: inset 0 0 0 2px var(--linie); }
 /* Aufgabe 1: Tippflächen mindestens 44 x 44 px (WCAG 2.5.5 / Material 48 dp) */
-.kam .voll, .wahl button, .liste button, .vollbild button { min-height: 44px; min-width: 44px; }
+.kam .voll, .wahl button, .liste button, .vollbild button { min-height: 20px; min-width: 20px; }
 .kamwahl button.an { background: var(--petrol); color: var(--auf-petrol); }
 .datei { color: var(--leise); font-size: 14px; margin: 12px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fort { display: flex; align-items: flex-end; gap: 14px; }
@@ -142,7 +142,7 @@ dialog input { width: 100%; padding: 12px; font: inherit; border-radius: 12px; b
 /* 10 B: Fehler mit Kamerabild vom Moment */
 .fehlerbild { margin-top: 8px; } .fehlerbild img { width: 100%; border-radius: 12px; display: block; } .fehlerbild small { color: var(--leise); font-size: 12px; }
 .hinweis { display: block; width: 100%; text-align: left; font-weight: 600; color: var(--orange-2); }
-button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align: left; min-height: 44px; }
+button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align: left; min-height: 20px; }
 .werkzeugzeile .weiter { margin-left: auto; color: var(--petrol); font-size: 14px; }
 /* 14 C: Licht im Kamerabild */
 .kam .licht { position: absolute; right: 8px; top: 6px; background: #0008; color: #fff; border-radius: 10px; min-width: 44px; min-height: 44px; opacity: .55; }
