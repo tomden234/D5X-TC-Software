@@ -138,5 +138,6 @@ class Monitor(threading.Thread):
         if not self.scene.usable:
             self.why = self.scene.why
             return False
-        self.guard.found(self.outlines.add(rgb, self.soll, hidden, done), px, gone)
+        self.outlines.add(rgb, self.soll, hidden, done)
+        self.guard.found([n for n in self.outlines.failed if n in self.soll and not self.scene.stands(n)], px, gone)
         return True

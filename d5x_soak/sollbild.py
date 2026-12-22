@@ -230,13 +230,16 @@ def outline_score(edge_near: np.ndarray, line: np.ndarray, hidden: np.ndarray, m
 
 
 class PartMonitor:
-    """Scores of one camera over time. A part is judged against its own best median, so that weak contrast
-    (grey on grey) does not raise an alarm by itself; such a part never reaches `seen` and stays unjudged."""
+    """Scores of one camera over time. A part is judged against its own usual median, so that weak contrast
+    (grey on grey) does not raise an alarm by itself; such a part never reaches `seen` and stays unjudged. Usual, not
+    best: with camera noise one lucky moment set the mark so high that a good part fell below it later."""
 
     def __init__(self, window=WINDOW, good=GOOD, bad=BAD, seen=0.45, skip_layers=SKIP_LAYERS):
         self.window, self.good, self.bad, self.seen, self.skip_layers = window, good, bad, seen, skip_layers
         self.scores: dict[str, deque] = {}
         self.base: dict[str, float] = {}
+        self.medians: dict[str, list[float]] = {}
+        self.low: dict[str, int] = {}                     # pictures in a row below the limit
         self.failed: set[str] = set()
 
     def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, layer: int, busy=False, tolerance=2,
@@ -259,11 +262,16 @@ class PartMonitor:
             m = float(np.median(q))
             b = self.base.get(name, 0.0)
             if b >= self.seen and m < self.bad / self.good * b:
-                if name not in self.failed:
+                self.low[name] = self.low.get(name, 0) + 1
+                if self.low[name] >= self.window // 2 and name not in self.failed:
                     self.failed.add(name)
                     new.add(name)
-            elif len(q) == self.window:
-                self.base[name] = max(b, m)
+            else:
+                self.low[name] = 0
+                self.failed.discard(name)
+                if len(q) == self.window:
+                    self.medians.setdefault(name, []).append(m)
+                    self.base[name] = float(np.percentile(self.medians[name], 70))
         return new
 
 
@@ -377,6 +385,12 @@ class SceneMonitor:
             if n >= 60 and self.contrast.get(name, (0, 0.0, 0.0))[2] >= self.CLEAR:
                 self.missing[name] = float((own & (self.bare >= self.need)).sum()) / n
         return {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
+
+    def stands(self, name: str) -> bool:
+        """The part is plainly there: it stood out from the plate and still does. The outline score alone also drops when
+        the head hides the clear edges of a small part and only the soft ones are left (good print 5004 of the bench)."""
+        _, now, best = self.contrast.get(name, (0, 0.0, 0.0))
+        return best >= self.CLEAR and now >= 0.8 * best
 
 
 # ------------------------------------------------------------------ reaction and watchdog
