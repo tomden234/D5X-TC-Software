@@ -37,6 +37,7 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"The printer is nearly full. Delete the %d oldest G-code files (%.0f MB)? The newest %d stay.", "Auf dem Drucker wird der Platz knapp. Die %d ältesten G-Code-Dateien löschen (%.0f MB)? Die neuesten %d bleiben."},
         {"Print", "Drucken"},
         {"Queue", "Hinten anstellen"},
+        {"%s was uploaded but could not be queued. Start it on the printer.", "%s wurde hochgeladen, konnte aber nicht angestellt werden. Bitte am Drucker starten."},
         {"Upload only", "Nur hochladen"},
         {"Tools", "Werkzeuge"},
         {"colours", "Farben"},

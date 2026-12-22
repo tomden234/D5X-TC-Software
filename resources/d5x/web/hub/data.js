@@ -332,6 +332,15 @@
     return D.act({ title: "Druck starten?", text: "Datei auf dem Drucker: " + filename + "\nDer Drucker heizt und fährt. Das Druckbett muss frei sein.", ok: "Drucken",
       run: function () { return D.post("/printer/print/start", { filename: filename }, "Druck gestartet"); } });
   };
+  D.unqueue = function (job) {
+    return D.act({ title: "Aus der Warteschlange löschen?", text: job.filename + "\nDie Datei bleibt auf dem Drucker.", ok: "Löschen",
+      run: function () {
+        return H.request("DELETE", "/server/job_queue/job?job_ids=" + encodeURIComponent(job.job_id)).then(function (r) {
+          H.toast(r.ok ? "Aus der Warteschlange gelöscht" : "Nicht ausgeführt: " + r.error, r.ok ? "ok" : "error");
+          tasks.queue.last = 0; return r.ok;
+        });
+      } });
+  };
   D.startQueued = function () {
     return D.act({ title: "Nächsten Druck starten?", text: "Das Druckbett muss frei sein: das fertige Teil vorher abnehmen.", ok: "Starten",
       run: function () { return D.post("/server/job_queue/start", undefined, "Nächster Druck wird gestartet"); } });
