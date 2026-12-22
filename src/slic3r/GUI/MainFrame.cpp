@@ -3128,10 +3128,12 @@ wxMenu* MainFrame::generate_help_menu()
 
     helpMenu->AppendSeparator();
 
+#ifndef D5X_ENABLE   // D5X A15 (Tom 22.12.): "Tägliche Tipps" removed
     append_menu_item(helpMenu, wxID_ANY, _L("Show Tip of the Day"), _L("Show Tip of the Day"), [](wxCommandEvent&) {
         wxGetApp().plater()->get_dailytips()->open();
         wxGetApp().plater()->get_current_canvas3D()->set_as_dirty();
         });
+#endif
 
     // Report a bug
     //append_menu_item(helpMenu, wxID_ANY, _L("Report Bug(TODO)"), _L("Report a bug of OrcaSlicer"),

@@ -2804,7 +2804,9 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
             bottom_margin = SLIDER_BOTTOM_MARGIN * scale_factor * GCODE_VIEWER_SLIDER_SCALE;
         }
         wxGetApp().plater()->get_notification_manager()->render_notifications(*this, get_overlay_window_width(), bottom_margin, right_margin);
+#ifndef D5X_ENABLE   // D5X A15: "Tägliche Tipps" removed
         wxGetApp().plater()->get_dailytips()->render();
+#endif
     }
     m_frame_profiler.mark("notifications");
 

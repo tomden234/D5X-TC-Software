@@ -8,6 +8,14 @@
 #include "slic3r/GUI/Gizmos/GLGizmoBase.hpp"
 #include <cstdint>
 #include "slic3r/GUI/ImGuiWrapper.hpp"
+
+namespace {
+#ifdef D5X_ENABLE
+constexpr bool k_daily_tips = false;   // D5X A15 (Tom 22.12.): "Tägliche Tipps" removed completely, also under the slicing progress
+#else
+constexpr bool k_daily_tips = true;
+#endif
+}
 #include "slic3r/GUI/GUI_App.hpp"
 #include <sstream>
 #include <ios>
@@ -231,20 +239,20 @@ void NotificationManager::SlicingProgressNotification::render(GLCanvas3D& canvas
 	//if (m_sp_state == SlicingProgressNotification::SlicingProgressState::SP_COMPLETED || m_sp_state == SlicingProgressNotification::SlicingProgressState::SP_CANCELLED)
 	//	m_window_width = m_line_height * 25;
 	const ImVec2 progress_child_window_padding = ImVec2(15.f, 0.f) * scale;
-	const ImVec2 dailytips_child_window_padding = m_dailytips_panel->is_expanded() ? ImVec2(15.f, 10.f) * scale : ImVec2(15.f, 0.f) * scale;
+	const ImVec2 dailytips_child_window_padding = !k_daily_tips ? ImVec2(0.f, 0.f) : m_dailytips_panel->is_expanded() ? ImVec2(15.f, 10.f) * scale : ImVec2(15.f, 0.f) * scale;
 	const ImVec2 bottom_padding = ImVec2(0.f, 0.f) * scale;
 	const float  progress_panel_width = (m_window_width - 2 * progress_child_window_padding.x);
 	const float  progress_panel_height = (58.0f * scale) + (m_lines_count - 1) * m_line_height;
 	const float  dailytips_panel_width = (m_window_width - 2 * dailytips_child_window_padding.x);
 	const float  gcodeviewer_height = wxGetApp().plater()->get_preview_canvas3D()->get_gcode_viewer().get_legend_height();
 	//const float  dailytips_panel_height = std::min(380.0f * scale, std::max(90.0f, (cnv_size.get_height() - gcodeviewer_height - progress_panel_height - dailytips_child_window_padding.y - initial_y - m_line_height * 4)));
-	const float  dailytips_panel_height = 125.0f * scale;
+	const float  dailytips_panel_height = k_daily_tips ? 125.0f * scale : 0.f;
 	const ImVec2 dailytips_size = ImVec2(dailytips_panel_width, dailytips_panel_height);
 	//Orca: Update the child's effective height before positioning this parent window.
 	m_dailytips_panel->set_size(dailytips_size);
 
 	float right_gap = right_margin + (move_from_overlay ? overlay_width + m_line_height * 5 : 0);
-	m_window_height = progress_panel_height + m_dailytips_panel->get_size().y + progress_child_window_padding.y + dailytips_child_window_padding.y + bottom_padding.y;
+	m_window_height = progress_panel_height + (k_daily_tips ? m_dailytips_panel->get_size().y : 0.f) + progress_child_window_padding.y + dailytips_child_window_padding.y + bottom_padding.y;
 	m_top_y = initial_y + m_window_height;
 	m_window_pos = ImVec2((float)cnv_size.get_width() - right_gap - m_window_width, (float)cnv_size.get_height() - m_top_y);
 	imgui.set_next_window_pos(m_window_pos.x, m_window_pos.y, ImGuiCond_Always, 0.0f, 0.0f);
@@ -302,6 +310,9 @@ void NotificationManager::SlicingProgressNotification::render(GLCanvas3D& canvas
 				}
 			}
 			ImGui::EndChild();
+			if (!k_daily_tips) {
+				// D5X A15: no tips panel under the progress bar
+			} else {
 
 			// Separator Line
 			ImVec2 separator_min = ImVec2(ImGui::GetCursorScreenPos().x + progress_child_window_padding.x, ImGui::GetCursorScreenPos().y);
@@ -317,6 +328,7 @@ void NotificationManager::SlicingProgressNotification::render(GLCanvas3D& canvas
 				render_dailytips_panel(dailytips_pos, dailytips_size);
 			}
 			ImGui::EndChild();
+			}
 		}
 
 		if (ImGui::IsMouseHoveringRect(ImGui::GetWindowPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize(), true)) {
