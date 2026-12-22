@@ -57,7 +57,7 @@ wxWindow *tool_card(wxWindow *parent, const Card &card)
         // the tools of this plate have a green frame
         dc.SetPen(wxPen(card.used ? wxColour("#008236") : StateColor::darkModeColorFor(wxColour("#CECECE")), w->FromDIP(card.used ? 2 : 1)));
         dc.SetBrush(*wxTRANSPARENT_BRUSH);
-        dc.DrawRoundedRectangle(r.Deflate(1), w->FromDIP(6));
+        dc.DrawRoundedRectangle(wxRect(r).Deflate(1), w->FromDIP(6));
         dc.SetTextForeground(StateColor::darkModeColorFor(wxColour("#262E30")));
         auto centred = [&](const wxString &text, int y) {
             dc.DrawText(text, r.x + (r.width - dc.GetTextExtent(text).x) / 2, y);
