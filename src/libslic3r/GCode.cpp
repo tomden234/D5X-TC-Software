@@ -5146,6 +5146,7 @@ struct PrecomputedLayer
 {
     size_t                                    index{size_t(-1)}; // size_t(-1) for the empty layer after the last
     std::vector<PrecomputedOverhangLayer>     overhang_layers;
+    std::vector<GCode::LayerCrossings>        layer_crossings;
 };
 } // namespace
 
@@ -5176,9 +5177,26 @@ std::vector<PrecomputedOverhangLayer> precompute_overhang_layers(const std::vect
     return out;
 }
 
-// Hands out the index of each layer to process_layers(), then computes the layers' overhang data in parallel.
+// Prepares the layers visited by process_layer() for avoiding perimeter crossings.
+static std::vector<GCode::LayerCrossings> precompute_layer_crossings(const std::vector<GCode::LayerToPrint> &layers)
+{
+    std::vector<GCode::LayerCrossings> out;
+    // The edge grids point into the polygons next to them, so the entries must not be copied by a reallocation.
+    out.reserve(layers.size());
+    for (const GCode::LayerToPrint &layer_to_print : layers) {
+        const Layer *layer = layer_to_print.layer();
+        if (layer != nullptr && std::none_of(out.begin(), out.end(), [layer](const GCode::LayerCrossings &other) { return other.layer == layer; })) {
+            out.push_back({ layer, {} });
+            out.back().crossings.init_layer(*layer);
+        }
+    }
+    return out;
+}
+
+// Hands out the index of each layer to process_layers(), then computes the layers' overhang data and, if `crossings`, their
+// slices for avoiding perimeter crossings in parallel.
 template<typename LayersAt>
-static auto precomputed_layers_source(size_t &next_index, size_t layer_count, bool nop_layer, bool overhang_fan, LayersAt layers_at)
+static auto precomputed_layers_source(size_t &next_index, size_t layer_count, bool nop_layer, bool overhang_fan, bool crossings, LayersAt layers_at)
 {
     return tbb::make_filter<void, PrecomputedLayer>(slic3r_tbb_filtermode::serial_in_order,
                [&next_index, layer_count, nop_layer](tbb::flow_control &fc) -> PrecomputedLayer {
@@ -5192,9 +5210,12 @@ static auto precomputed_layers_source(size_t &next_index, size_t layer_count, bo
                    return {};
                }) &
            tbb::make_filter<PrecomputedLayer, PrecomputedLayer>(slic3r_tbb_filtermode::parallel,
-               [layers_at, overhang_fan](PrecomputedLayer layer) -> PrecomputedLayer {
-                   if (layer.index != size_t(-1))
+               [layers_at, overhang_fan, crossings](PrecomputedLayer layer) -> PrecomputedLayer {
+                   if (layer.index != size_t(-1)) {
                        layer.overhang_layers = precompute_overhang_layers(layers_at(layer.index), overhang_fan);
+                       if (crossings)
+                           layer.layer_crossings = precompute_layer_crossings(layers_at(layer.index));
+                   }
                    return layer;
                });
 }
@@ -5253,7 +5274,7 @@ void GCode::process_layers(
     // The pipeline is variable: The vase mode filter is optional.
     size_t layer_to_print_idx = 0;
     const auto source = precomputed_layers_source(layer_to_print_idx, layers_to_print.size(), m_pressure_equalizer != nullptr,
-        overhang_fan_enabled(print.config(), m_enable_cooling_markers),
+        overhang_fan_enabled(print.config(), m_enable_cooling_markers), print.config().reduce_crossing_wall,
         [&layers_to_print](size_t index) -> const std::vector<LayerToPrint> & { return layers_to_print[index].second; });
     const auto generator = tbb::make_filter<PrecomputedLayer, LayerResult>(slic3r_tbb_filtermode::serial_in_order,
         [this, &print, &tool_ordering, &print_object_instances_ordering, &layers_to_print, &generator_time](PrecomputedLayer precomputed) -> LayerResult {
@@ -5273,6 +5294,7 @@ void GCode::process_layers(
             check_placeholder_parser_failed();
             print.throw_if_canceled();
             m_extrusion_quality_estimator.set_precomputed_layers(std::move(precomputed.overhang_layers));
+            m_previous_layer_crossings = std::exchange(m_layer_crossings, std::move(precomputed.layer_crossings));
             return generator_time([&] {
                 return this->process_layer(print, layer.second, layer_tools, &layer == &layers_to_print.back(), &print_object_instances_ordering, tool_ordering.get_most_used_extruder(), size_t(-1));
             });
@@ -5360,7 +5382,7 @@ void GCode::process_layers(
     // The pipeline is variable: The vase mode filter is optional.
     size_t layer_to_print_idx = 0;
     const auto source = precomputed_layers_source(layer_to_print_idx, layers_to_print.size(), m_pressure_equalizer != nullptr,
-        overhang_fan_enabled(print.config(), m_enable_cooling_markers),
+        overhang_fan_enabled(print.config(), m_enable_cooling_markers), print.config().reduce_crossing_wall,
         [&layers_to_print](size_t index) { return std::vector<LayerToPrint>{layers_to_print[index]}; });
     const auto generator = tbb::make_filter<PrecomputedLayer, LayerResult>(slic3r_tbb_filtermode::serial_in_order,
         [this, &print, &tool_ordering, &layers_to_print, single_object_idx, prime_extruder, &generator_time](PrecomputedLayer precomputed) -> LayerResult {
@@ -5372,6 +5394,7 @@ void GCode::process_layers(
             check_placeholder_parser_failed();
             print.throw_if_canceled();
             m_extrusion_quality_estimator.set_precomputed_layers(std::move(precomputed.overhang_layers));
+            m_previous_layer_crossings = std::exchange(m_layer_crossings, std::move(precomputed.layer_crossings));
             return generator_time([&] {
                 return this->process_layer(print, { std::move(layer) }, tool_ordering.tools_for_layer(layer.print_z()), &layer == &layers_to_print.back(), nullptr, tool_ordering.get_most_used_extruder(), single_object_idx, prime_extruder);
             });
@@ -6677,6 +6700,26 @@ DynamicConfig GCode::timelapse_gcode_config(const Print &print, coordf_t print_z
 // For multi-material prints, this routine minimizes extruder switches by gathering extruder specific extrusion paths
 // and performing the extruder specific extrusions together.
 
+void GCode::init_avoid_crossing_perimeters(const Layer &layer)
+{
+    const auto it = std::find_if(m_layer_crossings.begin(), m_layer_crossings.end(), [&layer](const LayerCrossings &c) { return c.layer == &layer; });
+    if (it == m_layer_crossings.end()) {
+        m_avoid_crossing_perimeters.init_layer(layer);
+        return;
+    }
+    // The modes of the next travels do not belong to the layer.
+    const bool use_external_mp      = m_avoid_crossing_perimeters.used_external_mp();
+    const bool use_external_mp_once = m_avoid_crossing_perimeters.used_external_mp_once();
+    const bool disabled_once        = m_avoid_crossing_perimeters.disabled_once();
+    m_avoid_crossing_perimeters     = it->crossings;
+    m_avoid_crossing_perimeters.reset_once_modifiers();
+    m_avoid_crossing_perimeters.use_external_mp(use_external_mp);
+    if (use_external_mp_once)
+        m_avoid_crossing_perimeters.use_external_mp_once();
+    if (disabled_once)
+        m_avoid_crossing_perimeters.disable_once();
+}
+
 LayerResult GCode::process_layer(
     const Print                    			&print,
     // Set of object & print layers of the same PrintObject and with the same print_z.
@@ -7722,7 +7765,7 @@ LayerResult GCode::process_layer(
                 m_layer = layer_to_print.layer();
                 m_object_layer_over_raft = object_layer_over_raft;
                 if (m_config.reduce_crossing_wall)
-                    m_avoid_crossing_perimeters.init_layer(*m_layer);
+                    this->init_avoid_crossing_perimeters(*m_layer);
 
                 if (this->config().gcode_label_objects) {
                     gcode += std::string("; printing object ") + instance_to_print.print_object.model_object()->name +
@@ -7956,7 +7999,7 @@ LayerResult GCode::process_layer(
                 m_layer = layer_to_print.layer();
                 m_object_layer_over_raft = object_layer_over_raft;
                 if (m_config.reduce_crossing_wall)
-                    m_avoid_crossing_perimeters.init_layer(*m_layer);
+                    this->init_avoid_crossing_perimeters(*m_layer);
 
                 if (this->config().gcode_label_objects) {
                     gcode += std::string("; printing object ") + instance_to_print.print_object.model_object()->name +

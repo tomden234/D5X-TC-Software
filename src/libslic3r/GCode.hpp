@@ -361,6 +361,13 @@ public:
 
     // Object and support extrusions of the same PrintObject at the same print_z.
     // public, so that it could be accessed by free helper functions from GCode.cpp
+    // AvoidCrossingPerimeters as left by init_layer() for a layer.
+    struct LayerCrossings
+    {
+        const Layer            *layer;
+        AvoidCrossingPerimeters crossings;
+    };
+
     struct LayerToPrint
     {
         LayerToPrint() : object_layer(nullptr), support_layer(nullptr), original_object(nullptr) {}
@@ -785,6 +792,12 @@ protected:
     OozePrevention                      m_ooze_prevention;
     Wipe                                m_wipe;
     AvoidCrossingPerimeters             m_avoid_crossing_perimeters;
+    // Slices of the current print layer and of the layer below, prepared for m_avoid_crossing_perimeters. A layer is visited
+    // once for each of its filaments and every visit starts with a copy. The copy points into the original, and travels
+    // before the first visit still use the layer below, thus both are kept.
+    std::vector<LayerCrossings>         m_layer_crossings;
+    std::vector<LayerCrossings>         m_previous_layer_crossings;
+    void                                init_avoid_crossing_perimeters(const Layer &layer);
     ExclusionVolumeTravelAvoidance      m_exclusion_volume_travel_avoidance;
     RetractWhenCrossingPerimeters       m_retract_when_crossing_perimeters;
     TimelapsePosPicker                  m_timelapse_pos_picker;
