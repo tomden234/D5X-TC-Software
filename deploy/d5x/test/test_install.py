@@ -12,7 +12,7 @@ DEPLOY = Path(__file__).resolve().parents[1]
 def part(name):
     s = (DEPLOY / "install.sh").read_text()
     return re.search(
-        r"# %s-begin[^\n]*\n(.*?)# %s-end" % (name, name), s, re.DOTALL
+        rf"# {name}-begin[^\n]*\n(.*?)# {name}-end", s, re.DOTALL
     ).group(1)
 
 
@@ -28,7 +28,13 @@ class Pc:
 
     def install(self, sim=0):
         subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", "SIM=%d\n" % sim + part("config")],
+            [
+                "bash",
+                "-euo",
+                "pipefail",
+                "-c",
+                f"SIM={sim}\n" + part("config"),
+            ],
             env={
                 "HOME": str(self.home),
                 "DATA": str(self.home / "printer_data"),
@@ -80,19 +86,30 @@ def test_simulation_always_takes_the_shipped_files(pc):
     assert pc.read("d5x_a.cfg") == "alt\n"
 
 
-def test_later_sections_are_added_once(tmp_path):
+def test_later_sections_and_components_are_added_once(tmp_path):
+    components = tmp_path / "moonraker/moonraker/components"
+    components.mkdir(parents=True)
+    (tmp_path / "klipper/moonraker/components").mkdir(parents=True)
+    (tmp_path / "klipper/moonraker/components/d5x_neu.py").write_text("")
     ship = tmp_path / "klipper/deploy/d5x/config/moonraker.conf"
     ship.parent.mkdir(parents=True)
-    ship.write_text("[server]\nport: 7125\n\n[d5x_restzeit]\nan: True\n\n[history]\n")
+    ship.write_text(
+        "[server]\nport: 7125\n\n[d5x_restzeit]\nan: True\n\n[history]\n"
+    )
     conf = tmp_path / "moonraker.conf"
     conf.write_text("[server]\nport: 9999\n[history]\n")
     for _ in range(2):
         subprocess.run(
             ["bash", "-euo", "pipefail", "-c", part("sections")],
-            env={"HOME": str(tmp_path), "C": str(conf), "PATH": "/usr/bin:/bin"},
+            env={
+                "HOME": str(tmp_path),
+                "C": str(conf),
+                "PATH": "/usr/bin:/bin",
+            },
             check=True,
         )
     s = conf.read_text()
     assert s.count("[d5x_restzeit]\nan: True") == 1
     assert s.count("[server]") == s.count("[history]") == 1
+    assert s.count("[d5x_neu]") == 1 and (components / "d5x_neu.py").exists()
     assert "port: 9999" in s and "7125" not in s

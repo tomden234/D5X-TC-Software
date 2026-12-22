@@ -126,10 +126,6 @@ if [ ! -e "$HOME/moonraker/moonraker/moonraker.py" ]; then
     mv "$HOME/moonraker.neu" "$HOME/moonraker"
 fi
 venv "$HOME/moonraker-env"
-# own Moonraker components of this repository (moonraker/components/*.py), if there are any
-for f in "$HOME"/klipper/moonraker/components/*.py; do
-    [ -e "$f" ] && ln -sf "$f" "$HOME/moonraker/moonraker/components/"
-done
 "$HOME/moonraker-env/bin/pip" install -q -r "$HOME/moonraker/scripts/moonraker-requirements.txt"
 [ -e "$DATA/config/moonraker.conf" ] || cp "$HOME/klipper/deploy/d5x/config/moonraker.conf" "$DATA/config/"
 # job-queue-begin (test/d5x/test_job_queue.py): an existing moonraker.conf is kept, so add the print queue to it
@@ -145,6 +141,13 @@ while read -r sec; do
     grep -qF "$sec" "$C" || awk -v s="$sec" 'BEGIN { print "" } /^\[/ { on = (index($0, s) == 1) } on' \
         "$HOME/klipper/deploy/d5x/config/moonraker.conf" >> "$C"
 done < <(grep -o '^\[[^]]*\]' "$HOME/klipper/deploy/d5x/config/moonraker.conf")
+# own Moonraker components of this repository (moonraker/components/d5x_*.py), if there are any: link and switch on
+for f in "$HOME"/klipper/moonraker/components/d5x_*.py; do
+    [ -e "$f" ] || continue
+    ln -sf "$f" "$HOME/moonraker/moonraker/components/"
+    n="$(basename "$f" .py)"
+    grep -q "^\[$n\]" "$C" || printf '\n[%s]\n' "$n" >> "$C"
+done
 # sections-end
 if [ ! -e "$HOME/mainsail/index.html" ]; then
     mkdir -p "$HOME/mainsail"
@@ -256,7 +259,7 @@ step "Wächter (Kamera-Fehlererkennung)"
 venv "$HOME/dtc-watch-env"
 "$HOME/dtc-watch-env/bin/pip" install -q onnxruntime numpy pillow
 mkdir -p "$HOME/dtc-watch" "$DATA/zeitraffer"
-cp "$HOME/klipper/deploy/d5x/watch/dtc_watch.py" "$HOME/dtc-watch/"
+cp "$HOME"/klipper/deploy/d5x/watch/*.py "$HOME/dtc-watch/"
 # Obico failure detection model (obico-server, AGPL-3.0), 202 MB
 if [ ! -e "$HOME/dtc-watch/model.onnx" ]; then
     curl -sSfL --retry 3 -o "$HOME/dtc-watch/model.part"         https://github.com/TheSpaghettiDetective/obico-server/releases/download/ml-models-2026-11-23/model-weights-5a6b1be1fa.onnx
@@ -277,6 +280,7 @@ fi
 # Moonraker may restart services and the computer (otherwise it shows PolicyKit warnings)
 # (-z: without its own restart; Moonraker hangs 90 s when it is stopped again while it is still starting)
 "$HOME/moonraker/scripts/set-policykit-rules.sh" -z >/dev/null
+sudo systemctl start polkit
 sudo mkdir -p /etc/systemd/system/moonraker.service.d
 printf '[Service]\nSupplementaryGroups=moonraker-admin\nTimeoutStopSec=15\n' | sudo tee /etc/systemd/system/moonraker.service.d/dtc.conf >/dev/null
 # DTC look for Mainsail (files in the .theme folder of the config)
