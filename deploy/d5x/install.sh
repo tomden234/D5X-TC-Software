@@ -39,6 +39,14 @@ fi
 [ -d "$HOME/moonraker-env" ] || python3 -m venv "$HOME/moonraker-env"
 "$HOME/moonraker-env/bin/pip" install -q -r "$HOME/moonraker/scripts/moonraker-requirements.txt"
 [ -e "$DATA/config/moonraker.conf" ] || cp "$HOME/klipper/deploy/d5x/config/moonraker.conf" "$DATA/config/"
+# job-queue-begin (test/d5x/test_job_queue.py): an existing moonraker.conf is kept, so add the print queue to it
+C="$DATA/config/moonraker.conf"
+if ! grep -q "^\[job_queue\]" "$C"; then
+    grep -q "^\[file_manager\]" "$C" || printf '\n[file_manager]\n' >> "$C"
+    grep -q "^queue_gcode_uploads" "$C" || sed -i '/^\[file_manager\]/a queue_gcode_uploads: True' "$C"
+    printf '\n# never start the next job by itself: the finished part is still on the plate\n[job_queue]\nautomatic_transition: False\nload_on_startup: False\n' >> "$C"
+fi
+# job-queue-end
 if [ ! -e "$HOME/mainsail/index.html" ]; then
     mkdir -p "$HOME/mainsail"
     curl -sSL -o /tmp/mainsail.zip https://github.com/mainsail-crew/mainsail/releases/latest/download/mainsail.zip
