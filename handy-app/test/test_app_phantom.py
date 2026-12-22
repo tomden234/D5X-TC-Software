@@ -1,11 +1,13 @@
 # DTC Control (Handy-App DTC (5X)) gegen den Phantom-Drucker des Twins.
 # Start: im Twin-Ordner  ->  python -m pytest -q <pfad>/handy-app/test/test_app_phantom.py
 # Braucht: Twin (d5x_soak), playwright (Python-Paket) und ein installiertes Edge oder Chrome; lädt nichts herunter.
+# Linux als root oder ohne Direct3D: D5X_RENDER_BROWSER auf test/chromium_linux.sh setzen, sonst gibt es keine Kamerabilder.
 import os
 import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -126,7 +128,13 @@ def test_kamera_livestream_und_umschalter(page, phantom):
 
 
 def test_werkzeuge_und_temperatur(page, phantom):
+    # eigenes Werkzeug an den Kopf holen: sonst hängt „genau eines ist aktiv“ davon ab, was der Test davor hinterlassen hat
+    try:
+        http(phantom + "/printer/gcode/script?script=T1", method="POST")
+    except urllib.error.HTTPError:
+        pass                                             # es läuft ein Druck: dann ist schon ein Werkzeug am Kopf
     gehe(page, "werkzeuge")
+    page.wait_for_selector(".wz.an", timeout=20000)
     page.wait_for_selector(".wz >> nth=9")
     assert page.locator(".wz").count() == 10 and page.locator(".wz.an").count() == 1
     shot(page, "04_werkzeuge.png")

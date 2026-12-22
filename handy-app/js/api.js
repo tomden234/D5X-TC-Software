@@ -100,13 +100,18 @@ export class Moonraker extends EventTarget {
       } else if (m.method === 'notify_gcode_response') {
         this.emit('gcode', m.params[0]);
       } else if (m.method === 'notify_klippy_disconnected' || m.method === 'notify_klippy_shutdown') {
-        this.emit('klippy', m.method);
+        // Klipper weg: sonst stünde der letzte Zustand („druckt“) einfach weiter da
+        const state = m.method === 'notify_klippy_shutdown' ? 'shutdown' : 'disconnected';
+        this.status.webhooks = {state, state_message: t('zustand.' + state)};
+        this.emit('status', this.status);
       } else if (m.method === 'notify_klippy_ready') {
         ws.close();                 // nach FIRMWARE_RESTART (z. B. nach NOT-AUS) neu abonnieren, sonst bleibt der Status stehen
       } else if (m.method === 'notify_job_queue_changed') {
         this.emit('queue', m.params[0]);
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
+      } else if (m.method === 'notify_filelist_changed') {
+        if (((m.params[0] || {}).item || {}).root === 'gcodes') this.emit('files');
       }
     };
     ws.onclose = () => {

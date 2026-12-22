@@ -5,7 +5,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -53,7 +53,7 @@ export async function befehl(fn) {
 export function lage(st = app.status) {
   const ps = st.print_stats || {}, vs = st.virtual_sdcard || {}, wh = st.webhooks || {};
   let zustand = ps.state || 'standby';
-  if (wh.state && wh.state !== 'ready') zustand = wh.state === 'startup' ? 'startup' : 'shutdown';
+  if (wh.state && wh.state !== 'ready') zustand = ['startup', 'disconnected'].includes(wh.state) ? wh.state : 'shutdown';
   const p = Math.max(0, Math.min(1, (st.display_status || {}).progress ?? vs.progress ?? 0));
   const dur = ps.print_duration || ps.total_duration || 0;     // in der Startsequenz ist print_duration noch 0
   let rest = NaN;
@@ -169,6 +169,15 @@ export async function melden(titel, text, tag, {bild = null, knoepfe = false} = 
   if (bild) opt.image = bild;                                                       // Android zeigt das Kamerabild groß in der Meldung
   if (knoepfe && reg) opt.actions = [{action: 'pause', title: t('knopf.pause')}, {action: 'oeffnen', title: t('knopf.oeffnen')}];
   if (reg) reg.showNotification(titel, opt); else new Notification(titel, opt);
+}
+// Android-Zurück-Taste: schließt zuerst Vollbild bzw. führt von einer Unterseite zum Drucker, statt die App zu verlassen.
+// zurueckFuer(fn) merkt sich, was „Zurück“ tun soll; die Rückgabe meldet es wieder ab (wenn die Oberfläche selbst schließt).
+const zurueck = [];
+let ueberspringen = 0;
+window.addEventListener('popstate', () => { if (ueberspringen) { ueberspringen--; return; } const fn = zurueck.pop(); fn && fn(); });
+export function zurueckFuer(fn) {
+  zurueck.push(fn); history.pushState({dtc: zurueck.length}, '');
+  return () => { const i = zurueck.indexOf(fn); if (i >= 0) { zurueck.splice(i, 1); ueberspringen++; history.back(); } };
 }
 // Seitenwechsel aus einem Modul heraus
 export function gehe(id) { window.dispatchEvent(new CustomEvent('dtc-gehe', {detail: id})); }
