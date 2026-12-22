@@ -118,6 +118,11 @@ for f in "$HOME"/klipper/config/d5x/{d5x_*.cfg,printer_v15.cfg,head_hull_v15.jso
 done
 # config-end
 if [ $SIM = 1 ]; then
+    # --sim started on the real printer PC by mistake: do not lose the filled-in values
+    if [ -e "$DATA/config/printer.cfg" ] && ! grep -q "^# SIMULATION" "$DATA/config/printer.cfg"; then
+        cp "$DATA/config/printer.cfg" "$DATA/config/printer_vor_simulation.cfg"
+        echo "Hinweis: bisherige printer.cfg gesichert als printer_vor_simulation.cfg"
+    fi
     cp "$HOME/klipper/deploy/d5x/config/printer_sim.cfg" "$DATA/config/printer.cfg"
 elif [ ! -e "$DATA/config/printer.cfg" ]; then
     cp "$HOME/klipper/deploy/d5x/config/printer_drucker.cfg" "$DATA/config/printer.cfg"
