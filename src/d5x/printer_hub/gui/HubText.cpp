@@ -37,6 +37,8 @@ static const std::unordered_map<std::string, const char *> &german_table()
         {"This file is printing on the printer right now. End the running print and send again?", "Diese Datei wird gerade auf dem Drucker gedruckt. Laufenden Druck beenden und neu senden?"},
         {"Printer busy", "Drucker beschäftigt"},
         {"The printer did not end the print. Please try again.", "Der Drucker hat den Druck nicht beendet. Bitte noch einmal versuchen."},
+        {"There are %d G-code files on the printer. Delete the %d oldest (%.0f MB)? The newest %d stay.", "Auf dem Drucker liegen %d G-Code-Dateien. Die %d ältesten löschen (%.0f MB)? Die neuesten %d bleiben."},
+        {"Old G-code files", "Alte G-Code-Dateien"},
         {"needs", "braucht"},
         {"Spool check", "Spulenprüfung"},
         {"Asking the printer for the spools ...", "Der Drucker wird nach den Spulen gefragt ..."},
