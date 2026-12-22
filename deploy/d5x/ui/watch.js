@@ -126,4 +126,3 @@ document.addEventListener('click', async e => {
 for (const n of ['Konsole', 'Dateien', 'Verlauf', 'Zeitraffer', 'Wartung', 'Inbetriebnahme', 'Maschine', 'Einstellungen']) { const p = PAGES[n]; delete PAGES[n]; PAGES[n] = p; }
 Object.assign(EN, {'Überwachung': 'Monitoring', 'Zeitraffer': 'Time-lapse', 'Wartung': 'Maintenance'});
 dbGet('watch', {}).then(v => { W = {...WDEF, ...v}; if (page === PAGES['Überwachung'] || page === PAGES.Zeitraffer) page.render(); pollWatch(); });
-const absichtlicher_fehler = ;
