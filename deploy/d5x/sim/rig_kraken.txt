@@ -1,6 +1,6 @@
-# virtual Kraken: three towers, endstop 40 mm above the start (48.48 steps/mm)
-axis 0 1 3 1939
-axis 4 5 7 1939
-axis 8 9 11 1939
+# virtual Kraken: three towers, endstop 40 mm above the start (12.12 steps/mm: 4 microsteps, see printer_sim.cfg)
+axis 0 1 3 485
+axis 4 5 7 485
+axis 8 9 11 485
 probe 20
 xyprobe 21
