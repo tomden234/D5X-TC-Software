@@ -37,6 +37,7 @@ import zlib
 
 SLOT_SIZE = 4096
 SLOTS = 8
+MAX_PATH = 10000.0  # mm, more than 8 records can ever be apart
 MAGIC = b"D5XR1 "
 LINEAR = re.compile(r"^\s*G0?[01](?=[A-Z\s;]|$)", re.IGNORECASE)
 WORDS = re.compile(r"([A-Z])\s*([-+]?[0-9]*\.?[0-9]+)", re.IGNORECASE)
@@ -1159,11 +1160,17 @@ class D5XResume:
             "sf": m["sf"],
         }
 
-    def _follow(self, path, rec, seconds):
-        length = min(3000.0, max(20.0, rec["v"]) * seconds + 50.0)
+    def _follow(self, path, rec, offset, beyond):
+        """The moves from rec on, up to `beyond` mm after the line at offset."""
+        entries, way = [], 0.0
         with open(path, "rb") as f:
             state = self._path_state(rec)
-            entries = list(follow(file_lines(f, rec["off"]), state, length))
+            for e in follow(file_lines(f, rec["off"]), state, MAX_PATH):
+                entries.append(e)
+                if e["offset"] > offset:
+                    way += _dist(e["start"][:3], e["end"][:3])
+                    if way > beyond:
+                        break
         if not entries:
             return [], 0.0
         same = entries[0]["offset"] == rec["off"]
@@ -1200,9 +1207,12 @@ class D5XResume:
             and r["word"] in ("G1", "")
             and newest["wall"] - r["wall"] < 5.0
         ]
-        age = self.interval * SLOTS + 1.0
+        # The path is searched up to about a second beyond the newest record.
+        # That length counts from the newest one: how much was driven between
+        # the oldest and the newest says nothing about it.
+        beyond = newest["off"], max(300.0, newest["v"]) + 50.0
         for rec in older if self.stop_pose is not None else []:
-            entries, first_f = self._follow(path, rec, age)
+            entries, first_f = self._follow(path, rec, *beyond)
             way = way_to(entries, newest["off"], newest["f"])
             if way is None and not plan["eigen"]:
                 continue  # a tool change lies between
@@ -1221,10 +1231,10 @@ class D5XResume:
         if plan["eigen"]:
             return plan
         rec = older[-2] if len(older) > 1 else newest
-        entries, first_f = self._follow(path, rec, age)
+        entries, first_f = self._follow(path, rec, *beyond)
         if way_to(entries, newest["off"], 0.0) is None:
             rec = newest
-            entries, first_f = self._follow(path, rec, age)
+            entries, first_f = self._follow(path, rec, *beyond)
         if entries:
             plan.update(entries[0], f=first_f)
         return plan

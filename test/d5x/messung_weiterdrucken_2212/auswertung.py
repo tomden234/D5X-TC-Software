@@ -75,10 +75,10 @@ def main(case):
     if "halt_2" in res:
         nach = nach[1:]
     halt, punkt = np.array(res["halt"]), np.array(last["punkt"])
-    off = (
-        punkt[2] - p["hoehe"]
-    )  # Z-Versatz: Bett-Mitte beim Druckstart angetastet
     top = p["teil_hoch"]
+    # Z-Versatz: Bett-Mitte beim Druckstart angetastet. War der Kopf gerade
+    # oben an der Station, ist "hoehe" die Teilhöhe und nicht die Kopfhöhe.
+    off = min(punkt[2], top) - p["hoehe"]
     # Beginn des Druckens: erstmals wieder auf Druckhöhe im Teil
     inside = (
         (nach[:, 1] > X0 - 1)
