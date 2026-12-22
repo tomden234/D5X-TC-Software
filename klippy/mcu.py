@@ -963,7 +963,9 @@ class MCURestartHelper:
                         return
                 except OSError:
                     pass
-        logging.warning("DTC virtual MCU %s did not reopen its PTY after reset", self._name)
+        logging.warning(
+            "DTC virtual MCU %s did not reopen its PTY after reset", self._name
+        )
 
     def _restart_via_command(self):
         if (

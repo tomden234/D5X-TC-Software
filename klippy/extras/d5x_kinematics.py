@@ -128,8 +128,11 @@ class D5XKinematicsModule:
 
             def clamped_set_temp(degrees, _orig=orig_set_temp):
                 if degrees > self.chamber_max:
-                    logging.warning("d5x: chamber target %.1f clamped to %.1f",
-                                    degrees, self.chamber_max)
+                    logging.warning(
+                        "d5x: chamber target %.1f clamped to %.1f",
+                        degrees,
+                        self.chamber_max,
+                    )
                     degrees = self.chamber_max
                 if self.dry_run:
                     degrees = 0.0
@@ -159,8 +162,10 @@ class D5XKinematicsModule:
             self.tool_known = True
 
     def _handle_pose_error(self, codes, pos):
-        self.last_pose_error = {"codes": list(codes),
-                                "pose": [round(v, 4) for v in pos]}
+        self.last_pose_error = {
+            "codes": list(codes),
+            "pose": [round(v, 4) for v in pos],
+        }
         logging.warning("d5x: pose check failed %s at %s", codes, pos)
 
     # ------------------------------------------------------------------ helpers
@@ -174,8 +179,10 @@ class D5XKinematicsModule:
 
     def _wrapped_heat(self, cmd, gcmd):
         if self.dry_run:
-            gcmd.respond_info("D5X dry run: '%s' ignored (no heating)"
-                              % (gcmd.get_commandline(),))
+            gcmd.respond_info(
+                "D5X dry run: '%s' ignored (no heating)"
+                % (gcmd.get_commandline(),)
+            )
             return
         if cmd == "SET_HEATER_TEMPERATURE" and self.chamber_heater_name:
             if gcmd.get("HEATER", "") == self.chamber_heater_name:
@@ -183,7 +190,8 @@ class D5XKinematicsModule:
                 if target > self.chamber_max:
                     gcmd.respond_info(
                         "D5X: chamber target %.1f limited to %.1f deg C"
-                        % (target, self.chamber_max))
+                        % (target, self.chamber_max)
+                    )
                     self._set_chamber(self.chamber_max, wait=False)
                     return
         self.wrapped[cmd](gcmd)
@@ -246,8 +254,10 @@ class D5XKinematicsModule:
         self.next_transform.move(pos, speed)
 
     # ------------------------------------------------------------------ commands
-    cmd_D5_help = ("D5X commands (I3): D5X_TILT, D5X_PARK_BED, D5X_POSE_CHECK,"
-                   " D5X_DRY_RUN, D5X_SET_TOOL, D5X_STATUS")
+    cmd_D5_help = (
+        "D5X commands (I3): D5X_TILT, D5X_PARK_BED, D5X_POSE_CHECK,"
+        " D5X_DRY_RUN, D5X_SET_TOOL, D5X_STATUS"
+    )
 
     @staticmethod
     def parse_d5x_line(line):
@@ -292,10 +302,11 @@ class D5XKinematicsModule:
                 line = gcmd.get_commandline().split(";", 1)[0].strip()
                 rest = line.split(None, 1)[1] if " " in line else ""
                 self.gcode.run_script_from_command(
-                    ("%s %s" % (macro, rest)).strip())
+                    ("%s %s" % (macro, rest)).strip()
+                )
                 return
         if handler is None:
-            raise gcmd.error("Unknown command:\"%s\"" % (name,))
+            raise gcmd.error('Unknown command:"%s"' % (name,))
         # same mechanism as GCodeDispatch._get_extended_params
         gcmd._params.clear()
         gcmd._params.update(params)
@@ -308,28 +319,34 @@ class D5XKinematicsModule:
         if mode is None:
             mode = words[0] if words else None
         if mode is None:
-            gcmd.respond_info("D5X_TILT: %s" % ("ON" if self.tilt_enabled
-                                                else "OFF"))
+            gcmd.respond_info(
+                "D5X_TILT: %s" % ("ON" if self.tilt_enabled else "OFF")
+            )
             return
         mode = mode.upper()
         if mode not in ("ON", "OFF", "1", "0"):
             raise gcmd.error("D5X_TILT needs ON or OFF")
         enable = mode in ("ON", "1")
         if enable and self.kin.bed_fixed and not self.kin.head_tilt_enabled:
-            raise gcmd.error("D5X_TILT ON: bed fixed and head tilt off"
-                             " (bed_kinematics / head_tilt_enabled)")
+            raise gcmd.error(
+                "D5X_TILT ON: bed fixed and head tilt off"
+                " (bed_kinematics / head_tilt_enabled)"
+            )
         if enable:
             self.tilt_enabled = True
             # C7/C8: keep the bed (tilt) motors energized
-            names = [s.get_name() for rail in self.kin.bed_rails
-                     for s in rail.get_steppers()]
+            names = [
+                s.get_name()
+                for rail in self.kin.bed_rails
+                for s in rail.get_steppers()
+            ]
             self.printer.lookup_object("stepper_enable").set_motors_enable(
-                names, True)
+                names, True
+            )
             gcmd.respond_info("D5X tilt mode ON")
             return
         lift = gcmd.get_float("LIFT", 0.0, minval=0.0)
-        self._go_flat(lift, gcmd.get_float("SPEED", self.park_speed,
-                                           above=0.0))
+        self._go_flat(lift, gcmd.get_float("SPEED", self.park_speed, above=0.0))
         self.tilt_enabled = False
         gcmd.respond_info("D5X tilt mode OFF (bed and head at 0 deg)")
 
@@ -341,8 +358,9 @@ class D5XKinematicsModule:
         if tilted:
             # 1) lift inside the build volume (tilted moves are checked
             #    against it), 2) bed and head to 0 deg with the TCP fixed
-            z_safe = min(z_target or 0.0,
-                         self.kin.geo.params["print_height"] - 50.0)
+            z_safe = min(
+                z_target or 0.0, self.kin.geo.params["print_height"] - 50.0
+            )
             if pos[2] < z_safe:
                 pos[2] = z_safe
                 toolhead.move(list(pos), speed)
@@ -405,14 +423,20 @@ class D5XKinematicsModule:
             "codes": codes,
             "carriage_z": [round(v, 4) for v in joints[:6]],
             "slider": [round(v, 4) for v in joints[6:]],
-            "metrics": {n: (round(v, 4) if math.isfinite(v) else None)
-                        for n, v in metrics.items()},
+            "metrics": {
+                n: (round(v, 4) if math.isfinite(v) else None)
+                for n, v in metrics.items()
+            },
         }
         result = "ok" if not codes else "error " + ",".join(codes)
         # D5X (AP13): readable from macros (station targets)
         self.last_pose_check = {"ok": not codes, "codes": codes}
-        if codes or not gcmd.get_int("QUIET", 0):   # QUIET=1: only report a problem (station macros)
-            gcmd.respond_info("D5X_POSE_CHECK: %s %s" % (result, json.dumps(info)))
+        if codes or not gcmd.get_int(
+            "QUIET", 0
+        ):  # QUIET=1: only report a problem (station macros)
+            gcmd.respond_info(
+                "D5X_POSE_CHECK: %s %s" % (result, json.dumps(info))
+            )
 
     cmd_D5X_DRY_RUN_help = "Dry run: no heating, no extrusion (ENABLE=0|1)"
 
@@ -442,8 +466,9 @@ class D5XKinematicsModule:
         toolhead.flush_step_generation()
         # keep the motors where they are: recompute the TCP from the joints
         kin = self.kin
-        spos = {s.get_name(): s.get_commanded_position()
-                for s in kin.get_steppers()}
+        spos = {
+            s.get_name(): s.get_commanded_position() for s in kin.get_steppers()
+        }
         self._apply_tool_offset(tool)
         newpos = kin.calc_position(spos)
         pos = toolhead.get_position()
@@ -453,9 +478,12 @@ class D5XKinematicsModule:
         self.tool_known = True
         if self.printer.lookup_object("save_variables", None) is not None:
             self.gcode.run_script_from_command(
-                "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,))
-        gcmd.respond_info("D5X tool T%d active, offset %s"
-                          % (tool, self.tool_offsets.get(tool)))
+                "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,)
+            )
+        gcmd.respond_info(
+            "D5X tool T%d active, offset %s"
+            % (tool, self.tool_offsets.get(tool))
+        )
 
     cmd_D5X_STATUS_help = "Report the D5X kinematic state"
 
@@ -467,8 +495,9 @@ class D5XKinematicsModule:
         """Append the toolhead trapq history (all 7 axes) to the file given
         by the option debug_trapq_dump (tests against the twin only)."""
         if not self.dump_path:
-            raise gcmd.error("D5X_DUMP_TRAPQ needs 'debug_trapq_dump' in"
-                             " [d5x_kinematics]")
+            raise gcmd.error(
+                "D5X_DUMP_TRAPQ needs 'debug_trapq_dump' in [d5x_kinematics]"
+            )
         self.toolhead.wait_moves()
         ffi_main, ffi_lib = chelper.get_ffi()
         moves = []
@@ -476,13 +505,20 @@ class D5XKinematicsModule:
         while True:
             data = ffi_main.new("struct pull_move[128]")
             count = ffi_lib.trapq_extract_old(
-                self.toolhead.get_trapq(), data, len(data), 0.0, end_time)
+                self.toolhead.get_trapq(), data, len(data), 0.0, end_time
+            )
             for k in range(count):
                 m = data[k]
-                moves.append([
-                    m.print_time, m.move_t, m.start_v, m.accel,
-                    [m.start_x, m.start_y, m.start_z] + list(m.start_ex),
-                    [m.x_r, m.y_r, m.z_r] + list(m.ex_r)])
+                moves.append(
+                    [
+                        m.print_time,
+                        m.move_t,
+                        m.start_v,
+                        m.accel,
+                        [m.start_x, m.start_y, m.start_z] + list(m.start_ex),
+                        [m.x_r, m.y_r, m.z_r] + list(m.ex_r),
+                    ]
+                )
             if count < len(data):
                 break
             end_time = data[count - 1].print_time
@@ -495,15 +531,19 @@ class D5XKinematicsModule:
     def cmd_M141(self, gcmd):
         target = gcmd.get_float("S", 0.0)
         if target > self.chamber_max:
-            gcmd.respond_info("D5X: chamber target %.1f limited to %.1f deg C"
-                              % (target, self.chamber_max))
+            gcmd.respond_info(
+                "D5X: chamber target %.1f limited to %.1f deg C"
+                % (target, self.chamber_max)
+            )
         self._set_chamber(target, wait=False)
 
     def cmd_M191(self, gcmd):
         target = gcmd.get_float("S", 0.0)
         if target > self.chamber_max:
-            gcmd.respond_info("D5X: chamber target %.1f limited to %.1f deg C"
-                              % (target, self.chamber_max))
+            gcmd.respond_info(
+                "D5X: chamber target %.1f limited to %.1f deg C"
+                % (target, self.chamber_max)
+            )
         self._set_chamber(target, wait=True)
 
     # ------------------------------------------------------------------ status

@@ -324,7 +324,9 @@ class VirtualSD:
             else:
                 next_file_position = self.file_position + len(line) + 1
             self.next_file_position = next_file_position
-            line_clock = self.d5x_deposition_line = {} if D5X_LINEAR_MOVE.match(line) else None
+            line_clock = self.d5x_deposition_line = (
+                {} if D5X_LINEAR_MOVE.match(line) else None
+            )
             try:
                 self.gcode.run_script(line)
             except self.gcode.error as e:

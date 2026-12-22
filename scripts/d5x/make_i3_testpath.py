@@ -41,8 +41,17 @@ class PathBuilder:
         self.lines = []
         self.points = []
 
-    def add(self, point_bed, bed_ab=(0.0, 0.0), rel_tilt=(0.0, 0.0), f=None,
-            e=None, check=True, comment=None, tool=3):
+    def add(
+        self,
+        point_bed,
+        bed_ab=(0.0, 0.0),
+        rel_tilt=(0.0, 0.0),
+        f=None,
+        e=None,
+        check=True,
+        comment=None,
+        tool=3,
+    ):
         """point_bed: TCP in bed coordinates; rel_tilt: (tilt, azimuth) of
         the tool axis relative to the bed normal (bed frame)."""
         nb = rot_tilt(rel_tilt[1], rel_tilt[0]) @ EZ
@@ -52,10 +61,19 @@ class PathBuilder:
         if check:
             r = self.rch.check_state(st, point_bed)
             if not r.ok:
-                raise ValueError("pose not reachable: %s %s" % (
-                    point_bed, [c["code"] for c in r.reasons]))
+                raise ValueError(
+                    "pose not reachable: %s %s"
+                    % (point_bed, [c["code"] for c in r.reasons])
+                )
         words = "G1 X%.4f Y%.4f Z%.4f A%.4f B%.4f P%.4f Q%.4f" % (
-            x, y, z, bed_ab[0], bed_ab[1], p, q)
+            x,
+            y,
+            z,
+            bed_ab[0],
+            bed_ab[1],
+            p,
+            q,
+        )
         if e is not None:
             words += " E%.5f" % e
         if f is not None:
@@ -63,12 +81,22 @@ class PathBuilder:
         if comment:
             words += " ; " + comment
         self.lines.append(words)
-        self.points.append({
-            "bed_point": [float(v) for v in point_bed],
-            "pose": [float(x), float(y), float(z), bed_ab[0], bed_ab[1], p, q],
-            "carriage_z": st.head.zc.round(6).tolist(),
-            "slider": st.bed.slider.round(6).tolist(),
-        })
+        self.points.append(
+            {
+                "bed_point": [float(v) for v in point_bed],
+                "pose": [
+                    float(x),
+                    float(y),
+                    float(z),
+                    bed_ab[0],
+                    bed_ab[1],
+                    p,
+                    q,
+                ],
+                "carriage_z": st.head.zc.round(6).tolist(),
+                "slider": st.bed.slider.round(6).tolist(),
+            }
+        )
 
     def raw(self, line):
         self.lines.append(line)
@@ -96,17 +124,25 @@ def build_valid(kin, rch):
         a = -15.0 * math.sin(tilt_dir)
         b = 15.0 * math.cos(tilt_dir)
         pt = (60.0 * math.cos(phi), 60.0 * math.sin(phi), 20.0)
-        pb.add(pt, bed_ab=(a, b), e=None if k == 0 else 0.15,
-               f=1200 if k else 600,
-               comment="dynamic tilt" if k in (0, n_seg) else None)
+        pb.add(
+            pt,
+            bed_ab=(a, b),
+            e=None if k == 0 else 0.15,
+            f=1200 if k else 600,
+            comment="dynamic tilt" if k in (0, n_seg) else None,
+        )
     pb.raw("D5X_DUMP_TRAPQ")
     # 3) bed fixed (A 10), head tilted 12 deg relative to the bed normal
     for k in range(25):
         phi = 2.0 * math.pi * k / 24
         pt = (40.0 * math.cos(phi), 40.0 * math.sin(phi), 40.0)
-        pb.add(pt, bed_ab=(10.0, 0.0),
-               rel_tilt=(12.0, math.degrees(phi)), e=None if k == 0 else 0.1,
-               f=1800)
+        pb.add(
+            pt,
+            bed_ab=(10.0, 0.0),
+            rel_tilt=(12.0, math.degrees(phi)),
+            e=None if k == 0 else 0.1,
+            f=1800,
+        )
     pb.raw("D5X_DUMP_TRAPQ")
     # 4) pure tilt move: the TCP stays in place, the bed returns to 0 deg
     last = pb.points[-1]["pose"]
@@ -122,8 +158,10 @@ def build_valid(kin, rch):
 
 def build_unreachable(kin, rch):
     pb = PathBuilder(kin, rch)
-    pb.raw("; DTC I3 v0.1 test: valid start, then poses the firmware"
-           " must reject (no partial motion)")
+    pb.raw(
+        "; DTC I3 v0.1 test: valid start, then poses the firmware"
+        " must reject (no partial motion)"
+    )
     pb.raw("G28")
     pb.raw("G90")
     pb.raw("D5X_TILT ON")
@@ -150,18 +188,24 @@ def main():
     scene = None
     try:
         from d5x_twin.geometry import Scene
+
         scene = Scene(kin)
     except Exception as e:  # geometry cache missing: kinematic checks only
         print("no CAD collision check:", e)
     rch = reach.Reachability(kin, scene)
-    for name, builder in (("i3_testpath", build_valid),
-                          ("i3_unreachable", build_unreachable)):
+    for name, builder in (
+        ("i3_testpath", build_valid),
+        ("i3_unreachable", build_unreachable),
+    ):
         pb = builder(kin, rch)
         with open(os.path.join(out, name + ".gcode"), "w", newline="\n") as f:
             f.write("\n".join(pb.lines) + "\n")
         with open(os.path.join(out, name + ".json"), "w") as f:
-            json.dump({"points": pb.points,
-                       "collision_checked": scene is not None}, f, indent=1)
+            json.dump(
+                {"points": pb.points, "collision_checked": scene is not None},
+                f,
+                indent=1,
+            )
         print(name, len(pb.lines), "lines", len(pb.points), "poses")
 
 

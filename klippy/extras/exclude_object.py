@@ -5,9 +5,9 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
-from collections import deque
 import json
 import logging
+from collections import deque
 
 
 class ExcludeObject:
@@ -119,7 +119,9 @@ class ExcludeObject:
     def get_position(self):
         pos = self.next_transform.get_position()
         offset = self._get_extrusion_offsets(len(pos))
-        self.last_position = [coordinate + delta for coordinate, delta in zip(pos, offset)]
+        self.last_position = [
+            coordinate + delta for coordinate, delta in zip(pos, offset)
+        ]
         return list(self.last_position)
 
     def _normal_move(self, newpos, speed):
@@ -136,9 +138,11 @@ class ExcludeObject:
 
         # Only a positive extrusion with XY motion inside a named object
         # can advance that object's printed height.
-        depositing = (self.current_object is not None
-                      and newpos[3] > self.last_position[3]
-                      and newpos[:2] != self.last_position[:2])
+        depositing = (
+            self.current_object is not None
+            and newpos[3] > self.last_position[3]
+            and newpos[:2] != self.last_position[:2]
+        )
         self.last_position[:] = newpos
         self.last_position_extruded[:] = self.last_position
         self.max_position_extruded = max(self.max_position_extruded, newpos[3])
@@ -181,7 +185,8 @@ class ExcludeObject:
                 self.planned_height[name] = height
                 pending = self.deposition
                 self.toolhead.register_lookahead_callback(
-                    lambda end: pending.append((end, name, height)))
+                    lambda end: pending.append((end, name, height))
+                )
 
     def _ignore_move(self, newpos, speed):
         offset = self._get_extrusion_offsets(len(newpos))
@@ -217,7 +222,11 @@ class ExcludeObject:
         )
 
     def get_status(self, eventtime=None):
-        if eventtime is not None and self.deposition and not self.printer.is_shutdown():
+        if (
+            eventtime is not None
+            and self.deposition
+            and not self.printer.is_shutdown()
+        ):
             _, executed, _ = self.toolhead.check_busy(eventtime)
             while self.deposition and self.deposition[0][0] <= executed:
                 _, name, height = self.deposition.popleft()

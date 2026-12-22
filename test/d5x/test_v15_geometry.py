@@ -10,7 +10,6 @@ import math
 import random
 
 import pytest
-
 from d5x_testlib import ROOT, make_geometry_v15
 
 
@@ -38,8 +37,9 @@ def test_carriage_xy_towers_center(env):
     assert sorted(cx) == pytest.approx([-40.0, 40.0], abs=1e-9)
     assert xy[9] == pytest.approx(260.0, abs=1e-9)
     assert xy[11] == pytest.approx(260.0, abs=1e-9)
-    assert mod.carriage_xy(dict(mod.DEFAULTS, towers_center=[0.0, 0.0]))[9] \
-        == pytest.approx(280.0, abs=1e-9)
+    assert mod.carriage_xy(dict(mod.DEFAULTS, towers_center=[0.0, 0.0]))[
+        9
+    ] == pytest.approx(280.0, abs=1e-9)
 
 
 def test_pairs_share_carriage_height(env):
@@ -51,8 +51,9 @@ def test_pairs_share_carriage_height(env):
     for _ in range(2000):
         r = 180 * math.sqrt(rng.random())
         phi = rng.uniform(0, 2 * math.pi)
-        pose = geo.pose7(r * math.cos(phi), r * math.sin(phi),
-                         rng.uniform(5, 450))
+        pose = geo.pose7(
+            r * math.cos(phi), r * math.sin(phi), rng.uniform(5, 450)
+        )
         zc = geo.head_ik(pose)
         for k in (0, 2, 4):
             assert abs(zc[k] - zc[k + 1]) < 1e-6
@@ -93,8 +94,11 @@ def test_check_pose_centre_and_limits(env):
 
 
 def test_head_hull_v15():
-    data = json.loads((ROOT / "config" / "d5x" / "head_hull_v15.json")
-                      .read_text(encoding="utf-8"))
+    data = json.loads(
+        (ROOT / "config" / "d5x" / "head_hull_v15.json").read_text(
+            encoding="utf-8"
+        )
+    )
     pts = data["points"]
     assert 100 < len(pts) <= 1024
     assert min(p[2] for p in pts) >= 3.0
@@ -106,6 +110,7 @@ def test_joints_match_twin_v15(env):
     d5x_twin = pytest.importorskip("d5x_twin")
     from d5x_twin import Kinematics, load_machine
     from d5x_twin.transforms import EZ
+
     kin = Kinematics(load_machine())
     geo = env["geo"]
     rng = random.Random(1)
@@ -116,5 +121,7 @@ def test_joints_match_twin_v15(env):
         x, y, z = r * math.cos(phi), r * math.sin(phi), rng.uniform(5, 450)
         st = kin.state(np.array([x, y, z]), EZ, (0, 0), 3)
         j = geo.head_ik(geo.pose7(x, y, z))
-        worst = max(worst, float(np.max(np.abs(np.array(st.head.zc) - np.array(j)))))
+        worst = max(
+            worst, float(np.max(np.abs(np.array(st.head.zc) - np.array(j))))
+        )
     assert worst < 1e-6

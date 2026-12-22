@@ -30,7 +30,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
 def read_steppers(cfg_path):
-    cp = configparser.RawConfigParser(strict=False, inline_comment_prefixes=("#", ";"))
+    cp = configparser.RawConfigParser(
+        strict=False, inline_comment_prefixes=("#", ";")
+    )
     cp.read(cfg_path)
     out = {}
     for sec in cp.sections():
@@ -86,14 +88,19 @@ def reconstruct(decoded_lines, pins):
             st = state.get(kv["oid"])
             if st is None:
                 continue
-            interval, count, add = int(kv["interval"]), int(kv["count"]), int(kv["add"])
+            interval, count, add = (
+                int(kv["interval"]),
+                int(kv["count"]),
+                int(kv["add"]),
+            )
             # steps at first, first + interval + add, ... (MCU stepper.c)
             first = st["clock"] + interval
             while first < newest - (1 << 31):
                 first += 1 << 32  # truncated 32-bit interval of a far step
             newest = max(newest, first)
-            clock = (first + (count - 1) * interval
-                     + add * count * (count - 1) // 2)
+            clock = (
+                first + (count - 1) * interval + add * count * (count - 1) // 2
+            )
             st["clock"] = clock
             st["pos"] += st["dir"] * count
             samples[oid_name[kv["oid"]]].append([clock, st["pos"], st["dir"]])
@@ -103,8 +110,12 @@ def reconstruct(decoded_lines, pins):
 def parse_get_position(log_text):
     res = []
     for block in re.findall(r"mcu: (.*?)\n.*?stepper: (.*?)\n", log_text, re.S):
-        mcu = dict((k, int(v)) for k, v in re.findall(r"(\w+):(-?\d+)\b", block[0]))
-        stp = dict((k, float(v)) for k, v in re.findall(r"(\w+):(-?[\d.]+)", block[1]))
+        mcu = dict(
+            (k, int(v)) for k, v in re.findall(r"(\w+):(-?\d+)\b", block[0])
+        )
+        stp = dict(
+            (k, float(v)) for k, v in re.findall(r"(\w+):(-?[\d.]+)", block[1])
+        )
         res.append({"mcu": mcu, "stepper": stp})
     return res
 
@@ -114,27 +125,58 @@ def main():
     ap.add_argument("gcode")
     ap.add_argument("dictionary")
     ap.add_argument("out_dir")
-    ap.add_argument("--config", default=os.path.join(ROOT, "test", "klippy", "d5x.cfg"))
+    ap.add_argument(
+        "--config", default=os.path.join(ROOT, "test", "klippy", "d5x.cfg")
+    )
     a = ap.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
     name = os.path.splitext(os.path.basename(a.gcode))[0]
-    out = lambda ext: os.path.abspath(os.path.join(a.out_dir, name + ext))
+
+    def out(ext):
+        return os.path.abspath(os.path.join(a.out_dir, name + ext))
+
     for ext in (".trapq.jsonl", ".log"):
         if os.path.exists(out(ext)):
             os.remove(out(ext))
     cfg = out(".cfg")
     with open(cfg, "w") as f:
-        f.write("[include %s]\n\n[d5x_kinematics]\ndebug_trapq_dump: %s\n"
-                "head_hull_file: %s\n"
-                % (os.path.abspath(a.config), out(".trapq.jsonl"),
-                   os.path.join(ROOT, "config", "d5x", "head_hull_v12.json")))
-    cmd = [sys.executable, "-m", "klippy", cfg, "-i", os.path.abspath(a.gcode),
-           "-o", out(".serial"), "-v", "-d", os.path.abspath(a.dictionary),
-           "-l", out(".log")]
+        f.write(
+            "[include %s]\n\n[d5x_kinematics]\ndebug_trapq_dump: %s\n"
+            "head_hull_file: %s\n"
+            % (
+                os.path.abspath(a.config),
+                out(".trapq.jsonl"),
+                os.path.join(ROOT, "config", "d5x", "head_hull_v12.json"),
+            )
+        )
+    cmd = [
+        sys.executable,
+        "-m",
+        "klippy",
+        cfg,
+        "-i",
+        os.path.abspath(a.gcode),
+        "-o",
+        out(".serial"),
+        "-v",
+        "-d",
+        os.path.abspath(a.dictionary),
+        "-l",
+        out(".log"),
+    ]
     r = subprocess.run(cmd, cwd=ROOT)
-    dec = subprocess.run([sys.executable, "-m", "klippy.parsedump",
-                          os.path.abspath(a.dictionary), out(".serial")],
-                         cwd=ROOT, capture_output=True, text=True)
+    dec = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "klippy.parsedump",
+            os.path.abspath(a.dictionary),
+            out(".serial"),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
     with open(out(".decoded"), "w") as f:
         f.write(dec.stdout)
     pins = read_steppers(os.path.abspath(a.config))
@@ -146,12 +188,20 @@ def main():
         "step_dist": {v["name"]: v["step_dist"] for v in pins.values()},
         "samples": samples,
         "get_position": parse_get_position(log_text),
-        "errors": re.findall(r"(?:!! |Move out of range|D5X pose check failed)[^\n]*", log_text),
+        "errors": re.findall(
+            r"(?:!! |Move out of range|D5X pose check failed)[^\n]*", log_text
+        ),
     }
     with open(out(".steps.json"), "w") as f:
         json.dump(res, f)
-    print(name, "exit", r.returncode, {k: len(v) for k, v in samples.items()},
-          "errors", len(res["errors"]))
+    print(
+        name,
+        "exit",
+        r.returncode,
+        {k: len(v) for k, v in samples.items()},
+        "errors",
+        len(res["errors"]),
+    )
 
 
 if __name__ == "__main__":

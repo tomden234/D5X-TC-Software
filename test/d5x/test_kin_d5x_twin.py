@@ -29,6 +29,7 @@ def load_tilt_machine():
     """The 3-PRS tilt machine the C kinematics models. Since I1 1.2 (2026-12-03) the twin's
     default machine has a fixed bed; it keeps the tilt machine as d5x_machine_v12_tilt.json."""
     from pathlib import Path
+
     tilt = Path(d5x_twin.__file__).parent / "data" / "d5x_machine_v12_tilt.json"
     return load_machine(tilt) if tilt.exists() else load_machine()
 
@@ -52,21 +53,35 @@ def twin_state(env, x, y, z, a, b, p, q, tool=3):
 
 def random_pose(rng, wide=True):
     if wide:
-        return (rng.uniform(-260, 260), rng.uniform(-260, 260),
-                rng.uniform(-30, 560), rng.uniform(-32, 32),
-                rng.uniform(-32, 32), rng.uniform(0, 45), rng.uniform(0, 360))
+        return (
+            rng.uniform(-260, 260),
+            rng.uniform(-260, 260),
+            rng.uniform(-30, 560),
+            rng.uniform(-32, 32),
+            rng.uniform(-32, 32),
+            rng.uniform(0, 45),
+            rng.uniform(0, 360),
+        )
     r = 180 * math.sqrt(rng.random())
     phi = rng.uniform(0, 2 * math.pi)
-    return (r * math.cos(phi), r * math.sin(phi), rng.uniform(5, 450),
-            rng.uniform(-20, 20), rng.uniform(-20, 20), rng.uniform(0, 20),
-            rng.uniform(0, 360))
+    return (
+        r * math.cos(phi),
+        r * math.sin(phi),
+        rng.uniform(5, 450),
+        rng.uniform(-20, 20),
+        rng.uniform(-20, 20),
+        rng.uniform(0, 20),
+        rng.uniform(0, 360),
+    )
 
 
 def joint_dev(env, pose):
     st, _ = twin_state(env, *pose)
     j = env["geo"].joints(env["geo"].pose7(*pose))
-    return max(np.max(np.abs(np.array(j[:6]) - st.head.zc)),
-               np.max(np.abs(np.array(j[6:]) - st.bed.slider)))
+    return max(
+        np.max(np.abs(np.array(j[:6]) - st.head.zc)),
+        np.max(np.abs(np.array(j[6:]) - st.bed.slider)),
+    )
 
 
 def test_joints_match_twin_random(env):
@@ -82,8 +97,9 @@ def test_joints_match_twin_reachable(env):
     n_ok = 0
     for _ in range(3000):
         pose = random_pose(rng, wide=False)
-        bits, _ = env["geo"].check_pose(env["geo"].pose7(*pose),
-                                        env["mod"].CF_VOLUME)
+        bits, _ = env["geo"].check_pose(
+            env["geo"].pose7(*pose), env["mod"].CF_VOLUME
+        )
         n_ok += bits == 0
         worst = max(worst, joint_dev(env, pose))
     assert n_ok > 1000
@@ -97,8 +113,11 @@ def test_limit_codes_match_twin(env):
     mismatch = []
     reachable = 0
     for _ in range(2000):
-        pose = random_pose(rng) if rng.random() < 0.5 else random_pose(
-            rng, wide=False)
+        pose = (
+            random_pose(rng)
+            if rng.random() < 0.5
+            else random_pose(rng, wide=False)
+        )
         st, pb = twin_state(env, *pose)
         r = env["reach"].check_state(st, pb, collision=False)
         twin_codes = sorted({c["code"] for c in r.reasons})
@@ -123,14 +142,14 @@ EDGE_POSES = [
     (0, 0, 60, 0, 30, 0, 0),
     (0, 0, 60, 0, -30, 0, 0),
     (0, 0, 60, 21.2, 21.2, 0, 0),
-    (0, 0, 60, 30.01, 0, 0, 0),     # just over the limit
-    (0, 0, 60, 30, 30, 0, 0),       # 41.4 deg: over the limit
+    (0, 0, 60, 30.01, 0, 0, 0),  # just over the limit
+    (0, 0, 60, 30, 30, 0, 0),  # 41.4 deg: over the limit
     # head tilt targets of the CAD (kin12)
     (0, 0, 100, 0, 0, 35, 0),
     (90, 0, 100, 0, 0, 30, 180),
     (175, 0, 100, 0, 0, 20, 180),
     (0, 0, 100, 0, 0, 36, 270),
-    (0, 0, 100, 0, 0, 45, 90),      # beyond the joint cones
+    (0, 0, 100, 0, 0, 45, 90),  # beyond the joint cones
     # azimuth wrap and P = 0
     (20, 30, 80, 5, -5, 10, 359.999),
     (20, 30, 80, 5, -5, 10, -0.001),
@@ -154,9 +173,11 @@ def test_edge_cases(env, pose):
     st, pb = twin_state(env, *pose)
     r = env["reach"].check_state(st, pb, collision=False)
     bits, _ = geo.check_pose(
-        geo.pose7(*pose), mod.CF_VOLUME | mod.CF_AMPLIFICATION | mod.CF_BED_COND)
+        geo.pose7(*pose), mod.CF_VOLUME | mod.CF_AMPLIFICATION | mod.CF_BED_COND
+    )
     assert sorted({c["code"] for c in r.reasons}) == sorted(
-        mod.violation_codes(bits))
+        mod.violation_codes(bits)
+    )
 
 
 def test_azimuth_wrap_and_zero_tilt(env):
@@ -297,19 +318,25 @@ def test_head_hull_matches_twin_collision(env):
     """CAD point hull (config/d5x/head_hull_v12.json) against the twin's
     mesh collision (head vs bed): largest head tilt near the plate."""
     import json
+
     from d5x_testlib import ROOT
+
     try:
         from d5x_twin.geometry import Scene
+
         scene = Scene(env["kin"])
     except Exception as e:
         pytest.skip("twin CAD geometry not available: %s" % (e,))
     mod, geo_d = env["mod"], env["geo"]
-    pts = json.loads((ROOT / "config" / "d5x" / "head_hull_v12.json")
-                     .read_text(encoding="utf-8"))["points"]
+    pts = json.loads(
+        (ROOT / "config" / "d5x" / "head_hull_v12.json").read_text(
+            encoding="utf-8"
+        )
+    )["points"]
     geo_p = mod.D5XGeometry({"head_hull_points": pts}, geo_d.ffi, geo_d.lib)
     rch = reach.Reachability(env["kin"], scene)
     flags = mod.CF_COLLISION | mod.CF_VOLUME
-    for (x, y, h) in [(0, 0, 0.3), (0, 0, 3.0), (100, 0, 0.3)]:
+    for x, y, h in [(0, 0, 0.3), (0, 0, 3.0), (100, 0, 0.3)]:
         for az in (0, 90, 225, 270):
             twin = rch.max_head_tilt((x, y, h), az, collision=True)
             fw_pts = _max_tilt(geo_p, flags, x, y, h, az)
@@ -325,6 +352,7 @@ def test_tool_offset_matches_twin(env):
     raw = m.to_dict()
     raw["tools"][5]["offset"] = [1.5, -2.0, 3.0]
     from d5x_twin.machine import Machine
+
     kin = Kinematics(Machine(raw))
     pose = (30, -20, 60, 10, 5, 15, 60)
     bp = kin.bed.pose(pose[3], pose[4], 0.0)

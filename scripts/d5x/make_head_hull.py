@@ -48,11 +48,11 @@ def main():
     hv = np.round(hv, 3)
     data = {
         "description": "DTC head hull points (convex hull vertices of the"
-                       " CAD head body), head frame, relative to the reference"
-                       " nozzle tip T%d, mm" % int(ref.get("tool", 3)),
+        " CAD head body), head frame, relative to the reference"
+        " nozzle tip T%d, mm" % int(ref.get("tool", 3)),
         "source": "d5x_twin geometry cache (bodies/head.npz), CAD %s,"
-                  " made %s" % (m.raw.get("cad_revision", ""),
-                                datetime.date.today().isoformat()),
+        " made %s"
+        % (m.raw.get("cad_revision", ""), datetime.date.today().isoformat()),
         "nozzle_zone": [nz_h, nz_r],
     }
     head = json.dumps(data, indent=1)[:-2]

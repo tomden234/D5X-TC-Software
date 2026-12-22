@@ -1,6 +1,7 @@
 """Tom 21.12. ("Haenger nach Druckabbruch"): Stopp aus Slicer/Mainsail (Moonraker pause_resume/cancel) wartete hinter
 einem laufenden Makro (z. B. M109, das in der Simulation nie innerhalb 1 Grad zur Ruhe kam). Jetzt nimmt so ein
 Abbruch den Sofort-Stopp (d5x/stop); ohne laufendes Makro bleibt alles wie bisher. Offline mit Attrappen."""
+
 import importlib.util
 import pathlib
 import sys
@@ -16,7 +17,9 @@ def load():
     if not hasattr(g, "WaitInterruption"):
         g.WaitInterruption = type("WaitInterruption", (Exception,), {})
     sys.modules["klippy"].mathutil = sys.modules["klippy.mathutil"]
-    spec = importlib.util.spec_from_file_location("d5x_instant_abbruch", ROOT / "klippy/extras/d5x_instant.py")
+    spec = importlib.util.spec_from_file_location(
+        "d5x_instant_abbruch", ROOT / "klippy/extras/d5x_instant.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -32,7 +35,9 @@ class Mutex:
 
 class Printer:
     def __init__(self, busy, plain):
-        self.webhooks = types.SimpleNamespace(_endpoints={"pause_resume/cancel": plain})
+        self.webhooks = types.SimpleNamespace(
+            _endpoints={"pause_resume/cancel": plain}
+        )
         self.gcode = types.SimpleNamespace(get_mutex=lambda: Mutex(busy))
 
     def lookup_object(self, name):
@@ -43,7 +48,9 @@ def make(busy):
     mod = load()
     calls = []
     inst = mod.D5XInstant.__new__(mod.D5XInstant)
-    inst.printer = Printer(busy, lambda req: calls.append("CANCEL_PRINT wartet in der Schlange"))
+    inst.printer = Printer(
+        busy, lambda req: calls.append("CANCEL_PRINT wartet in der Schlange")
+    )
     inst._handle_stop = lambda req: calls.append("Sofort-Stopp")
     inst._route_cancel()
     return inst, calls

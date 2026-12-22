@@ -1,5 +1,6 @@
 """Offline template check of DX_PRIME_STATION (D5X_PRIME_STATION of the slicer): after a tool change the head
 must not go back up to the dock height (z 520) after wiping; the clearance follows the print height."""
+
 import ast
 import configparser
 import re
@@ -19,9 +20,13 @@ def macro():
     variables = {}
     for k, v in cfg.items(sec):
         if k.startswith("variable_"):
-            variables[k[len("variable_"):]] = ast.literal_eval(v.split("#")[0].strip())
+            variables[k[len("variable_") :]] = ast.literal_eval(
+                v.split("#")[0].strip()
+            )
     env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
-    gcode = "\n".join(l.split("#")[0] for l in cfg.get(sec, "gcode").splitlines())   # Klipper drops "#..." per line
+    gcode = "\n".join(
+        l.split("#")[0] for l in cfg.get(sec, "gcode").splitlines()
+    )  # Klipper drops "#..." per line
     return env.from_string(gcode), variables
 
 
@@ -39,26 +44,52 @@ def render(head_z, gcode_z, service=0):
         "print_stats": {"state": "printing" if not service else "standby"},
         "extruder": {"can_extrude": True},
     }
-    text = tpl.render(params={"TOOL": "3", "MM3": "0" if service else "10.5", "TYPE": "PLA", "SERVICE": str(service)},
-                      printer=printer, action_raise_error=fail, **variables)
-    return [l.split("#")[0].strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+    text = tpl.render(
+        params={
+            "TOOL": "3",
+            "MM3": "0" if service else "10.5",
+            "TYPE": "PLA",
+            "SERVICE": str(service),
+        },
+        printer=printer,
+        action_raise_error=fail,
+        **variables,
+    )
+    return [
+        l.split("#")[0].strip()
+        for l in text.splitlines()
+        if l.strip() and not l.strip().startswith("#")
+    ]
 
 
 def z_moves(lines):
-    return [float(m.group(1)) for l in lines for m in [re.match(r"G1 .*Z(-?[\d.]+)", l)] if m]
+    return [
+        float(m.group(1))
+        for l in lines
+        for m in [re.match(r"G1 .*Z(-?[\d.]+)", l)]
+        if m
+    ]
 
 
 def test_after_tool_change_no_climb_back_to_the_docks():
-    lines = render(head_z=520.0, gcode_z=1.2)               # just came from the dock row, printing layer z 1.2
+    lines = render(
+        head_z=520.0, gcode_z=1.2
+    )  # just came from the dock row, printing layer z 1.2
     zs = z_moves(lines)
-    assert 520.0 not in zs                                  # never up to the dock height again
-    assert zs[-1] == 80.0                                   # leaves the station at the approach height
+    assert 520.0 not in zs  # never up to the dock height again
+    assert zs[-1] == 80.0  # leaves the station at the approach height
     first_xy = next(i for i, l in enumerate(lines) if l.startswith("G1 X"))
-    assert not any(l.startswith("G1 Z") for l in lines[:first_xy])   # no move down before leaving the dock line
+    assert not any(
+        l.startswith("G1 Z") for l in lines[:first_xy]
+    )  # no move down before leaving the dock line
 
 
 def test_tall_part_clearance_and_normal_start():
-    zs = z_moves(render(head_z=150.0, gcode_z=150.0))       # tall print: 10 mm above the current layer
+    zs = z_moves(
+        render(head_z=150.0, gcode_z=150.0)
+    )  # tall print: 10 mm above the current layer
     assert zs[0] == 160.0 and zs[-1] == 160.0
-    zs = z_moves(render(head_z=0.3, gcode_z=0.3))           # print start: up to the approach height first
+    zs = z_moves(
+        render(head_z=0.3, gcode_z=0.3)
+    )  # print start: up to the approach height first
     assert zs[0] == 80.0 and zs[-1] == 80.0

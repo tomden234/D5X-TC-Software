@@ -62,6 +62,8 @@ M141 S0
 # Park and tool change (dry run positions, placeholders)
 D5X_DRY_RUN ENABLE=1
 D5X_PARK_BED
+# After a restart the head tool is unknown; tell Klipper T1 is on the head (as the operator would)
+D5X_SET_TOOL T=1
 T5
 M400
 ASSERT TEST="{printer.d5x_kinematics.tool == 5}"
