@@ -984,7 +984,11 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
         if (m_slice_enable) {
             wxGetApp().plater()->update(true, true);
             wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_PLATE));
+#ifdef D5X_ENABLE // D5X: the model stays visible while slicing; the Plater opens the preview when it is done
+            m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+#else
             m_tabpanel->SelectPageByName(TAB_ID_PREVIEW);
+#endif
         }
         break;
     case Shortcut::PrintPlate:
@@ -2579,7 +2583,11 @@ wxBoxSizer* MainFrame::create_side_tools()
                     wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_ALL));
                 else
                     wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_PLATE));
+#ifdef D5X_ENABLE // D5X: the model stays visible while slicing; the Plater opens the preview when it is done
+                this->m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+#else
                 this->m_tabpanel->SelectPageByName(TAB_ID_PREVIEW);
+#endif
             }
         });
 

@@ -7354,6 +7354,7 @@ struct Plater::priv
     int m_cur_slice_plate;
     //BBS: m_slice_all in .gcode.3mf file case, set true when slice all
     bool m_slice_all_only_has_gcode{ false };
+    bool m_d5x_show_preview{false}; // D5X: open the preview when the slice the user started is done
 
     bool m_need_update{false};
     //BBS: add popup object table logic
@@ -13818,6 +13819,11 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
         this->preview->reload_print(false);
         q->mark_plate_toolbar_image_dirty();
         q->SetDropTarget(new PlaterDropTarget(*main_frame, *q));
+#ifdef D5X_ENABLE // D5X: now the preview has something to show; only if the user is still looking at the plate
+        if (m_d5x_show_preview && evt.success() && current_panel == view3D)
+            wxGetApp().mainframe->select_tab(TAB_ID_PREVIEW);
+        m_d5x_show_preview = false;
+#endif
     }
     else
     {
@@ -14072,7 +14078,11 @@ void Plater::priv::on_action_slice_plate(SimpleEvent&)
         Model::setPrintSpeedTable(config, print_config);
         m_slice_all = false;
         q->reslice();
+#ifdef D5X_ENABLE // D5X: no black preview while slicing (Tom 22.12.)
+        m_d5x_show_preview = true;
+#else
         q->select_view_3D("Preview");
+#endif
     }
 }
 
@@ -14128,7 +14138,11 @@ void Plater::priv::on_action_slice_all(SimpleEvent&)
         //select plate
         q->select_plate(m_cur_slice_plate);
         q->reslice();
+#ifdef D5X_ENABLE
+        m_d5x_show_preview = true;
+#else
         q->select_view_3D("Preview");
+#endif
         //BBS: wish to select all plates stats item
         preview->get_canvas3d()->_update_select_plate_toolbar_stats_item(true);
     }
