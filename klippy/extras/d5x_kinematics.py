@@ -36,6 +36,7 @@ from klippy import chelper
 from klippy.kinematics import d5x_geometry as d5xg
 
 CHAMBER_LIMIT = 55.0  # R1-F7: hard limit of the chamber target (deg C)
+PEN_TOOL = 5  # T5 is the pen: no heater, no filament
 HEAT_COMMANDS = ["M104", "M109", "M140", "M190", "SET_HEATER_TEMPERATURE"]
 WAIT_COMMANDS = ["TEMPERATURE_WAIT"]
 
@@ -67,6 +68,7 @@ class D5XKinematicsModule:
         if self.active_tool == 4:
             raise config.error("initial_tool T4 is an empty dock")
         self.tool_known = False
+        self.pen_heater = None
         # test/debug only: file for D5X_DUMP_TRAPQ (simulator comparison)
         self.dump_path = config.get("debug_trapq_dump", None)
         self.last_pose_check = None
@@ -142,6 +144,7 @@ class D5XKinematicsModule:
             self.chamber_heater = heater
         else:
             self.chamber_heater = None
+        self._guard_pen(self.printer.lookup_object("heaters", None))
         self._apply_tool_offset(self.active_tool)
 
     def _handle_ready(self):
@@ -171,6 +174,35 @@ class D5XKinematicsModule:
     # ------------------------------------------------------------------ helpers
     def _axis_index(self):
         return self.kin.axis_index
+
+    def _guard_pen(self, pheaters):
+        """The pen T5 is never heated: the head has one heater for whatever it carries, so every way of heating it
+        (slicer, web page, phone, macros) is refused while the pen is on the head."""
+        self.pen_heater = None
+        if pheaters is None:
+            return
+        try:
+            heater = pheaters.lookup_heater("extruder")
+        except self.printer.config_error:
+            return
+        orig_set_temp = heater.set_temp
+
+        def set_temp(degrees, _orig=orig_set_temp):
+            if degrees > 0.0 and self._pen_on_head():
+                raise self.printer.command_error(
+                    "DTC: T5 ist der Stift und wird nie geheizt. Erst ein Werkzeug mit Düse holen."
+                )
+            return _orig(degrees)
+
+        heater.set_temp = set_temp
+        self.pen_heater = heater
+
+    def _pen_on_head(self):
+        if not self.tool_known or self.active_tool != PEN_TOOL:
+            return False
+        sv = self.printer.lookup_object("save_variables", None)
+        saved = sv.allVariables if sv is not None else {}
+        return str(saved.get("dx_tool_docked", 0)) != "1"
 
     def _heaters_off(self):
         pheaters = self.printer.lookup_object("heaters", None)
@@ -480,6 +512,10 @@ class D5XKinematicsModule:
             self.gcode.run_script_from_command(
                 "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,)
             )
+        if tool == PEN_TOOL and self.pen_heater is not None:
+            self.pen_heater.set_temp(
+                0.0
+            )  # the head stays off while it is the pen
         gcmd.respond_info(
             "D5X tool T%d active, offset %s"
             % (tool, self.tool_offsets.get(tool))
