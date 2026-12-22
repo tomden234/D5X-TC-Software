@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>
+body{margin:0;font-family:"DejaVu Sans",sans-serif;background:#3b4446;width:1400px;height:900px;position:relative;overflow:hidden}
+.slicer{position:absolute;inset:0;background:linear-gradient(#2b3133,#3b4446)}
+.side{position:absolute;left:0;top:0;bottom:0;width:330px;background:#f4f5f5}
+.dlg{position:absolute;background:#fff;border-radius:10px;box-shadow:0 10px 40px #0008;color:#222}
+h2{margin:0;font-size:22px;padding:18px 22px;border-bottom:1px solid #e3e3e3}
+.k{display:flex;gap:16px;padding:18px 22px}
+.vor{width:230px;height:230px;border-radius:8px;background:radial-gradient(circle at 50% 55%,#ff8000 0 22%,#3a3a3a 23% 30%,#e8e8e8 31%);}
+.z{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f0f0f0;font-size:16px}
+.sw{width:46px;height:26px;border-radius:13px;background:#ccc;position:relative}.sw.an{background:#008334}.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff}.sw.an::after{left:23px}
+.btn{background:#008334;color:#fff;border-radius:8px;padding:12px 26px;font-size:18px;display:inline-block}.btn.g{background:#e7e9e9;color:#222}
+small{color:#666;font-size:13px}.tl{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.t{border:1px solid #ddd;border-radius:6px;padding:6px;font-size:13px;text-align:center}.t i{display:block;height:14px;border-radius:3px;margin:4px 0;border:1px solid #ccc}
+.lbl{position:absolute;left:0;right:0;bottom:0;padding:14px 24px;background:#1d2224;color:#fff;font-size:24px;font-weight:bold}.lbl::after{content:"  (Entwurf, Zahlen sind Beispielwerte)";font-weight:normal;font-size:16px;color:#bbb}
+.drawer{position:absolute;right:0;top:0;bottom:0;width:430px;background:#fff;box-shadow:-8px 0 30px #0007}
+.step{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}.step b{width:26px;height:26px;border-radius:50%;background:#008334;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}.step.off b{background:#bbb}
+</style></head><body><div class="slicer"></div><div class="side"></div><div id="v"></div>
+<script>
+const v=location.hash.slice(1), $=document.getElementById('v');
+const BEL=[['T0','0,25','#FF8000'],['T1','0,5','#3A3A3A'],['T2','0,5','#FFFF00'],['T3','0,5','#FFFFFF'],['T4','leer',''],['T5','Stift','#222'],['T6','0,5','#6A00D5'],['T7','0,5','#FF0000'],['T8','0,5','#00FF06'],['T9','1,0','#0000FF']];
+const tl=BEL.map(([t,d,c])=>`<div class="t"><b>${t}</b><i style="background:${c||'repeating-linear-gradient(45deg,#eee 0 4px,#fff 4px 8px)'}"></i>${d}</div>`).join('');
+const sw=(n,an,h)=>`<div class="z"><span>${n}${h?`<br><small>${h}</small>`:''}</span><span class="sw ${an?'an':''}"></span></div>`;
+if(v==='A'){$.innerHTML=`<div class="dlg" style="left:420px;top:120px;width:640px"><h2>Drucken · Majora-Maske</h2><div class="k"><div class="vor"></div><div style="flex:1">
+<div class="z"><span>Drucker</span><b>DTC (5X)</b></div><div class="z"><span>Zeit · Filament</span><b>14 h 20 min · 412 g</b></div>
+${sw('Zeitraffer',true,'Kamera K1, ein Bild pro Schicht')}${sw('Kalibrieren für diesen Druck',false,'letzte Kalibrierung 18.12., gilt noch 3 Tage')}${sw('Bett-Mesh neu messen',false)}</div></div>
+<div style="padding:0 22px 20px;text-align:right"><span class="btn g">Abbrechen</span> &nbsp;<span class="btn">Senden und drucken</span></div></div><div class="lbl">A · Kompakt wie Bambu: Vorschau links, drei Schalter rechts</div>`}
+if(v==='B'){$.innerHTML=`<div class="dlg" style="left:380px;top:70px;width:780px"><h2>Drucken · Majora-Maske</h2><div class="k"><div><div class="vor" style="width:200px;height:200px"></div><small>14 h 20 min · 412 g · 8 Farben</small></div><div style="flex:1">
+<b>Werkzeuge (Belegung)</b><div class="tl">${tl}</div><small>T5 Stift und T4 leer werden nicht benutzt</small>
+${sw('Zeitraffer',true)}${sw('Kalibrieren für diesen Druck',false,'sonst automatisch alle 7 Tage')}</div></div>
+<div style="padding:0 22px 20px;display:flex;justify-content:space-between"><span class="btn g">Nur hochladen</span><span><span class="btn g">Abbrechen</span> &nbsp;<span class="btn">Drucken</span></span></div></div><div class="lbl">B · Mit Werkzeugzeile: welche Farbe auf welcher Düse, vor dem Senden sichtbar</div>`}
+if(v==='C'){$.innerHTML=`<div class="drawer"><h2>Drucken</h2><div style="padding:18px 22px"><div class="vor" style="width:380px;height:170px;border-radius:8px"></div>
+<div class="z"><span>Majora-Maske</span><b>14 h 20 min</b></div>${sw('Zeitraffer',true)}${sw('Kalibrieren für diesen Druck',true,'Turm, Werkzeuge, Mitte, Mesh')}
+<b style="display:block;margin-top:14px">Ablauf</b><div class="step"><b>1</b>Hochladen (412 MB → Drucker)</div><div class="step"><b>2</b>Vorbereiten: heizen und kalibrieren</div><div class="step off"><b>3</b>Drucken</div>
+<div style="margin-top:18px"><span class="btn" style="display:block;text-align:center">Senden und drucken</span></div></div></div><div class="lbl">C · Seitenleiste statt Fenster: Ablauf in drei Schritten, Plater bleibt sichtbar</div>`}
+if(v==='V'){$.innerHTML=`<div class="dlg" style="left:420px;top:120px;width:640px"><h2>Drucker vorbereiten (A13)</h2><div style="padding:18px 22px">
+<div class="step"><b>✓</b>Bett heizen auf 60 °C (läuft, 41 °C)</div><div class="step"><b>✓</b>Kopf heizen auf 220 °C</div><div class="step off"><b>3</b>Kalibrieren (Turm, Werkzeuge, Mitte, Mesh), ca. 4 min</div><div class="step off"><b>4</b>Bereit: Druck startet sofort beim Senden</div>
+<small>Startet, während noch gesliced wird. Spart beim Senden die Wartezeit.</small></div><div style="padding:0 22px 20px;text-align:right"><span class="btn g">Abbrechen</span> &nbsp;<span class="btn">Vorbereiten</span></div></div><div class="lbl">A13 · „Vorbereiten“: heizen und kalibrieren, bevor der G-Code fertig ist</div>`}
+</script></body></html>
