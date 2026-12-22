@@ -29,7 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-EVERY_S = 6.0                     # print seconds between two pictures (a real camera delivers more)
+EVERY_S = 6.0                     # print seconds between two pictures, less when a layer is short: three pictures a layer
+CLOSEST_S = 1.5                   # but never closer than this. A real camera delivers more, a check takes 0.1 s
 FIRST_LAYER = 9                   # the detection does not judge the first 10 layers: no pictures before this one
 LAST_LAYER = 55                   # a good print is watched up to here
 AFTER = 12                        # a print with a fault is watched this many layers after its begin
@@ -211,7 +212,8 @@ class Bench:
             if mon.info.get("found"):
                 res.update(alarm=mon.info["found"], alarm_schicht=layer, nach_s=None if begun is None else round(t - begun, 1), pausiert=self.hub.paused())
                 break
-            t = max(t + every, starts.get(FIRST_LAYER, 0.0))
+            long = (starts.get(layer + 1, end) - starts[layer]) if layer else every
+            t = max(t + min(every, max(CLOSEST_S, long / 3)), starts.get(FIRST_LAYER, 0.0))
         res.update(bilder=frames, gewertet=mon.info.get("pictures"), warnungen=mon.info.get("warnings"), programmfehler=mon.info.get("error"),
                    pruef_ms=round(1000 * spent / max(frames, 1)), dauer_s=round(time.time() - wall, 1), letzte_schicht=job["layer"])
         if keep:

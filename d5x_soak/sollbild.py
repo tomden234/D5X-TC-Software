@@ -277,6 +277,8 @@ class SceneMonitor:
     reset it. The first version wanted 6 hits in the last 8 pictures and so lost everything near the head."""
 
     MARGIN = 8                                            # px around a part where nothing is judged
+    CLEAR = 0.7                                           # a part must have stood out from the plate with this share of its pixels
+    SAME = 14.0                                           # brightness steps up to which a pixel is the bare plate
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
 
@@ -291,6 +293,7 @@ class SceneMonitor:
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
         self.usable, self.why = False, "noch kein Bild"
         self.foreign_px, self.missing = 0, {}
+        self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
 
     def _plate(self, rgb: np.ndarray, free: np.ndarray):
         """-> (picture channels, empty plate in the light of this picture); sets usable/why."""
@@ -333,17 +336,27 @@ class SceneMonitor:
         self.foreign[visible & ~hit] = 0
         self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
         inside = shrink(union, 2) & visible
-        shows, bare = inside & other, inside & ~other
+        # bare: as the plate itself, also in brightness. A brown part differs from a beige plate little more than by
+        # its brightness: such pixels are neither, instead of changing sides from picture to picture
+        shows, bare = inside & other, inside & (np.maximum.reduce([np.abs(a - b) for a, b in zip(now, plate)]) < self.SAME)
         self.part[shows] = np.minimum(self.part[shows], 250) + 1
         self.bare[shows] = 0
         self.bare[bare] = np.minimum(self.bare[bare], 250) + 1
         self.foreign_px = int((self.foreign >= self.need).sum())
         self.missing, front = {}, np.zeros(shape, bool)
         for name, m in masks.items():
-            own = m & ~front & (self.part >= 3)
+            mine = m & ~front
             front |= m
-            n = int(own.sum())
+            here = mine & inside
+            n = int(here.sum())
             if n >= 60:
+                looks, now_, best = self.contrast.get(name, (0, 0.0, 0.0))
+                share = float((here & shows).sum()) / n
+                now_ = share if not looks else 0.8 * now_ + 0.2 * share
+                self.contrast[name] = (looks + 1, now_, max(best, now_) if looks >= 3 else 0.0)
+            own = mine & (self.part >= 3)
+            n = int(own.sum())
+            if n >= 60 and self.contrast.get(name, (0, 0.0, 0.0))[2] >= self.CLEAR:
                 self.missing[name] = float((own & (self.bare >= self.need)).sum()) / n
         return {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
 
