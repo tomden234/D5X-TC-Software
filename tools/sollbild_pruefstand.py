@@ -269,6 +269,26 @@ def trial(out: Path, seed: int, kind: str, port: int, tempo: float, max_s=1200) 
     return res
 
 
+def timed_out(res: dict) -> bool:
+    """True when the print did not finish in time or the printer stopped answering."""
+    end = str(res.get("ende") or "")
+    return end == "zeit" or (end.startswith("abbruch") and "timed out" in end)
+
+
+def trial_again(out: Path, seed: int, kind: str, port: int, tempo: float, repeats: int) -> dict:
+    """trial(), repeated after a timeout. Each repeat gets its own folder; the result names the failed attempts."""
+    failed = []
+    while True:
+        res = trial(out / f"wiederholung_{len(failed)}" if failed else out, seed, kind, port, tempo)
+        if not timed_out(res) or len(failed) >= repeats:
+            break
+        failed.append(res["ende"])
+        print(time.strftime("%H:%M:%S"), f"{kind}_{seed}: {res['ende']}, noch einmal", flush=True)
+    if failed:
+        res["vorher"] = failed
+    return res
+
+
 def series(a):
     from concurrent.futures import ThreadPoolExecutor
     from queue import Queue
@@ -283,7 +303,7 @@ def series(a):
     def one(job):
         port = ports.get()
         try:
-            res = trial(out, job[0], job[1], port, a.tempo)
+            res = trial_again(out, job[0], job[1], port, a.tempo, a.wiederholen)
         finally:
             ports.put(port)
         with open(out / "ergebnisse.jsonl", "a", encoding="utf-8") as f:
@@ -316,6 +336,7 @@ def main():
     s.add_argument("--start", type=int, default=1)
     s.add_argument("--arten", default="gut,part_detach,spaghetti")
     s.add_argument("--parallel", type=int, default=2)
+    s.add_argument("--wiederholen", type=int, default=1, help="Wiederholungen nach einer Zeitüberschreitung")
     s.add_argument("--port", type=int, default=7199)
     s.add_argument("--tempo", type=float, default=2.0, help="2 = etwa ein Bild je 8 s Druckzeit")
     a = ap.parse_args()
