@@ -88,9 +88,11 @@ class D5XSim:
             off = z - s.get_commanded_position()
             if abs(off) > s.get_step_dist():
                 logger.info(
-                    "d5x_sim: %s corrected by %.3f mm (late steps)",
+                    "d5x_sim: %s corrected by %.3f mm (late steps),"
+                    " carriage is %d steps below its switch",
                     s.get_name(),
                     off,
+                    steps,
                 )
                 homing_state.set_stepper_adjustment(s.get_name(), off)
 
