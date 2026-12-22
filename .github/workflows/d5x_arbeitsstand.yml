@@ -1,0 +1,87 @@
+# D5X: Tests des Arbeitsstands. Alles simuliert, ohne Drucker.
+#   vorlagen   tests/ (Klipper-Vorlagen, ACE, Moonraker-Komponente) und Syntax der App
+#   handy_app  handy-app/test im Browser, gegen den Twin und gegen ein echtes Moonraker mit nachgebildetem Drucker
+name: D5X Arbeitsstand
+
+on:
+  pull_request:
+    branches: [arbeitsstand]
+  push:
+    branches: [arbeitsstand]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d5x-arbeitsstand-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Fester Stand, damit eine Änderung bei Moonraker hier nichts rot macht.
+  MOONRAKER: 73e8d797660c157ba5740820bef4238c5537e731
+
+jobs:
+  vorlagen:
+    name: Vorlagen und App-Syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: |
+          pip install pytest jinja2 numpy pillow pyserial
+          python -m pytest -q -rs tests
+      - name: Syntax JavaScript
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          while IFS= read -r f; do
+            node --check "$f" || { echo "::error file=$f::Syntaxfehler in $f"; rc=1; }
+          done < <(git ls-files '*.js')
+          exit $rc
+
+  handy_app:
+    name: Handy-App im Browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: twin
+          path: .d5x-twin
+      - uses: actions/checkout@v7
+        with:
+          repository: Arksine/moonraker
+          ref: ${{ env.MOONRAKER }}
+          path: .moonraker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .d5x-twin/pyproject.toml
+      - name: Pakete
+        run: |
+          pip install -e "./.d5x-twin[test,soak,cameras,preview]" playwright pytest-timeout
+          python -m venv "$RUNNER_TEMP/moonraker-env"
+          cd .moonraker
+          "$RUNNER_TEMP/moonraker-env/bin/pip" install -r scripts/moonraker-requirements.txt pillow
+      - name: Tests
+        working-directory: .d5x-twin
+        env:
+          D5X_MOONRAKER: ${{ github.workspace }}/.moonraker
+          D5X_SIM_PYTHON: ${{ runner.temp }}/moonraker-env/bin/python
+          D5X_RENDER_BROWSER: ${{ github.workspace }}/handy-app/test/chromium_linux.sh
+          CHROMIUM: /usr/bin/google-chrome
+        run: python -m pytest -q -rs --timeout 300 "$GITHUB_WORKSPACE/handy-app/test"
+      - name: Bilder der App
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: handy-app-bilder
+          path: handy-app/test/bilder
+          retention-days: 7
