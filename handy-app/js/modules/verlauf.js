@@ -52,13 +52,14 @@ export default {
         img.src = app.mr.fileUrl((j.filename.includes('/') ? j.filename.replace(/[^/]+$/, '') : '') + th.relative_path); img.classList.add('vorschau');
       } else img.hidden = true;
       z.querySelector('.nochmal').onclick = () => drucken(j.filename);
-      if (j.exists === false) { z.querySelector('.nochmal').disabled = true; z.querySelector('.nochmal').dataset.weg = '1'; }
+      if (j.exists === false) { z.querySelector('.nochmal').classList.add('aus'); z.querySelector('.nochmal').title = t('start.datei_weg', {datei: j.filename}); }
       if (film) z.querySelector('.film').onclick = () => filmZeigen(film.path);
       li.append(z);
     }
   },
   verlassen() { el = null; },
-  status(st) { if (el) el.querySelectorAll('button.nochmal').forEach(b => { if (!b.dataset.weg) b.disabled = lage(st).drucken || lage(st).pause; }); },
+  // B2: die Knöpfe bleiben antippbar; geht der Start nicht, sagt drucken() warum
+  status(st) { if (el) el.querySelectorAll('button.nochmal').forEach(b => b.classList.toggle('aus', b.classList.contains('aus') && !!b.title || lage(st).drucken || lage(st).pause)); },
 };
 
 function filmZeigen(pfad) {

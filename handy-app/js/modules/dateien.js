@@ -1,7 +1,7 @@
 // Dateien auf dem Drucker: suchen, auswählen und starten (Rückfrage "Bett frei?").
 // Aufgabe 1 (JETZT2): Suchfeld (Name, ohne Groß/Klein), Anzahl, Vorschau/Dauer nur für sichtbare Zeilen und
 // höchstens 4 Abfragen gleichzeitig (200 Dateien = sonst 200 gleichzeitige Anfragen an den Mini-PC).
-import {app, h, esc, t, dauer, befehl, lage, gehe, standbild} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>';
 let el = null, beobachter = null;
@@ -10,7 +10,13 @@ const PARALLEL = 4;
 // Druck starten (Tom 21.12., Vorschlag 12 A+B+C, zusammengeführt in EINEN Dialog): Datei antippen → Dialog mit
 // Kamerabild „Bett leer?“ (C), den Werkzeugen des Drucks und ob das Filament reicht (B), dann „Drucken“ (A).
 export async function drucken(datei) {
-  if (lage().drucken || lage().pause) return;
+  // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
+  const l = lage(), wh = (app.status && app.status.webhooks) || {};
+  if (l.drucken || l.pause) return toast(t('start.laeuft', {datei: l.datei || '?'}), 'warn');
+  if (wh.state && wh.state !== 'ready') return toast(t('start.nicht_bereit', {m: (wh.state_message || wh.state).split('\n')[0]}), 'warn');
+  try { await app.mr.metadata(datei); } catch (e) {
+    if (/404|not found|does not exist/i.test(e.message)) return toast(t('start.datei_weg', {datei}), 'warn');
+  }
   const d = h(`<dialog class="startdialog"><h3>${esc(datei)}</h3>
     <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t('start.bett_leer')}</p>
     <ul class="werkzeuge" id="wzl"><li>${t('start.pruefe')}</li></ul>
@@ -24,7 +30,8 @@ export async function drucken(datei) {
     h(`<li class="${z.ok === false ? 'warn' : ''}">${z.ok === false ? '⚠ ' : z.ok ? '✓ ' : '• '}${esc(z.text)}</li>`)))).catch(() =>
     d.querySelector('#wzl').replaceChildren(h(`<li>${t('start.keine_daten')}</li>`)));
   const ok = await new Promise(res => { d.querySelectorAll('.zeile button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { res(d.returnValue === 'ja'); d.remove(); }; });
-  if (ok && await befehl(() => app.mr.start(datei)) !== null) gehe('uebersicht');
+  if (!ok) return;
+  try { await app.mr.start(datei); gehe('uebersicht'); } catch (e) { if (e.message !== 'login') toast(t('start.fehlgeschlagen', {e: e.message}), 'warn'); }
 }
 
 // Werkzeuge des Drucks und Filament: aus den Metadaten (referenced_tools, Filamentmenge) und dem ACE-Stand (leer, Restmenge)
@@ -112,5 +119,5 @@ export default {
     filtern();
   },
   verlassen() { el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
-  status(st) { if (el) el.querySelectorAll('button.k-pe').forEach(b => b.disabled = lage(st).drucken || lage(st).pause); },
+  status(st) { if (el) el.querySelectorAll('li button.k-pe').forEach(b => b.classList.toggle('aus', lage(st).drucken || lage(st).pause)); },   // B2: antippbar, drucken() sagt warum
 };

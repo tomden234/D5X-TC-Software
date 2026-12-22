@@ -118,10 +118,9 @@ def test_dateisuche_mit_200_dateien(page, phantom):
 
 # ------------------------------------------------------------------ Livestream härten
 def kamera_gross(page):
-    # Kamera-Seite zeigt zuerst alle Kameras als Raster (Tom 21.12., Vorschlag 03 C); Tippen öffnet eine groß mit Umschalter
-    gehe(page, "kamera")
-    page.wait_for_selector(".kamraster .kam", timeout=20000)
-    page.click(".kamraster .kam >> nth=0")
+    # B4 (Tom 22.12.): Tippen im Kamera-Raster öffnet sofort das Vollbild; Kamerabild mit Umschalter bleibt auf der Übersicht
+    gehe(page, "uebersicht")
+    page.wait_for_selector("#kambox .kamwahl button", timeout=20000)
 
 
 def test_kamera_offline_markiert_und_verbindet_selbst_neu(page):

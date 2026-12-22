@@ -16,6 +16,19 @@
 </head>
 <body>
 <noscript>DTC Control braucht JavaScript.</noscript>
+<!-- B6 (Tom 22.12.): alle Module gleichzeitig laden statt nacheinander (je Import eine Runde zum Drucker) -->
+<link rel="modulepreload" href="js/core.js">
+<link rel="modulepreload" href="js/api.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/modules/uebersicht.js">
+<link rel="modulepreload" href="js/modules/kamera.js">
+<link rel="modulepreload" href="js/modules/dateien.js">
+<link rel="modulepreload" href="js/modules/verlauf.js">
+<link rel="modulepreload" href="js/modules/mehr.js">
+<link rel="modulepreload" href="js/modules/wartung.js">
+<link rel="modulepreload" href="js/modules/zeichnen.js">
+<link rel="modulepreload" href="js/modules/werkzeuge.js">
+<link rel="modulepreload" href="js/modules/zeitleiste.js">
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

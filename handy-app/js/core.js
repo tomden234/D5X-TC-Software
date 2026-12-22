@@ -47,6 +47,8 @@ export function lage(st = app.status) {
   let rest = NaN;
   if (app.meta && app.meta.datei === ps.filename && app.meta.estimated_time) rest = Math.max(app.meta.estimated_time * (1 - p), 0);
   else if (p > 0.01 && dur > 0) rest = dur / p - dur;
+  const tw = app.twinLive && app.twinLive.s;      // B1: die Restzeit des Twins, solange er denselben Auftrag zeigt
+  if (tw && Date.now() - app.twinLive.at < 3000 && typeof tw.remaining_s === 'number' && String(tw.key || '').replace(/#teil$/, '') === ps.filename) rest = Math.max(tw.remaining_s, 0);
   const info = ps.info || {};
   const kopf = (st.toolhead || {}).extruder || 'extruder';
   const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
