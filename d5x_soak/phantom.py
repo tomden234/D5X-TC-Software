@@ -16,13 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import html
-import io
 import json
 import os
 import re
 import threading
 import time
-import zipfile
 from datetime import datetime
 from email.parser import BytesParser
 from email.policy import default as email_policy
@@ -33,8 +31,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 
 from d5x_twin.moonraker_mock import GcodeError, MockPrinter
 
-from . import camrender, hub as hubmod, hubcams, pause as pausemod, skip as skipmod, timeline
-from .checks import TEXT, Checker, parse_i3
+from . import camrender, hub as hubmod, hubcams, laden, pause as pausemod, skip as skipmod, timeline
+from .checks import TEXT, Checker
 from .fault_catalog import CATEGORIES, SENSORS
 from .faults import FaultError
 from .training import TrainingError, run_csv
@@ -47,21 +45,14 @@ SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
 CHECK_PENDING = "fertig, Prüfung läuft"   # the file has run out, the reachability/collision check is still going
 
 
-def _gcode_from(data: bytes, name: str, plate: int = 1) -> str:
-    """Plain G-code, also out of a .gcode.3mf (Metadata/plate_<n>.gcode)."""
-    if data[:2] == b"PK":
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            names = [n for n in z.namelist() if n.lower().endswith(".gcode")]
-            want = f"Metadata/plate_{plate}.gcode"
-            pick = want if want in names else (names[0] if names else None)
-            if not pick:
-                raise ValueError(f"{name}: keine G-Code-Datei im Archiv")
-            data = z.read(pick)
-    return data.decode("utf-8", errors="replace")
-
-
 def parse_multipart(body: bytes, content_type: str) -> dict:
-    """Small multipart/form-data reader (stdlib only): {field: str} and {"file": (filename, bytes)}."""
+    """Small multipart/form-data reader (stdlib only): {field: str} and {"file": (filename, bytes)}.
+    The file is a view into the body, not a copy; a body in an unusual form goes through the mail parser of Python."""
+    head = BytesParser(policy=email_policy).parsebytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n")
+    boundary = head.get_param("boundary")
+    parts = _split_multipart(body, str(boundary).encode()) if boundary else None
+    if parts is not None:
+        return parts
     msg = BytesParser(policy=email_policy).parsebytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
     out: dict = {}
     for part in msg.iter_parts():
@@ -73,6 +64,30 @@ def parse_multipart(body: bytes, content_type: str) -> dict:
         else:
             out[name] = payload.decode("utf-8", errors="replace")
     return out
+
+
+def _split_multipart(body: bytes, boundary: bytes) -> dict | None:
+    """The parts between the boundaries, found by searching instead of line by line. None: not in the plain form."""
+    out: dict = {}
+    if not body.startswith(b"--" + boundary + b"\r\n"):
+        return None
+    view, a = memoryview(body), len(boundary) + 4
+    while True:
+        h, b = body.find(b"\r\n\r\n", a), body.find(b"\r\n--" + boundary, a)
+        if h < 0 or b < h + 4:
+            return None
+        part = BytesParser(policy=email_policy).parsebytes(body[a:h + 4], headersonly=True)
+        name, fname = part.get_param("name", header="content-disposition"), part.get_filename()
+        if name is None or str(part.get("content-transfer-encoding", "binary")).lower() not in ("binary", "7bit", "8bit"):
+            return None
+        payload = view[h + 4:b]
+        out[name] = (fname, payload) if fname is not None else bytes(payload).decode("utf-8", errors="replace")
+        a = b + len(boundary) + 4
+        if body[a:a + 2] == b"--":
+            return out
+        if body[a:a + 2] != b"\r\n":
+            return None
+        a += 2
 
 
 def _german_duration(s: float) -> str:
@@ -189,7 +204,7 @@ class Phantom:
                 j["state"] = "fertig, Prüfung abgebrochen"
 
     # ------------------------------------------------------------------ files
-    def store(self, filename: str, data: bytes) -> str:
+    def store(self, filename: str, data: bytes | memoryview) -> str:
         name = SAFE_NAME.sub("_", Path(filename.replace("\\", "/")).name).strip(" .") or "datei.gcode"
         (self.gdir / name).write_bytes(data)
         return name
@@ -256,11 +271,11 @@ class Phantom:
         if self.pr.hub:
             self.pr.hub.info(f"Phantom: Prüfung fertig: {job['name']} ({job['state']}, Simulation)")
 
-    def _check(self, job: dict, text: str):
+    def _check(self, job: dict, gcode: laden.Gcode):
         """Reachability, collision and dynamics check of the whole file; runs beside the playback."""
         with self.chk_lock:                               # a cancelled job's check may still be running
             t0 = time.time()
-            prog = parse_i3(text)
+            prog = laden.parse_i3(gcode)
             found, met = self.chk.run(prog, seed=0)
         met.pop("frames", None)
         n = len(prog.pose)
@@ -281,7 +296,7 @@ class Phantom:
     def _run(self, job: dict, path: Path):
         pr = self.pr
         try:
-            text = _gcode_from(path.read_bytes(), path.name, job["plate"])
+            gcode = laden.Gcode(laden.read_gcode(path, job["plate"]))
             # the check takes far longer than the timeline: playback starts at once, the findings follow
             done, error = threading.Event(), []
             job["checked"] = False
@@ -289,7 +304,7 @@ class Phantom:
 
             def check():
                 try:
-                    self._check(job, text)
+                    self._check(job, gcode)
                 except Exception as e:
                     error.append(e)
                 finally:
@@ -306,7 +321,7 @@ class Phantom:
                     started.append(1)
                     threading.Thread(target=check, daemon=True).start()
             if not self.cancel.is_set():
-                self._play(job, text, start_check)
+                self._play(job, gcode, start_check)
             start_check()                                 # a cancelled job is still checked, as before
             # 1.1 (12-09): the print ends when its file has run out. It no longer waits for the reachability/collision
             # check: on a slow PC (25 % clock) that check took minutes, the job stood at 100 % "printing" and the next
@@ -340,7 +355,7 @@ class Phantom:
                 self._save()
             self._write_report(job)
 
-    def _play(self, job: dict, text: str, built=None):
+    def _play(self, job: dict, gcode: laden.Gcode, built=None):
         """Compute the timeline of the whole job and run its clock to the end; switch the simulated heaters on the way."""
         pr = self.pr
         begin, carried = None, -1
@@ -355,17 +370,17 @@ class Phantom:
         def calc(f):                                  # shown on the device page while the timeline is computed
             job["calc"] = round(f, 3)
         try:
-            tl = timeline.build(text, pr.kin, begin, carried, stop=self.cancel.is_set, progress=calc)
+            tl = laden.build(gcode, pr.kin, begin, carried, stop=self.cancel.is_set, progress=calc)
         except timeline.Cancelled:
             return                                   # cancelled while computing: _run marks the job "abgebrochen"
         finally:
             job.pop("calc", None)
         if built:
             built()
-        colors, types = timeline.filament_info(text)
+        colors, types = timeline.filament_info(gcode.rest)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
         from .hub import file_metadata                # lazy: hub imports this module
-        md = file_metadata(text)                      # the slicer's own numbers, so twin and slicer show the same
+        md = file_metadata(gcode.rest)                      # the slicer's own numbers, so twin and slicer show the same
         job.update(slicer_s=md.get("estimated_time"), slicer_filament_mm=md.get("filament_total"), slicer_layers=md.get("layer_count"))
         data = tl.pack({"colors": colors, "types": types, "key": job["key"], "notes": list(timeline.SEQUENCE_NOTES)})
         self.timelines[job["key"]] = (tl, data)
@@ -1246,11 +1261,12 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
 
     @app.post("/server/files/upload")
     async def upload(request: Request):
-        form = parse_multipart(await request.body(), request.headers.get("content-type", ""))
+        # in a thread: a file of 200 MB must not stop the answers to the page and the slicer
+        form = await asyncio.to_thread(parse_multipart, await request.body(), request.headers.get("content-type", ""))
         if "file" not in form or not isinstance(form["file"], tuple):
             raise HTTPException(400, "file fehlt")
         fname, data = form["file"]
-        name = ph.store(fname, data)
+        name = await asyncio.to_thread(ph.store, fname, data)
         started = False
         if str(form.get("print", "false")).lower() == "true":
             started = ph.start(name, int(form.get("plateindex") or 1))

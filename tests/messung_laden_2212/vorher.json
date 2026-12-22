@@ -1,0 +1,214 @@
+{
+ "grund_mb": 97,
+ "hochladen_s": 5.1,
+ "spitze_hochladen_mb": 2439,
+ "bis_ablauf_s": 61.8,
+ "spitze_ablauf_mb": 6857,
+ "bis_pruefung_s": 114.6,
+ "spitze_mb": 6857,
+ "laengste_antwort_s": 12.24,
+ "auftrag": {
+  "name": "gross.gcode",
+  "plate": 1,
+  "findings": [
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 4306: T8",
+    "line": 4306
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 25067: T9",
+    "line": 25067
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 52262: T8",
+    "line": 52262
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 56017: T9",
+    "line": 56017
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 64064: T8",
+    "line": 64064
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 87879: T8",
+    "line": 87879
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 106115: T9",
+    "line": 106115
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 108111: T8",
+    "line": 108111
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 125383: T8",
+    "line": 125383
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 135390: T9",
+    "line": 135390
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 154280: T8",
+    "line": 154280
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 156142: T9",
+    "line": 156142
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 162273: T9",
+    "line": 162273
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 168120: T8",
+    "line": 168120
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 192945: T8",
+    "line": 192945
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 202270: T8",
+    "line": 202270
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 208139: T9",
+    "line": 208139
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 222861: T8",
+    "line": 222861
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 232924: T9",
+    "line": 232924
+   },
+   {
+    "kind": "gcode_invalid",
+    "code": "wort",
+    "text": "G-Code ungültig",
+    "detail": "Zeile 247901: T8",
+    "line": 247901
+   }
+  ],
+  "checked": true,
+  "duration_s": 127049.3,
+  "start_end_s": 251.5,
+  "colors": [
+   "#FFFFFF",
+   "#E5731A",
+   "#338CE6",
+   "#D93340",
+   "#8C59CC",
+   "#E6C726",
+   "#40B359",
+   "#8C59CC",
+   "#E6C726",
+   "#1AA6B3"
+  ],
+  "filament_types": [
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA",
+   "PLA"
+  ],
+  "slicer_s": 93784.0,
+  "slicer_filament_mm": 1200.0,
+  "slicer_layers": 799,
+  "moves": 7745594,
+  "filament_mm": 254447.7,
+  "changes": 2028,
+  "stations": 2717,
+  "estimate_s": 53883,
+  "metrics": {
+   "angle_step_max": 0.0,
+   "moves": 7745594,
+   "poses_twin": 153,
+   "poses_firmware": 40133,
+   "poses_collision": 0,
+   "deviation_mm": 1.1368683772161603e-13,
+   "changes": 2028,
+   "stations": 2717,
+   "tilt": false,
+   "filament_mm": 254447.7,
+   "dynamics": {
+    "duration_s": 0.413,
+    "violations": {
+     "reach": 0,
+     "motor_delta": 0,
+     "motor_bed": 0,
+     "arm_buckling": 0,
+     "belt_force": 0
+    },
+    "from_index": 3665115
+   }
+  }
+ }
+}
