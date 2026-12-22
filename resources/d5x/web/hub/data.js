@@ -111,7 +111,12 @@
     if (e === null && l) e = H.num(l.t);
     return e;
   };
+  // remaining time without (raw) and with the skipped parts taken off (share estimated in objects.js)
   D.remaining = function () {
+    var r = D.remainingRaw();
+    return r === null || !D.skipShare ? r : r * (1 - D.skipShare());
+  };
+  D.remainingRaw = function () {
     if (!D.printing()) return null;
     var l = live(), p = D.progress(), m = D.metaNow();
     if (l && H.num(l.remaining_s) !== null) return l.remaining_s;
