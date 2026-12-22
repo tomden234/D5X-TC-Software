@@ -75,6 +75,9 @@ def test_view_ten_docks_and_line_cache(tmp_path):
                 pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto(base + "/" + q)
                 pg.wait_for_function("window.d5x && window.d5x.ready()", timeout=120000)
+                # Der Wechsel vom leichten auf das genaue Modell kommt mit dem ersten Kamerabild und traf mal nur eine der
+                # beiden Seiten; die Platte ist im genauen Modell 10 Stufen heller (Abweichung 1,05 statt 0,03).
+                pg.wait_for_function("needFullModel(), !lightModel && !modelBusy", timeout=120000)
                 pg.wait_for_timeout(5000)
                 lines[name] = (pg.evaluate("window.d5x.lines()"), pg.evaluate("part.n"))
                 shots[name] = np.asarray(pil.open(io.BytesIO(pg.locator("#c").screenshot())).convert("RGB"), dtype=np.int16)
