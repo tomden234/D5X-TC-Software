@@ -543,6 +543,7 @@
   function gesendet(ok, text) {
     var s = senden.offen; senden.offen = null; clearTimeout(senden.warten);
     if (!ok || !s) { if (text) toast(text); return; }
+    $("toast").classList.remove("on");                       // "Wird gesendet …" is over
     L.liveAn(s.gcode, s.name, s.breite);
     if (kam.bilder) L.kamera(kam.bilder.K1 || "");
   }
