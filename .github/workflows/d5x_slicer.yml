@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Bauskript aus Paket G. Solange es im Zielzweig fehlt, kommt es aus diesem Commit.
-  BAUSKRIPT_COMMIT: dae71835904c25672a22bffb825fd9ea03033db4
+  BAUSKRIPT_COMMIT: 985e8c9c8cee486ae8145d8384a280f07a293448
 
 jobs:
   abhaengigkeiten:
