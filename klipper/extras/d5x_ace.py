@@ -83,7 +83,7 @@ def find_spare(head, heads, empty, blocked=(), explicit=None, remaining_g=None, 
     Rueckgabe: Kopfnummer oder None.
     """
     h = heads[head]
-    if h.get('spare') == 'nie':
+    if h.get('spare') == 'none':
         return None
     any_color = any_color or h.get('spare') == 'farbe'
     cands = []
