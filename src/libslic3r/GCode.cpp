@@ -106,7 +106,6 @@
 
 #include "SVG.hpp"
 
-#include <tbb/concurrent_queue.h>
 #include <tbb/parallel_for.h>
 #include <vector>
 #include "calib.hpp"
@@ -2870,7 +2869,7 @@ static void set_mass_locator(GCodeProcessor &processor, const Print &print)
 
 namespace {
 // Sums up the busy time of one export step and logs it, so a slow export shows which step holds up the pipeline.
-// A step is one serial filter, thus its time needs no synchronization.
+// No step runs on two threads at once, thus its time needs no synchronization.
 class ExportStepTime
 {
 public:
@@ -4547,7 +4546,10 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
 
     // Collect custom seam data from all objects.
     std::function<void(void)> throw_if_canceled_func = [&print]() { print.throw_if_canceled(); };
-    m_seam_placer.init(print, throw_if_canceled_func);
+    {
+        ExportStepTime seam_time("seam_init");
+        seam_time([&] { m_seam_placer.init(print, throw_if_canceled_func); });
+    }
     // Precise Seam: init() only prepares its warning; issue it here, inside the active export step.
     if (!m_seam_placer.precise_seam_warning().empty())
         print.active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
@@ -5205,39 +5207,6 @@ static bool overhang_fan_enabled(const PrintConfig &config, bool cooling_markers
     return cooling_markers && any_enabled(config.enable_overhang_bridge_fan);
 }
 
-// Writes the finished layers to the file and runs the G-code processor over them. The processor needs the layers in order
-// and takes longer than parsing and writing them, so these are steps of their own.
-template<typename OutputStream>
-static auto make_output_filter(OutputStream &output_stream, ExportStepTime &file_time, ExportStepTime &processor_time)
-{
-    struct ParsedLayer
-    {
-        std::string                              gcode;
-        std::unique_ptr<GCodeProcessor::ParsedLines> lines;
-    };
-    // Line buffers of finished layers, to be reused.
-    auto free_buffers = std::make_shared<tbb::concurrent_queue<std::unique_ptr<GCodeProcessor::ParsedLines>>>();
-
-    return tbb::make_filter<std::string, ParsedLayer>(slic3r_tbb_filtermode::parallel,
-               [free_buffers](std::string gcode) -> ParsedLayer {
-                   ParsedLayer layer{ std::move(gcode) };
-                   if (!free_buffers->try_pop(layer.lines))
-                       layer.lines = std::make_unique<GCodeProcessor::ParsedLines>();
-                   layer.lines->parse(layer.gcode);
-                   return layer;
-               }) &
-           tbb::make_filter<ParsedLayer, ParsedLayer>(slic3r_tbb_filtermode::serial_in_order,
-               [&output_stream, &file_time](ParsedLayer layer) -> ParsedLayer {
-                   file_time([&] { output_stream.write_to_file(layer.gcode); });
-                   return layer;
-               }) &
-           tbb::make_filter<ParsedLayer, void>(slic3r_tbb_filtermode::serial_in_order,
-               [&output_stream, &processor_time, free_buffers](ParsedLayer layer) {
-                   processor_time([&] { output_stream.process(*layer.lines); });
-                   free_buffers->push(std::move(layer.lines));
-               });
-}
-
 // Process all layers of all objects (non-sequential mode) with a parallel pipeline:
 // Generate G-code, run the filters (vase mode, cooling buffer), run the G-code analyser
 // and export G-code into file.
@@ -5249,7 +5218,7 @@ void GCode::process_layers(
     GCodeOutputStream                                                   &output_stream)
 {
     ExportStepTime generator_time("process_layer"), cooling_time("cooling"), fan_mover_time("fan_mover"),
-        file_time("file"), processor_time("processor");
+        output_time("output");
     // The pipeline is variable: The vase mode filter is optional.
     size_t layer_to_print_idx = 0;
     const auto source = precomputed_layers_source(layer_to_print_idx, layers_to_print.size(), m_pressure_equalizer != nullptr,
@@ -5307,7 +5276,9 @@ void GCode::process_layers(
             }
         );
     
-    const auto output = make_output_filter(output_stream, file_time, processor_time);
+    const auto output = tbb::make_filter<std::string, void>(slic3r_tbb_filtermode::serial_in_order,
+        [&output_stream, &output_time](std::string s) { output_time([&] { output_stream.write(s); }); }
+    );
 
     const auto fan_mover = tbb::make_filter<std::string, std::string>(slic3r_tbb_filtermode::serial_in_order,
             [&fan_mover = this->m_fan_mover, &config = this->config(), &writer = this->m_writer, &fan_mover_time](std::string in)->std::string {
@@ -5356,7 +5327,7 @@ void GCode::process_layers(
     const bool                               prime_extruder)
 {
     ExportStepTime generator_time("process_layer"), cooling_time("cooling"), fan_mover_time("fan_mover"),
-        file_time("file"), processor_time("processor");
+        output_time("output");
     // The pipeline is variable: The vase mode filter is optional.
     size_t layer_to_print_idx = 0;
     const auto source = precomputed_layers_source(layer_to_print_idx, layers_to_print.size(), m_pressure_equalizer != nullptr,
@@ -5405,7 +5376,9 @@ void GCode::process_layers(
         }
     );
     
-    const auto output = make_output_filter(output_stream, file_time, processor_time);
+    const auto output = tbb::make_filter<std::string, void>(slic3r_tbb_filtermode::serial_in_order,
+        [&output_stream, &output_time](std::string s) { output_time([&] { output_stream.write(s); }); }
+    );
 
     const auto fan_mover = tbb::make_filter<std::string, std::string>(slic3r_tbb_filtermode::serial_in_order,
         [&fan_mover = this->m_fan_mover, &config = this->config(), &writer = this->m_writer, &fan_mover_time](std::string in)->std::string {
@@ -9200,11 +9173,6 @@ void GCode::GCodeOutputStream::close()
         ::fclose(this->f);
         this->f = nullptr;
     }
-}
-
-void GCode::GCodeOutputStream::write_to_file(const std::string &what)
-{
-    fwrite(what.data(), 1, what.size(), this->f);
 }
 
 void GCode::GCodeOutputStream::write(const char *what)
