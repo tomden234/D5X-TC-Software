@@ -1,8 +1,9 @@
 # DTC (5X) - Moonraker-Komponente "d5x_komfort" (Aufgaben 2.1 und 2.3)
 #
 #   E5   Meldungen: Klipper-Makro _D5X_NOTIFY -> Remote-Methode d5x_notify
-#        -> Handy-Push (ntfy) + Websocket-Ereignis "notify_d5x_alert" fuer die
-#        Slicer-Druckerzentrale (Ausrufezeichen) + Liste /server/d5x/alerts
+#        -> Sendedienst fuers Handy (dtc_push.py im Zweig klipper, Web-Push)
+#        + Websocket-Ereignis "notify_d5x_alert" fuer die Slicer-Druckerzentrale
+#        (Ausrufezeichen) und die offene Handy-App + Liste /server/d5x/alerts
 #   E6   Fruehwarnung Spoolman: reicht die Spule je Kopf fuer die Datei?
 #        Sonst Warnung + Vorschlag Ersatzkopf (gleiches Material/Farbe/Duese)
 #   G1   Nochmal drucken: letzte Datei, gleiche Einstellungen, Bett-frei-Hinweis
@@ -20,26 +21,12 @@ import logging
 import re
 import time
 
-LEVELS = {'info': 1, 'warn': 2, 'error': 3}
-NTFY_PRIO = {'info': 2, 'warn': 3, 'error': 5}
-NTFY_TAGS = {'info': 'information_source', 'warn': 'warning', 'error': 'rotating_light'}
+LEVELS = ('info', 'warn', 'error')
 
 
 # ====================================================================
 # Reine Funktionen
 # ====================================================================
-def ntfy_request(base_url, topic, level, message, title='DTC (5X)', token=None, click=None):
-    """(url, headers, body) fuer einen ntfy-Push (HTTP POST auf base/topic)."""
-    url = base_url.rstrip('/') + '/' + topic.strip('/')
-    headers = {'Title': title, 'Priority': str(NTFY_PRIO.get(level, 3)),
-               'Tags': NTFY_TAGS.get(level, 'printer')}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    if click:
-        headers['Click'] = click
-    return url, headers, message.encode('utf-8')
-
-
 _FW_RE = re.compile(r'^;\s*(?:total\s+)?filament used \[g\]\s*=\s*(.+)$', re.I | re.M)
 _FIRST_EXTR_RE = re.compile(r'^;\s*first_layer_temperature\s*=\s*(.+)$', re.I | re.M)
 _BED_RE = re.compile(r'^;\s*(?:first_layer_bed_temperature|first_layer_bed_temp|bed_temperature)\s*=\s*(.+)$', re.I | re.M)
@@ -208,11 +195,8 @@ def _find_spare_local(head, heads, empty, blocked=(), explicit=None, remaining_g
 class D5xKomfort:
     def __init__(self, config):
         self.server = config.get_server()
-        self.ntfy_url = config.get('ntfy_url', 'https://ntfy.sh')
-        self.ntfy_topic = config.get('ntfy_topic', '')
-        self.ntfy_token = config.get('ntfy_token', None)
-        self.ntfy_min = config.get('ntfy_min_level', 'warn')
-        self.click_url = config.get('click_url', None)
+        # Sendedienst auf demselben Rechner (dtc_watch.py), leer = keine Meldungen aufs Handy
+        self.push_url = config.get('push_url', 'http://127.0.0.1:7126/push/senden')
         self.spoolman_url = config.get('spoolman_url', '')
         self.reserve_g = config.getfloat('spool_reserve_g', 20.0)
         self.chamber_heater = config.get('chamber_heater', 'chamber')
@@ -249,14 +233,16 @@ class D5xKomfort:
         a = {'time': time.time(), 'level': level, 'message': message}
         self.alerts = (self.alerts + [a])[-50:]
         self.server.send_event('d5x:alert', a)
-        if self.ntfy_topic and LEVELS[level] >= LEVELS.get(self.ntfy_min, 2):
-            url, headers, body = ntfy_request(self.ntfy_url, self.ntfy_topic, level, message,
-                                              token=self.ntfy_token, click=self.click_url)
+        if self.push_url and level != 'info':
+            # Welches Handy das bekommt (Schalter, Nachtruhe) entscheidet der Sendedienst. Fuehrt der Text gleich danach
+            # zu einer Pause, wird er dort zum Grund der Pause, statt zweimal zu melden.
             try:
                 client = self.server.lookup_component('http_client')
-                await client.request('POST', url, body=body, headers=headers, attempts=2)
+                resp = await client.request('POST', self.push_url, body=json.dumps(a),
+                                            headers={'Content-Type': 'application/json'})
+                resp.raise_for_status()
             except Exception:
-                logging.exception('d5x_komfort: ntfy fehlgeschlagen')
+                logging.exception('d5x_komfort: Sendedienst fuers Handy antwortet nicht')
         return a
 
     async def _h_notify(self, web_request):

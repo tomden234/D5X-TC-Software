@@ -20,7 +20,7 @@ Slicer/G-Code --T3--> D5X_TOOL (Makro) --Umlegung--> _D5X_TOOLCHANGE --> _INDX_R
 [d5x_ace] (extras/d5x_ace.py) --- Codec ACE 2 (multiACE+ 1.99, unverändert) --- USB --- ACE 2 Pro (x2)
       |  alle 0,5 s get_status: Fach leer? Fehler?                    \--- backend: mock -> d5x_ace_mock.py
       |--> Runout-Entscheidung (find_spare) --> _D5X_RUNOUT_SWAP | D5X_PAUSE_PARK
-      '--> _D5X_NOTIFY --> Moonraker d5x_komfort --> ntfy (Handy) + Websocket notify_d5x_alert (Slicer "!")
+      '--> _D5X_NOTIFY --> Moonraker d5x_komfort --> Sendedienst (Handy, Web-Push) + Websocket notify_d5x_alert (Slicer "!")
 ```
 - **Warum nicht multiACE+ komplett?** multiACE+ ist auf den Snapmaker U1 gebaut (4 Köpfe, eigene Kopf-Sensoren, eigener Extruder-Kinematik-Patch). Für 8 INDX-Köpfe mit fester Fachzuordnung reicht seine Treiberschicht. Übernommen ist deshalb nur der ACE-2-Codec (`d5x_multiace/`, GPL-3.0, unverändert); Engine, Web-UI und Makros von multiACE+ werden nicht installiert. Beide zugleich am selben USB-Port gehen nicht. Zum Flashen/Trocknen-Testen kann multiACE+ einmal allein laufen (dann `[d5x_ace]` auskommentieren).
 - Abschnittsname `[d5x_ace]` statt `[ace]`, damit es keinen Namensstreit mit multiACE+ gibt.
@@ -40,7 +40,7 @@ Slicer/G-Code --T3--> D5X_TOOL (Makro) --Umlegung--> _D5X_TOOLCHANGE --> _INDX_R
 
 ## Meldungen (E5)
 - Klipper: `_D5X_NOTIFY LEVEL=info|warn|error MSG="..."` → Konsole + `action_call_remote_method("d5x_notify")`.
-- Moonraker `d5x_komfort`: ntfy-Push ab `ntfy_min_level` (Standard warn), Websocket `notify_d5x_alert`, Liste `GET /server/d5x/alerts`, löschen mit `DELETE`.
+- Moonraker `d5x_komfort`: Stufe warn und error an den Sendedienst fürs Handy (`push_url`, Web-Push), Websocket `notify_d5x_alert`, Liste `GET /server/d5x/alerts`, löschen mit `DELETE`.
 - **Slicer-Druckerzentrale** (Einbau Teil 3, C++): Ausrufezeichen, wenn `printer.d5x_ace.has_alert` wahr ist oder ein `notify_d5x_alert` mit Stufe warn/error kommt. Text aus `alert.message`. Quittieren: `D5X_ACE_ALERT_CLEAR`.
 
 ## Frühwarnung Spoolman (E6)

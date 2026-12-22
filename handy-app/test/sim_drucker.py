@@ -8,7 +8,8 @@
 #   <env>/bin/python handy-app/test/sim_drucker.py --moonraker <ordner> [--daten <ordner>] [--schnell]
 #
 # Steuern über G-Code (POST /printer/gcode/script): SIM P=0.62 (Fortschritt), SIM STATE=complete|standby,
-# SIM AUS (Moonraker meldet Drucker weg), SIM AN.
+# SIM AUS (Moonraker meldet Drucker weg), SIM AN. Für die Meldungen: SIM LAYER=1 (feste Schicht), SIM ZEILE <Text> (Ausgabe
+# eines Makros), SIM FEHLER <Text>, SIM NOTAUS <Text>, SIM ACE <Text> (Filament leer), SIM KAMERA <Text> (Fehlererkennung).
 import argparse
 import asyncio
 import base64
@@ -49,6 +50,7 @@ class Klippy:
         self.subs = []            # (writer, template, objects)
         self.gsubs = []
         self.aus = False
+        self.schicht, self.fehler, self.notaus, self.ace, self.kamera = None, "", "", {}, ""
 
     # ---------- Zustand ----------
     def p(self):
@@ -62,14 +64,16 @@ class Klippy:
             self.state = "complete"
         an = self.state in ("printing", "paused")
         layer = max(1, int(p * SCHICHTEN)) if self.state != "standby" else None
+        layer = self.schicht or layer
         temp = lambda soll, grund: round(soll - 0.3 + math.sin(time.time() / 3) * 0.3, 2) if soll else grund
         s = {
-            "webhooks": {"state": "ready", "state_message": "Printer is ready"},
+            "webhooks": {"state": "shutdown", "state_message": self.notaus} if self.notaus
+            else {"state": "ready", "state_message": "Printer is ready"},
             "configfile": {"config": {"virtual_sdcard": {"path": str(self.gcodes)}}, "settings": {}},
             "print_stats": {"state": self.state, "filename": self.datei if self.state != "standby" else "",
                             "print_duration": round(p * DAUER, 1) if self.state != "standby" else 0.0,
                             "total_duration": round(p * DAUER + 60, 1) if self.state != "standby" else 0.0,
-                            "message": "", "filament_used": p * 1000,
+                            "message": self.fehler if self.state == "error" else "", "filament_used": p * 1000,
                             "info": {"current_layer": layer, "total_layer": SCHICHTEN if layer else None}},
             "virtual_sdcard": {"progress": round(p, 4), "is_active": self.state == "printing", "file_position": int(p * 1e6),
                                "file_path": None, "file_size": 0},
@@ -88,7 +92,8 @@ class Klippy:
             "d5x_kinematics": {"tool": self.werkzeug, "tool_known": True},
             "d5x_ace": {"active_head": self.werkzeug, "pen_tool": 5, "empty_tools": [4], "empty": [False] * 10,
                         "heads": [{"color": hex6(FARBEN[i]), "material": "" if i in (4, 5) else "PLA",
-                                   "nozzle": DUESEN[i], "remaining_g": None} for i in range(10)], "alert": {}},
+                                   "nozzle": DUESEN[i], "remaining_g": None} for i in range(10)], "alert": self.ace},
+            "d5x_fehlererkennung": {"last_event": self.kamera},
         }
         return s
 
@@ -141,10 +146,30 @@ class Klippy:
                     self.state = par["STATE"]
                     if self.state in ("complete", "standby"):
                         self.bett = self.duese = 0.0
+                if "LAYER" in par:
+                    self.schicht = int(par["LAYER"]) or None
+                art, text = (teile[1:2] or [""])[0], " ".join(teile[2:])
+                if art == "ZEILE":
+                    self.ausgeben(text)
+                elif art == "FEHLER":
+                    self.p0, self.fehler, self.state = self.p(), text, "error"
+                elif art == "NOTAUS":
+                    self.notaus = text or "Shutdown due to webhooks request"
+                elif art == "ACE":
+                    self.ace = {"reason": "runout", "head": self.werkzeug, "message": text, "time": time.time()}
+                elif art == "KAMERA":
+                    self.kamera = text
                 if teile[1:2] == ["AUS"]:
                     self.aus = True
                 if teile[1:2] == ["AN"]:
-                    self.aus = False
+                    self.aus, self.notaus = False, ""
+
+    def ausgeben(self, text):
+        for w, vorlage in list(self.gsubs):
+            if w.is_closing():
+                self.gsubs.remove((w, vorlage))
+            else:
+                w.write(json.dumps(dict(vorlage, params={"response": text})).encode() + b"\x03")
 
     def pause(self):
         if self.state == "printing":
@@ -198,6 +223,9 @@ class Klippy:
             return {}
         if methode == "emergency_stop":
             self.stopp()
+            return {}
+        if methode == "gcode/subscribe_output":
+            self.gsubs.append((writer, par.get("response_template", {})))
             return {}
         if methode == "objects/list":
             return {"objects": list(s)}
