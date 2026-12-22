@@ -226,7 +226,8 @@ def parse_toolpath(text: str, object_ranges=None):
         colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E", "#26A69A", "#26A69A", "#26A69A", "#26A69A"]
     elif colours and 4 < len(colours) <= 8:
         colours[4:4] = ["#F4F1E8", "#1A237E"]
-    return np.asarray(rows, np.float32).reshape(-1, 8), offsets, colours
+    # byte offsets as one int64 array: a 200 MB file has 6 million rows, as a Python list that alone was ~220 MB (A1)
+    return np.asarray(rows, np.float32).reshape(-1, 8), np.asarray(offsets, np.int64), colours
 
 
 # Klipper's messages in plain German for the twin's status line (what the printer is doing right now)
@@ -375,8 +376,10 @@ class Klipper:
         def work():
             try:
                 self.toolpath(name)
-            except (OSError, ValueError, MemoryError):
-                time.sleep(5.0)         # no immediate retry storm
+            except Exception as e:  # noqa: BLE001 - A1: any failure (also of the worker process) must not end in a
+                # reload storm that shows only the first part of the file again and again
+                print("Twin: toolpath of %s not loaded: %s" % (name, e), flush=True)
+                time.sleep(10.0)
             finally:
                 with self.load_lock:
                     self.loading.discard(name)
@@ -454,7 +457,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             response.headers["Vary"] = "Origin"
         return response
 
-    app.state.caches = [lambda: klipper.jobs.clear()]
+    def drop_jobs():
+        # A1: the toolpath of the running job is the one thing the page needs; dropping it only made the twin load the
+        # file again and show the small first part meanwhile. Only a job that is no longer printed is dropped.
+        ps = (klipper.status.get("print_stats") or {})
+        keep = ps.get("filename") if ps.get("state") in ("printing", "paused") else None
+        with klipper.lock:
+            klipper.jobs = {k: v for k, v in klipper.jobs.items() if k == keep}
+    app.state.caches = [drop_jobs]
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -559,10 +569,10 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         """Timeline of the job that Klipper prints, or None while it is still being built."""
         if not name:
             return None
-        if livetl.get("name") == name:
+        if livetl.get("name") == name and livetl.get("revision") == klipper.print_revision:
             return livetl if livetl.get("tl") is not None else None
-        livetl.clear()
-        livetl.update(name=name, tl=None)
+        livetl.clear()          # A1: also a new upload under the same name (new run) gets a new bar
+        livetl.update(name=name, tl=None, revision=klipper.print_revision)
 
         def build():
             from d5x_soak import timeline
