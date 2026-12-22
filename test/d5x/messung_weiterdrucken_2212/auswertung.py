@@ -7,6 +7,8 @@ Grundlage sind die gezählten Schritte der virtuellen Motoren, nicht die Meldung
 
 import json
 import math
+import multiprocessing
+import pathlib
 import re
 import sys
 
@@ -61,6 +63,10 @@ def heads(rows):
     return np.array([(t, *sim.head(s)) for t, s in rows])
 
 
+def werte(case):
+    return main(case)[0]
+
+
 def main(case):
     res = json.loads((BASE_OUT / (case + ".json")).read_text())
     segs = file_path(
@@ -108,8 +114,9 @@ def main(case):
         n = np.arange(len(run))
         a, b = run[np.maximum(n - 8, 0)], run[np.minimum(n + 8, len(run) - 1)]
         step = np.hypot(b[:, 1] - a[:, 1], b[:, 2] - a[:, 2])
+        steil = np.abs(b[:, 3] - a[:, 3]) > 0.05
         run = run[(run[:, 1] > X0 - 1) & (run[:, 1] < X1 + 1) & (run[:, 2] > Y0 - 1) & (run[:, 2] < Y1 + 1)
-                  & (run[:, 3] < 3.5) & (step > 0.1)]  # fmt: skip
+                  & (run[:, 3] < 3.5) & (step > 0.1) & ~steil]  # fmt: skip
         dev = []  # senkrechte Stücke (Abheben zum Dock, Absenken) zählen nicht zur Bahn
         for k in range(0, len(run), 400):
             q = run[k : k + 400]
@@ -207,7 +214,9 @@ def main(case):
 
 
 if __name__ == "__main__":
-    alle = [main(c)[0] for c in sys.argv[1:] or ("fuellung", "wechsel", "rand")]
-    (BASE_OUT / "ergebnis.json").write_text(
-        json.dumps(alle, indent=1, ensure_ascii=False)
+    faelle = sys.argv[1:] or ("fuellung", "wechsel", "rand")
+    with multiprocessing.Pool() as pool:
+        alle = pool.map(werte, faelle)
+    pathlib.Path(__file__).with_name("ergebnis.json").write_text(
+        json.dumps(alle, indent=1, ensure_ascii=False) + "\n"
     )
