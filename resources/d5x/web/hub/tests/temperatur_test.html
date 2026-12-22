@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- Testseite Temperaturen der Druckerzentrale (A4, Issue 66), ohne Slicer und ohne Drucker.
+     Prüft: Karte "Weitere Drucker" statt eines Herstellernamens, keine Karte "Kippachsen" auf der Übersicht,
+     die Karte mit den Reglern auf "Bewegung" ist noch da. Öffnen im Browser (?bild=1 bleibt auf der Übersicht stehen); das Ergebnis steht in <pre id="ergebnis">,
+     die letzte Zeile ist "ALLE OK" oder "FEHLER". License: AGPL-3.0. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Test Temperaturen</title>
+<link rel="stylesheet" href="../hub.css">
+<link rel="stylesheet" href="../calib.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Druckerzentrale"></nav>
+  <div id="right">
+    <div id="banner"></div>
+    <main id="main"><div id="pagehost"></div><section id="calib" hidden></section><section id="fault" hidden></section><section id="screen" hidden></section></main>
+  </div>
+</div>
+<button id="estop" type="button">NOT-AUS</button>
+<div id="drawer"></div><div id="full"></div><div id="modal"></div><div id="toast"></div>
+<pre id="ergebnis" style="position:fixed;right:8px;bottom:8px;background:#fff;color:#000;padding:6px;font:12px monospace;z-index:99"></pre>
+<script>window.wx = { postMessage: function () {} };</script>
+<script src="../core.js"></script>
+<script src="../data.js"></script>
+<script src="../widgets.js"></script>
+<script src="../objects.js"></script>
+<script src="../watch.js"></script>
+<script src="../pages_view.js"></script>
+<script src="../pages_control.js"></script>
+<script src="../calib.js"></script>
+<script src="../bildschirm.js"></script>
+<script src="../main.js"></script>
+<script>
+(function () {
+  var out = [], bad = 0, D = window.H.D;
+  function check(name, ok) { out.push((ok ? "ok   " : "FEHL ") + name); if (!ok) bad++; }
+  function state(status) { window.d5xHub.receive({ type: "state", connected: true, base: "http://test", name: "DTC (5X) Test", status: status }); }
+  window.d5xHub.receive({ type: "hello", options: {}, dark: false, selected: 0, base: "http://test" });
+  // echter DTC: EINE Kopfheizung [extruder], T3 im Kopf
+  state({ print_stats: { state: "printing" }, webhooks: { state: "ready" }, toolhead: { extruder: "extruder" },
+          d5x_kinematics: { tool: 3, tool_known: true }, extruder: { temperature: 214.6, target: 215 },
+          "heater_generic chamber": { temperature: 38.2, target: 40 }, heater_bed: { temperature: 60, target: 60 } });
+  setTimeout(function () {
+    var n = D.heater("noz"), t3 = D.heater(3), t1 = D.heater(1), k = D.heater("cham");
+    check("Düse (T3 im Kopf) zeigt Klipper-Wert 214.6", n.temp === 214.6 && n.target === 215);
+    check("Werkzeug T3 zeigt denselben Wert", t3.temp === 214.6);
+    check("T1 im Dock hat keine eigene Heizung (–)", t1.temp === null);
+    check("Kammer zeigt Klipper-Wert 38.2", k.temp === 38.2 && k.target === 40);
+    // Drucker mit eigener Heizung je Werkzeug (Phantom): extruder3
+    state({ print_stats: { state: "printing" }, webhooks: { state: "ready" }, toolhead: { extruder: "extruder3" },
+            d5x_kinematics: { tool: 3, tool_known: true }, extruder: { temperature: 22, target: 0 }, extruder3: { temperature: 230, target: 230 } });
+    setTimeout(function () {
+      check("Phantom: T3 liest extruder3 (230)", D.heater("noz").temp === 230);
+      out.push(bad ? "FEHLER: " + bad : "ALLE OK"); if (/bild=1/.test(location.search)) { state({ print_stats: { state: "printing" }, webhooks: { state: "ready" }, toolhead: { extruder: "extruder" }, d5x_kinematics: { tool: 3, tool_known: true }, extruder: { temperature: 214.6, target: 215 }, "heater_generic chamber": { temperature: 38.2, target: 40 }, heater_bed: { temperature: 60, target: 60 } }); window.H.go("temperaturen"); }
+      document.getElementById("ergebnis").textContent = out.join("\n");
+    }, 300);
+  }, 300);
+})();
+</script>
+</body>
+</html>

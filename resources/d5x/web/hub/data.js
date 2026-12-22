@@ -169,6 +169,9 @@
     if (key === "cham") return "heater_generic chamber";
     var t = key === "noz" ? D.activeTool() : Number(key);
     if (D.nozzleDocks.indexOf(t) < 0) return null;
+    // A4 (Tom 22.12.): the DTC has ONE head heater [extruder] (INDX); it belongs to the tool in the head. Before, tool N
+    // read "extruderN", which the real printer does not have: no temperature unless T0 was in the head.
+    if (D.names(/^extruder\d$/).length === 0) return t === D.activeTool() ? "extruder" : null;
     return t === 0 ? "extruder" : "extruder" + t;
   };
   D.heater = function (key) {
