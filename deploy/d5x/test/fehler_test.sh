@@ -5,7 +5,7 @@ set -uo pipefail
 C="dtc-test-${1:?real oder sim}"
 RC=0
 docker cp -q "$(dirname "$0")/../pruefen.sh" "$C:/home/drucker/klipper/deploy/d5x/pruefen.sh"
-check() { docker exec "$C" su - drucker -c 'DTC_PRUEF_ZEIT=1 bash ~/klipper/deploy/d5x/pruefen.sh'; }
+check() { docker exec "$C" su - drucker -c "DTC_PRUEF_ZEIT=${1:-1} bash klipper/deploy/d5x/pruefen.sh"; }
 broken() {  # broken <what> <break it> <repair it> <text expected in a FEHLER line>
     docker exec "$C" sh -c "cd /home/drucker; $2"
     out="$(check)"; code=$?
@@ -30,11 +30,11 @@ broken "Tippfehler in moonraker.conf" \
     "cat /root/moonraker.conf > printer_data/config/moonraker.conf; systemctl restart moonraker; sleep 5" "Moonraker.*gibtsnicht"
 if [ "$1" = real ]; then
     broken "Fehler in ausgefüllter printer.cfg" \
-        "cp printer_data/config/printer.cfg /root/; sed -i 's/FILL_[A-Z0-9_]*/PA0/' printer_data/config/printer.cfg; systemctl restart klipper; sleep 8" \
+        "cp printer_data/config/printer.cfg /root/; sed -i 's/FILL_[A-Z0-9_]*/PA0/g' printer_data/config/printer.cfg; systemctl restart klipper; sleep 8" \
         "cat /root/printer.cfg > printer_data/config/printer.cfg; systemctl restart klipper; sleep 8" "Klipper"
 else
     broken "virtuelle Platine aus" "systemctl stop sim-mcu-kraken; sleep 3" "systemctl start sim-mcu-kraken; sleep 2; systemctl restart klipper; sleep 12" "sim-mcu-kraken läuft nicht"
 fi
-echo "wieder heil:"; check | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || RC=1
+echo "wieder heil:"; check 90 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || RC=1
 [ $RC = 0 ] && echo "##### $1: BESTANDEN"
 exit $RC

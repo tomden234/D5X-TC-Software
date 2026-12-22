@@ -48,7 +48,8 @@ if [ "$STATE" = ready ]; then
     ok "Klipper" "bereit"
 elif [ "$OPEN" -gt 0 ] && [ "$STATE" = error ]; then
     ok "Klipper" "läuft und wartet auf printer.cfg"
-    NOTE="Noch $OPEN Werte in $DATA/config/printer.cfg ausfüllen (FILL_...), siehe deploy/d5x/ANSCHLUSS.md."
+    NOTE="Noch $OPEN Werte in $DATA/config/printer.cfg ausfüllen (FILL_...), siehe deploy/d5x/ANSCHLUSS.md.
+  Klipper meldet gerade: $MSG"
 else
     bad "Klipper" "${STATE:-keine Antwort}: $MSG (Protokoll: $DATA/logs/klippy.log)"
 fi
