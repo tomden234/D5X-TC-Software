@@ -1,0 +1,119 @@
+diff --git a/src/libslic3r/GCode/ToolOrdering.cpp b/src/libslic3r/GCode/ToolOrdering.cpp
+index 5929431b..092bcf31 100644
+--- a/src/libslic3r/GCode/ToolOrdering.cpp
++++ b/src/libslic3r/GCode/ToolOrdering.cpp
+@@ -21,6 +21,7 @@
+ #include "../BeltBrim.hpp"
+ #ifdef D5X_ENABLE
+ #include "d5x/cmyk/MixPlanner.hpp" // D5X: AP12, coordinated choice of mixed-slot components
++#include "d5x/ToolDockIds.hpp"     // D5X: is_printer_model()
+ #endif
+ 
+ #include <boost/log/trivial.hpp>
+@@ -2932,6 +2933,72 @@ std::vector<unsigned int> parse_cyclic_order(const std::string& str, unsigned in
+     return order;
+ }
+ 
++#ifdef D5X_ENABLE
++// D5X: the DTC changes the whole tool head, so every change costs the same. Each tool prints once per layer, which
++// leaves only the seams between the layers to save: a seam is free when the last tool of a layer is the first tool of
++// the next one. Orca looks one layer ahead at most (and not at all with more than five filaments on a layer). This
++// picks the first and the last tool of every layer for the fewest changes over the whole print. A layer keeps Orca's
++// order wherever that order is part of a best solution, and the tools between first and last always keep theirs.
++//
++// sequences:  filaments per layer in Orca's order, reordered in place.
++// can_start, can_end(layer, filament): whether the filament may print first / last on that layer.
++static void d5x_minimize_tool_changes(std::vector<std::vector<unsigned int>>&          sequences,
++                                      const std::function<bool(size_t, unsigned int)>& can_start,
++                                      const std::function<bool(size_t, unsigned int)>& can_end)
++{
++    unsigned int filaments = 0;
++    for (const auto &seq : sequences)
++        for (unsigned int f : seq)
++            filaments = std::max(filaments, f + 1);
++
++    // Possible (first, last) pairs of a layer; Orca's own comes first, so it wins a tie.
++    auto orders = [&](size_t layer) {
++        const auto                                       &seq = sequences[layer];
++        const std::pair<unsigned int, unsigned int>       own(seq.front(), seq.back());
++        std::vector<std::pair<unsigned int, unsigned int>> out;
++        for (unsigned int first : seq)
++            for (unsigned int last : seq)
++                if ((first != last || seq.size() == 1) && can_start(layer, first) && can_end(layer, last))
++                    out.emplace_back(first, last);
++        std::stable_partition(out.begin(), out.end(), [&own](const auto &order) { return order == own; });
++        if (out.empty())
++            out.push_back(own);
++        return out;
++    };
++
++    // after[layer][tool]: fewest changes at the seams from this layer on, when `tool` was the last one before it.
++    std::vector<std::vector<int>> after(sequences.size() + 1, std::vector<int>(filaments, 0));
++    for (size_t layer = sequences.size(); layer-- > 0;) {
++        if (sequences[layer].empty()) {
++            after[layer] = after[layer + 1];
++            continue;
++        }
++        std::fill(after[layer].begin(), after[layer].end(), std::numeric_limits<int>::max());
++        for (const auto &[first, last] : orders(layer))
++            for (unsigned int prev = 0; prev < filaments; ++prev)
++                after[layer][prev] = std::min(after[layer][prev], int(prev != first) + after[layer + 1][last]);
++    }
++
++    std::optional<unsigned int> prev;
++    for (size_t layer = 0; layer < sequences.size(); ++layer) {
++        auto &seq = sequences[layer];
++        if (seq.empty())
++            continue;
++        int                                   fewest = std::numeric_limits<int>::max();
++        std::pair<unsigned int, unsigned int> best;
++        for (const auto &order : orders(layer))
++            if (const int changes = int(prev && *prev != order.first) + after[layer + 1][order.second]; changes < fewest) {
++                fewest = changes;
++                best   = order;
++            }
++        std::stable_partition(seq.begin(), seq.end(), [&best](unsigned int f) { return f == best.first; });
++        if (seq.size() > 1)
++            std::stable_partition(seq.begin(), seq.end(), [&best](unsigned int f) { return f != best.second; });
++        prev = seq.back();
++    }
++}
++#endif
++
+ void ToolOrdering::reorder_extruders_for_minimum_flush_volume(bool reorder_first_layer)
+ {
+     const PrintConfig* print_config = m_print_config_ptr;
+@@ -3204,6 +3271,33 @@ void ToolOrdering::reorder_extruders_for_minimum_flush_volume(bool reorder_first
+         );
+     }
+ 
++#ifdef D5X_ENABLE
++    // D5X: fewest tool changes on the DTC. Layers with a given order (first layer, custom or cyclic order) keep it,
++    // and the components of a mixed slot stay in the order enforce_mixed_component_order() needs.
++    if (!dynamic_reorder && D5X::is_printer_model(print_config->printer_model.value)) {
++        std::vector<char> fixed(filament_sequences.size(), 0);
++        for (size_t layer = 0; layer < fixed.size(); ++layer) {
++            std::vector<int> custom;
++            fixed[layer] = get_custom_seq(int(layer), custom) && !custom.empty();
++        }
++        // position 0 of the components may not print last, the others may not print first
++        auto allowed = [&](size_t layer, unsigned int filament, bool start) {
++            if (fixed[layer])
++                return filament == (start ? filament_sequences[layer].front() : filament_sequences[layer].back());
++            for (const auto &group : m_layer_tools[layer].mixed_sub_layer_groups) {
++                const auto &parts = group.components_0based;
++                const auto  it    = std::find(parts.begin(), parts.end(), filament);
++                if (it != parts.end() && (start ? it != parts.begin() : std::next(it) != parts.end()))
++                    return false;
++            }
++            return true;
++        };
++        d5x_minimize_tool_changes(
++            filament_sequences, [&](size_t layer, unsigned int f) { return allowed(layer, f, true); },
++            [&](size_t layer, unsigned int f) { return allowed(layer, f, false); });
++    }
++#endif
++
+     // The three-mode flush-stat caches are now computed from the nozzle-aware grouping result via the
+     // nozzle-aware calc_filament_change_info_by_toolorder. Stats are GUI-only (surfaced by
+     // get_filament_change_stats for the mode comparison); they never feed g-code, so this block is
