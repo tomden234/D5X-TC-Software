@@ -43,11 +43,16 @@ def make_gcode(path, layers):
             e = WIDTH.get(t, 0.5) * 0.2 * (2 * math.pi * r / 48) / FIL_AREA
             out += ["T%d" % t, "T%d" % t]  # the second one is no change
             out += ["D5X_PRIME_STATION TOOL=%d MM3=10.5 TYPE=PLA" % t]
-            out += ["G1 X%.3f Y0 F9000" % r, "G1 Z%.2f F3000" % z, "G1 E0.8 F1800"]
+            out += [
+                "G1 X%.3f Y0 F9000" % r,
+                "G1 Z%.2f F3000" % z,
+                "G1 E0.8 F1800",
+            ]
             for k in range(1, 48 * 3 + 1):
                 a = 2 * math.pi * k / 48
                 out.append(
-                    "G1 X%.3f Y%.3f E%.5f F4800" % (r * math.cos(a), r * math.sin(a), e)
+                    "G1 X%.3f Y%.3f E%.5f F4800"
+                    % (r * math.cos(a), r * math.sin(a), e)
                 )
             out += ["G1 E-0.8 F1800", "G92 E0", "G1 Z%.2f F3000" % (z + 1)]
         order.reverse()  # the last tool of a layer starts the next one
@@ -80,13 +85,25 @@ class Sim:
         self.procs, self.klippy, self.sock = [], None, None
 
     def boards(self):
-        env = dict(os.environ, HOME=str(HOME), LD_PRELOAD=str(BOARD / "out/zeitraffer.so"))
+        env = dict(
+            os.environ,
+            HOME=str(HOME),
+            LD_PRELOAD=str(BOARD / "out/zeitraffer.so"),
+        )
         for board in ("kraken", "octopus"):
-            env["D5X_SIM_RIG"] = str(BOARD / ("deploy/d5x/sim/rig_%s.txt" % board))
+            env["D5X_SIM_RIG"] = str(
+                BOARD / ("deploy/d5x/sim/rig_%s.txt" % board)
+            )
             self.procs.append(
                 subprocess.Popen(
-                    [str(BOARD / "out/klipper.elf"), "-I", "/tmp/klipper_sim_" + board],
-                    env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    [
+                        str(BOARD / "out/klipper.elf"),
+                        "-I",
+                        "/tmp/klipper_sim_" + board,
+                    ],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
             )
         time.sleep(1)
@@ -94,10 +111,23 @@ class Sim:
     def start(self):
         if os.path.exists(SOCK):
             os.unlink(SOCK)
-        env = dict(os.environ, HOME=str(HOME), LD_PRELOAD=str(BOARD / "out/zeitraffer.so"))
+        env = dict(
+            os.environ,
+            HOME=str(HOME),
+            LD_PRELOAD=str(BOARD / "out/zeitraffer.so"),
+        )
         cmd = [sys.executable, "-m", "klippy", str(DATA / "config/printer.cfg")]
         cmd += ["-l", str(DATA / "logs/klippy.log"), "-a", SOCK]
-        self.klippy = subprocess.Popen(cmd, cwd=KLIPPER, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.klippy = subprocess.Popen(
+            cmd,
+            cwd=KLIPPER,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.connect()
+
+    def connect(self):
         end = time.time() + 90
         while time.time() < end:
             time.sleep(0.5)
@@ -116,7 +146,10 @@ class Sim:
 
     def ask(self, method, **params):
         self.sock.settimeout(600)
-        self.sock.sendall(json.dumps({"id": 1, "method": method, "params": params}).encode() + b"\x03")
+        self.sock.sendall(
+            json.dumps({"id": 1, "method": method, "params": params}).encode()
+            + b"\x03"
+        )
         while b"\x03" not in self.buf:
             data = self.sock.recv(65536)
             if not data:
@@ -140,10 +173,24 @@ class Sim:
             time.sleep(0.3)
             st = self.status("print_stats", "d5x_wartung", "webhooks")
             state = st["print_stats"]["state"]
-            if st["webhooks"]["state"] != "ready" or state in ("error", "cancelled"):
-                raise SystemExit("Abbruch: %s" % (st["print_stats"]["message"] or st["webhooks"]))
+            if st["webhooks"]["state"] != "ready" or state in (
+                "error",
+                "cancelled",
+            ):
+                raise SystemExit(
+                    "Abbruch: %s"
+                    % (st["print_stats"]["message"] or st["webhooks"])
+                )
             if state == "complete" or (until is not None and until(st)):
                 return st
+
+    def restart(self):
+        try:
+            self.gcode("RESTART")
+        except (OSError, RuntimeError):
+            pass  # Klipper closes the connection while it restarts
+        time.sleep(3)
+        self.connect()
 
     def kill(self):
         self.klippy.send_signal(signal.SIGKILL)
@@ -161,19 +208,30 @@ def setup():
         (DATA / d).mkdir(parents=True)
     for f in (KLIPPER / "config/d5x").iterdir():
         shutil.copy(f, DATA / "config")
-    cfg = (KLIPPER / "deploy/d5x/config/printer_sim.cfg").read_text(encoding="utf-8")
-    (DATA / "config/printer.cfg").write_text(cfg + "\n[include d5x_wartung.cfg]\n", encoding="utf-8")
+    cfg = (KLIPPER / "deploy/d5x/config/printer_sim.cfg").read_text(
+        encoding="utf-8"
+    )
+    (DATA / "config/printer.cfg").write_text(
+        cfg + "\n[include d5x_wartung.cfg]\n", encoding="utf-8"
+    )
     # taught station points as in install.sh --sim; head empty, last tool T0
     station = "station_limit=100000 prime_x=-125.0 prime_y=-285.0 prime_z=23.0 wipe_start_x=-46.0 wipe_start_y=-285.0"
-    station += " wipe_start_z=23.0 wipe_end_x=-14.0 wipe_end_y=-285.0 wipe_end_z=23.0"
+    station += (
+        " wipe_start_z=23.0 wipe_end_x=-14.0 wipe_end_y=-285.0 wipe_end_z=23.0"
+    )
     lines = ["d5x_" + kv.replace("=", " = ") for kv in station.split()]
     lines += ["dx_tool = 0", "dx_tool_docked = 1"]
-    (DATA / "config/d5x_variables.cfg").write_text("[Variables]\n" + "\n".join(lines) + "\n")
+    (DATA / "config/d5x_variables.cfg").write_text(
+        "[Variables]\n" + "\n".join(lines) + "\n"
+    )
 
 
 def tools_only(st):
     keys = ("wechsel", "filament_mm", "druck_s", "spule")
-    return {t: {k: v[k] for k in keys} for t, v in st["d5x_wartung"]["werkzeuge"].items()}
+    return {
+        t: {k: v[k] for k in keys}
+        for t, v in st["d5x_wartung"]["werkzeuge"].items()
+    }
 
 
 def main():
@@ -195,51 +253,89 @@ def main():
             n = "T%d" % t
             spool = w["werkzeuge"][n]["spule"]
             table[n] = {
-                "wechsel_gcode": changes[t], "wechsel_gezaehlt": job["wechsel"][n],
-                "gcode_mm": round(mm[t], 3), "gezaehlt_mm": round(job["datei_mm"][n], 3),
-                "abweichung_prozent": round(100 * (job["datei_mm"][n] / mm[t] - 1), 4),
-                "makro_mm": round(job["makro_mm"][n], 3), "druck_s": round(job["druck_s"][n], 1),
-                "spule_verbraucht_mm": round(spool["voll_mm"] - spool["rest_mm"], 3),
+                "wechsel_gcode": changes[t],
+                "wechsel_gezaehlt": job["wechsel"][n],
+                "gcode_mm": round(mm[t], 3),
+                "gezaehlt_mm": round(job["datei_mm"][n], 3),
+                "abweichung_prozent": round(
+                    100 * (job["datei_mm"][n] / mm[t] - 1), 4
+                ),
+                "makro_mm": round(job["makro_mm"][n], 3),
+                "druck_s": round(job["druck_s"][n], 1),
+                "spule_verbraucht_mm": round(
+                    spool["voll_mm"] - spool["rest_mm"], 3
+                ),
             }
         res["druck_1"] = {
             "dauer_echt_s": round(time.time() - t0, 1),
             "je_werkzeug": table,
             "docks": w["docks"],
-            "druckzeit_klipper_s": round(st["print_stats"]["print_duration"], 1),
+            "druckzeit_klipper_s": round(
+                st["print_stats"]["print_duration"], 1
+            ),
             "druckzeit_summe_s": round(sum(job["druck_s"].values()), 1),
             "filament_klipper_mm": round(st["print_stats"]["filament_used"], 3),
-            "filament_summe_mm": round(sum(job["datei_mm"].values()) + sum(job["makro_mm"].values()), 3),
+            "filament_summe_mm": round(
+                sum(job["datei_mm"].values()) + sum(job["makro_mm"].values()), 3
+            ),
         }
-        before = tools_only(st)
+        before = tools_only(sim.status("d5x_wartung"))
 
-        # orderly restart
-        sim.gcode("RESTART") if False else sim.kill()
+        # killed one second after the end of the print
+        time.sleep(1)
+        sim.kill()
         sim.start()
-        res["neustart_nach_druck_gleich"] = tools_only(sim.status("d5x_wartung")) == before
+        res["kill_nach_druck_gleich"] = (
+            tools_only(sim.status("d5x_wartung")) == before
+        )
+
+        # orderly restart like the button in Mainsail
+        sim.restart()
+        after = tools_only(sim.status("d5x_wartung"))
+        res["neustart_nach_druck_gleich"] = after == before
+        if after != before:
+            res["neustart_vorher_nachher"] = [before, after]
 
         # hard kill in the middle of a print
         def far(st):
-            return sum(st["d5x_wartung"]["druck"]["wechsel"].values()) >= 6 and st["d5x_wartung"]["druck"]["datei_mm"]["T7"] > 5
+            return (
+                sum(st["d5x_wartung"]["druck"]["wechsel"].values()) >= 6
+                and st["d5x_wartung"]["druck"]["datei_mm"]["T7"] > 5
+            )
 
         st = sim.print_file("teil.gcode", far)
         sim.kill()
         sim.start()
         a, b = tools_only(st), tools_only(sim.status("d5x_wartung"))
         res["kill_im_druck"] = {
-            "wechsel_gleich": all(a[t]["wechsel"] == b[t]["wechsel"] for t in a),
-            "filament_verlust_mm": round(sum(a[t]["filament_mm"] - b[t]["filament_mm"] for t in a), 3),
-            "druckzeit_verlust_s": round(sum(a[t]["druck_s"] - b[t]["druck_s"] for t in a), 1),
+            "wechsel_gleich": all(
+                a[t]["wechsel"] == b[t]["wechsel"] for t in a
+            ),
+            "filament_verlust_mm": round(
+                sum(a[t]["filament_mm"] - b[t]["filament_mm"] for t in a), 3
+            ),
+            "druckzeit_verlust_s": round(
+                sum(a[t]["druck_s"] - b[t]["druck_s"] for t in a), 1
+            ),
         }
     finally:
         sim.close()
         subprocess.run([str(BOARD / "out/zeitraffer_set"), "1"], check=False)
     d1 = res["druck_1"]
     ok = all(
-        r["wechsel_gcode"] == r["wechsel_gezaehlt"] and abs(r["abweichung_prozent"]) <= 1.0
+        r["wechsel_gcode"] == r["wechsel_gezaehlt"]
+        and abs(r["abweichung_prozent"]) <= 1.0
         for r in d1["je_werkzeug"].values()
     )
-    res["bestanden"] = ok and res["neustart_nach_druck_gleich"] and res["kill_im_druck"]["wechsel_gleich"]
-    (HERE / "wartung_sim.json").write_text(json.dumps(res, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    res["bestanden"] = (
+        ok
+        and res["neustart_nach_druck_gleich"]
+        and res["kill_nach_druck_gleich"]
+        and res["kill_im_druck"]["wechsel_gleich"]
+    )
+    (HERE / "wartung_sim.json").write_text(
+        json.dumps(res, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(json.dumps(res, indent=1, ensure_ascii=False))
 
 

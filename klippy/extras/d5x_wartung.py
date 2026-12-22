@@ -249,6 +249,7 @@ class D5XWartung:
             )
 
         def toolchange(gcmd):
+            self._count_print_time()  # until now it was the old tool
             before = self._carried()
             forced = gcmd.get("FORCE", "0") == "1"
             done = False
@@ -292,7 +293,6 @@ class D5XWartung:
     def _count_change(self, before, after, forced):
         if before == after and not (forced and after is not None):
             return
-        self._count_print_time()
         for tool in (before, after):
             if tool is not None:
                 self.data["docks"][str(self._dock_of(tool))]["besuche"] += 1
