@@ -25,7 +25,6 @@ SENSORS = {
     "motion_time": "Zeitüberwachung (geplante gegen gefahrene Zeit)",
     "fan_tach": "Lüfter-Drehzahlmeldung",
     "power_monitor": "Spannungsüberwachung (Netz, 24 V)",
-    "door": "Türkontakt",
     "host": "Verbindung zum Host und zur Fernüberwachung",
 }
 
@@ -229,10 +228,6 @@ CATALOG_LIST = [
     F("mcu_lost", "Steuerung verliert die Verbindung", "system", "Die Verbindung zur Steuerplatine bricht ab (Kabel, USB, CAN).", sev=4, req="any", develop=3, esc=8, esc_action=_ESTOP,
       det=[D("host", 0.3, 0.9, "Lost communication with MCU")],
       react=R("estop", "Lost communication with MCU: Shutdown", delay=0.1), expect="estop", ok_s=3, visual="none", cams=()),
-    F("door_open", "Tür während des Drucks offen", "system", "Die Gehäusetür wird geöffnet.", sev=2, develop=3, esc=20,
-      esc_msg="Zugriff auf heißen Kopf, Temperatursturz im Gehäuse",
-      det=[D("door", 0.3, 0.95, "Türkontakt offen"), D("cam_ai", 0.8, 0.1)],
-      react=R("pause", "Tür offen: Druck pausiert, Kopf fährt in die Parkposition"), expect="pause", ok_s=3, visual="none"),
     F("host_offline", "Fernüberwachung offline", "system", "Netzwerk oder Host fällt aus: Obico und Kameras sind weg.", sev=1, req="any", develop=8,
       det=[D("host", 0.4, 0.5, "Heartbeat fehlt")],
       react=R("warn", "Host offline: Überwachung eingeschränkt, Drucker druckt lokal weiter"), expect="warn", ok_s=15, visual="none", cam="freeze", cams=()),
