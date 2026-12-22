@@ -5,6 +5,8 @@
 // lines -> G-code, png2plot.js); it sends {d5x: "zeichnen", cmd: "ready"} and {cmd: "save", name, gcode} and {cmd: "send", name, gcode},
 // the panel answers with the light/dark theme, saves the G-code through a native file dialog, or ("send") uploads it to the
 // selected printer (Moonraker/Klipper, e.g. the phantom printer of the twin) and starts it after a yes/no question.
+// The page asks before it starts a drawing ({cmd: "send", confirmed: true}), then shows the drawing while it runs: it
+// polls {cmd: "status"} and sends {cmd: "steuern", was: "pause" | "resume" | "cancel"}.
 // {cmd: "kameras"} asks for the pictures of K1 + K2 and their camera models; they are fetched off the UI thread from the
 // selected printer (the phantom printer of the twin gives its nominal camera poses at /phantom/cameras) and handed to
 // the page as data URLs, so the page needs no network access of its own.
@@ -42,7 +44,10 @@ private:
     void on_script_message(wxWebViewEvent &event);
     void handle(const std::string &text);
     void save(const std::string &name, const std::string &gcode);
-    void send(const std::string &name, const std::string &gcode);
+    void send(const std::string &name, const std::string &gcode, bool confirmed);
+    void sent(bool ok, const wxString &text);
+    void control(const std::string &what);
+    void fetch_status();
     void fetch_cameras();
     void run(const std::string &script);
     void push_theme();
@@ -51,8 +56,13 @@ private:
     wxWebView    *m_view{nullptr};
     wxStaticText *m_notice{nullptr};
     bool          m_tried{false};
-    std::thread       m_job;
+    // one worker each: a slow camera picture or status answer must not block sending, pause or stop
+    std::thread       m_job;        // cameras
     std::atomic<bool> m_busy{false};
+    std::thread       m_send_job;   // send, pause, resume, cancel
+    std::atomic<bool> m_sending{false};
+    std::thread       m_status_job;
+    std::atomic<bool> m_asking{false};
 };
 
 // true for the drawing page itself (file:// .../d5x/web/zeichnen/index.html, query and anchor ignored)

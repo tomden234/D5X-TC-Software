@@ -98,6 +98,7 @@ static const std::unordered_map<std::string, const char *> &german_table()
 {"Import a picture", "Bild importieren"},
 {"The picture could not be read.", "Das Bild konnte nicht gelesen werden."},
         {"Sent and started", "Gesendet und gestartet"},
+        {"The printer did not answer the command.", "Der Drucker hat den Befehl nicht beantwortet."},
         {"The printer did not accept the drawing", "Der Drucker hat die Zeichnung nicht angenommen"},
         {"G-code saved", "G-Code gespeichert"},
         {"The G-code could not be saved.", "Der G-Code konnte nicht gespeichert werden."},

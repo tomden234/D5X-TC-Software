@@ -20,7 +20,17 @@
 
   // Paper = bright and grey-white (the plate is petrol, the rim dark). Works on a 2 mm grid, takes the largest
   // connected bright area inside the bed and measures centre, turn and side lengths from its moments and extents.
-  var BLATT_MIN_MM2 = 8000;      // smaller than about A6 is no sheet (A6 = 15 500 mm2, leaves room for a partly hidden sheet)
+  // Tom 22.12.2026: smaller things too (postcard, sticky note, business card). Below A6 the area must be a clean
+  // rectangle, so that reflections and parts of the printer are not taken for a sheet.
+  var BLATT_MIN_MM2 = 2000, KLEIN_MM2 = 8000, KLEIN_FUELLGRAD = 0.8, KLEIN_SEITE = 30;
+  var FORMATE = [["DIN A4", 297, 210], ["DIN A5", 210, 148], ["DIN A6 / Postkarte", 148, 105], ["Visitenkarte", 85, 55], ["Haftnotiz", 76, 76], ["Haftnotiz groß", 127, 76]];
+  function format(lang, kurz) {
+    for (var i = 0; i < FORMATE.length; i++) {
+      var f = FORMATE[i], tl = Math.max(4, f[1] * 0.05), tk = Math.max(4, f[2] * 0.06);
+      if (Math.abs(lang - f[1]) <= tl && Math.abs(kurz - f[2]) <= tk) return f[0];
+    }
+    return "";
+  }
   function blattFinden(rgba, n, mmpx, optionen) {
     var o = optionen || {}, hell = o.hell || 165, bunt = o.bunt || 45, schritt = Math.max(1, Math.round(2 / mmpx));
     var m = Math.floor(n / schritt), maske = new Uint8Array(m * m), r0 = n * mmpx / 2;
@@ -54,7 +64,8 @@
     var winkel = 0.5 * Math.atan2(2 * bxy, a - c);           // direction of the long axis from the moments
     // a hidden corner pulls the moments off: refine to the turn with the smallest enclosing rectangle (+-12 deg)
     var P = best.punkte, besteFl = Infinity, w0 = winkel;
-    for (var d = -12; d <= 12; d += 0.25) {
+    var bereich = Math.hypot(a - c, 2 * bxy) / (a + c || 1) < 0.15 ? 45 : 12;   // a near-square sheet has no long axis
+    for (var d = -bereich; d <= bereich; d += 0.25) {
       var wi = w0 + d * Math.PI / 180, cw = Math.cos(wi), sw = Math.sin(wi), u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
       for (var q = 0; q < P.length; q += 2) {
         var uu = P[q] * cw + P[q + 1] * sw, vv = -P[q] * sw + P[q + 1] * cw;
@@ -76,14 +87,15 @@
     var grad = winkel * 180 / Math.PI;
     while (grad > 90) grad -= 180; while (grad <= -90) grad += 180;
     var fuell = N * zelle / (lang * kurz);
+    if (N * zelle < KLEIN_MM2 && (fuell < KLEIN_FUELLGRAD || kurz < KLEIN_SEITE)) return null;
     return { x: cx + mu * co - mv * si, y: cy + mu * si + mv * co, lang: lang, kurz: kurz, grad: grad, flaeche: N * zelle, fuellgrad: fuell,
-      a4: Math.abs(lang - 297) < 15 && Math.abs(kurz - 210) < 12 };
+      a4: Math.abs(lang - 297) < 15 && Math.abs(kurz - 210) < 12, format: format(lang, kurz) };
   }
 
   // Picture w x h (any unit, only the ratio counts) as large as possible on the sheet with a margin in mm.
   // The picture is turned with the sheet; of the two ways (long side along the sheet or across) the larger one wins.
   function aufBlatt(blatt, w, h, rand) {
-    var r = rand == null ? 10 : rand, L = blatt.lang - 2 * r, K = blatt.kurz - 2 * r, best = null;
+    var r = rand == null ? Math.max(3, Math.min(10, Math.round(blatt.kurz * 0.07))) : rand, L = blatt.lang - 2 * r, K = blatt.kurz - 2 * r, best = null;
     [[blatt.grad, L, K], [blatt.grad + 90, K, L]].forEach(function (v) {
       var breite = Math.min(v[1], v[2] * w / h);   // picture x axis along the first side
       if (!best || breite * h / w * breite > best.breite * h / w * best.breite) best = { breite: breite, dreh: v[0] };
@@ -94,6 +106,6 @@
     return { x0: Math.round(blatt.x * 10) / 10, y0: Math.round(blatt.y * 10) / 10, breite: Math.max(5, Math.floor(best.breite)), dreh: Math.round(d * 10) / 10 };
   }
 
-  var api = { autoVerfahren: autoVerfahren, mitteltonAnteil: mitteltonAnteil, blattFinden: blattFinden, aufBlatt: aufBlatt, MITTE_GRENZE: MITTE_GRENZE };
+  var api = { format: format, autoVerfahren: autoVerfahren, mitteltonAnteil: mitteltonAnteil, blattFinden: blattFinden, aufBlatt: aufBlatt, MITTE_GRENZE: MITTE_GRENZE };
   if (typeof module === "object" && module.exports) module.exports = api; else wurzel.ZeichnenAssistent = api;
 })(this);

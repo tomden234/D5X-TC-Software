@@ -408,7 +408,7 @@
     if (f === 1) return linienPlus1(img, o);
     var up = hoch(img.g, img.w, img.h, f), o2 = {}, k;
     for (k in o) o2[k] = o[k];
-    ["weich", "hweich", "abstand", "wabstand", "wperiode", "fleck", "minlen", "verbinden", "lokal_px"].forEach(function (n) { if (o2[n] != null) o2[n] = o2[n] * f; });
+    ["weich", "hweich", "abstand", "wabstand", "wperiode", "fleck", "minlen", "verbinden", "lokal_px", "zelle"].forEach(function (n) { if (o2[n] != null) o2[n] = o2[n] * f; });
     o2.skal = 1;
     return linienPlus1(up, o2).map(function (l) { return l.map(function (p) { return [p[0] / f, p[1] / f]; }); });
   }
@@ -474,7 +474,7 @@
   function wellen(g, w, h, o) {
     var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
         weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [];
-    for (var y0 = ab / 2; y0 < h - 1; y0 += ab) {
+    for (var y0 = ab / 2 + (o.versatz || 0) * ab; y0 < h - 1; y0 += ab) {
       var cur = [], ph = 0, row = Math.min(h - 1, Math.round(y0)) * w;
       for (var x = 0; x < w; x++) {
         var d = Math.max(0, Math.min(1, 1 - gl[row + x]));
@@ -511,7 +511,7 @@
   // darkness (gamma 1.5), drawn as a small circle so the pen leaves a round dot. Many pen lifts: the slowest style.
   function punkte(g, w, h, o) {
     var ab = Math.max(2, o.wabstand || 6), weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))),
-        out = [], seed = 12345, rr = Math.max(0.6, ab * 0.12);
+        out = [], seed = 12345 + (o.seed || 0), rr = Math.max(0.6, ab * (o.punktgroesse == null ? 0.12 : o.punktgroesse));
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
     for (var y0 = ab / 2; y0 < h; y0 += ab * 0.5) {
       for (var x0 = ab / 2 + ((Math.round(y0 / (ab * 0.5)) % 2) * ab * 0.25); x0 < w; x0 += ab * 0.5) {
@@ -613,6 +613,40 @@
     for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
   }
 
+  // contrast slider of step 2 (-50..50): stretch around mid grey after the automatic contrast
+  function tonKontrast(g, k) {
+    var c = Math.pow(2, k / 30);
+    for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 0.5 + (g[i] - 0.5) * c));
+  }
+
+  // "Kreuzstich" (Tom 22.12.): square cells; the darker a cell the more stitches: "/", then "X", then X plus "+".
+  // o.zelle = cell size in px, o.kstufen = number of levels (1..4), o.versatz = grid offset (colour layers)
+  function kreuzstich(g, w, h, o) {
+    var c = Math.max(3, o.zelle || 7), stufen = Math.max(1, Math.min(4, o.kstufen || 3)), weiss = o.wweiss == null ? 0.12 : Math.max(0.05, o.wweiss),
+        gl = weich(g, w, h, Math.max(1, Math.round(c / 2))), out = [], v = ((o.versatz || 0) % 1) * c;
+    var zeile = 0;
+    for (var y0 = -v; y0 < h - 1; y0 += c, zeile++) {
+      var zellen = [];
+      for (var x0 = -v; x0 < w - 1; x0 += c) {
+        var mx = Math.min(w - 1, Math.max(0, Math.round(x0 + c / 2))), my = Math.min(h - 1, Math.max(0, Math.round(y0 + c / 2)));
+        var d = Math.max(0, Math.min(1, 1 - gl[my * w + mx]));
+        if (d < weiss) continue;
+        var s = Math.min(stufen, 1 + Math.floor((d - weiss) / (1 - weiss) * stufen));
+        zellen.push({ x: x0 + c * 0.1, y: y0 + c * 0.1, l: c * 0.8, s: s });
+      }
+      if (zeile % 2) zellen.reverse();                         // serpentine: short travel
+      zellen.forEach(function (z) {
+        var x = z.x, y = z.y, l = z.l;
+        if (x < 0 || y < 0 || x + l > w - 1 || y + l > h - 1) return;
+        out.push([[x, y + l], [x + l, y]]);                                  // "/"
+        if (z.s >= 2) out.push([[x, y], [x + l, y + l]]);                    // "\"
+        if (z.s >= 3) out.push([[x + l / 2, y], [x + l / 2, y + l]]);        // "|"
+        if (z.s >= 4) out.push([[x, y + l / 2], [x + l, y + l / 2]]);        // "-"
+      });
+    }
+    return out;
+  }
+
   function linienPlus1(img, o) {
     o = o || {};
     var w = img.w, h = img.h, g = new Float32Array(img.g), i, arten = o.arten && o.arten.length ? o.arten : ["kontur"];
@@ -627,6 +661,7 @@
       for (i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 1 - Math.max(0, bg[i] - g[i]) * (o.kontrast || 2.2)));
     }
     if (o.auto) kontrastAuto(g);
+    if (o.tonk) tonKontrast(g, o.tonk);
     if (o.rahmen) g = rahmenWeg(g, w, h, o.rahmen, 0.5);
     var wl = weich(g, w, h, o.weich == null ? 1 : o.weich), s = o.schwelle == null ? otsu(wl) : o.schwelle, roh = [];
     if (arten.indexOf("mittellinie") >= 0) {
@@ -647,6 +682,7 @@
     if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
     if (arten.indexOf("spirale") >= 0) roh = roh.concat(spirale(g, w, h, o));
     if (arten.indexOf("punkte") >= 0) roh = roh.concat(punkte(g, w, h, o));
+    if (arten.indexOf("kreuzstich") >= 0) roh = roh.concat(kreuzstich(g, w, h, o));
     if (arten.indexOf("fluss") >= 0) roh = roh.concat(fluss(g, w, h, o));
     if (arten.indexOf("schraffur") >= 0) {
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
@@ -693,7 +729,51 @@
     return { text: L.join("\n") + "\n", linienzuege: P.length, zeichenweg_mm: Math.round(sd * 10) / 10, leerweg_mm: Math.round(sl * 10) / 10, minuten: min };
   }
 
-  var api = { PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
+  // one or more pens (Tom 22.12.: Kuli and Fineliner, adjustable pens, several colours). Every layer is one pen:
+  // {lines (mm, already ordered), stift: {name, farbe, breite, tempo, z}, titel}. Between two layers the print pauses
+  // (PAUSE parks the head at the back), the person changes the pen and presses "Weiter" (RESUME).
+  // The pen heights are set per pen through the macro variables of d5x_pen.cfg. Z is the height of the nozzle plane
+  // above the paper (Klipper adds the measured paper height, paper_offset); the tip stands "spitze" below it and draws
+  // "druck" below the paper. The nozzle plane never goes below the paper. T5 has no heater: no temperature command.
+  function stiftHoehen(st) {
+    var spitze = st.spitze == null ? 1.5 : st.spitze, druck = st.druck == null ? 1 : st.druck;
+    function r(v) { return Math.round(v * 100) / 100; }
+    return { unten: r(Math.max(0, spitze - druck)), oben: r(Math.max(3, spitze + 1.5)) };
+  }
+  function sauber(t) { return String(t == null ? "" : t).replace(/[\r\n;"\\]/g, " ").trim().slice(0, 40); }
+  function gcodeStifte(layers, opt) {
+    opt = opt || {};
+    var vl = opt.v_leer || 150, name = sauber(opt.name || "plot"), alle = [];
+    layers = layers.filter(function (l) { return l.lines && l.lines.length; });
+    layers.forEach(function (l) { alle = alle.concat(l.lines); });
+    if (!alle.length) throw new Error("keine Linien");
+    var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen",
+      "; Linienzüge: " + alle.length + ", Stifte: " + layers.length, "D5X_PLOT_START" + area(alle), "G90", "M204 S1500"];
+    var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
+    layers.forEach(function (lage, n) {
+      var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = stiftHoehen(st);
+      var titel = sauber(lage.titel || st.name || "Stift");
+      if (n > 0) L.push("PEN_UP", "M117 Stift wechseln: " + titel, "RESPOND MSG=\"Stift wechseln: " + titel + ", dann Weiter\"", "PAUSE", "M117");
+      L.push("; STIFT " + (n + 1) + "/" + layers.length + " " + titel + " " + sauber(st.farbe || "#141414"),
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_down VALUE=" + z.unten,
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + z.oben);
+      lage.lines.forEach(function (q) {
+        var leer = dist(cur, q[0]);
+        sl += leer; zeit += leer / vl + 0.18;
+        L.push("PEN_UP", "G0 X" + q[0][0].toFixed(3) + " Y" + q[0][1].toFixed(3) + " F" + (vl * 60).toFixed(0), "PEN_DOWN");
+        for (var i = 1; i < q.length; i++) {
+          var d = dist(q[i - 1], q[i]); sd += d; zeit += d / v;
+          L.push("G1 X" + q[i][0].toFixed(3) + " Y" + q[i][1].toFixed(3) + " F" + (v * 60).toFixed(0));
+        }
+        cur = q[q.length - 1];
+      });
+    });
+    var min = zeit / 60;
+    L.push("PEN_UP", "D5X_PLOT_ENDE", "; Zeichenweg " + sd.toFixed(0) + " mm, Leerweg " + sl.toFixed(0) + " mm, Zeit ca. " + min.toFixed(1) + " min");
+    return { text: L.join("\n") + "\n", linienzuege: alle.length, zeichenweg_mm: Math.round(sd * 10) / 10, leerweg_mm: Math.round(sl * 10) / 10, minuten: min };
+  }
+
+  var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
     vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;

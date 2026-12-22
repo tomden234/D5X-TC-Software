@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- D5XSlicer (DTC) - tab "Zeichnen": a picture becomes pen lines on the bed (pen tool T5). License: AGPL-3.0.
+     Layout A "Assistent" (Tom 22.12.2026): steps on top, the work area in the middle, settings on the right.
      Page inside the slicer tab (wxWebView). Saves the G-code through the slicer (window.wx.postMessage), elsewhere as a download.
      Classic scripts only (loaded from file://), no external resources. -->
 <html lang="de">
@@ -11,130 +12,295 @@
 </head>
 <body>
 <div id="app">
-  <section id="bett" aria-label="Bett">
-    <canvas id="leinwand"></canvas>
-    <div id="kamera">Kamerabild K1 + K2: verbinde …</div>
-    <div id="hinweis">Bild hierher ziehen oder rechts „Bild laden“</div>
-    <div id="mauslage" aria-live="off"></div>
-  </section>
-  <aside id="seite" aria-label="Einstellungen" data-tab="bild">
-    <div id="reiter" role="tablist">
-      <button type="button" role="tab" data-tab="bild" aria-selected="true"><b>1</b> Bild</button>
-      <button type="button" role="tab" data-tab="linien" aria-selected="false"><b>2</b> Verfahren</button>
-      <button type="button" role="tab" data-tab="lage" aria-selected="false"><b>3</b> Aufs Blatt</button>
-    </div>
-    <div id="reiterinhalt">
-    <div class="tab" data-tab="bild">
-    <div class="karte">
-      <div class="kopf">Bild</div>
-      <div class="zeile">
-        <button class="btn pet" id="laden" type="button">Bild laden …</button>
-        <button class="btn" id="testbild" type="button" title="Kreis, Linie und Text zum Ausprobieren">Testbild</button>
+  <header id="schritte" role="tablist" aria-label="Schritte">
+    <button type="button" role="tab" data-tab="bild" aria-selected="true"><b>1</b> Bild</button><i></i>
+    <button type="button" role="tab" data-tab="linien" aria-selected="false"><b>2</b> Stil</button><i></i>
+    <button type="button" role="tab" data-tab="lage" aria-selected="false"><b>3</b> Aufs Blatt</button>
+  </header>
+  <div id="mitte-bereich">
+    <main id="buehne">
+      <!-- step 1 without a picture -->
+      <section id="ansicht-laden" aria-label="Bild laden">
+        <div id="ablage">
+          <h2>Bild hier ablegen</h2>
+          <p>JPG, PNG, BMP, GIF, WebP oder SVG</p>
+          <button class="btn pet" id="laden" type="button">Datei auswählen</button>
+          <input id="datei" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp,image/svg+xml" hidden>
+        </div>
+        <div class="quellen">
+          <span>oder:</span>
+          <button class="btn" type="button" data-neu="text">Text schreiben</button>
+          <button class="btn" type="button" data-neu="form">Form oder Rahmen</button>
+          <button class="btn" type="button" data-neu="qr">QR-Code</button>
+          <button class="btn" type="button" data-neu="unterschrift">Unterschrift</button>
+          <button class="btn" id="testbild" type="button" title="Kreis, Linie und Text zum Ausprobieren">Testbild</button>
+        </div>
+        <div id="zuletztfeld" hidden>
+          <div class="kopf">Zuletzt benutzt</div>
+          <div id="zuletzt"></div>
+        </div>
+      </section>
+      <!-- step 1 with a picture: crop and versions -->
+      <section id="ansicht-vorb" aria-label="Bild vorbereiten" hidden>
+        <div id="schnittfeld"><canvas id="schnitt"></canvas></div>
+        <div class="kopf">Welche Fassung sieht am besten aus?</div>
+        <div id="fassungen" role="radiogroup" aria-label="Fassung"></div>
+      </section>
+      <!-- step 2: style -->
+      <section id="ansicht-stil" aria-label="Stil" hidden>
+        <div id="vorschaufeld">
+          <canvas id="vorschau"></canvas>
+          <div id="stilkarte">
+            <div class="kopf" id="stilname">Empfohlen</div>
+            <div class="klein" id="stildaten" role="status"></div>
+            <button class="btn pri" id="stilnehmen" type="button">Diesen nehmen</button>
+          </div>
+        </div>
+        <div id="streifen" role="radiogroup" aria-label="Stil"></div>
+      </section>
+      <!-- step 3 and preview: the bed -->
+      <section id="bett" aria-label="Bett" hidden>
+        <canvas id="leinwand"></canvas>
+        <div id="kamera">Kamerabild K1 + K2: verbinde …</div>
+        <div id="hinweis" hidden></div>
+        <div id="mauslage" aria-live="off"></div>
+      </section>
+      <div id="zeitleiste" hidden>
+        <button class="btn pet" id="vs-spiel" type="button" aria-label="Abspielen">▶</button>
+        <input type="range" id="vs-regler" min="0" max="1000" value="0" aria-label="Zeitleiste">
+        <span id="vs-zeit"></span>
+        <button class="btn" id="vs-tempo" type="button" title="Abspieltempo">10×</button>
+        <button class="btn pri" id="vs-zeichnen" type="button">Zeichnen</button>
       </div>
-      <input id="datei" type="file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp" hidden>
-      <div class="klein" id="dateiname">Kein Bild geladen.</div>
-      <label class="check"><input type="checkbox" id="bildzeigen" checked> Bild unter den Linien zeigen</label>
-    </div>
-    <div class="karte">
-      <div class="kopf">Kamerabild <span class="klein">Draufsicht aus K1 + K2</span></div>
-      <div class="klein" id="kamerastand">Verbinde mit dem Drucker …</div>
-      <label class="check"><input type="checkbox" id="kamerazeigen" checked> Kamerabild auf dem Bett zeigen</label>
-      <label class="check"><input type="checkbox" id="rasterzeigen" checked> Raster 10 mm darüber</label>
-    </div>
-    </div>
-    <div class="tab" data-tab="linien">
-    <div class="karte" id="verfahrenkarte">
-      <div class="kopf">Verfahren</div>
-      <div class="seg" id="verfahren" role="radiogroup" aria-label="Verfahren">
-        <button type="button" role="radio" data-v="auto" aria-checked="true">Automatisch</button>
-        <button type="button" role="radio" data-v="xdog" aria-checked="false">Strichbild</button>
-        <button type="button" role="radio" data-v="wellen" aria-checked="false">Foto</button>
-        <button type="button" role="radio" data-v="eigen" aria-checked="false">Eigene</button>
+    </main>
+
+    <aside id="seite" aria-label="Einstellungen" data-tab="bild">
+      <div id="reiterinhalt">
+        <div class="tab" data-tab="bild">
+          <div class="karte">
+            <div class="kopf">Bild</div>
+            <div class="klein" id="dateiname">Kein Bild geladen.</div>
+            <div class="zeile">
+              <button class="btn" id="anderes" type="button">Anderes Bild</button>
+            </div>
+          </div>
+          <div class="karte nurbild">
+            <div class="kopf">Ausschnitt</div>
+            <div class="seg zwei" id="ausschnitt" role="radiogroup" aria-label="Ausschnitt"></div>
+            <div class="zeile">
+              <button class="btn" id="drehen" type="button">Drehen ↻</button>
+              <button class="btn" id="spiegeln" type="button" aria-pressed="false">Spiegeln</button>
+            </div>
+            <label class="check"><input type="checkbox" id="hintergrund"> Hintergrund entfernen (ruhiger Hintergrund)</label>
+          </div>
+          <details class="karte nurbild" id="selbst">
+            <summary>Selbst einstellen</summary>
+            <div class="feld"><label for="v_heller">Helligkeit</label><input type="range" id="v_heller" min="-50" max="50" step="1" value="0"><span id="w_v_heller">0</span></div>
+            <div class="feld"><label for="v_kontrast">Kontrast</label><input type="range" id="v_kontrast" min="-50" max="50" step="1" value="0"><span id="w_v_kontrast">0</span></div>
+            <button class="btn" id="vorbzurueck" type="button">Alles zurücksetzen</button>
+          </details>
+        </div>
+
+        <div class="tab" data-tab="linien">
+          <div class="karte">
+            <div class="empfehlung" id="autohilfe">Nach dem Laden wählt der Assistent das Verfahren selbst.</div>
+            <div class="feld"><label for="dichte">Dichte</label><input type="range" id="dichte" min="0" max="100" step="1"><span id="w_dichte">fein</span></div>
+            <div class="feld" id="zweitfeld"><label for="zweit" id="zweitname">Wellenhöhe</label><input type="range" id="zweit"><span id="w_zweit"></span></div>
+            <div class="feld"><label for="kontrast">Kontrast</label><input type="range" id="kontrast" min="-50" max="50" step="1"><span id="w_kontrast">0</span></div>
+            <div class="klein warn" id="dichtewarn" hidden></div>
+          </div>
+          <div class="karte" id="farbkarte">
+            <div class="kopf">Farbe</div>
+            <div class="seg" id="farbart" role="radiogroup" aria-label="Farbe">
+              <button type="button" role="radio" data-f="eins" aria-checked="true">Eine Farbe</button>
+              <button type="button" role="radio" data-f="drei" aria-checked="false">Farbbild (3 Stifte)</button>
+            </div>
+            <div id="farbwahl" hidden>
+              <div class="drei"><select class="kanal" aria-label="Farbe 1"></select><select class="kanal" aria-label="Farbe 2"></select><select class="kanal" aria-label="Farbe 3"></select></div>
+              <div class="klein">Von hell nach dunkel; dazwischen hält der Drucker an und du wechselst den Stift.</div>
+            </div>
+          </div>
+          <details id="fein">
+            <summary>Mehr Einstellungen</summary>
+            <div class="feininhalt">
+              <div class="karte">
+                <div class="kopf">Voreinstellung</div>
+                <select id="preset" aria-label="Voreinstellung"></select>
+                <div class="klein" id="presethilfe"></div>
+              </div>
+              <div class="karte">
+                <div class="kopf">Linienarten <span class="klein">beliebig kombinieren</span></div>
+                <div class="seg umbruch" role="group" aria-label="Linienarten">
+                  <button type="button" data-art="kontur" aria-pressed="false">Konturen</button>
+                  <button type="button" data-art="mittellinie" aria-pressed="false">Mittellinien</button>
+                  <button type="button" data-art="schraffur" aria-pressed="false">Schraffur</button>
+                  <button type="button" data-art="xdog" aria-pressed="false">Feine Linien</button>
+                  <button type="button" data-art="fluss" aria-pressed="false">Flow-Schraffur</button>
+                  <button type="button" data-art="kritzel" aria-pressed="false">Kritzel</button>
+                  <button type="button" data-art="wellen" aria-pressed="false">Wellenlinien</button>
+                  <button type="button" data-art="spirale" aria-pressed="false">Spirale</button>
+                  <button type="button" data-art="punkte" aria-pressed="false">Punkte</button>
+                  <button type="button" data-art="kreuzstich" aria-pressed="false">Kreuzstich</button>
+                </div>
+                <div class="klein" id="modushilfe"></div>
+              </div>
+              <div class="karte"><div class="kopf">Bild für die Linien</div><div id="r_bild"></div>
+                <label class="check"><input type="checkbox" id="o_invert"> Invertieren (helle Linien auf dunklem Grund)</label>
+                <label class="check"><input type="checkbox" id="o_lokal"> Papierton ausgleichen (Flecken, Vergilbung)</label>
+                <label class="check"><input type="checkbox" id="o_rahmen"> Rahmenlinien entfernen</label>
+                <label class="check"><input type="checkbox" id="o_schwauto"> Schwelle automatisch (Otsu)</label></div>
+              <div class="karte"><div class="kopf">Linien</div><div id="r_linien"></div>
+                <label class="check"><input type="checkbox" id="o_glatt2"> Glatte Linien (rechnet 2&times; genauer, langsamer)</label></div>
+              <div class="karte"><div class="kopf">Kritzel</div><div id="r_kritzel"></div></div>
+              <div class="karte"><div class="kopf">Wellenlinien</div><div id="r_wellen"></div></div>
+              <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
+                <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="tab" data-tab="lage">
+          <div class="karte" id="blattkarte">
+            <div class="kopf">Blatt <span class="klein">mit K1 + K2</span></div>
+            <div class="blattstand" id="blattstand">Leg ein Blatt auf das Bett. Die Kameras finden Lage und Drehung.</div>
+            <button class="btn" id="blattfinden" type="button">Nochmal suchen</button>
+            <label class="check"><input type="checkbox" id="blattauto" checked> Von selbst suchen und das Bild darauf legen</label>
+          </div>
+          <div class="karte">
+            <div class="kopf"><span id="lagekopf">Bild</span> <span class="klein">Mitte = 0 / 0</span></div>
+            <div class="raster">
+              <label>X <input type="number" id="x0" step="1"> mm</label>
+              <label>Y <input type="number" id="y0" step="1"> mm</label>
+              <label>Breite <input type="number" id="breite" step="1" min="5"> mm</label>
+              <label>Drehung <input type="number" id="dreh" step="1"> °</label>
+            </div>
+            <div class="zeile">
+              <button class="btn" id="einpassen" type="button">Größtmöglich</button>
+              <button class="btn" id="mitte" type="button">In die Mitte</button>
+              <button class="btn" id="platte" type="button" title="So groß, wie der Zeichenkreis erlaubt">Ganze Platte</button>
+            </div>
+            <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm), Entf löscht einen Zusatz.</div>
+          </div>
+          <div class="karte" id="zusatzkarte">
+            <div class="kopf">Zusätze</div>
+            <div class="zeile">
+              <button class="btn klein-btn" type="button" data-neu="text">+ Text</button>
+              <button class="btn klein-btn" type="button" data-neu="form">+ Form</button>
+              <button class="btn klein-btn" type="button" data-neu="qr">+ QR</button>
+              <button class="btn klein-btn" type="button" data-neu="unterschrift">+ Unterschrift</button>
+            </div>
+            <ul id="elementliste"></ul>
+            <label class="reihe">Rahmen ums Bild <select id="rahmen"></select></label>
+          </div>
+          <div class="karte" id="stiftkarte">
+            <div class="kopf">Stift <span class="klein">steckt in T5</span></div>
+            <div class="zeile"><select id="stift" aria-label="Stift"></select><button class="btn" id="stiftneu" type="button">Neuer Stift</button></div>
+            <details id="stiftfein">
+              <summary>Stift einstellen</summary>
+              <div class="raster stift">
+                <label>Name <input type="text" id="s_name" maxlength="30"></label>
+                <label>Farbe <input type="color" id="s_farbe"></label>
+                <label>Strich <input type="number" id="s_breite" step="0.1" min="0.1" max="4"> mm</label>
+                <label>Tempo <input type="number" id="s_tempo" step="5" min="5" max="150"> mm/s</label>
+                <label>Spitze <input type="number" id="s_spitze" step="0.1" min="0" max="15"> mm</label>
+                <label>Andruck <input type="number" id="s_druck" step="0.1" min="0" max="2"> mm</label>
+              </div>
+              <div class="klein">Spitze: so weit steht sie unter der Düsenebene. Andruck: so tief unter der Papierberührung wird gezeichnet. Bitte am Halter nachmessen. T5 heizt nie.</div>
+            </details>
+          </div>
+          <div class="karte">
+            <div class="kopf">Ansicht</div>
+            <label class="check"><input type="checkbox" id="bildzeigen" checked> Bild unter den Linien zeigen</label>
+            <label class="check"><input type="checkbox" id="kamerazeigen" checked> Kamerabild auf dem Bett zeigen</label>
+            <label class="check"><input type="checkbox" id="rasterzeigen" checked> Raster 10 mm darüber</label>
+            <div class="klein" id="kamerastand">Verbinde mit dem Drucker …</div>
+          </div>
+        </div>
+
+        <div class="tab" data-tab="pruefen">
+          <div class="karte">
+            <div class="kopf">Prüfen</div>
+            <div class="klein">So zeichnet der Drucker. Unten abspielen oder ziehen, dann „Zeichnen“.</div>
+          </div>
+        </div>
+
+        <div class="karte" id="ergebniskarte">
+          <div class="kopf">Ergebnis</div>
+          <dl id="werte"></dl>
+        </div>
       </div>
-      <div class="empfehlung" id="autohilfe">Nach dem Laden wählt der Assistent das Verfahren selbst.</div>
-      <div class="klein">Strichbild (Zeichnung, Schrift, Logo) = feine Linien (XDoG). Foto = Wellenlinien. „Eigene“ öffnet alle Einstellungen.</div>
-    </div>
-    <details id="fein">
-    <summary>Feineinstellungen</summary>
-    <div class="feininhalt">
-    <div class="karte">
-      <div class="kopf">Voreinstellung</div>
-      <select id="preset" aria-label="Voreinstellung"></select>
-      <div class="klein" id="presethilfe"></div>
-    </div>
-    <div class="karte">
-      <div class="kopf">Linienarten <span class="klein">beliebig kombinieren</span></div>
-      <div class="seg" role="group" aria-label="Linienarten">
-        <button type="button" data-art="kontur" aria-pressed="false">Konturen</button>
-        <button type="button" data-art="mittellinie" aria-pressed="false">Mittellinien</button>
-        <button type="button" data-art="schraffur" aria-pressed="false">Schraffur</button>
-        <button type="button" data-art="xdog" aria-pressed="false">Feine Linien</button>
-        <button type="button" data-art="fluss" aria-pressed="false">Flow-Schraffur</button>
-        <button type="button" data-art="kritzel" aria-pressed="false">Kritzel</button>
-        <button type="button" data-art="wellen" aria-pressed="false">Wellenlinien</button>
-        <button type="button" data-art="spirale" aria-pressed="false">Spirale</button>
-        <button type="button" data-art="punkte" aria-pressed="false">Punkte</button>
+      <div id="fuss">
+        <div id="dauer" role="status"></div>
+        <div id="meldung" role="status"></div>
+        <div class="zeile schritte">
+          <button class="btn" id="zurueck" type="button">← Zurück</button>
+          <button class="btn pri" id="weiter" type="button">Weiter →</button>
+        </div>
+        <div class="zeile" id="ausgabe">
+          <button class="btn" id="speichern" type="button" disabled>G-Code speichern</button>
+          <button class="btn pet" id="senden" type="button" disabled>Zeichnen …</button>
+        </div>
       </div>
-      <div class="klein" id="modushilfe"></div>
+    </aside>
+  </div>
+
+  <div id="ansicht-live" hidden aria-label="Zeichnen läuft">
+    <div class="bilder">
+      <figure><figcaption>Kamera K1</figcaption><img id="lv-kamera" alt="Kamerabild K1" hidden><div id="lv-keinekamera" class="klein">Noch kein Kamerabild.</div></figure>
+      <figure><figcaption>Vorschau</figcaption><canvas id="lv-bild"></canvas></figure>
     </div>
-    <div class="karte"><div class="kopf">Bild vorbereiten</div><div id="r_bild"></div>
-      <label class="check"><input type="checkbox" id="o_invert"> Invertieren (helle Linien auf dunklem Grund)</label>
-      <label class="check"><input type="checkbox" id="o_lokal"> Papierton ausgleichen (Flecken, Vergilbung)</label>
-      <label class="check"><input type="checkbox" id="o_rahmen"> Rahmenlinien entfernen</label>
-      <label class="check"><input type="checkbox" id="o_schwauto"> Schwelle automatisch (Otsu)</label></div>
-    <div class="karte"><div class="kopf">Linien</div><div id="r_linien"></div>
-      <label class="check"><input type="checkbox" id="o_glatt2"> Glatte Linien (rechnet 2&times; genauer, langsamer)</label></div>
-    <div class="karte"><div class="kopf">Kritzel</div><div id="r_kritzel"></div></div>
-    <div class="karte"><div class="kopf">Wellenlinien</div><div id="r_wellen"></div></div>
-    <div class="karte"><div class="kopf">Schraffur</div><div id="r_schraffur"></div>
-      <label class="check"><input type="checkbox" id="o_kreuz"> Kreuzschraffur (jede 2. Stufe um 90&deg; gedreht)</label></div>
+    <div id="lv-banner" hidden role="alert"></div>
+    <div class="leiste">
+      <div class="fortschritt"><div class="zahl" id="lv-prozent">0 %</div><div id="lv-rest" role="status"></div><div class="balken"><i id="lv-balken"></i></div></div>
+      <button class="btn pri" id="lv-pause" type="button">Pause</button>
+      <button class="btn rot" id="lv-stopp" type="button">Stopp</button>
+      <button class="btn" id="lv-zurueck" type="button">Zur Bearbeitung</button>
+      <button class="btn pet" id="lv-fertig" type="button" hidden>Neue Zeichnung</button>
     </div>
-    </details>
-    </div>
-    <div class="tab" data-tab="lage">
-    <div class="karte" id="blattkarte">
-      <div class="kopf">Blatt ausrichten <span class="klein">mit K1 + K2</span></div>
-      <button class="btn pet" id="blattfinden" type="button">Blatt mit Kamera finden</button>
-      <label class="check"><input type="checkbox" id="blattauto" checked> Beim Öffnen dieses Schritts automatisch auf das Blatt legen</label>
-      <div class="klein" id="blattstand">Leg ein weißes Blatt auf das Bett. Die Kameras finden Lage und Drehung, das Bild wird mit 10 mm Rand größtmöglich darauf gelegt.</div>
-    </div>
-    <div class="karte">
-      <div class="kopf">Lage auf dem Bett <span class="klein">Mitte = 0 / 0</span></div>
-      <div class="raster">
-        <label>X <input type="number" id="x0" step="1"> mm</label>
-        <label>Y <input type="number" id="y0" step="1"> mm</label>
-        <label>Breite <input type="number" id="breite" step="1" min="5"> mm</label>
-        <label>Drehung <input type="number" id="dreh" step="1"> °</label>
-      </div>
-      <div class="zeile">
-        <button class="btn" id="mitte" type="button">In die Mitte</button>
-        <button class="btn" id="einpassen" type="button">Größtmöglich</button>
-      </div>
-      <div class="klein">Maus: ziehen = verschieben, Ecke = Größe, runder Griff = drehen, Rad = Größe. Pfeiltasten 1 mm (Umschalt 10 mm).</div>
-    </div>
-    <div class="karte">
-      <div class="kopf">Ergebnis</div>
-      <dl id="werte"></dl>
-    </div>
-    </div>
-    </div>
-    <div id="fuss">
-      <div class="zeile schritte">
-        <button class="btn" id="zurueck" type="button">← Zurück</button>
-        <button class="btn pet" id="weiter" type="button">Weiter →</button>
-      </div>
-      <div id="meldung" role="status"></div>
-      <div id="dauer" role="status" style="font-weight:600;margin-top:6px"></div>
-      <button class="btn pri breit" id="speichern" type="button" disabled>G-Code speichern</button>
-      <button class="btn breit" id="senden" type="button" disabled>An Drucker senden und zeichnen</button>
-      <div class="klein">Stift = Werkzeug T5 (Düsen T0–T3 und T6–T9, T4 leer). Der G-Code nutzt D5X_PLOT_START, PEN_UP/PEN_DOWN und D5X_PLOT_ENDE aus d5x_pen.cfg.</div>
-    </div>
-  </aside>
+  </div>
 </div>
+
+<div class="fenster" id="startfenster" hidden role="dialog" aria-modal="true" aria-labelledby="sf-titel">
+  <div class="kasten">
+    <h2 id="sf-titel">Zeichnung starten?</h2>
+    <div class="bilder">
+      <figure><img id="sf-kamera" alt="Kamerabild jetzt" hidden><div id="sf-keinekamera" class="leer">Kein Kamerabild</div><figcaption>Kamera jetzt</figcaption></figure>
+      <figure><canvas id="sf-bild"></canvas><figcaption id="sf-dauer"></figcaption></figure>
+    </div>
+    <ul id="sf-liste"></ul>
+    <div class="zeile schritte"><button class="btn" id="sf-abbrechen" type="button">Abbrechen</button><button class="btn pri" id="sf-starten" type="button">Starten</button></div>
+  </div>
+</div>
+
+<div class="fenster" id="eingabe" hidden role="dialog" aria-modal="true" aria-labelledby="ei-titel">
+  <div class="kasten">
+    <h2 id="ei-titel">Text</h2>
+    <div id="ei-text" hidden>
+      <textarea id="ei-wort" rows="3" maxlength="400" placeholder="Text (mehrere Zeilen möglich)"></textarea>
+      <label class="reihe">Schrift <select id="ei-schrift"></select></label>
+      <label class="reihe">Linie <select id="ei-linie"><option value="einzel">Einfache Linie</option><option value="umriss">Umriss (hohl)</option></select></label>
+    </div>
+    <div id="ei-form" hidden><div class="seg umbruch" id="ei-formen" role="radiogroup" aria-label="Form"></div></div>
+    <div id="ei-qr" hidden><input type="text" id="ei-adresse" maxlength="500" placeholder="Adresse oder Text, z. B. https://…"></div>
+    <div id="ei-unterschrift" hidden>
+      <canvas id="ei-feld" width="640" height="240" aria-label="Hier unterschreiben"></canvas>
+      <button class="btn" id="ei-leeren" type="button">Neu schreiben</button>
+    </div>
+    <div class="klein warn" id="ei-fehler" hidden></div>
+    <div class="zeile schritte"><button class="btn" id="ei-abbrechen" type="button">Abbrechen</button><button class="btn pri" id="ei-ok" type="button">Aufs Blatt</button></div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="png2plot.js"></script>
 <script src="vogel.js"></script>
 <script src="assistent.js"></script>
+<script src="stile.js"></script>
+<script src="bild.js"></script>
+<script src="stifte.js"></script>
+<script src="extras.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="ablauf.js"></script>
 <script src="zeichnen.js"></script>
 </body>
 </html>
