@@ -88,12 +88,12 @@ if [ $SIM = 1 ]; then
     # a late digital out event must stop its timer (just removing the check crashed the board on an empty queue)
     # (see patch_heizen.py; it also makes klippy's clock of the simulation survive a stall at 100x)
     sed -i 's/shutdown("Scheduled digital out event will exceed max_duration");/;/' "$B/src/gpiocmds.c"
-    python3 "$(dirname "$0")/sim/patch_heizen.py" "$B/src/gpiocmds.c" "$HOME/klipper/klippy/clocksync.py"
-    # simulation only: the stalled VM runs moves late. Hold 16x more than the host is told about,
+    python3 "$(dirname "$0")/sim/patch_heizen.py" "$B/src/gpiocmds.c" "$HOME/klipper/klippy/clocksync.py" "$B/src/sched.c"
+    # simulation only: the stalled VM runs moves late. Hold 58x more (move_count is 16 bit) than the host is told about,
     # otherwise the board stops with "Move queue overflow"
-    sed -i 's/dynmem_pool\[20 \* 1024\]/dynmem_pool[1024 * 1024]/' "$B/src/generic/alloc.c"
-    sed -i 's/alloc_chunks(move_item_size, 1024, &move_count)/alloc_chunks(move_item_size, 16384, \&move_count)/
-            s/sched_is_shutdown(), move_count);/sched_is_shutdown(), move_count \/ 16);/' "$B/src/basecmd.c"
+    sed -i 's/dynmem_pool\[20 \* 1024\]/dynmem_pool[4 * 1024 * 1024]/' "$B/src/generic/alloc.c"
+    sed -i 's/alloc_chunks(move_item_size, 1024, &move_count)/alloc_chunks(move_item_size, 60000, \&move_count)/
+            s/sched_is_shutdown(), move_count);/sched_is_shutdown(), move_count \/ 58);/' "$B/src/basecmd.c"
     # simulation only: a stalled VM answers late, tolerate 400 missed clock queries (about 400 s, 4 s of the PC at 100x) instead of 4
     sed -i 's/queries_pending <= 4$/queries_pending <= 400/' "$HOME/klipper/klippy/clocksync.py"
     # simulation only: host and virtual board share one clock, so the board frequency is exactly the nominal one
