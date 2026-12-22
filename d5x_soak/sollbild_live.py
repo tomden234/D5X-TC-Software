@@ -20,11 +20,12 @@ from . import sollbild as sb
 
 
 class Monitor(threading.Thread):
-    def __init__(self, hub, feeds, cam: dict, kin, gdir: Path):
+    def __init__(self, hub, feeds, cam: dict, kin, gdir: Path, clock=time.time):
+        """clock: seconds for the watchdog. The test bench gives the print time instead and calls step() itself."""
         super().__init__(daemon=True)
         from d5x_twin.kinematics import Hexapod
 
-        self.hub, self.feeds, self.gdir = hub, feeds, Path(gdir)
+        self.hub, self.feeds, self.gdir, self.clock = hub, feeds, Path(gdir), clock
         self.cid, self.cam = cam["id"], sb.Camera(cam, (1280, 720))
         self.hexa = Hexapod(kin.m)
         self.hull = json.loads((Path(__file__).with_name("firmware") / "head_hull_v15.json").read_text(encoding="utf-8"))["points"]
@@ -89,7 +90,7 @@ class Monitor(threading.Thread):
                 pl[layer] = pl.get(layer, 0) + 1
             judged = scored or judged
         # ticked every round (also without a new picture): the watchdog counts blind seconds and blind layers
-        self.guard.tick(time.time(), judged, printing, layer)
+        self.guard.tick(self.clock(), judged, printing, layer)
 
     def _picture(self, jpeg: bytes, tcp: list, layer: int, printing: bool) -> bool:
         cam = self.cam

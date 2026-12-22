@@ -333,7 +333,7 @@ function timelineAt(L, t) {
 // only steps down while it measures fewer than 26 pictures a second (STEPS below).
 // ?soft=1 / ?soft=0 forces or forbids this mode, ?aa=0 switches the edge smoothing off alone.
 const SOFT = (() => {
-  if (Q.get('renderer') === 'kameras') return false;                       // the simulated cameras always get the exact model
+  if (/^(kameras|takt)$/.test(Q.get('renderer'))) return false;                       // the simulated cameras always get the exact model
   const q = Q.get('soft'); if (q === '1' || q === '0') return q === '1';
   try { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info');
     const name = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g && g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
@@ -1609,14 +1609,33 @@ function renderOnly() {
   if (last) cameraStep(tn, tcp, carried, s, 1, 1);
   setTimeout(renderOnly, 8);
 }
-if (RENDER_ONLY) document.documentElement.style.visibility = 'hidden';
+// ?renderer=takt: no clock and no polling. The test bench (tools/sollbild_reihe.py) sets the printer to a print time and
+// asks for exactly one picture of that moment: takt('K2') -> JPEG as base64, drawn by the same code as every camera picture.
+const TAKT = Q.get('renderer') === 'takt';
+async function takt(cid, quality = 0.8) {
+  if (!model || !cams.length) return null;                              // still loading: ask again
+  const s = await (await fetch('/phantom/live', {cache: 'no-store'})).json();
+  last = s; pruneTubes(faultList());
+  if (s.key && (!tl || tl.key !== s.key)) { await loadJob(s.key); if (!tl || tl.key !== s.key) return null; }
+  if (!s.key) { tl = null; part.n = 0; }
+  const a = tl ? timelineAt(tl, s.t) : null, tcp = a ? a.p : s.tcp || IDLE, carried = a ? a.tool : s.tool, c = cams.find(k => k.id === cid);
+  shown = {tcp, tool: carried, s: a};
+  if (!c.s) c.s = 1 + c.k * 1.45;
+  const fm = s.faults && s.faults.cam && s.faults.cam[cid];
+  if (fm !== 'freeze' || !c.fr) { camRender(c, tcp, carried, a, 1000 * s.t, fm); c.tcp = tcp; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, c.out.fb); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, camPx);
+  camCtx.putImageData(new ImageData(camPx, CW, CH), 0, 0);
+  return {jpg: camCanvas.toDataURL('image/jpeg', quality).split(',')[1], tcp: c.tcp, t: s.t, ids: cams.map(k => k.id)};
+}
+window.d5x.takt = takt;
+if (RENDER_ONLY || TAKT) document.documentElement.style.visibility = 'hidden';
 fetch('/phantom/app').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('applink').hidden = false; }).catch(() => {});
 // Tom 2026-12-20: the app always opens in the size of a Galaxy S23 Ultra (412 x 915 CSS pixels), also on the PC
 // Windows: the twin starts tools/handy_app.ps1 (own window 412 x 915, the same as the start menu); elsewhere a popup as before
 $('applink').addEventListener('click', e => { e.preventDefault();
   fetch('/phantom/app/fenster', {method: 'POST'}).then(r => r.ok ? r.json() : null).catch(() => null)
     .then(j => { if (!j || !j.ok) window.open('/dtc/', 'dtc_app', 'popup=yes,width=412,height=915'); }); });
-poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame);
+if (!TAKT) { poll(); if (RENDER_ONLY) renderOnly(); else requestAnimationFrame(frame); }
 </script>
 </body>
 </html>
