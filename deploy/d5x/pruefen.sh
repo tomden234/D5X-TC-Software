@@ -10,8 +10,10 @@ WAIT="${DTC_PRUEF_ZEIT:-120}"      # seconds the services get to come up
 BAD=0
 NOTE=""
 
-ok() { printf '  ok      %-22s %s\n' "$1" "$2"; }
-bad() { printf '  FEHLER  %-22s %s\n' "$1" "$2"; BAD=$((BAD + 1)); }
+export LC_ALL=C.UTF-8               # so that ${#1} counts letters, not bytes (Wächter)
+line() { printf '  %-7s %s%*s %s\n' "$1" "$2" $((22 - ${#2})) "" "$3"; }
+ok() { line ok "$@"; }
+bad() { line FEHLER "$@"; BAD=$((BAD + 1)); }
 get() { curl -s -m 8 "$@"; }
 json() {  # json <python expression on d> : reads JSON from stdin, prints nothing when it does not fit
     python3 -c 'import json, sys
@@ -73,7 +75,7 @@ page() {  # page <name> <address> <text that must be in it>
     if ! grep -qF "$3" <<< "$html"; then
         bad "$1" "$2 zeigt nicht die richtige Seite"; return
     fi
-    for f in $(grep -oE '(src|href)="[^":#]+"' <<< "$html" | sed -E 's/^[a-z]+="//; s/"$//' | sort -u) ${4:-}; do
+    for f in $({ grep -oE '(src|href)="[^":#]+"' <<< "$html" | sed -E 's/^[a-z]+="//; s/"$//'; printf '%s\n' ${4:-}; } | grep . | sort -u); do
         n=$((n + 1))
         case "$f" in /*) f="$(grep -oE '^https?://[^/]+' <<< "$2")$f" ;; *) f="$2$f" ;; esac
         file_ok "$f" || miss="$miss ${f##*/}"

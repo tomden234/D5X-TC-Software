@@ -3,7 +3,7 @@
 ARG BASE=ubuntu:24.04
 FROM ${BASE}
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-        systemd systemd-sysv dbus polkitd sudo ca-certificates curl >/dev/null \
+        systemd systemd-sysv dbus sudo ca-certificates curl >/dev/null \
     && systemctl mask getty.target console-getty.service systemd-logind.service systemd-udevd.service \
         systemd-networkd-wait-online.service >/dev/null 2>&1 \
     && rm -rf /var/lib/apt/lists/*

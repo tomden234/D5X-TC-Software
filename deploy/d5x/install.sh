@@ -30,7 +30,8 @@ command -v apt-get >/dev/null || { echo "Nur für Ubuntu oder Debian."; exit 1; 
 apt_install() {
     sudo apt-get -o DPkg::Lock::Timeout=900 update -qq </dev/null
     sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
-        apt-get -o DPkg::Lock::Timeout=900 -o Dpkg::Use-Pty=0 install -y -qq "$@" </dev/null >/dev/null
+        apt-get -o DPkg::Lock::Timeout=900 -o Dpkg::Use-Pty=0 install -y -qq "$@" </dev/null >"$HOME/dtc-pakete.log" 2>&1 ||
+        { tail -20 "$HOME/dtc-pakete.log"; return 1; }
 }
 
 # started through "curl | bash": get the repository first, then run the script in it
@@ -60,7 +61,7 @@ if [ $SIM = 0 ] && curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?pri
 fi
 
 step "Pakete von Ubuntu"
-apt_install git unzip curl rsync nginx \
+apt_install git unzip curl rsync nginx polkitd \
     build-essential python3-venv python3-dev libffi-dev libncurses-dev libopenjp2-7 \
     libsodium-dev zlib1g-dev libjpeg-dev liblmdb-dev libcurl4-openssl-dev libssl-dev ffmpeg
 # the boards are /dev/ttyACM*, only the group dialout may open them
@@ -83,7 +84,7 @@ venv "$HOME/klippy-env"
 mkdir -p "$DATA"/{config,logs,gcodes,comms,database}
 
 # --- config: never overwrite values that were filled in ----------------------
-# config-begin (test/d5x/test_install.py)
+# config-begin (deploy/d5x/test/test_install.py)
 # A file nobody changed since the last run is updated. A changed one stays (motor current, pins, PID ...), the new
 # version is then put beside it in config/neu/. The simulation always takes the shipped files.
 MD5="$DATA/config/.dtc-md5"
@@ -139,7 +140,7 @@ if ! grep -q "^\[job_queue\]" "$C"; then
     printf '\n# never start the next job by itself: the finished part is still on the plate\n[job_queue]\nautomatic_transition: False\nload_on_startup: False\n' >> "$C"
 fi
 # job-queue-end
-# sections-begin (test/d5x/test_install.py): sections that came later, e.g. a new component, are added as well
+# sections-begin (deploy/d5x/test/test_install.py): sections that came later, e.g. a new component, are added as well
 while read -r sec; do
     grep -qF "$sec" "$C" || awk -v s="$sec" 'BEGIN { print "" } /^\[/ { on = (index($0, s) == 1) } on' \
         "$HOME/klipper/deploy/d5x/config/moonraker.conf" >> "$C"
@@ -274,9 +275,10 @@ CPUAffinity=3' | sudo tee /etc/systemd/system/dtc-watch.service.d/cpu.conf >/dev
 fi
 
 # Moonraker may restart services and the computer (otherwise it shows PolicyKit warnings)
-"$HOME/moonraker/scripts/set-policykit-rules.sh" >/dev/null
+# (-z: without its own restart; Moonraker hangs 90 s when it is stopped again while it is still starting)
+"$HOME/moonraker/scripts/set-policykit-rules.sh" -z >/dev/null
 sudo mkdir -p /etc/systemd/system/moonraker.service.d
-printf '[Service]\nSupplementaryGroups=moonraker-admin\n' | sudo tee /etc/systemd/system/moonraker.service.d/dtc.conf >/dev/null
+printf '[Service]\nSupplementaryGroups=moonraker-admin\nTimeoutStopSec=15\n' | sudo tee /etc/systemd/system/moonraker.service.d/dtc.conf >/dev/null
 # DTC look for Mainsail (files in the .theme folder of the config)
 mkdir -p "$DATA/config/.theme"
 for f in "$HOME"/klipper/deploy/d5x/theme/*; do
