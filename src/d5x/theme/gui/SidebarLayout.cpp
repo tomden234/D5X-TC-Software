@@ -184,7 +184,7 @@ public:
     explicit ToolRow(wxWindow *parent) : wxPanel(parent, wxID_ANY), m_timer(this)
     {
         SetBackgroundStyle(wxBG_STYLE_PAINT);
-        SetMinSize(FromDIP(wxSize(60, 124))); // group heading, cards with the layer height, detail line
+        SetMinSize(FromDIP(wxSize(60, 134))); // heading, two rows of tiles, detail line
         Bind(wxEVT_PAINT, [this](wxPaintEvent &) { paint(); });
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
@@ -310,83 +310,18 @@ private:
         return wxCursor(img);
     }
 
-    static constexpr double NOZZLES[5] = {0.25, 0.4, 0.5, 0.6, 1.0};
-    // Tom's picks of 2026-12-20: the cards stand in groups by nozzle size, each with a heading and a frame in the
-    // colour of the size (blue fine, green standard, orange coarse); the dot of a head has a ring in that colour and
-    // is grey while the head has no colour of its own; under the nozzle size stands the layer height the head prints.
-    struct Group
-    {
-        size_t first, count;
-        long   size; // nozzle diameter in 1/100 mm
-    };
-    std::vector<Group> groups() const
-    {
-        std::vector<Group> g;
-        for (size_t i = 0; i < m_noz.size(); ++i) {
-            const long s = std::lround(m_noz[i] * 100.);
-            if (g.empty() || g.back().size != s)
-                g.push_back({i, 1, s});
-            else
-                ++g.back().count;
-        }
-        return g;
-    }
-    long standard_size() const // the size most heads carry
-    {
-        long best = 0;
-        int  most = 0;
-        for (const Group &g : groups()) {
-            int n = 0;
-            for (double d : m_noz)
-                n += std::lround(d * 100.) == g.size ? 1 : 0;
-            if (n > most) {
-                most = n;
-                best = g.size;
-            }
-        }
-        return best;
-    }
-    wxColour size_colour(long size) const
-    {
-        const long standard = standard_size();
-        return size < standard ? wxColour(74, 144, 226) : size > standard ? wxColour(240, 140, 58) : wxColour(0, 160, 64);
-    }
     static wxString size_text(long size) // 25 -> "0,25", 50 -> "0,5", 100 -> "1,0"
     {
         return size % 10 == 0 ? wxString::Format("%.1f", size / 100.) : wxString::Format("%.2f", size / 100.);
     }
-    int head_h() const { return FromDIP(28); }
-    int card_h() const { return FromDIP(68); }
-    void layout(std::vector<wxRect> &cards, std::vector<wxRect> *frames = nullptr) const
+    // Tom's pick of 22.12. (A17 A): ten colour tiles in two rows, T0..T9 like the docks. T4 is empty and T5 the pen,
+    // so the eight heads of the slicer sit on the other docks.
+    wxRect tile(int dock) const
     {
-        const std::vector<Group> gs = groups();
-        const int                n  = int(m_noz.size());
-        if (n == 0)
-            return;
-        const int pad = FromDIP(3), group_gap = FromDIP(4), card_gap = FromDIP(3);
-        const int fixed = int(gs.size()) * 2 * pad + (int(gs.size()) - 1) * group_gap + (n - int(gs.size())) * card_gap;
-        const int cw    = std::max(FromDIP(16), (GetClientSize().x - fixed) / n);
-        int       x     = 0;
-        for (const Group &g : gs) {
-            const int w = 2 * pad + int(g.count) * cw + (int(g.count) - 1) * card_gap;
-            if (frames)
-                frames->push_back(wxRect(x, 0, w, head_h() + card_h() + 2 * pad));
-            for (size_t k = 0; k < g.count; ++k)
-                cards.push_back(wxRect(x + pad + int(k) * (cw + card_gap), head_h() + pad, cw, card_h()));
-            x += w + group_gap;
-        }
+        const int gap = FromDIP(6), w = std::max(FromDIP(16), (GetClientSize().x - 4 * gap) / 5), h = FromDIP(42);
+        return wxRect(dock % 5 * (w + gap), FromDIP(24) + dock / 5 * (h + gap), w, h);
     }
-    wxRect card_rect(size_t i) const
-    {
-        std::vector<wxRect> cards;
-        layout(cards);
-        return i < cards.size() ? cards[i] : wxRect();
-    }
-    wxRect pill_rect(int j) const
-    {
-        const int gap = FromDIP(5), pw = std::max(1, (GetClientSize().x - gap * 4) / 5);
-        return wxRect(j * (pw + gap), FromDIP(140), pw, FromDIP(26));
-    }
+    wxRect card_rect(size_t i) const { return i < m_noz.size() && i < 8 ? tile(dock_of(int(i))) : wxRect(); }
 
     // A click on a card: the processes that fit its nozzle, the one in use ticked, and below the entry that stores the
     // process in use as the standard for this nozzle size (Tom's picks "Menue an der Karte" and "Stern/als Standard").
@@ -437,32 +372,6 @@ private:
                 return int(i);
         return -1;
     }
-    int pill_at(const wxPoint &p) const
-    {
-        if (m_sel < 0 || m_noz.empty())
-            return -1;
-        for (int j = 0; j < 5; ++j)
-            if (pill_rect(j).Contains(p))
-                return j;
-        return -1;
-    }
-
-    void set_nozzle(int idx, double d)
-    {
-        if (idx < 0 || size_t(idx) >= m_noz.size())
-            return;
-        CallAfter([idx, d] {
-            auto &cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
-            if (auto *o = cfg.opt<Slic3r::ConfigOptionFloats>("nozzle_diameter", true); o && size_t(idx) < o->values.size()) {
-                o->values[size_t(idx)] = d;
-                if (GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINTER)) {
-                    tab->update_dirty();
-                    tab->reload_config();
-                }
-            }
-        });
-    }
-
     // Dropping tool Tn on a part gives the whole part that filament (Tom's pick A). The part under the cursor is found
     // by sending the 3D canvas a mouse move and a click at the drop point, then setting the extruder of the selection.
     void drop_on_object(int tool, const wxPoint &screen)
@@ -530,69 +439,42 @@ private:
             return;
         const bool     dark = GUI::wxGetApp().dark_mode();
         const wxColour fg = dark ? wxColour(240, 240, 240) : wxColour(30, 40, 40), sub = dark ? wxColour(154, 154, 160) : wxColour(100, 112, 112),
-                       accent = dark ? wxColour(0, 174, 66) : wxColour(0, 122, 48), good = dark ? wxColour(61, 220, 122) : wxColour(0, 122, 48),
-                       other(240, 140, 58);
-        std::vector<wxRect> cards, frames;
-        layout(cards, &frames);
-        const std::vector<Group> gs       = groups();
-        const long               standard = standard_size();
-        for (size_t g = 0; g < gs.size() && g < frames.size(); ++g) {
-            const wxColour colour = size_colour(gs[g].size);
-            dc.SetPen(wxPen(colour, 1));
-            dc.SetBrush(*wxTRANSPARENT_BRUSH);
-            dc.DrawRoundedRectangle(frames[g], FromDIP(5));
-            dc.SetFont(GetFont().Smaller().Bold());
-            dc.SetTextForeground(colour);
-            const wxString size = size_text(gs[g].size);
-            const wxString kind = gs[g].size < standard ? _L("fine") : gs[g].size > standard ? _L("coarse") : _L("Standard");
-            const int      room = frames[g].width - FromDIP(8), line = dc.GetTextExtent("Ag").y;
-            if (dc.GetTextExtent(size + " " + kind).x <= room)
-                dc.DrawText(size + " " + kind, frames[g].x + FromDIP(5), (head_h() - line) / 2 + FromDIP(2));
-            else { // one card wide: two lines
-                dc.DrawText(size, frames[g].x + FromDIP(5), FromDIP(2));
-                dc.DrawText(wxControl::Ellipsize(kind, dc, wxELLIPSIZE_END, room), frames[g].x + FromDIP(5), FromDIP(2) + line - FromDIP(1));
-            }
-        }
-        for (size_t i = 0; i < n && i < cards.size(); ++i) {
-            const wxRect c    = cards[i];
-            const bool   sel  = int(i) == m_sel;
-            const long   size = std::lround(m_noz[i] * 100.);
-            dc.SetPen(wxPen(sel ? accent : wxColour(69, 69, 74), sel ? 2 : 1));
-            dc.SetBrush(wxBrush(sel ? (dark ? wxColour(0x3e, 0x3e, 0x44) : wxColour(225, 240, 238)) : (dark ? wxColour(0x32, 0x32, 0x36) : wxColour(250, 252, 252))));
-            dc.DrawRoundedRectangle(c, FromDIP(3));
-            // the filament colour (grey while none is chosen) in a ring that tells the nozzle size
-            dc.SetPen(wxPen(size_colour(size), FromDIP(2)));
-            dc.SetBrush(wxBrush(i < m_cols.size() ? m_cols[i] : wxColour(158, 158, 158)));
-            dc.DrawCircle(c.x + c.width / 2, c.y + FromDIP(14), FromDIP(8));
-            dc.SetFont(GetFont().Smaller().Bold());
-            dc.SetTextForeground(fg);
-            const wxString t = wxString::Format("T%d", dock_of(int(i)));
-            dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + FromDIP(25));
+                       accent = dark ? wxColour(0, 174, 66) : wxColour(0, 122, 48), edge = dark ? wxColour(69, 69, 74) : wxColour(206, 206, 206);
+        dc.SetFont(GetFont().Bold());
+        dc.SetTextForeground(fg);
+        dc.DrawText(_L("Filament and nozzles"), 0, FromDIP(2));
+        auto text = [&](const wxString &t, const wxRect &c, int y) { dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + y); };
+        for (int dock = 0; dock < 10; ++dock) {
+            const wxRect c    = tile(dock);
+            const bool   head = dock != 4 && dock != 5;
+            const size_t i    = size_t(dock < 4 ? dock : dock - 2); // head index of this dock
+            if (head && i >= n)
+                continue;
+            const wxColour fill = !head ? (dock == 5 ? wxColour(35, 35, 35) : dark ? wxColour(0x32, 0x32, 0x36) : wxColour(238, 238, 238)) :
+                                  i < m_cols.size() ? m_cols[i] : wxColour(158, 158, 158);
+            const wxColour ink  = dock == 4 ? sub :
+                                  fill.Red() * 299 + fill.Green() * 587 + fill.Blue() * 114 > 140000 ? wxColour(20, 20, 20) : *wxWHITE;
+            const bool     sel  = head && int(i) == m_sel;
+            dc.SetPen(wxPen(sel ? accent : edge, sel ? FromDIP(3) : 1));
+            dc.SetBrush(wxBrush(fill));
+            dc.DrawRoundedRectangle(c, FromDIP(5));
+            dc.SetTextForeground(ink);
+            dc.SetFont(GetFont().Bold());
+            text(wxString::Format("T%d", dock), c, FromDIP(4));
             dc.SetFont(GetFont().Smaller());
-            dc.SetTextForeground(sub);
-            const wxString nz = wxString::Format("%.2g", m_noz[i]);
-            dc.DrawText(nz, c.x + (c.width - dc.GetTextExtent(nz).x) / 2, c.y + FromDIP(38));
-            if (i < m_layers.size() && (m_layers[i].stored > 0. || m_layers[i].now > 0.)) {
-                // green: the layer height of the process stored for this nozzle; orange: an object prints with this
-                // head and the selected process has another layer height
-                const bool     differs = m_layers[i].now > 0. && std::abs(m_layers[i].now - m_layers[i].stored) > 1e-6;
-                const wxString lh      = wxString::Format("%.2f", differs ? m_layers[i].now : m_layers[i].stored);
-                dc.SetTextForeground(differs ? other : good);
-                dc.DrawText(lh, c.x + (c.width - dc.GetTextExtent(lh).x) / 2, c.y + FromDIP(51));
-            }
+            text(dock == 4 ? _L("empty") : dock == 5 ? _L("Pen") : size_text(std::lround(m_noz[i] * 100.)), c, FromDIP(22));
         }
-        if (m_sel >= 0 && size_t(m_sel) < n && !frames.empty()) {
+        if (m_sel >= 0 && size_t(m_sel) < n) {
             dc.SetFont(GetFont().Smaller());
             dc.SetTextForeground(sub);
             wxString line = wxString::Format("T%d", dock_of(m_sel)) + wxString::FromUTF8(" \xC2\xB7 \xC3\x98 ") + wxString::Format("%.2g mm", m_noz[size_t(m_sel)]);
             if (size_t(m_sel) < m_mat.size() && !m_mat[size_t(m_sel)].empty())
                 line += wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_mat[size_t(m_sel)]);
-            if (size_t(m_sel) < m_layers.size() && m_layers[size_t(m_sel)].stored > 0.) {
+            if (size_t(m_sel) < m_layers.size() && (m_layers[size_t(m_sel)].stored > 0. || m_layers[size_t(m_sel)].now > 0.)) {
                 const Toolheads::SlotLayer &l = m_layers[size_t(m_sel)];
                 line += wxString::FromUTF8(" \xC2\xB7 ") + _L("Layer") + wxString::Format(" %.2f mm", l.now > 0. ? l.now : l.stored);
             }
-            line += "   |   " + _L("Add-on") + ": " + _L("none connected");
-            dc.DrawText(wxControl::Ellipsize(line, dc, wxELLIPSIZE_END, GetClientSize().x - FromDIP(4)), FromDIP(2), frames.front().GetBottom() + FromDIP(5));
+            dc.DrawText(wxControl::Ellipsize(line, dc, wxELLIPSIZE_END, GetClientSize().x - FromDIP(4)), FromDIP(2), tile(5).GetBottom() + FromDIP(5));
         }
     }
 };
@@ -1582,7 +1464,7 @@ void setup_sidebar(wxWindow *sidebar, wxSizer *sidebar_sizer, wxPanel *scrolled,
     sidebar_sizer->Add(row, 1, wxEXPAND);
 
     const int stored = std::atoi(GUI::wxGetApp().app_config->get("d5x_sidebar_tab").c_str());
-    fit->tab = std::clamp(stored, int(FILAMENT_TAB), int(PROCESS_TAB));
+    fit->tab = stored == FILAMENT_TAB ? FILAMENT_TAB : PROCESS_TAB; // the three cards of A17 A are the first view
     fit->tabs->set_selection(fit->tab - 1);
 
     watch_system_color_mode(wxGetTopLevelParent(sidebar));

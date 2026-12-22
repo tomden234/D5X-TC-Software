@@ -556,8 +556,11 @@ void Tab::create_preset_tab()
             if (m_undo_btn && m_undo_btn->IsShown())
                 row_w -= m_undo_btn->GetSize().x;
             const int want = std::max(10 * m_em_unit, std::min(name_w, row_w));
-            if (m_presets_choice->GetMinSize().x != want)
-                m_presets_choice->SetMinSize(wxSize(want, m_presets_choice->GetMinSize().y));
+            // A name longer than the row goes on two lines (Tom 22.12., f10 B).
+            const int high = (name_w > row_w ? 44 : 30) * wxGetApp().em_unit() / 10;
+            m_presets_choice->wrap_label = true;
+            if (m_presets_choice->GetMinSize() != wxSize(want, high))
+                m_presets_choice->SetMinSize(wxSize(want, high));
         }
         m_top_sizer->InformFirstDirection(wxHORIZONTAL, w, -1);
         // Round 6: wxWrapSizer::CalcMin() still reported one row here (Tom's
