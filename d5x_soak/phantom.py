@@ -380,7 +380,7 @@ class Phantom:
         colors, types = timeline.filament_info(gcode.rest)
         job.update(duration_s=round(tl.duration, 1), start_end_s=round(tl.start_end, 1), colors=colors, filament_types=types)
         from .hub import file_metadata                # lazy: hub imports this module
-        md = file_metadata(gcode.rest)                      # the slicer's own numbers, so twin and slicer show the same
+        md = file_metadata(gcode.rest)                # the slicer's own numbers, so twin and slicer show the same
         job.update(slicer_s=md.get("estimated_time"), slicer_filament_mm=md.get("filament_total"), slicer_layers=md.get("layer_count"))
         data = tl.pack({"colors": colors, "types": types, "key": job["key"], "notes": list(timeline.SEQUENCE_NOTES)})
         self.timelines[job["key"]] = (tl, data)
