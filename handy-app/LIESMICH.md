@@ -14,6 +14,7 @@ Kein Build-Schritt, keine Fremd-Bibliotheken: reines HTML/CSS/JavaScript, sprich
 | `icons/` | Logo wie der Slicer (SVG) + PNG 192/512/maskable |
 | `deploy/nginx_dtc_control.conf` | Ausliefern am Mini-PC unter `http://<drucker>/dtc/` |
 | `capacitor/` | APK: Konfiguration, package.json, Brücke für Dauer-Benachrichtigung, Bauanleitung |
+| `test/sim_drucker.py` | Testumgebung: echtes Moonraker + nachgebildetes Klippy (Warteschlange, Licht, Verbindung weg) |
 | `test/test_app_phantom.py` | Abnahmetest gegen den Phantom-Drucker (7 Tests), Bildschirmfotos in `test/bilder/` |
 
 ## Ausprobieren am Laptop (gegen den Phantom-Drucker)
@@ -31,3 +32,9 @@ Werkzeuge T0–T9 (T0–T3 und T6–T9 Düsen, T4 leer, T5 Stift) mit Material/F
 Pause/Fortsetzen · Stopp mit Rückfrage · NOT-AUS mit zwei Bestätigungen · Licht an/aus (`LICHT_UMSCHALTEN`) ·
 Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal drucken“ · Meldungen über die App
 (Pause, Abbruch, Fehler, fertig, Filament leer, Fehlererkennung, Drucker offline > 30 s) · Login nur einmal, kein PIN.
+
+## Tom 22.12.: Startseite E
+- Beim Drucken ohne Scrollen: Modell, Kamera, Fortschritt, Temperaturen, zehn Werkzeuge, Kameras, EIN Licht-Knopf, Pause/Stopp. Darunter Zeitleiste, Tempo, Kurve, Wartung.
+- Ohne Druck: Warteschlange und letzte Dateien zum direkten Drucken.
+- Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
+- Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.

@@ -56,7 +56,9 @@ export function kameraBild(box, reihe = null, poster = null) {
     if (!nochmal) versuch = 0;
     root.querySelector('.tag').textContent = kamName(c.name).text || kamName(c.name).id;
     if (!kam.classList.contains('offline')) { leer.hidden = false; leer.textContent = t('kamera.laedt'); }
-    if (!aus) img.src = app.mr.abs(c.stream_url) + (c.stream_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now();
+    // Der Dauerstrom erst nach dem Laden der Seite, sonst wird sie nie „fertig geladen“
+    const setzen = () => { if (!aus && root.isConnected) img.src = app.mr.abs(c.stream_url) + (c.stream_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now(); };
+    if (document.readyState === 'complete') setzen(); else window.addEventListener('load', () => setTimeout(setzen), {once: true});
     img.style.transform = `${c.flip_horizontal ? 'scaleX(-1)' : ''} ${c.flip_vertical ? 'scaleY(-1)' : ''} rotate(${c.rotation || 0}deg)`;
   }
   function knoepfe() {
