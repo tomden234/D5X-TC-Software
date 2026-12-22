@@ -27,9 +27,12 @@ import os
 import re
 import sys
 
+logger = logging.getLogger(__name__)
+
 NAMESPACE = "d5x_restzeit"
 SAMPLE_S = 1.0  # one table entry per plan second is enough
 BLOCK_MOVES = 8  # a block ends with the first extrusion, or after this many moves (pen: no extrusion at all)
+CHANGE_MOVING = 0.8  # share of a tool change that follows the speed factor M220
 JITTER_S = 5.0
 FLUSH_MOVES = 2000  # plan at most this many moves at once
 INSTANT_CORNER_V = 1.0  # mm/s, extruder default of Klipper
@@ -37,8 +40,21 @@ WORD = re.compile(rb"([A-Z])([-+]?[0-9]*\.?[0-9]+)")
 PARAM = re.compile(rb"([A-Z_]+)=([^\s]+)")
 START_CMDS = (b"PRINT_START", b"DX_PLOT_START")
 END_CMDS = (b"PRINT_END", b"DX_PLOT_ENDE")
-WAIT_CMDS = (b"M109", b"M190", b"M191", b"TEMPERATURE_WAIT", b"G28", b"M0", b"M1", b"M25", b"M600", b"PAUSE",
-             b"D5X_PRIME_STATION", b"DX_PRIME_STATION", b"BED_MESH_CALIBRATE")  # fmt: skip
+WAIT_CMDS = (
+    b"M109",
+    b"M190",
+    b"M191",
+    b"TEMPERATURE_WAIT",
+    b"G28",
+    b"M0",
+    b"M1",
+    b"M25",
+    b"M600",
+    b"PAUSE",
+    b"D5X_PRIME_STATION",
+    b"DX_PRIME_STATION",
+    b"BED_MESH_CALIBRATE",
+)
 
 
 def plan_moves(moves, scv, ratio):
@@ -205,7 +221,15 @@ def read_gcode(path, limits):
                     )
                 else:
                     inv = 1.0 / d
-                    queue.append((d, max(min(speed, vmax), 0.01), min(accel, amax), (dx * inv, dy * inv, dz * inv, de * inv), True))  # fmt: skip
+                    queue.append(
+                        (
+                            d,
+                            max(min(speed, vmax), 0.01),
+                            min(accel, amax),
+                            (dx * inv, dy * inv, dz * inv, de * inv),
+                            True,
+                        )
+                    )
                 ends.append(offset)
                 if len(queue) >= FLUSH_MOVES:
                     flush()
@@ -319,6 +343,11 @@ class Estimator:
         self.last = None
         self.fit = self.change()
 
+    @staticmethod
+    def change_factor(factor):
+        """M220 also drives the changes faster, but not their waiting and priming (simulation: 130 % -> 43 to 36 s)"""
+        return 1.0 - CHANGE_MOVING + CHANGE_MOVING / max(factor, 0.01)
+
     def plan_at(self, p):
         i = bisect.bisect_right(self.pos, p) - 1
         if i < 0:
@@ -373,7 +402,7 @@ class Estimator:
                 if kind == "end":
                     self.end_time += dt
                 elif self.running is not None and self.running[0] == before:
-                    self.running[1] += dt
+                    self.running[1] += dt / self.change_factor(factor)
             if now != before:
                 run = self.running
                 if (
@@ -392,26 +421,24 @@ class Estimator:
         self.last = (p, t, now)
 
     def rest(self, p, factor=1.0):
-        left = (
-            (self.plan[-1] - self.plan_at(p)) * self.speed / max(factor, 0.01)
-        )
+        moves = (self.plan[-1] - self.plan_at(p)) * self.speed
         n = self.changes_left(p)
+        base, slope = self.fit
+        changes = n * base + slope * self.height_left[n]
+        end = self.end if p < self.finish else 0.0
         i = self.block_at(p)
-        spent = self.running[1] if self.running is not None else 0.0
-        left += (
-            n * self.fit[0]
-            + self.height_left[n] * self.fit[1]
-            + (self.end if p < self.finish else 0.0)
-        )
         if i is not None:
-            kind = self.blocks[i][2]
+            kind, z = self.blocks[i][2], self.blocks[i][4]
             if kind == "change":
-                left += max(
-                    self.fit[0] + self.fit[1] * self.blocks[i][4] - spent, 0.0
-                )
+                spent = self.running[1] if self.running is not None else 0.0
+                changes += max(base + slope * z - spent, 0.0)
             elif kind == "end":
-                left -= min(self.end_time, self.end)
-        return max(left, 0.0)
+                end = max(end - self.end_time, 0.0)
+        return (
+            moves / max(factor, 0.01)
+            + changes * self.change_factor(factor)
+            + end
+        )
 
     def changes_left(self, p):
         """changes that have not begun yet"""
@@ -437,6 +464,7 @@ class D5XRestzeit:
         self.file = None
         self.task = None
         self.error = None
+        self.kept = 0  # number of measured changes at the last _keep
         from ..common import RequestType
 
         self.server.register_endpoint(
@@ -474,13 +502,13 @@ class D5XRestzeit:
                 "max_accel",
                 "square_corner_velocity",
                 "minimum_cruise_ratio",
-            ],  # fmt: skip
+            ],
             "gcode_move": ["speed_factor"],
         }
         try:
             state = await api.subscribe_objects(sub, self._status)
         except self.server.error as e:
-            logging.info(f"d5x_restzeit: {e}")
+            logger.info(f"d5x_restzeit: {e}")
             return
         self._status(state, 0.0)
 
@@ -494,8 +522,7 @@ class D5XRestzeit:
         state = ps.get("state")
         if state not in ("printing", "paused"):
             if self.file is not None:
-                if state == "complete":
-                    self._keep()
+                self._keep()
                 self._stop()
             return
         path = sd.get("file_path")
@@ -507,6 +534,8 @@ class D5XRestzeit:
             self.est.update(
                 sd.get("file_position") or 0, self._time(), self._factor()
             )
+            if len(self.est.changes) >= self.kept + 5:
+                self._keep()
 
     def _stop(self):
         if self.task is not None:
@@ -535,9 +564,14 @@ class D5XRestzeit:
         proc = None
         try:
             proc = await asyncio.create_subprocess_exec(
-                sys.executable, os.path.abspath(__file__), path, json.dumps(self.state.get("toolhead", {})),
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                preexec_fn=lambda: os.nice(19))  # fmt: skip
+                sys.executable,
+                os.path.abspath(__file__),
+                path,
+                json.dumps(self.state.get("toolhead", {})),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                preexec_fn=lambda: os.nice(19),
+            )
             out, err = await proc.communicate()
             if proc.returncode:
                 raise RuntimeError(
@@ -546,18 +580,21 @@ class D5XRestzeit:
             table = await self.eventloop.run_in_thread(json.loads, out)
             if self.file == path:
                 self.est = Estimator(table, **self.known)
+                self.kept = 0
         except asyncio.CancelledError:
             if proc is not None and proc.returncode is None:
                 proc.kill()
             raise
         except Exception as e:
             self.error = f"G-Code nicht lesbar: {e}"
-            logging.exception("d5x_restzeit")
+            logger.exception("d5x_restzeit")
 
     def _keep(self):
+        """remember the measured values for the next print (and for this one if Moonraker restarts)"""
         est = self.est
         if est is None:
             return
+        self.kept = len(est.changes)
         if est.plan_done > 300.0:
             self.known["speed"] = est.speed
         if len(est.changes) >= 5:
@@ -578,17 +615,19 @@ class D5XRestzeit:
         rest = est.rest(p, self._factor()) + self._buffered()
         z = est.changes[-1][0] if est.changes else 0.0
         used = ps.get("print_duration") or 0.0
-        out.update({
-            "reading": False,
-            "rest": round(rest, 1),
-            "progress": round(used / max(used + rest, 0.1), 4),
-            "phase": "move" if i is None else est.blocks[i][2],
-            "speed": round(est.speed, 4),
-            "change_time": round(est.fit[0] + est.fit[1] * z, 2),
-            "changes_total": len(est.change_starts),
-            "changes_left": est.changes_left(p),
-            "changes_measured": len(est.changes),
-        })  # fmt: skip
+        out.update(
+            {
+                "reading": False,
+                "rest": round(rest, 1),
+                "progress": round(used / max(used + rest, 0.1), 4),
+                "phase": "move" if i is None else est.blocks[i][2],
+                "speed": round(est.speed, 4),
+                "change_time": round(est.fit[0] + est.fit[1] * z, 2),
+                "changes_total": len(est.change_starts),
+                "changes_left": est.changes_left(p),
+                "changes_measured": len(est.changes),
+            }
+        )
         return out
 
 
