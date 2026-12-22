@@ -739,10 +739,10 @@ class Push:
         }
 
     def hold(self):
+        """True when the head was held at once; False while plain moves are printed: then the normal PAUSE is quick."""
         try:
-            return "error" not in self.klippy_call(
-                "d5x/hold", {"on": 1}, timeout=3
-            )
+            reply = self.klippy_call("d5x/hold", {"on": 1}, timeout=3)
+            return bool((reply.get("result") or {}).get("hold"))
         except (OSError, ValueError):
             return False
 

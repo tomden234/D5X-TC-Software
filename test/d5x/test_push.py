@@ -216,3 +216,16 @@ def test_ace_problem_and_its_pause_are_one_message(push, monkeypatch):
         "Druck pausiert",  # after resuming: a new pause is news again
     ]
     assert "klemmt" in got[0]["text"] and got[0]["knopf"] == "weiter"
+
+
+@pytest.mark.parametrize(
+    "reply, held",
+    [
+        ({"id": 1, "result": {"hold": True}}, True),
+        ({"id": 1, "result": {"hold": False}}, False),
+        ({"id": 1, "error": {"message": "x"}}, False),
+    ],
+)
+def test_pause_falls_back_unless_really_held(push, monkeypatch, reply, held):
+    monkeypatch.setattr(push, "klippy_call", lambda *a, **k: reply)
+    assert push.hold() is held
