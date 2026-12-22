@@ -645,7 +645,7 @@ def instant_server():
                         os.remove("/tmp/d5x_heat_x")
                     code, body = (
                         200,
-                        json.dumps({"ok": True, "x": x if x > 1.0 else 1.0}),
+                        json.dumps({"ok": True, "x": max(1.0, x)}),
                     )
                 except Exception as e:
                     code, body = 500, json.dumps({"ok": False, "error": str(e)})

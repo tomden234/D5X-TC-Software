@@ -25,7 +25,7 @@ try:
 except ImportError:
     sys.modules["serial"] = types.ModuleType("serial")
 
-from d5x_testlib import ROOT, make_geometry  # noqa: E402
+from d5x_testlib import ROOT, make_geometry
 
 sys.path.insert(0, str(ROOT))
 d5x_mod = pytest.importorskip("klippy.extras.d5x_kinematics")

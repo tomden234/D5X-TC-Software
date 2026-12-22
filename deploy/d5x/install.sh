@@ -78,15 +78,16 @@ if [ $SIM = 1 ]; then
     sed -i -E 's/(try_)?shutdown\("(Stepper too far in past|Timer too close|Rescheduled timer in the past)"\);/;/' \
         "$B/src/stepper.c" "$B/src/sched.c" "$B/src/linux/timer.c"
     # a late digital out event must stop its timer (just removing the check crashed the board on an empty queue)
-    sed -i 's/shutdown("Missed scheduling of next digital out event");/return SF_DONE;/
-            s/shutdown("Scheduled digital out event will exceed max_duration");/;/' "$B/src/gpiocmds.c"
+    # (see patch_heizen.py; it also makes klippy's clock of the simulation survive a stall at 100x)
+    sed -i 's/shutdown("Scheduled digital out event will exceed max_duration");/;/' "$B/src/gpiocmds.c"
+    python3 "$(dirname "$0")/sim/patch_heizen.py" "$B/src/gpiocmds.c" "$HOME/klipper/klippy/clocksync.py"
     # simulation only: the stalled VM runs moves late. Hold 16x more than the host is told about,
     # otherwise the board stops with "Move queue overflow"
     sed -i 's/dynmem_pool\[20 \* 1024\]/dynmem_pool[1024 * 1024]/' "$B/src/generic/alloc.c"
     sed -i 's/alloc_chunks(move_item_size, 1024, &move_count)/alloc_chunks(move_item_size, 16384, \&move_count)/
             s/sched_is_shutdown(), move_count);/sched_is_shutdown(), move_count \/ 16);/' "$B/src/basecmd.c"
-    # simulation only: a stalled VM answers late, tolerate 40 missed clock queries (about 40 s) instead of 4
-    sed -i 's/queries_pending <= 4$/queries_pending <= 40/' "$HOME/klipper/klippy/clocksync.py"
+    # simulation only: a stalled VM answers late, tolerate 400 missed clock queries (about 400 s, 4 s of the PC at 100x) instead of 4
+    sed -i 's/queries_pending <= 4$/queries_pending <= 400/' "$HOME/klipper/klippy/clocksync.py"
     # simulation only: host and virtual board share one clock, so the board frequency is exactly the nominal one
     # (the estimate jumps in a stalled VM and breaks the step generation: "Internal error in stepcompress")
     sed -i 's|new_freq = self.clock_covariance / self.time_variance|new_freq = self.mcu_freq|' "$HOME/klipper/klippy/clocksync.py"

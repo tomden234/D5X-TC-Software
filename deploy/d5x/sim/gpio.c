@@ -194,6 +194,10 @@ d5x_sim_temperature(int channel)
         double duty = on / dt;
         if (duty > 1.)
             duty = 1.;
+        // After a stall of the PC (0.3 s are 30 s at 100x) the heater pin was simply left on or off. Counting all of
+        // that as heating time threw the nozzle over its limit ("ADC out of range"): count 2 s at most.
+        if (dt > 2.)
+            dt = 2.;
         // Faster heating (simulation only, factor from the twin) only where the heater drives hard: with the
         // whole model faster, Klipper's PID (tuned for the real, slow heater) swung 216..224 C at 220 and
         // M109 never finished (Tom 21.12.: 5x while heating hangs, no lines). Near its balance the heater now
