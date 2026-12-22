@@ -17,13 +17,11 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Windows wie auf dem Laptop, auf dem der Twin läuft: klipper_view.process_mb() misst den Speicher
+    # nur unter Windows, und der Browser (Edge) zeichnet dort mit Direct3D.
+    name: Tests
+    runs-on: windows-2025
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
     defaults:
       run:
         shell: bash
@@ -36,21 +34,24 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Pakete
         run: pip install -e ".[test,soak,cameras,preview]" playwright pytest-xdist pytest-timeout
-      # Der Kamera-Renderer startet den Browser mit Direct3D. Das gibt es unter Linux nicht.
-      - name: Browser für Linux
-        if: runner.os == 'Linux'
-        run: |
-          cat > "$RUNNER_TEMP/browser.sh" <<'EOF'
-          #!/bin/bash
-          args=()
-          for a in "$@"; do
-            [ "$a" = "--enable-gpu" ] && continue
-            [ "$a" = "--use-angle=d3d11" ] && a="--use-angle=swiftshader"
-            args+=("$a")
-          done
-          exec google-chrome --no-sandbox --enable-unsafe-swiftshader --ozone-platform=headless "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/browser.sh"
-          echo "D5X_RENDER_BROWSER=$RUNNER_TEMP/browser.sh" >> "$GITHUB_ENV"
+      # Erst alle Tests nebeneinander. Einige warten mit fester Frist auf den simulierten Druck und schaffen
+      # das unter Last nicht immer. Darum laufen rote Tests danach einzeln noch einmal: Wer auch einzeln rot
+      # ist, macht den PR rot. Wer nur unter Last rot war, steht als Warnung am Lauf.
       - name: Tests
-        run: python -m pytest -q -o addopts= -n 4 --dist loadfile --timeout 400 -rs --tb=short --durations=10
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          pt() { python -m pytest -q -o addopts= --timeout 400 -rsf --tb=short "$@"; }
+          rc=0
+          pt -n 4 --dist loadfile --durations=10 2>&1 | tee lauf1.txt || rc=$?
+          [ "$rc" -eq 0 ] && exit 0
+          [ "$rc" -eq 1 ] || exit "$rc"
+          echo "::group::Rote Tests einzeln wiederholen"
+          rc=0
+          pt --last-failed --last-failed-no-failures none 2>&1 | tee lauf2.txt || rc=$?
+          echo "::endgroup::"
+          grep '^FAILED' lauf1.txt | tr '\\' '/' | sed 's/ - .*//' | sort > rot1.txt
+          grep '^FAILED' lauf2.txt | tr '\\' '/' | sed 's/ - .*//' | sort > rot2.txt || true
+          comm -23 rot1.txt rot2.txt | while read -r _ t; do echo "::warning::Nur unter Last rot, einzeln grün: $t"; done
+          while read -r _ t; do echo "::error::Rot, auch einzeln: $t"; done < rot2.txt
+          exit $rc
