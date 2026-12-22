@@ -56,3 +56,14 @@ Lösung: Kommt die App vom Twin, liest sie jede Sekunde dessen Werte. Sim 20 von
 ## B2 Drucken aus dem Verlauf
 Fehler: Der Knopf war einfach grau oder tat nichts.
 Lösung: Knopf bleibt antippbar und sagt, warum nicht: Druck läuft, Drucker nicht bereit, Datei nicht mehr da, oder den Fehler beim Start. Bild `b2_druck_laeuft.png`.
+
+## C1 Blatt aus dem Twin wird im Slicer nicht erkannt
+Fehler: Der Zeichnen-Reiter fragte die Kamerabilder nur bei der Drucker-Adresse (Klipper-VM). Mainsail antwortet dort auf jede unbekannte Adresse mit seiner Startseite, also kam nie ein Bild: „Kein Kamerabild vom Drucker“. Dazu durfte ein Bild bis 10 s alt sein, das Blatt lag darin noch an der alten Stelle.
+Lösung: Slicer fragt erst den Drucker, dann den Twin. Der Knopf „Blatt mit Kamera finden“ holt immer ein frisches Bild (Twin `neu=1`) und sucht dann das Blatt. Das erste Bild darf bis 12 s dauern, weil der Twin seinen Kamera-Renderer erst auf Anfrage startet.
+Sim, Blatt im Twin an 4 Stellen hingelegt: Mitte auf 0 bis 1 mm, Drehung auf 0,2° genau (Ziel ±2 mm). Der Slicer nennt die Drehung der langen Seite, darum steht dort 7° − 90° = −83°. Bilder `c1_vorher.png` / `c1_nachher.png`.
+
+## C2 Ohne Kamera von Hand aufs Blatt legen
+Geht schon (PR 33), im Browser nachgeprüft: Ziehen verschiebt (0/0 → 42/−21 mm), Mausrad ändert die Größe (312 → 328 mm), Felder X, Breite, Drehung wirken. Bild `c2_von_hand.png`.
+
+## C3 Linien automatisch wählen
+Geht schon (PR 33), nachgeprüft: Testlogo 1 % Mitteltöne → XDoG, Foto 87 % → Wellenlinien, von Hand umschaltbar. Bilder `c3_strichbild_xdog.png`, `c3_foto_wellen.png`.
