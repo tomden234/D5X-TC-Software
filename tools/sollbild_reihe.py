@@ -59,7 +59,8 @@ class Browser:
         port = port_file.read_text().split()[0]
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10) as r:
             page = next(p for p in json.load(r) if p["type"] == "page")
-        self.ws = connect(page["webSocketDebuggerUrl"], max_size=None, proxy=None)
+        self.link = connect(page["webSocketDebuggerUrl"], max_size=None, proxy=None)
+        self.ws = self.link.__enter__()
         self.n = 0
         self.call("Page.navigate", url=url)
 
@@ -81,7 +82,7 @@ class Browser:
 
     def close(self):
         try:
-            self.ws.close()
+            self.link.__exit__(None, None, None)
         finally:
             self.proc.terminate()
             try:
@@ -104,6 +105,7 @@ class Bench:
         self.hub, self.ph, self.feeds = self.app.state.hub, self.app.state.phantom, self.app.state.camera_feeds
         self.pr = self.ph.pr
         self.kin = self.pr.kin
+        self.hub.faults.act = lambda *a: None                  # the "damage" of a case must not stop the print: only the detection may
         self.hub.watch = None                                  # no time lapse, no first layer check: they ask for pictures too
         self.cams = {c["id"]: c for c in phantom.camera_list(self.kin.m.raw)}
         self.app.state.model_bytes()

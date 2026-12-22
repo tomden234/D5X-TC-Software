@@ -118,20 +118,35 @@ def part_mask(cam: Camera, part: Part, layer: int) -> np.ndarray:
     for p, q, z0, z1 in zip(a, b, za, zb):
         if z0 > 1 and z1 > 1 and np.isfinite(p).all() and np.isfinite(q).all():
             d.line([tuple(p), tuple(q)], fill=255, width=max(2, int(round(LINE_WIDTH * focal / z0 * 2))))
-    im = im.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))       # close gaps between lines
-    return np.array(im) > 0
-
-
-def outline(mask: np.ndarray) -> np.ndarray:
-    im = Image.fromarray(mask.astype(np.uint8) * 255)
-    return mask & ~(np.array(im.filter(ImageFilter.MinFilter(3))) > 0)
+    return shrink(grow(np.array(im) > 0, 1), 1)              # close gaps between lines
 
 
 def grow(mask: np.ndarray, px: int) -> np.ndarray:
+    """Widen the mask by px on all four sides (square window). Pillow's MaxFilter gives the same pixels, but it took
+    nine tenths of the time of a whole check (1.1 s a picture): here each axis is done in a few shifted ORs."""
     if px <= 0 or not mask.any():
         return mask
-    im = Image.fromarray(mask.astype(np.uint8) * 255)
-    return np.array(im.filter(ImageFilter.MaxFilter(2 * px + 1))) > 0
+    out = mask
+    for axis in (0, 1):
+        for sign in (1, -1):
+            done = 0
+            while done < px:                               # widened by `done` already: that much more in one step
+                step = min(done + 1, px - done)
+                a = [slice(None), slice(None)]
+                b = [slice(None), slice(None)]
+                a[axis], b[axis] = (slice(step, None), slice(None, -step)) if sign > 0 else (slice(None, -step), slice(step, None))
+                new = out.copy()
+                new[tuple(a)] |= out[tuple(b)]
+                out, done = new, done + step
+    return out
+
+
+def shrink(mask: np.ndarray, px: int) -> np.ndarray:
+    return ~grow(~mask, px)
+
+
+def outline(mask: np.ndarray) -> np.ndarray:
+    return mask & ~shrink(mask, 1)
 
 
 def expected(cam: Camera, parts: dict[str, Part], layer: int) -> dict[str, tuple[np.ndarray, np.ndarray]]:
@@ -251,13 +266,16 @@ def foreign_mask(rgb: np.ndarray, empty: np.ndarray, allowed: np.ndarray, hidden
                  brighter=22.0, colour=30.0) -> np.ndarray:
     """Pixels on the plate that differ from the empty plate although nothing belongs there. Darker alone does not
     count (shadows); grey or black filament is therefore found badly (open point of the draft)."""
-    a, b = rgb.astype(np.float32), empty.astype(np.float32)
-    d = a - b
-    lift = d.mean(2)
-    chroma = np.abs(d - lift[..., None]).max(2)
-    hit = ((lift > brighter) | (chroma > colour)) & bed & ~allowed & ~hidden
-    im = Image.fromarray(hit.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
-    return np.array(im) > 0
+    hit = np.zeros(bed.shape, bool)
+    ys, xs = np.flatnonzero(bed.any(1)), np.flatnonzero(bed.any(0))
+    if not len(ys):
+        return hit
+    box = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1))                   # the rest of the picture is never counted
+    d = [rgb[box][..., i].astype(np.float32) - empty[box][..., i] for i in range(3)]
+    lift = (d[0] + d[1] + d[2]) / 3
+    chroma = np.maximum(np.maximum(np.abs(d[0] - lift), np.abs(d[1] - lift)), np.abs(d[2] - lift))
+    hit[box] = ((lift > brighter) | (chroma > colour)) & bed[box] & ~allowed[box] & ~hidden[box]
+    return grow(shrink(hit, 1), 1)                           # single pixels are noise
 
 
 class ForeignMonitor:
