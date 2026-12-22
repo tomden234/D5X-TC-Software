@@ -487,6 +487,46 @@
     return out;
   }
 
+  // "Spirale" (C5, Tom 22.12.): one Archimedean spiral from the middle outwards, turns wabstand px apart; like the
+  // waves it wiggles stronger and denser where the picture is dark and lifts on white paper. Very few pen lifts.
+  function spirale(g, w, h, o) {
+    var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
+        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [], cur = [],
+        cx = w / 2, cy = h / 2, rmax = Math.hypot(w, h) / 2, t = 0, ph = 0;
+    while (true) {
+      var r = ab * t / (2 * Math.PI);
+      if (r > rmax) break;
+      var x = cx + r * Math.cos(t), y = cy + r * Math.sin(t), xi = Math.round(x), yi = Math.round(y);
+      var inside = xi >= 0 && yi >= 0 && xi < w && yi < h, d = inside ? Math.max(0, Math.min(1, 1 - gl[yi * w + xi])) : 0;
+      ph += 2 * Math.PI / per * (0.5 + d);
+      if (!inside || d < weiss) { if (cur.length > 1) out.push(cur); cur = []; }
+      else { var a = Math.sin(ph) * amp * d; cur.push([x + a * Math.cos(t), y + a * Math.sin(t)]); }
+      t += 1 / Math.max(r, ab);                           // about one pixel along the curve
+    }
+    if (cur.length > 1) out.push(cur);
+    return out;
+  }
+
+  // "Punkte" (C5): stippling. A grid wabstand px wide with a little jitter; each cell gets a dot with a chance of its
+  // darkness (gamma 1.5), drawn as a small circle so the pen leaves a round dot. Many pen lifts: the slowest style.
+  function punkte(g, w, h, o) {
+    var ab = Math.max(2, o.wabstand || 6), weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))),
+        out = [], seed = 12345, rr = Math.max(0.6, ab * 0.12);
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    for (var y0 = ab / 2; y0 < h; y0 += ab * 0.5) {
+      for (var x0 = ab / 2 + ((Math.round(y0 / (ab * 0.5)) % 2) * ab * 0.25); x0 < w; x0 += ab * 0.5) {
+        var x = x0 + (rnd() - 0.5) * ab * 0.4, y = y0 + (rnd() - 0.5) * ab * 0.4, xi = Math.round(x), yi = Math.round(y);
+        if (xi < 0 || yi < 0 || xi >= w || yi >= h) continue;
+        var d = Math.max(0, Math.min(1, 1 - gl[yi * w + xi]));
+        if (d < weiss || rnd() > Math.pow(d, 1.5)) continue;
+        var c = [];
+        for (var k = 0; k <= 6; k++) c.push([x + rr * Math.cos(k * Math.PI / 3), y + rr * Math.sin(k * Math.PI / 3)]);
+        out.push(c);
+      }
+    }
+    return out;
+  }
+
   // "scribble": one wandering pen line; tone = line density. Each step the pen picks the best of a few random directions (near its heading or the
   // local edge direction) by how much ink is still missing there; every step uses up ink, so dark places get many passes and light places few.
   function kritzel(g, w, h, o) {
@@ -605,6 +645,8 @@
     }
     if (arten.indexOf("kritzel") >= 0) roh = roh.concat(kritzel(g, w, h, o));
     if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
+    if (arten.indexOf("spirale") >= 0) roh = roh.concat(spirale(g, w, h, o));
+    if (arten.indexOf("punkte") >= 0) roh = roh.concat(punkte(g, w, h, o));
     if (arten.indexOf("fluss") >= 0) roh = roh.concat(fluss(g, w, h, o));
     if (arten.indexOf("schraffur") >= 0) {
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
@@ -652,7 +694,7 @@
   }
 
   var api = { PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
-    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen };
+    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;
 })(this);
