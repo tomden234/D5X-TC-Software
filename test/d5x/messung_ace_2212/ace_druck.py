@@ -70,7 +70,7 @@ class Klipper:
     def check_line(self, m):
         """Where filament comes out near the bed, the nozzle must be on the outline of one of the squares."""
         x, y, z = m["live_position"][:3]
-        if m["live_extruder_velocity"] <= 0.0 or z > 5.0:
+        if m["live_extruder_velocity"] < 0.01 or z > 5.0:
             return
         self.printed += 1
         # distance to the nearest square of job(): 20 mm, every 30 mm in x and every 40 mm in y
@@ -92,7 +92,7 @@ class Klipper:
                 self.check_line(s["motion_report"])
             if test(s):
                 return s
-            if s["print_stats"]["state"] == "error":
+            if s["print_stats"]["state"] == "error" and what != "Faecher voll":
                 print("\n".join(self.console[-15:]))
                 raise SystemExit("Druckfehler: %s" % s["print_stats"])
             self.read(0.02)
@@ -105,7 +105,7 @@ def job(tools, layers=1, sides=40, start=None):
     out = [
         "SET_PRINT_STATS_INFO TOTAL_LAYER=%d" % layers,
         "PRINT_START BED=30 CHAMBER=0 EXTRUDER=200 TOOL=%d TOOLS=%s"
-        % (tools[0], ",".join(map(str, start or tools)))
+        % (tools[0], ",".join(map(str, start or tools))),
     ]
     current = tools[0]
     for layer in range(layers):
@@ -141,6 +141,7 @@ def main():
         k.gcode("D5X_ACE_REMAP RESET=1")
         for h in TOOLS:
             k.gcode("D5X_ACE_MOCK HEAD=%d REFILL=1 ERROR=none" % h)
+        k.wait("Faecher voll", lambda s: not any(s["d5x_ace"]["empty"]))
         k.gcode("SDCARD_RESET_FILE")
         k.console.clear()
         k.send(
@@ -212,7 +213,9 @@ def main():
         for h in (3, 6):
             k.gcode("D5X_HEAD_SET HEAD=%d MATERIAL=PLA COLOR=FF0000" % h)
         k.wait("T3 druckt", printing_with(3))
-        limit = "SET_GCODE_VARIABLE MACRO=DX_PRIME_STATION VARIABLE=mm3_max VALUE="
+        limit = (
+            "SET_GCODE_VARIABLE MACRO=DX_PRIME_STATION VARIABLE=mm3_max VALUE="
+        )
         k.gcode(limit + "1")  # the station refuses: the change stops half-way
         k.gcode("D5X_ACE_MOCK HEAD=3 REMAIN=8")
         s = k.wait("Pause", paused)

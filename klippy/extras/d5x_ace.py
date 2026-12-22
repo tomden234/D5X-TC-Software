@@ -469,7 +469,9 @@ class D5XAce:
             )
         except self.printer.command_error as e:
             logging.exception("d5x_ace: change to the spare head failed")
-            self._swap_failed(h, spare, spot, str(e))
+            # without the "Error evaluating ..." the macros put in front
+            error = str(e).split("CommandError: ")[-1].strip()
+            self._swap_failed(h, spare, spot, error)
         self._sync_tool()
 
     def _swap_failed(self, h, spare, spot, error):
