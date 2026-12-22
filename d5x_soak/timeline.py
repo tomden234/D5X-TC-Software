@@ -52,7 +52,7 @@ SEQUENCE_NOTES = (
 # speeds of the sequences, mm/s
 V_TRAVEL, V_HOME, V_HOME_SLOW, V_DOCK, V_WIPE, V_PROBE, V_TEST = 300.0, 80.0, 10.0, 20.0, 100.0, 6.0, 250.0
 V_TOOL, V_DOCK_NEAR, ENGAGE = 500.0, 150.0, 26.0   # to the docks; in and out of a dock; last mm into it at V_DOCK
-XY_EVERY = 10              # cloud d5x_duesen_xy.cfg check_every: the tool just picked after every 10th change
+XY_EVERY = 0               # automatic nozzle XY check after every n-th tool change; 0 = off (Tom 22.12.: calibrate only before a print)
 PARK_Y = 150.0             # cloud macros.cfg end_park_y
 STATION_CLEAR_Z = 40.0     # out of the cleaning station straight up to here (D5X_PRIME_STATION exit_z 40), Frage 8
 PURGE_FLOW = 12.0          # mm^3/s (macro: E300 mm/min of 1.75 filament)
@@ -808,7 +808,7 @@ def build(text: str, kin, start: tuple | None = None, tool: int = -1, stop=None,
                 wanted = t
             elif b.change(t):
                 changes += 1
-                if changes >= XY_EVERY:                      # _NOZZLE_XY_MAYBE: the tool just picked, before the wipe
+                if XY_EVERY and changes >= XY_EVERY:         # _NOZZLE_XY_MAYBE: the tool just picked, before the wipe
                     b.xy_check([b.tool], auto=True)
                     changes = 0
                 if not prime_follows(i):

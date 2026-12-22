@@ -28,7 +28,13 @@ def _inside(kin, t, word):
                 assert r.ok and kin.m.zc_min <= r.zc.min() and r.zc.max() <= kin.m.zc_max and r.theta.max() <= kin.m.theta_max
 
 
-def test_auto_check_after_every_tenth_change(kin):
+def test_no_check_in_the_middle_of_a_print_by_default():
+    """Tom 22.12. (Issue 66, A3): calibrate only before a print."""
+    assert timeline.XY_EVERY == 0
+
+
+def test_auto_check_after_every_tenth_change(kin, monkeypatch):
+    monkeypatch.setattr(timeline, "XY_EVERY", 10)
     body = []
     for k in range(1, 22):                                   # 21 changes: checks after the 10th and the 20th
         body += [f"T{k % 4}", f"G1 X{k} Y5 E1"]
