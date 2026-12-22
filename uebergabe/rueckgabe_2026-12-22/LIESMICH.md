@@ -67,3 +67,16 @@ Geht schon (PR 33), im Browser nachgeprüft: Ziehen verschiebt (0/0 → 42/−21
 
 ## C3 Linien automatisch wählen
 Geht schon (PR 33), nachgeprüft: Testlogo 1 % Mitteltöne → XDoG, Foto 87 % → Wellenlinien, von Hand umschaltbar. Bilder `c3_strichbild_xdog.png`, `c3_foto_wellen.png`.
+
+## A14 Graue Ziehleiste
+Vorher 10 px hellgraue Leiste mit Griff. Jetzt 6 px dunkler Rand, die drei Punkte nur beim Drüberfahren (vorläufig, Breite und Farbe als Konstanten in `AuiMgr.cpp`). Bild `a14_ziehleiste.png` ist nachgezeichnet, nicht aus dem Slicer (Cloud kann nicht bauen).
+
+## A15 Tägliche Tipps
+Ganz entfernt: Menüeintrag, Befehl in der Befehlsliste, Tipp-Fenster und das Tipp-Feld unter dem Slice-Fortschritt. Nur im D5X-Bau.
+
+## A16 G-Code 200 MB, alte Dateien sammeln sich
+Vorläufig: Vor dem Senden zählt der Slicer die G-Codes im obersten Ordner des Druckers. Wären es mit der neuen mehr als 10, fragt er einmal „Die N ältesten löschen (X MB)? Die neuesten 10 bleiben.“ Die laufende Datei und Unterordner (Zeichnungen) bleiben immer.
+Kleiner: Jeder Eckpunkt der Kontur wird eine G-Code-Zeile. Das D5X-Profil vereinfacht nur mit 0,012 mm. Mit 0,05 mm („schnell“, A18) hat die Maske in einer Schicht 729 statt 1359 Punkte (−46 %, nachgerechnet, nicht gesliced). Zweite Möglichkeit: Bögen als G2/G3 (Orca „Arc fitting“ + `[gcode_arcs]` in Klipper), Ersparnis nicht gemessen. Messen geht erst mit dem echten 200-MB-G-Code (Frage an Tom).
+
+## A18 Schnell slicen
+Im Menü neben Slicen zwei neue Einträge „Alle Platten schnell“ und „Aktuelle Platte schnell“. Schnell = Kontur mit mindestens 0,05 mm vereinfacht, Kleinstdetails werden zusammengefasst, keine Meldung. Normales Slicen bleibt exakt (Einstellung unverändert). Bild `a18_schnell.png`: dieselbe Stelle der Maske, normal und schnell.
