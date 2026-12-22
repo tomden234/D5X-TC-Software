@@ -2,6 +2,11 @@
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 #include "SidebarLayout.hpp"
 
+#include "d5x/speed/gui/SpeedBar.hpp"
+#include "slic3r/GUI/Widgets/ComboBox.hpp"
+
+#include <wx/stattext.h>
+
 #include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -220,12 +225,22 @@ public:
                 CallAfter([this, idx] { process_menu(idx); });          // after the change that follow_nozzle() has queued
             }
         });
+        // the "+" of the mockup: the same "add filament" as on the filament page
+        m_add = new ScalableButton(this, wxID_ANY, "add_filament");
+        m_add->SetToolTip(_L("Add one filament"));
+        m_add->Bind(wxEVT_BUTTON, [](wxCommandEvent &) { GUI::wxGetApp().sidebar().add_filament(); });
+        Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
+            e.Skip();
+            m_add->Move(e.GetSize().x - m_add->GetSize().x - FromDIP(2), 0);
+            Refresh(false);
+        });
         m_timer.Start(1000);
         poll();
     }
 
 private:
     wxTimer                m_timer;
+    ScalableButton        *m_add = nullptr;
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
     std::vector<std::string> m_mat;
@@ -1292,6 +1307,117 @@ Viewport *make_fit(wxWindow *sidebar, wxPanel *scrolled, wxSizer *scrolled_sizer
     return view;
 }
 
+// The process card of pick A17 A: quality, infill, supports and speed in four rows. The full settings stay below.
+class QuickRows : public wxPanel
+{
+public:
+    QuickRows(wxWindow *parent, std::weak_ptr<struct Fit> fit) : wxPanel(parent, wxID_ANY), m_fit(std::move(fit)), m_timer(this)
+    {
+        SetBackgroundColour(*wxWHITE);
+        auto *grid = new wxFlexGridSizer(2, FromDIP(4), FromDIP(8));
+        grid->AddGrowableCol(1);
+        const wxString names[4] = {_L("Quality"), _L("Infill"), _L("Support"), _L("Speed")};
+        for (int i = 0; i < 4; ++i) {
+            grid->Add(new wxStaticText(this, wxID_ANY, names[i]), 0, wxALIGN_CENTER_VERTICAL);
+            m_box[i] = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, FromDIP(wxSize(150, 26)), 0, nullptr, wxCB_READONLY);
+            grid->Add(m_box[i], 1, wxEXPAND);
+            m_box[i]->Bind(wxEVT_COMBOBOX, [this, i](wxCommandEvent &e) {
+                const int sel = e.GetSelection();
+                CallAfter([this, i, sel] { apply(i, sel); });
+            });
+        }
+        for (const wxString &s : {_L("off"), _L("on")})
+            m_box[2]->Append(s);
+        for (const wxString &s : {_L("Silent"), _L("Standard"), _L("Sport")})
+            m_box[3]->Append(s);
+        for (int d : DENSITIES)
+            m_box[1]->Append(wxString::Format("%d %%", d));
+        SetSizer(grid);
+        GUI::wxGetApp().UpdateDarkUI(this);
+        Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
+        m_timer.Start(1000);
+    }
+
+private:
+    static constexpr int     DENSITIES[5] = {10, 15, 25, 40, 100};
+    std::weak_ptr<struct Fit>       m_fit;
+    wxTimer                  m_timer;
+    ::ComboBox              *m_box[4]{};
+    std::vector<std::string> m_presets;
+    wxString                 m_state;
+
+    void poll()
+    {
+        auto fit = m_fit.lock();
+        auto *bundle = GUI::wxGetApp().preset_bundle;
+        if (!fit || bundle == nullptr || GUI::wxGetApp().plater() == nullptr)
+            return;
+        const bool show = fit->tab == PROCESS_TAB;
+        if (IsShown() != show) {
+            Show(show);
+            GetParent()->InvalidateBestSize();
+            GetParent()->GetParent()->Layout();
+        }
+        if (!show)
+            return;
+        std::vector<std::string> presets;
+        for (const Slic3r::Preset &p : bundle->prints)
+            if (p.is_visible && p.is_compatible && !p.is_default)
+                presets.push_back(p.name);
+        const Slic3r::DynamicPrintConfig &cfg = bundle->prints.get_edited_preset().config;
+        const auto *density = cfg.option<Slic3r::ConfigOptionPercent>("sparse_infill_density");
+        const auto *support = cfg.option<Slic3r::ConfigOptionBool>("enable_support");
+        const std::string name = bundle->prints.get_edited_preset().name;
+        const int mode = speed::selected_speed_mode();
+        const wxString fill  = density ? wxString::Format("%.0f %%", density->value) : wxString();
+        const wxString state = wxString::FromUTF8(name) + "|" + fill + "|" + (support && support->value ? "1" : "0") + wxString::Format("|%d", mode);
+        if (state == m_state && presets == m_presets)
+            return;
+        m_state = state;
+        if (presets != m_presets) {
+            m_presets = presets;
+            m_box[0]->Clear();
+            for (const std::string &n : m_presets)
+                m_box[0]->Append(label_of(n));
+        }
+        m_box[0]->SetValue(label_of(name));
+        m_box[1]->SetValue(fill);
+        m_box[2]->SetSelection(support && support->value ? 1 : 0);
+        if (mode >= 0 && mode < 3)
+            m_box[3]->SetSelection(mode);
+        else
+            m_box[3]->SetValue(_L("Custom"));
+    }
+
+    static wxString label_of(const std::string &name)
+    {
+        wxString label = wxString::FromUTF8(name);
+        label.Replace(" @DTC (5X)", "");
+        return label;
+    }
+
+    void apply(int row, int sel)
+    {
+        GUI::Tab *tab = GUI::wxGetApp().get_tab(Slic3r::Preset::TYPE_PRINT);
+        if (tab == nullptr || tab->get_config() == nullptr || sel < 0)
+            return;
+        m_state.clear(); // show what was really taken over (a preset change can be refused)
+        if (row == 0) {
+            if (size_t(sel) < m_presets.size())
+                tab->select_preset(m_presets[size_t(sel)]);
+        } else if (row == 3) {
+            speed::set_speed_mode(sel);
+        } else {
+            Slic3r::DynamicPrintConfig cfg = *tab->get_config();
+            if (row == 1 && sel < 5)
+                cfg.set_key_value("sparse_infill_density", new Slic3r::ConfigOptionPercent(DENSITIES[sel]));
+            else if (row == 2)
+                cfg.set_key_value("enable_support", new Slic3r::ConfigOptionBool(sel == 1));
+            tab->load_config(cfg);
+        }
+    }
+};
+
 // The tab bar above the pages, on a card of its own.
 wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
 {
@@ -1388,6 +1514,7 @@ wxPanel *make_tabs(wxWindow *sidebar, const std::shared_ptr<Fit> &fit)
     row->Add(tabs, 1, wxEXPAND);
     row->Add(gear, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, holder->FromDIP(6));
     sizer->Add(row, 0, wxEXPAND | wxALL, holder->FromDIP(EDGE + INSET));
+    sizer->Add(new QuickRows(holder, weak), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, holder->FromDIP(EDGE + INSET));
     holder->SetSizer(sizer);
     holder->Bind(wxEVT_PAINT, [holder](wxPaintEvent &) {
         wxPaintDC dc(holder);

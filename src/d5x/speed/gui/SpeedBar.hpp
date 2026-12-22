@@ -19,4 +19,8 @@ struct SpeedBar
 // The caller adds `window` to its sizer.
 SpeedBar make_speed_bar(wxWindow *parent);
 
+// The speed mode of the edited process (Mode as int, -1: values of its own) and a way to set it.
+int  selected_speed_mode();
+void set_speed_mode(int mode);
+
 }}} // namespace Slic3r::D5X::speed

@@ -734,6 +734,9 @@ private:
 
 } // namespace
 
+int  selected_speed_mode() { return current_mode(); }
+void set_speed_mode(int mode) { apply_mode(Mode(mode)); }
+
 SpeedBar make_speed_bar(wxWindow *parent)
 {
     auto *panel = new SpeedPanel(parent);

@@ -194,6 +194,8 @@
   "Filament and nozzles": "Filament und Düsen",
   "empty": "leer",
   "Pen": "Stift",
+  "off": "aus",
+  "on": "an",
   "%1%\nCause: %2%\nFix: %3%": "%1%\nUrsache: %2%\nLösung: %3%",
   "The line width \"%1%\" of %2% is too small.": "Die Linienbreite „%1%“ von %2% ist zu klein.",
   "The line width \"%1%\" of %2% is too large.": "Die Linienbreite „%1%“ von %2% ist zu groß.",
