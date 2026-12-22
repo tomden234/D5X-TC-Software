@@ -205,3 +205,4 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .ueb .werkzeugzeile { margin-top: 4px; }
 .ueb .daumen { padding: 6px 0 2px; }
 .ueb .daumen button { min-height: 50px; }
+.liste li button.aus, .vkachel button.aus { opacity: .45; }   /* B2: antippbar, die App sagt beim Tippen warum es nicht geht */

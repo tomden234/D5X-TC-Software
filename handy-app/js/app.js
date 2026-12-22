@@ -133,7 +133,24 @@ async function vorgabe() {
       const c = loadConn(), base = j.base.replace(/\/+$/, '');
       if (c.base !== base) saveConn({base, gemerkt: true});
     }
+    if (j && j.quelle === 'twin') twinFolgen();
   } catch (e) { /* keine Vorgabe: Adresse wie bisher */ }
+}
+
+// B1 (Tom 22.12.): App und Twin zeigen dieselbe Restzeit. Liefert der Twin die App aus, holt sie seine Restzeit einmal je
+// Sekunde (/phantom/live): sie zählt gleichmäßig herunter und wird beim Überspringen eines Teils sofort kürzer (A9).
+function twinFolgen() {
+  if (app.twinLive) return;
+  const url = new URL('../phantom/live', location.href).href;
+  app.twinLive = {s: null, at: 0};
+  const holen = async () => {
+    try {
+      const r = await fetch(url, {cache: 'no-store'});
+      if (r.ok) { app.twinLive.s = await r.json(); app.twinLive.at = Date.now(); }
+    } catch (e) { /* Twin weg: die App rechnet selbst */ }
+    setTimeout(holen, 1000);
+  };
+  holen();
 }
 
 async function start() {
