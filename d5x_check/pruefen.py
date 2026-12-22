@@ -73,7 +73,6 @@ class _Pruefer:
         self.schicht_z = None
         self.hat_hoehe = False
         self.start = self.ende = self.erste = self.erste_e = None
-        self.tools: set | None = None
         self.benutzt: dict = {}                    # tool -> first line
         self.temps: dict = {}                      # tool -> {temperature: line}
         self.konfig: dict = {}
@@ -121,7 +120,7 @@ class _Pruefer:
 
     def falsches_werkzeug(self, zeile, t, was):
         if t == g.LEER:
-            self.melde("werkzeug", "t4", zeile, f"{was} wählt T4. Dock T4 ist leer, dort gibt es kein Werkzeug")
+            self.melde("werkzeug", "t4", zeile, f"„{was}“: Dock T4 ist leer, dort gibt es kein Werkzeug")
         else:
             self.melde("werkzeug", f"t{t}", zeile, f"{was}: Werkzeug T{t} gibt es nicht (T0 bis T3, T5 bis T9)")
 
@@ -129,8 +128,6 @@ class _Pruefer:
         alt = self.st["werkzeug"]
         if g.DUESEN.get(t) is None and t != g.STIFT:
             self.falsches_werkzeug(zeile, t, was)
-        elif self.tools is not None and t != g.STIFT and t not in self.tools and self.start:
-            self.melde("werkzeug", f"tools{t}", zeile, f"{was}: T{t} fehlt in der Liste TOOLS von PRINT_START (Zeile {self.start})")
         self.setze("werkzeug", zeile, float(t))
         if t != alt and self.start:
             self.setze("offen", zeile, float(g.DUESEN.get(t) is not None))
@@ -226,11 +223,9 @@ class _Pruefer:
             self.setze("rel", zeile, 0.0)                  # the macro ends with G90 and M83
             self.setze("erel", zeile, 1.0)
             t = self.zahl(zeile, p.get("TOOL", "0"), s)
-            self.tools = None
             if "TOOLS" in p:
                 liste = [self.zahl(zeile, x, s) for x in p["TOOLS"].split(",")]
-                self.tools = {int(x) for x in liste if x is not None}
-                for x in sorted(self.tools):
+                for x in sorted({int(x) for x in liste if x is not None}):
                     if g.DUESEN.get(x) is None:
                         self.melde("werkzeug", f"start{x}", zeile, f"{kurz} TOOLS enthält T{x}" + {4: " (leeres Dock)", 5: " (Stift, keine Düse)"}.get(x, ", das gibt es nicht"))
             if t is not None:
@@ -461,7 +456,7 @@ class _Pruefer:
     def fertig(self) -> list[Meldung]:
         ende = max(self.zuletzt, 1)
         for (t, typ), (h, zeile, breite) in self.stat.items():
-            if zeile is None or not h.sum():
+            if zeile is None or not h.sum() or ("duese", f"breite{t}") in self.funde:
                 continue
             mitte = (np.searchsorted(np.cumsum(h), h.sum() / 2) + 0.5) * KLASSE
             name = self.typen[typ] if 0 <= typ < len(self.typen) else ""

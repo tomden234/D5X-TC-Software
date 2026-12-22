@@ -21,6 +21,7 @@ class Karte:
         n = int(2 * RAND / ZELLE)
         self.h = np.zeros((n, n), np.float32)
         self.oben = 0.0
+        self.lokal = 0.0                                   # highest point printed since then
         self.stand = None                                  # (map, head map) at the moment the head went down
         self.gemeldet = set()
         # lower side of the head hull: height above the nozzle tip for every offset
@@ -66,19 +67,34 @@ class Karte:
         kante = np.concatenate(([0], np.flatnonzero(np.diff(tief)) + 1, [len(z)]))
         out = []
         for i, j in zip(kante[:-1], kante[1:]):
-            if tief[i]:
-                if self.stand is None:
-                    self.stand = (self.h.copy(), None)
-                out += [(i + k, art, t) for k, art, t in self._teste(vor[i:j], ort[i:j], bewegt[i:j])]
-            else:
+            if not tief[i]:
                 self.stand = None
-            self._lege(vor[i:j], ort[i:j], druck[i:j])
+                self._lege(vor[i:j], ort[i:j], druck[i:j])
+                continue
+            while i < j:                                   # the map stands still until the head goes down once more
+                if self.stand is None:
+                    self.stand, self.lokal = (self.h.copy(), None), 0.0
+                t = np.maximum.accumulate(np.concatenate(([self.lokal], np.where(druck[i:j], z[i:j], 0.0))))
+                ab = np.flatnonzero(bewegt[i:j] & (np.maximum(z[i:j], 0) < t[:-1] - g.SCHICHT_SPRUNG))
+                k = i + int(ab[0]) if len(ab) else j
+                if k > i:
+                    out += [(i + n, art, x) for n, art, x in self._teste(vor[i:k], ort[i:k], bewegt[i:k])]
+                    self._lege(vor[i:k], ort[i:k], druck[i:k])
+                self.lokal = float(t[k - i])
+                if k < j:
+                    self.stand = None
+                i = k
         self.oben = float(top[-1])
         return out
 
+    @staticmethod
+    def _grob(h):
+        n, k = int(2 * RAND / GROB), int(GROB / ZELLE)
+        return h.reshape(n, k, n, k).max(axis=(1, 3))
+
     def _kopfkarte(self, h):
-        n = int(2 * RAND / GROB)
-        grob = h.reshape(n, int(GROB / ZELLE), n, int(GROB / ZELLE)).max(axis=(1, 3))
+        grob = self._grob(h)
+        n = len(grob)
         aus = np.full((n, n), -np.inf, np.float32)
         for dx, dy, b in self.unten:                       # head over (x, y) touches what stands at (x + dx, y + dy)
             dx, dy = int(dx), int(dy)
@@ -89,7 +105,7 @@ class Karte:
         return aus
 
     def _teste(self, vor, ort, bewegt):
-        if {"duese", "kopf"} <= self.gemeldet or not bewegt.any():
+        if "duese" in self.gemeldet or not bewegt.any():
             return []
         h, kopf = self.stand
         if kopf is None:
@@ -121,7 +137,7 @@ class Karte:
         _, e = np.unique(i * 1000 + j, return_index=True)  # lowest position in every 8 mm cell
         o = o[np.sort(e)]
         q, m = p[o], self.m.m
-        s = np.linspace(0, 1, 60)[None, :, None]
+        s, h = np.linspace(0, 1, 140)[None, :, None], self._grob(h)
         for a in range(6):
             fuss = q + m.B[a] + (0, 0, m.h)
             d = np.hypot(*(m.P[a, :2] - fuss[:, :2]).T)
@@ -129,7 +145,7 @@ class Karte:
             arm = fuss[:, None] + (kopf - fuss)[:, None] * s
             innen = np.abs(arm[..., :2]).max(axis=2) < RAND
             t = np.zeros(arm.shape[:2])
-            t[innen] = h[self._zelle(arm[innen], ZELLE)]
+            t[innen] = h[self._zelle(arm[innen], GROB)]
             treffer = np.flatnonzero((arm[..., 2] - 7 < t).any(axis=1))
             if len(treffer):
                 self.gemeldet.add("arm")
