@@ -5,6 +5,7 @@
 #include "d5x/toolheads/ErrorFix.hpp"
 
 #include "libslic3r/Flow.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -33,6 +34,7 @@ using GUI::wxGetApp;
 // Print::validate() returns its messages translated; the same msgid translated here is the same text.
 bool is(const StringObjectException &e, const char *msgid) { return e.string == GUI::I18N::translate_utf8(msgid); }
 
+// for texts only: writes a decimal comma on a German system, config values need float_to_string_decimal_point()
 std::string mm(double v)
 {
     char b[32];
@@ -170,7 +172,7 @@ bool explain(const StringObjectException &e, ErrorHelp &out)
                                : GUI::format(_u8L("A line may be at most 5 times as wide as its nozzle (%1% mm)."), mm(nozzle)),
                          GUI::format(_u8L("Set %1% mm for this part only."), mm(width)));
         out.link = GUI::format(_u8L("Apply: %1% = %2% mm"), e.opt_key, mm(width));
-        fixes.push_back({e.opt_key, mm(width), true});
+        fixes.push_back({e.opt_key, float_to_string_decimal_point(width, 2), true});
     } else if (is(e, "Bridge line width must not exceed nozzle diameter")) {
         out.text = lines(GUI::format(_u8L("The bridge line width of %1% is wider than its nozzle."), part_name(mo)),
                          _u8L("A bridge is drawn in the air; a line wider than the nozzle sags."),
@@ -189,7 +191,7 @@ bool explain(const StringObjectException &e, ErrorHelp &out)
                                      mm(nozzle)),
                          GUI::format(_u8L("Set %1% mm in the process."), mm(h)));
         out.link = GUI::format(_u8L("Apply: %1% = %2% mm"), first ? "initial_layer_print_height" : "layer_height", mm(h));
-        fixes.push_back({first ? "initial_layer_print_height" : "layer_height", mm(h), false});
+        fixes.push_back({first ? "initial_layer_print_height" : "layer_height", float_to_string_decimal_point(h, 2), false});
     } else if (is(e, "Support enforcers are used but support is not enabled. Please enable support.")) {
         out.text = lines(_u8L("Support enforcers are painted, but support is switched off."),
                          _u8L("Without support the painted areas would print in the air."), _u8L("Switch support on in the process."));
