@@ -423,7 +423,7 @@ class Watch:
 KLIPPY_SOCK = os.path.expanduser(
     os.environ.get("DTC_KLIPPY_SOCK", "~/printer_data/comms/klippy.sock")
 )
-INSTANT_PORT = 7126
+INSTANT_PORT = int(os.environ.get("DTC_INSTANT_PORT", "7126"))
 
 
 def klippy_request(connection, method, params):

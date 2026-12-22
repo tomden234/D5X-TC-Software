@@ -75,6 +75,9 @@ OFFLINE_AFTER = 30.0  # a normal restart of Klipper takes less
 HINT_WAIT = (
     2.5  # a macro's text may be the reason of the pause that follows at once
 )
+SAME_STOP = (
+    120.0  # a pause this soon after its cause (runout, camera) is no news
+)
 KEEP_PICTURES = 20
 # Clients that Moonraker trusts too (moonraker.conf). Not Tailscale (100.64.0.0/10, fd7a:...): those must show a login.
 HOME_NETS = [
@@ -283,7 +286,7 @@ class Push:
         self.ace_seen = self.detect_seen = None
         self.hints = []  # [time, level, text] handed over by d5x_komfort (macros)
         self.issue = None  # what the app shows in its window
-        self.told = {}  # event -> (time, phones): a pause caused by a told event is not told twice
+        self.told = {}  # event -> (time, epoch, phones): a pause caused by a told event is not told twice
 
     def save(self):
         with self.lock:
@@ -354,12 +357,11 @@ class Push:
         """Tell every phone that wants this event. instead: phones that were just told one of these events are left out."""
         now = time.time()
         with self.lock:
-            skip = {
-                d
-                for e in instead
-                if now - self.told.get(e, (0, ()))[0] < 60
-                for d in self.told[e][1]
-            }
+            skip = set()
+            for e in instead:
+                t, epoch, ids = self.told.get(e, (0, -1, ()))
+                if epoch == self.epoch and now - t < SAME_STOP:
+                    skip.update(ids)
             phones = [
                 (i, dict(g))
                 for i, g in self.data["geraete"].items()
@@ -368,7 +370,7 @@ class Push:
                 and (only is None or i == only)
                 and wants(g.get("einst") or {}, event)
             ]
-            self.told[event] = (now, {i for i, _ in phones})
+            self.told[event] = (now, self.epoch, {i for i, _ in phones})
         jpeg = jpeg or self.snapshot()
         message = {
             "ereignis": event,
@@ -616,7 +618,7 @@ class Push:
             self.issue
             and event == "paused"
             and instead
-            and time.time() - self.issue["zeit"] < 60
+            and time.time() - self.issue["zeit"] < SAME_STOP
         ):
             return  # the cause is already there and says more
         self.issue = {
