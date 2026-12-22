@@ -40,7 +40,7 @@
   window.d5xHub.receive({ type: "hello", options: {}, dark: false, selected: 0, base: "http://test" });
   // echter DTC: EINE Kopfheizung [extruder], T3 im Kopf
   state({ print_stats: { state: "printing" }, webhooks: { state: "ready" }, toolhead: { extruder: "extruder" },
-          d5x_kinematics: { tool: 3, tool_known: true }, extruder: { temperature: 214.6, target: 215 },
+          d5x_kinematics: { tool: 3, tool_known: true }, extruder3: {}, extruder: { temperature: 214.6, target: 215 },
           "heater_generic chamber": { temperature: 38.2, target: 40 }, heater_bed: { temperature: 60, target: 60 } });
   setTimeout(function () {
     var n = D.heater("noz"), t3 = D.heater(3), t1 = D.heater(1), k = D.heater("cham");

@@ -46,7 +46,7 @@
   D.names = function (re) {
     var set = {};
     (D.objects || []).forEach(function (n) { if (re.test(n)) set[n] = 1; });
-    Object.keys((D.st && D.st.status) || {}).forEach(function (n) { if (re.test(n)) set[n] = 1; });
+    Object.keys((D.st && D.st.status) || {}).forEach(function (n) { if (re.test(n) && D.obj(n)) set[n] = 1; }); // Moonraker answers {} for unknown objects
     return Object.keys(set).sort();
   };
   D.base = function () { return (D.st && D.st.base) || (D.hello && D.hello.base) || ""; };
