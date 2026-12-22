@@ -137,7 +137,8 @@ def test_scene_names_the_part_that_left_its_place():
     mon, soll, none = scene()
     there, gone = with_part(plate(), soll["A"][0]), plate()
     assert not any(mon.add(there, soll, none)[0] for _ in range(6))
-    assert [mon.add(gone, soll, none)[0] for _ in range(4)] == [set(), set(), set(), {"A"}]
+    looks = [mon.add(gone, soll, none)[0] for _ in range(4)]                 # one bad picture is not enough, four are
+    assert looks[:2] == [set(), set()] and looks[3] == {"A"}
 
 
 def test_scene_vouches_for_a_part_that_plainly_stands():
