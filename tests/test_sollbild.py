@@ -135,6 +135,15 @@ def test_scene_vouches_for_a_part_that_plainly_stands():
     assert not mon.stands("A")
 
 
+def test_scene_names_the_part_that_never_came():
+    """First layer did not stick: nothing was ever seen there, so there is nothing to miss. The grid of the plate tells it."""
+    mon, soll, none = scene()
+    assert [mon.add(plate(0.8), soll, none)[0] for _ in range(6)] == [set()] * 5 + [{"A"}]
+    mon, soll, none = scene()
+    beige = with_part(plate(), soll["A"][0], (190, 158, 104))                 # filament in the colour of the plate, but no grid
+    assert not any(mon.add(beige, soll, none)[0] for _ in range(12))
+
+
 def test_scene_reports_useless_pictures():
     mon, soll, none = scene()
     rng = np.random.default_rng(1)

@@ -289,6 +289,7 @@ class SceneMonitor:
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
+    GRID, GRID_LOOKS = 0.6, 6                             # the grid of the plate shows where a part should stand (good prints: up to 0.4)
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
@@ -301,16 +302,24 @@ class SceneMonitor:
         soft = [Image.fromarray(empty[self.box][..., i]) for i in range(3)]
         self.low = [np.array(c.filter(ImageFilter.MinFilter(3)), np.float32) for c in soft]
         self.high = [np.array(c.filter(ImageFilter.MaxFilter(3)), np.float32) for c in soft]
+        self.empty_fine = self._fine(empty[self.box])
         self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
         self.usable, self.why = False, "noch kein Bild"
         self.foreign_px, self.missing = 0, {}
+        self.grid: dict[str, deque] = {}                  # per part: how much its place looks like the bare grid
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
 
     @staticmethod
     def _blocks(m: np.ndarray, n=6) -> np.ndarray:
         h, w = m.shape[0] // n, m.shape[1] // n
         return m[:h * n, :w * n].reshape(h, n, w, n)
+
+    @staticmethod
+    def _fine(rgb: np.ndarray) -> np.ndarray:
+        """Grey picture without light and shadow: only the fine pattern, about 2 to 15 px."""
+        g = Image.fromarray(np.dot(rgb.astype(np.float32), (1 / 3, 1 / 3, 1 / 3)).astype(np.uint8))
+        return np.array(g.filter(ImageFilter.GaussianBlur(1.2)), np.float32) - np.array(g.filter(ImageFilter.BoxBlur(7)), np.float32)
 
     def _plate(self, rgb: np.ndarray, free: np.ndarray):
         """-> (picture channels, brightness per channel against the empty plate); sets usable/why."""
@@ -371,10 +380,15 @@ class SceneMonitor:
         self.bare[bare] = np.minimum(self.bare[bare], 250) + 1
         self.foreign_px = int((self.foreign >= self.need).sum())
         self.missing, front = {}, np.zeros(shape, bool)
+        fine, core = self._fine(rgb[self.box]), shrink(union, 3) & visible
         for name, m in masks.items():
             mine = m & ~front
             front |= m
             here = mine & inside
+            at = mine & core
+            if at.sum() >= 150:
+                x, y = fine[at], self.empty_fine[at]
+                self.grid.setdefault(name, deque(maxlen=self.GRID_LOOKS)).append(float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6)))
             n = int(here.sum())
             if n >= 60:
                 looks, now_, best = self.contrast.get(name, (0, 0.0, 0.0))
@@ -385,7 +399,9 @@ class SceneMonitor:
             n = int(own.sum())
             if n >= 60 and self.contrast.get(name, (0, 0.0, 0.0))[2] >= self.CLEAR:
                 self.missing[name] = float((own & (self.bare >= self.need)).sum()) / n
-        return {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
+        # a part that never came (first layer not sticking) or has the colour of the plate gives itself away by the grid
+        gone = {n for n, q in self.grid.items() if n in masks and len(q) == self.GRID_LOOKS and np.median(q) >= self.GRID}
+        return gone | {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
 
     def stands(self, name: str) -> bool:
         """The part is plainly there: it stood out from the plate and still does. The outline score alone also drops when
