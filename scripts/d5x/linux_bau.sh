@@ -73,7 +73,7 @@ slicer() { konfigurieren; bau OrcaSlicer; }
 
 tests() {
     konfigurieren
-    bau src/d5x/all tests/d5x/all fff_print_tests libslic3r_tests
+    bau src/d5x/all tests/d5x/multinozzle/all tests/d5x/speed/all fff_print_tests libslic3r_tests
 }
 
 pruefen() { ctest --test-dir build -C Release -R "^d5x_" --output-on-failure --no-tests=error -j "$JOBS"; }
