@@ -3,12 +3,13 @@
 (function (wurzel) {
   "use strict";
 
-  // breite = line width in mm, tempo = drawing speed mm/s, z = height of PEN_DOWN in mm (0 = paper; lower presses more).
-  // Start values: the real ones are measured with the pen in the holder (T5).
+  // breite = line width in mm, tempo = drawing speed mm/s, spitze = how far the pen tip stands below the nozzle plane
+  // of T5, druck = how far below the first contact with the paper it draws (the spring gives way), both in mm.
+  // Start values from the holder design (not printed yet): the real ones are measured with the pen in the holder.
   var STANDARD = [
-    { id: "kuli", name: "Kugelschreiber", farbe: "#141414", breite: 0.4, tempo: 60, z: 0.1 },
-    { id: "fineliner", name: "Fineliner", farbe: "#141414", breite: 0.5, tempo: 50, z: 0.1 },
-    { id: "filz", name: "Filzstift", farbe: "#141414", breite: 1.0, tempo: 60, z: 0.1 }
+    { id: "kuli", name: "Kugelschreiber", farbe: "#141414", breite: 0.4, tempo: 60, spitze: 1.5, druck: 1.0 },
+    { id: "fineliner", name: "Fineliner", farbe: "#141414", breite: 0.5, tempo: 50, spitze: 1.5, druck: 1.0 },
+    { id: "filz", name: "Filzstift", farbe: "#141414", breite: 1.0, tempo: 60, spitze: 1.5, druck: 1.0 }
   ];
   var FARBEN = [
     { id: "cyan", name: "Cyan", wert: "#009fda" }, { id: "magenta", name: "Magenta", wert: "#d4007a" },
@@ -26,7 +27,7 @@
   function pruefen(p) {
     p = p || {};
     return { id: String(p.id || "eigen"), name: String(p.name || "Stift").replace(/[\r\n;"\\<>]/g, " ").trim().slice(0, 30) || "Stift",
-      farbe: farbwert(p.farbe), breite: klemme(p.breite, 0.1, 4, 0.5), tempo: klemme(p.tempo, 5, 150, 50), z: klemme(p.z, -2, 3, 0.1) };
+      farbe: farbwert(p.farbe), breite: klemme(p.breite, 0.1, 4, 0.5), tempo: klemme(p.tempo, 5, 150, 50), spitze: klemme(p.spitze, 0, 15, 1.5), druck: klemme(p.druck, 0, 2, 1) };
   }
   // the standard pens (their values may be changed) plus the user's own; "gespeichert" comes from the settings
   function liste(gespeichert) {

@@ -732,7 +732,15 @@
   // one or more pens (Tom 22.12.: Kuli and Fineliner, adjustable pens, several colours). Every layer is one pen:
   // {lines (mm, already ordered), stift: {name, farbe, breite, tempo, z}, titel}. Between two layers the print pauses
   // (PAUSE parks the head at the back), the person changes the pen and presses "Weiter" (RESUME).
-  // Z of PEN_DOWN is set per pen through the macro variable of d5x_pen.cfg.
+  // The pen heights are set per pen through the macro variables of d5x_pen.cfg. Z is the height of the nozzle plane, the
+  // tip stands "spitze" below it and draws "druck" below the paper; the nozzle plane never goes below the bed.
+  // T5 has no heater: a plot holds no temperature command.
+  var PAPIER = 0.1;
+  function stiftHoehen(st) {
+    var spitze = st.spitze == null ? 1.5 : st.spitze, druck = st.druck == null ? 1 : st.druck;
+    function r(v) { return Math.round(v * 100) / 100; }
+    return { unten: r(Math.max(0, PAPIER + spitze - druck)), oben: r(Math.max(3, spitze + 1.5)) };
+  }
   function sauber(t) { return String(t == null ? "" : t).replace(/[\r\n;"\\]/g, " ").trim().slice(0, 40); }
   function gcodeStifte(layers, opt) {
     opt = opt || {};
@@ -744,11 +752,12 @@
       "; Linienzüge: " + alle.length + ", Stifte: " + layers.length, "D5X_PLOT_START" + area(alle), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
     layers.forEach(function (lage, n) {
-      var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = st.z == null ? 0.1 : st.z;
+      var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = stiftHoehen(st);
       var titel = sauber(lage.titel || st.name || "Stift");
       if (n > 0) L.push("PEN_UP", "M117 Stift wechseln: " + titel, "RESPOND MSG=\"Stift wechseln: " + titel + ", dann Weiter\"", "PAUSE", "M117");
       L.push("; STIFT " + (n + 1) + "/" + layers.length + " " + titel + " " + sauber(st.farbe || "#141414"),
-        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_down VALUE=" + z);
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_down VALUE=" + z.unten,
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + z.oben);
       lage.lines.forEach(function (q) {
         var leer = dist(cur, q[0]);
         sl += leer; zeit += leer / vl + 0.18;
@@ -765,7 +774,7 @@
     return { text: L.join("\n") + "\n", linienzuege: alle.length, zeichenweg_mm: Math.round(sd * 10) / 10, leerweg_mm: Math.round(sl * 10) / 10, minuten: min };
   }
 
-  var api = { gcodeStifte: gcodeStifte, kreuzstich: kreuzstich, PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
+  var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
     vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;
