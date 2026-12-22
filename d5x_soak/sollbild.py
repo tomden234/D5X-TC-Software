@@ -218,11 +218,14 @@ class PartMonitor:
         self.base: dict[str, float] = {}
         self.failed: set[str] = set()
 
-    def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, layer: int, busy=False, tolerance=2) -> set[str]:
-        """busy: tool change, wipe/purge or pause: the picture is not counted. Returns the parts newly failed."""
+    def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, layer: int, busy=False, tolerance=2,
+            near: np.ndarray | None = None) -> set[str]:
+        """busy: tool change, wipe/purge or pause: the picture is not counted. Returns the parts newly failed.
+        near: grow(edges(rgb), tolerance) if the caller has it already (it is the costly step)."""
         if busy or layer <= self.skip_layers:
             return set()
-        near = grow(edges(rgb), tolerance)
+        if near is None:
+            near = grow(edges(rgb), tolerance)
         new = set()
         for name, (_, line) in soll.items():
             s = outline_score(near, line, hidden)
@@ -279,11 +282,17 @@ class ForeignMonitor:
 # ------------------------------------------------------------------ reaction and watchdog
 class Guard:
     """Turns findings into an action and reports when the detection itself is out. pause(reason) and warn(reason)
-    are given by the caller. judged: the picture could be scored (not missing, not fully hidden)."""
+    are given by the caller. judged: the picture could be scored (not missing, not fully hidden).
 
-    def __init__(self, pause, warn, timeout=120.0):
-        self.pause, self.warn, self.timeout = pause, warn, timeout
+    Watchdog (requirement 4: no picture / detection dead = warning, then pause): blind time is counted in wall
+    seconds AND in print layers, whichever comes first. Layers matter at high playback speed, where 120 s used to be
+    dozens of layers without any check; the 30 test prints never got a warning although some had only 5 pictures."""
+
+    def __init__(self, pause, warn, timeout=30.0, pause_after=120.0, warn_layers=2, pause_layers=3):
+        self.pause, self.warn, self.timeout, self.pause_after = pause, warn, timeout, pause_after
+        self.warn_layers, self.pause_layers = warn_layers, pause_layers
         self.last: float | None = None
+        self.last_layer: int | None = None
         self.out = self.stopped = False
 
     def found(self, parts=(), foreign_px=0):
@@ -294,14 +303,21 @@ class Guard:
             self.stopped = True
             self.pause("; ".join(reasons))
 
-    def tick(self, now: float, judged: bool, printing=True):
-        """Call regularly, also when no picture arrives."""
+    def tick(self, now: float, judged: bool, printing=True, layer: int | None = None):
+        """Call regularly, also when no picture arrives. layer: current print layer (None = count seconds only)."""
         if not printing or self.last is None or judged:
             self.last = now
+            self.last_layer = layer
             self.out = False
-        elif now - self.last > self.timeout and not self.out:
+            return
+        blind_s = now - self.last
+        blind_layers = layer - self.last_layer if layer is not None and self.last_layer is not None else 0
+        if (blind_s > self.timeout or blind_layers >= self.warn_layers) and not self.out:
             self.out = True
-            self.warn(f"Fehlererkennung arbeitet seit {int(now - self.last)} s nicht")
+            self.warn(f"Fehlererkennung arbeitet seit {int(blind_s)} s / {blind_layers} Lagen nicht")
+        if (blind_s > self.pause_after or blind_layers >= self.pause_layers) and not self.stopped:
+            self.stopped = True
+            self.pause(f"Fehlererkennung ohne Bild seit {int(blind_s)} s / {blind_layers} Lagen")
 
 
 def bed_mask(cam: Camera, radius=215.0, z=0.0) -> np.ndarray:

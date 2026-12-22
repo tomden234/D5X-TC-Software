@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -28,7 +29,9 @@ class Monitor(threading.Thread):
         self.hexa = Hexapod(kin.m)
         self.hull = json.loads((Path(__file__).with_name("firmware") / "head_hull_v15.json").read_text(encoding="utf-8"))["points"]
         self.bed = sb.bed_mask(self.cam)
-        self.guard = sb.Guard(self._pause, self._warn)
+        env = lambda k, d: float(os.environ.get(k, d))
+        self.guard = sb.Guard(self._pause, self._warn, timeout=env("D5X_SOLLBILD_WARN_S", 30), pause_after=env("D5X_SOLLBILD_PAUSE_S", 120),
+                              warn_layers=int(env("D5X_SOLLBILD_WARN_LAGEN", 2)), pause_layers=int(env("D5X_SOLLBILD_PAUSE_LAGEN", 3)))
         self._job = None
         self.info: dict = {}
         self._reset(None)
@@ -38,10 +41,11 @@ class Monitor(threading.Thread):
         self.outlines, self.foreign = sb.PartMonitor(), sb.ForeignMonitor()
         self.parts, self.soll, self.soll_layer, self.empty, self.seen = {}, {}, None, None, -1
         self.guard.stopped = self.guard.out = False
-        self.guard.last = None
+        self.guard.last = self.guard.last_layer = None
         if job is None:
             return                                   # keep the result of the last print
-        self.info = {"job": job["name"], "layer": 0, "pictures": 0, "found": None, "found_layer": None, "warnings": [], "error": None}
+        self.info = {"job": job["name"], "layer": 0, "pictures": 0, "found": None, "found_layer": None, "warnings": [], "error": None,
+                     "per_layer": {}}            # judged pictures per print layer (rate check of the camera feed)
         self.parts = sb.parse_gcode((self.gdir / job["name"]).read_text(encoding="utf-8", errors="replace"))
 
     def _pause(self, reason: str):
@@ -72,16 +76,20 @@ class Monitor(threading.Thread):
         printing = self.hub.pr.print_state == "printing" and not self.hub.paused()
         layer = int(job.get("layer") or 0)
         self.info["layer"] = layer
-        self.feeds.want()
+        want = getattr(self.feeds, "want_cam", None)       # only this camera: the renderer then draws it every slot
+        want(self.cid) if want else self.feeds.want()
         judged = layer <= self.outlines.skip_layers + 1    # nothing to judge yet is not a failure
         frame = self.feeds.frames.get(self.cid)
         tcp = [float(v) for v in (self.feeds.tcp.get(self.cid) or "").split(",") if v]
         if frame and tcp and frame[2] != self.seen and (printing or self.empty is None):
             self.seen = frame[2]
-            judged = self._picture(frame[0], tcp, layer, printing) or judged
-        elif printing and self.guard.last is not None and time.time() - self.guard.last < self.guard.timeout:
-            return                                         # waiting for the next picture: not yet a failure
-        self.guard.tick(time.time(), judged, printing)
+            scored = self._picture(frame[0], tcp, layer, printing)
+            if scored:
+                pl = self.info.setdefault("per_layer", {})
+                pl[layer] = pl.get(layer, 0) + 1
+            judged = scored or judged
+        # ticked every round (also without a new picture): the watchdog counts blind seconds and blind layers
+        self.guard.tick(time.time(), judged, printing, layer)
 
     def _picture(self, jpeg: bytes, tcp: list, layer: int, printing: bool) -> bool:
         cam = self.cam
@@ -99,9 +107,9 @@ class Monitor(threading.Thread):
             self.soll, self.soll_layer = sb.expected(cam, self.parts, done), done
         empty, empty_hidden = self.empty
         allowed = sb.grow(np.logical_or.reduce([m for m, _ in self.soll.values()]), 8)
-        near = sb.grow(sb.edges(rgb), 2)
+        near = sb.grow(sb.edges(rgb), 2)                   # once per picture (was computed twice)
         judged = any(sb.outline_score(near, line, hidden) is not None for _, line in self.soll.values())
-        new = self.outlines.add(rgb, self.soll, hidden, done)
+        new = self.outlines.add(rgb, self.soll, hidden, done, near=near)
         blocked = hidden | empty_hidden
         px = self.foreign.add(sb.foreign_mask(rgb, empty, allowed, blocked, self.bed), blocked)
         self.info["pictures"] += 1
