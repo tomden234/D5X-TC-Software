@@ -18,7 +18,7 @@ ASSUMED = {
     "tmc_stall": (0.80, 2.0, 0.30), "accel": (0.75, 2.0, 0.20), "filament_sensor": (0.90, 5.0, 0.30),
     "flow_sensor": (0.75, 8.0, 0.20), "toolchange_sensor": (0.90, 2.0, 0.10), "load_cell": (0.85, 1.0, 0.30),
     "endstop": (0.95, 1.0, 0.05), "motion_time": (0.85, 10.0, 0.05), "fan_tach": (0.95, 5.0, 0.05),
-    "power_monitor": (0.95, 1.0, 0.02), "door": (0.99, 0.0, 0.05), "host": (0.90, 20.0, 0.10),
+    "power_monitor": (0.95, 1.0, 0.02), "host": (0.90, 20.0, 0.10),
 }
 REACT_FAIL = 0.03          # Annahme: die ausgelöste Reaktion geht verloren (Bus, Host, Firmware-Fehler)
 OPERATOR_S = 60.0          # Annahme: so lange liegt ein Fehlalarm-Stopp, bis jemand ihn quittiert (Simulationssekunden)
