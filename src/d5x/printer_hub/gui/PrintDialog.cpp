@@ -102,7 +102,7 @@ PrintDialog::PrintDialog(const boost::filesystem::path &path, Slic3r::PrintHostP
 void PrintDialog::init()
 {
     using Slic3r::GUI::wxGetApp;
-    SetTitle(tr("Print") + " \xC2\xB7 " + wxString::FromUTF8(m_path.stem().string()));
+    SetTitle(tr("Print") + wxString::FromUTF8(" \xC2\xB7 ") + wxString::FromUTF8(m_path.stem().string()));
     // the file keeps the slicer's name: no name field in this dialog
     txt_filename->SetValue(wxString(m_path.filename().wstring()));
     txt_filename->Hide();
@@ -133,7 +133,7 @@ void PrintDialog::init()
         seconds = plate->get_slice_result()->print_statistics.modes[size_t(PrintEstimatedStatistics::ETimeMode::Normal)].time;
     const int minutes = int(seconds / 60. + 0.5);
     left->Add(new wxStaticText(this, wxID_ANY,
-                               wxString::Format("%d h %02d min \xC2\xB7 %.0f g \xC2\xB7 %d ", minutes / 60, minutes % 60, grams, int(used.size())) +
+                               wxString::Format(wxString::FromUTF8("%d h %02d min \xC2\xB7 %.0f g \xC2\xB7 %d "), minutes / 60, minutes % 60, grams, int(used.size())) +
                                    tr("colours")),
               0, wxTOP, FromDIP(8));
     columns->Add(left, 0, wxRIGHT, FromDIP(16));
