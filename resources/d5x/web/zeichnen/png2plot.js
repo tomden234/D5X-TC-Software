@@ -732,14 +732,13 @@
   // one or more pens (Tom 22.12.: Kuli and Fineliner, adjustable pens, several colours). Every layer is one pen:
   // {lines (mm, already ordered), stift: {name, farbe, breite, tempo, z}, titel}. Between two layers the print pauses
   // (PAUSE parks the head at the back), the person changes the pen and presses "Weiter" (RESUME).
-  // The pen heights are set per pen through the macro variables of d5x_pen.cfg. Z is the height of the nozzle plane, the
-  // tip stands "spitze" below it and draws "druck" below the paper; the nozzle plane never goes below the bed.
-  // T5 has no heater: a plot holds no temperature command.
-  var PAPIER = 0.1;
+  // The pen heights are set per pen through the macro variables of d5x_pen.cfg. Z is the height of the nozzle plane
+  // above the paper (Klipper adds the measured paper height, paper_offset); the tip stands "spitze" below it and draws
+  // "druck" below the paper. The nozzle plane never goes below the paper. T5 has no heater: no temperature command.
   function stiftHoehen(st) {
     var spitze = st.spitze == null ? 1.5 : st.spitze, druck = st.druck == null ? 1 : st.druck;
     function r(v) { return Math.round(v * 100) / 100; }
-    return { unten: r(Math.max(0, PAPIER + spitze - druck)), oben: r(Math.max(3, spitze + 1.5)) };
+    return { unten: r(Math.max(0, spitze - druck)), oben: r(Math.max(3, spitze + 1.5)) };
   }
   function sauber(t) { return String(t == null ? "" : t).replace(/[\r\n;"\\]/g, " ").trim().slice(0, 40); }
   function gcodeStifte(layers, opt) {

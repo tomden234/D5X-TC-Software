@@ -24,7 +24,7 @@ const rot = F.trennen(new Uint8ClampedArray([255, 0, 0, 255]), 1, 1, ["cyan", "m
 assert(rot[0].g[0] > 0.8 && rot[1].g[0] < 0.3, "red takes magenta, not cyan");
 
 // pen heights: tip below the nozzle plane, draws below the paper; never below the bed, never a temperature
-assert.deepStrictEqual(P.stiftHoehen({ spitze: 1.5, druck: 1 }), { unten: 0.6, oben: 3 });
+assert.deepStrictEqual(P.stiftHoehen({ spitze: 1.5, druck: 1 }), { unten: 0.5, oben: 3 });
 assert.deepStrictEqual(P.stiftHoehen({ spitze: 0, druck: 2 }), { unten: 0, oben: 3 });
 const stifte = F.liste([]);
 const g = P.gcodeStifte([{ lines: [[[0, 0], [10, 0]]], stift: stifte[0], titel: "Cyan" }, { lines: [[[0, 5], [10, 5]]], stift: stifte[1], titel: "Schwarz" }], { name: "t" });

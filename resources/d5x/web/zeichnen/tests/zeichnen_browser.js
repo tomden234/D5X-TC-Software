@@ -118,7 +118,7 @@ function kameraBilder([cx, cy, grad]) {
   const s = (await befehle("send"))[0];
   pruefe("send mit confirmed", !!s && s.confirmed === true && /\.gcode$/.test(s.name), s && s.name);
   const g = s ? s.gcode : "";
-  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.6/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
+  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
   await pg.evaluate(() => window.D5XDraw.gesendet(true, "gestartet")); await warte(300);
   pruefe("Ansicht beim Zeichnen", await pg.isVisible("#ansicht-live"));
   await pg.evaluate(kameraBilder, [40, -25, 14]);
