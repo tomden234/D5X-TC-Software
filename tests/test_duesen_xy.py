@@ -84,8 +84,19 @@ def test_check_thresholds(sim, drift, status):
         assert p.save_vars['d5x_offset_t3']['x'] == pytest.approx(old['x'] + drift, abs=1e-4)
 
 
-def test_check_after_10_changes(sim):
+def test_no_check_in_the_middle_of_a_print(sim):
+    # Tom 22.12. (Issue 66, A3): kalibriert wird nur vor dem Druck
     p, tc = sim
+    p.print_state = 'printing'
+    n0 = tc.count
+    for i in range(25):
+        p.gcode('T%d' % (i % 2 + 1))
+    assert tc.count == n0
+
+
+def test_check_after_10_changes_if_enabled(sim):
+    p, tc = sim
+    p.lookup_object('d5x_duesen_xy').check_every = 10
     p.print_state = 'printing'
     n0 = tc.count
     for i in range(9):
