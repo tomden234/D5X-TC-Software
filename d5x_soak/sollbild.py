@@ -282,43 +282,60 @@ class SceneMonitor:
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
 
-    def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=150, share=0.25, colour=20.0,
+    def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
         self.need, self.area, self.share, self.colour, self.brighter = need, area, share, colour, brighter
         ys, xs = np.flatnonzero(bed.any(1)), np.flatnonzero(bed.any(0))
         self.box = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1))
         self.bed = bed[self.box]
         self.empty = [empty[self.box][..., i].astype(np.float32) for i in range(3)]
+        # darkest and brightest neighbour of every pixel: a camera that shakes by one pixel must not see the grid lines as new
+        soft = [Image.fromarray(empty[self.box][..., i]) for i in range(3)]
+        self.low = [np.array(c.filter(ImageFilter.MinFilter(3)), np.float32) for c in soft]
+        self.high = [np.array(c.filter(ImageFilter.MaxFilter(3)), np.float32) for c in soft]
         self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
         self.usable, self.why = False, "noch kein Bild"
         self.foreign_px, self.missing = 0, {}
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
 
+    @staticmethod
+    def _blocks(m: np.ndarray, n=6) -> np.ndarray:
+        h, w = m.shape[0] // n, m.shape[1] // n
+        return m[:h * n, :w * n].reshape(h, n, w, n)
+
     def _plate(self, rgb: np.ndarray, free: np.ndarray):
-        """-> (picture channels, empty plate in the light of this picture); sets usable/why."""
+        """-> (picture channels, brightness per channel against the empty plate); sets usable/why."""
         now = [rgb[self.box][..., i].astype(np.float32) for i in range(3)]
-        f = free[::3, ::3]
         self.usable, self.why = False, "Platte verdeckt"
-        if f.sum() < 0.2 * self.bed[::3, ::3].sum():
+        f = self._blocks(free).min(axis=(1, 3))           # squares of 6 px that are free: their mean is free of camera noise
+        if f.sum() < 0.2 * self._blocks(self.bed).min(axis=(1, 3)).sum():
             return now, None
-        gain = [float(np.median(a[::3, ::3][f] / np.maximum(b[::3, ::3][f], 8.0))) for a, b in zip(now, self.empty)]
-        x, y = (sum(c[::3, ::3][f] for c in q) for q in (now, self.empty))
-        x, y = x - x.mean(), y - y.mean()
-        like = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-6))
+        a, b = ([self._blocks(c).mean(axis=(1, 3)) for c in q] for q in (now, self.empty))
+        # the brightest fifth sets the light: the median would follow a shadow and make the lit rest look too bright
+        gain = [float(np.percentile(x[f] / np.maximum(y[f], 8.0), 80)) for x, y in zip(a, b)]
+        # the grid of the plate, as steps between neighbouring squares: a soft shadow or a lamp hardly changes them
+        x, y = sum(a), sum(b)
+        x, y = (np.concatenate([np.diff(q, axis=1)[f[:, 1:] & f[:, :-1]], np.diff(q, axis=0)[f[1:] & f[:-1]]]) for q in (x, y))
+        self.like = like = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-6))
         if not self.LIGHT[0] < sum(gain) / 3 < self.LIGHT[1]:
             self.why = "Bild zu dunkel oder zu hell"
         elif like < self.LIKE_PLATE:
             self.why = "Bild zeigt die Platte nicht"
         else:
             self.usable, self.why = True, ""
-        return now, [b * g for b, g in zip(self.empty, gain)]
+        return now, gain
 
-    def _differs(self, now: list, plate: list) -> np.ndarray:
-        """Another colour, brighter, or nearly black. Only darker is a shadow and does not count."""
+    def _differs(self, now: list, gain: list) -> tuple[np.ndarray, np.ndarray]:
+        """-> (does not look like the plate, distance to the plate in brightness steps). Another colour, brighter, or
+        nearly black; only darker is a shadow and does not count."""
+        plate = [b * g for b, g in zip(self.empty, gain)]
+        low, high = ([b * g for b, g in zip(q, gain)] for q in (self.low, self.high))
         shade = sum(a * b for a, b in zip(now, plate)) / (sum(b * b for b in plate) + 1.0)
-        off = np.maximum.reduce([np.abs(a - shade * b) for a, b in zip(now, plate)])
-        return (off > self.colour) | (sum(now) - sum(plate) > 3 * self.brighter) | (shade < 0.35)
+        s = np.maximum(shade, 0.05)
+        off = np.maximum.reduce([np.abs(a - s * np.clip(a / s, lo, hi)) for a, lo, hi in zip(now, low, high)])
+        rest = [a - np.clip(a, lo, hi) for a, lo, hi in zip(now, low, high)]
+        return (off > self.colour) | (sum(rest) > 3 * self.brighter) | (shade < 0.35), np.maximum.reduce([np.abs(r) for r in rest])
 
     def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, beside: np.ndarray | None = None) -> tuple[set[str], int]:
         """soll: expected(), nearest part first; beside: mask of what else may lie there (skirt, prime tower).
@@ -328,17 +345,16 @@ class SceneMonitor:
         union = np.logical_or.reduce(list(masks.values())) if masks else np.zeros(shape, bool)
         visible = ~hidden[self.box] & self.known
         free = visible & self.bed & ~grow(union if beside is None else union | beside[self.box], self.MARGIN)
-        now, plate = self._plate(rgb, free)
+        now, gain = self._plate(rgb, free)
         if not self.usable:
             return set(), 0
-        other = self._differs(now, plate)
+        other, step = self._differs(now, gain)
         hit = free & grow(shrink(other, 1), 1)            # single pixels are noise
         self.foreign[visible & ~hit] = 0
         self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
         inside = shrink(union, 2) & visible
         # between "clearly not the plate" and "the plate itself" lies a gap: a beige part on a beige plate is neither,
         # instead of changing sides from picture to picture. A shadow cannot hurt here, it only looks like "still there".
-        step = np.maximum.reduce([np.abs(a - b) for a, b in zip(now, plate)])
         shows, bare = inside & (step > self.APART), inside & (step < self.SAME)
         self.part[shows] = np.minimum(self.part[shows], 250) + 1
         self.bare[shows] = 0
