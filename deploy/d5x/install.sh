@@ -61,9 +61,14 @@ if [ $SIM = 0 ] && curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?pri
 fi
 
 step "Pakete von Ubuntu"
-apt_install git unzip curl rsync nginx polkitd \
+apt_install git unzip curl rsync polkitd \
     build-essential python3-venv python3-dev libffi-dev libncurses-dev libopenjp2-7 \
     libsodium-dev zlib1g-dev libjpeg-dev liblmdb-dev libcurl4-openssl-dev libssl-dev ffmpeg
+# without IPv6 the default page of nginx does not start and apt fails: our own page (below) replaces it anyway
+if ! dpkg -s nginx 2>/dev/null | grep -q '^Status: install ok installed' && ! apt_install nginx >/dev/null; then
+    sudo rm -f /etc/nginx/sites-enabled/default
+    sudo dpkg --configure -a >>"$HOME/dtc-pakete.log" 2>&1
+fi
 # the boards are /dev/ttyACM*, only the group dialout may open them
 sudo usermod -aG dialout "$ME"
 
