@@ -11,7 +11,7 @@ on:
     branches: [slicer, tom/slicer-auswahl-2212]
     paths-ignore: ['**/*.md']
   push:
-    branches: [slicer, tom/slicer-auswahl-2212]
+    branches: [slicer, tom/slicer-auswahl-2212, hendrik/ci-slicer]
     paths-ignore: ['**/*.md']
   workflow_dispatch:
 
