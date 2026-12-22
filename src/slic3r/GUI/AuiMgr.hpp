@@ -39,6 +39,7 @@ public:
 private:
     wxWindow*                 m_d5x_sidebar{nullptr};
     wxWindow*                 m_d5x_strip{nullptr};
+    bool                      m_d5x_strip_hover{false};   // A14: dots only while the mouse is over the collapsed strip
     std::function<void(bool)> m_d5x_collapse;
     void d5x_fit_sidebar_width(wxWindow* window);
     int  m_d5x_applied_width{0};
