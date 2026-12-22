@@ -3374,6 +3374,22 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
 }
 
 // Slicing process, running at a background thread.
+namespace {
+// D5X A19 (Tom 22.12.): "Miss zuerst, welcher Schritt wie viel Zeit kostet". One log line per slicing step,
+// "D5X slice step <name>: <ms> ms", so a run on Tom's laptop shows where the time goes. Logging only.
+struct D5XStepClock
+{
+    std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now(), last = t0;
+    void mark(const char *name)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        BOOST_LOG_TRIVIAL(info) << "D5X slice step " << name << ": " << std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count()
+                                << " ms (total " << std::chrono::duration_cast<std::chrono::milliseconds>(now - t0).count() << " ms)";
+        last = now;
+    }
+};
+} // namespace
+
 void Print::process(long long *time_cost_with_cache, bool use_cache)
 {
     long long start_time = 0, end_time = 0;
@@ -3539,6 +3555,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": total object counts %1% in current print, need to slice %2%")%m_objects.size()%need_slicing_objects.size();
     BOOST_LOG_TRIVIAL(info) << "Starting the slicing process." << log_memory_info();
+    D5XStepClock d5x_clock;
     if (!use_cache) {
         // Fire the SlicingPipeline hook for `obj` iff it just (re)computed `pstep` this pass.
         auto hook_after = [this](PrintObject* obj, bool was_done, PrintObjectStep pstep, SlicingPipelineStepPlugin sstep) {
@@ -3567,6 +3584,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                 if (obj->set_started(posSlice)) obj->set_done(posSlice);   // shared/duplicate — no hook
             }
         }
+        d5x_clock.mark("Slice");
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
                 const bool was_done = obj->is_step_done(posPerimeters);
@@ -3576,6 +3594,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                 if (obj->set_started(posPerimeters)) obj->set_done(posPerimeters);
             }
         }
+        d5x_clock.mark("Perimeters");
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
                 const bool was_done = obj->is_step_done(posEstimateCurledExtrusions);
@@ -3587,6 +3606,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                     obj->set_done(posEstimateCurledExtrusions);
             }
         }
+        d5x_clock.mark("CurledExtrusions");
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
                 // split prepare_infill (fill-surface prep) from infill (make_fills) so a
@@ -3608,6 +3628,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                     obj->set_done(posInfill);
             }
         }
+        d5x_clock.mark("Infill");
         for (PrintObject *obj : m_objects) {
             if (need_slicing_objects.count(obj) != 0) {
                 const bool was_done = obj->is_step_done(posIroning);
@@ -3620,6 +3641,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
             }
         }
 
+        d5x_clock.mark("Ironing");
         // Z-Contouring
         for (PrintObject *obj : m_objects) {
             bool need_contouring = need_slicing_objects.count(obj) != 0 && obj->need_z_contouring();
@@ -3633,6 +3655,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
             }
         }
 
+        d5x_clock.mark("Contouring");
         // SlicingPipeline: support runs in the parallel block below; the hook must fire in a
         // sequential loop afterward. Snapshot per-object done-state just before the parallel_for.
         std::vector<char> sup_was_done(m_objects.size(), 1);
@@ -3655,6 +3678,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                 }
             }
         );
+        d5x_clock.mark("Support");
         // The belt brim keeps clear of every object's layers and support layers,
         // so it runs once no support step is rebuilding them any more.
         for (PrintObject *obj : m_objects)
@@ -3677,6 +3701,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                     obj->set_done(posDetectOverhangsForLift);
             }
         }
+        d5x_clock.mark("BeltBrim+Overhangs");
     }
     else {
         for (PrintObject *obj : m_objects) {
@@ -4091,6 +4116,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
         }
     }
 
+    d5x_clock.mark("ToolOrdering+WipeTower+Rest");
     BOOST_LOG_TRIVIAL(info) << "Slicing process finished." << log_memory_info();
 
     {
@@ -4141,7 +4167,9 @@ std::string Print::export_gcode(const std::string& path_template, GCodeProcessor
     this->update_imex_slice_offset();
     const Vec2d imex_off = this->get_imex_slice_offset();
     gcode->set_gcode_offset_with_imex_shift(origin(0), origin(1), imex_off.x(), imex_off.y());
+    D5XStepClock d5x_clock; // D5X A19: G-code export time
     gcode->do_export(this, path.c_str(), result, thumbnail_cb);
+    d5x_clock.mark("GcodeExport");
     gcode->export_layer_filaments(result);
     //BBS
     if (result != nullptr) {
