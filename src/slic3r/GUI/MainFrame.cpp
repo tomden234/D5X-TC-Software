@@ -2641,6 +2641,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                 m_slice_btn->SetLabel(_L("Slice all"));
                 m_slice_select = eSliceAll;
                 Slic3r::D5X::speed::fast_slice() = false; // D5X A18: normal slicing stays exact
+                m_plater->update(true, true); // D5X: the other resolution makes the old result invalid
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2653,6 +2654,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                 m_slice_btn->SetLabel(_L("Slice plate"));
                 m_slice_select = eSlicePlate;
                 Slic3r::D5X::speed::fast_slice() = false;
+                m_plater->update(true, true);
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2671,6 +2673,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                     m_slice_btn->SetLabel(label);
                     m_slice_select = select;
                     Slic3r::D5X::speed::fast_slice() = true;
+                    m_plater->update(true, true);
                     m_slice_enable = get_enable_slice_status();
                     m_slice_btn->Enable(m_slice_enable);
                     this->Layout();
