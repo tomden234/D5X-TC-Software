@@ -170,7 +170,17 @@
     var stand = $("blattstand");
     function melde(text, art) { stand.textContent = text; stand.className = "klein" + (art ? " " + art : ""); if (!still) toast(text); }
     if (!st.img) { melde("Erst ein Bild laden.", "err"); return false; }
-    if (!kam.canvas || kam.test) { melde("Kein Kamerabild vom Drucker. Ohne Kamera das Bild mit der Maus oder den Feldern unten aufs Blatt legen.", "err"); return false; }
+    if (!kam.canvas || kam.test || !kam.blattWartet && !still) {
+      // C1: the button always fetches a fresh picture (the sheet was just laid down; the last one can be 6 s old),
+      // also when there is none yet (the twin starts its camera renderer only when asked); the sheet is found when it arrives
+      if (!kam.blattWartet) { kam.blattWartet = { still: still }; melde("Hole das Kamerabild von Drucker oder Twin …"); frageKameras(true); return false; }
+      if (kam.canvas && !kam.test) { kam.blattWartet = null; }      // the fresh picture came, go on below
+      else {
+        kam.blattWartet = null;
+        melde("Kein Kamerabild vom Drucker" + (kam.grund ? " (" + kam.grund + ")" : "") + ". Ohne Kamera das Bild mit der Maus oder den Feldern unten aufs Blatt legen.", "err"); return false;
+      }
+    }
+    kam.blattWartet = null;
     var n = kam.canvas.width, px = kam.canvas.getContext("2d").getImageData(0, 0, n, n).data;
     var b = A.blattFinden(px, n, VOGEL_MMPX);
     if (!b) { st.blatt = null; zeichnen(); melde("Kein Blatt erkannt. Liegt ein weißes Blatt auf dem Bett und ist das Licht an?", "err"); return false; }
@@ -366,8 +376,9 @@
         return { rgba: b.rgba, w: b.w, h: b.h, karte: karteFuer(cam) };
       });
       if (!quellen.length) { testbildKameras("Zu den Bildern fehlt das Kameramodell."); return; }
-      kam.test = false;
+      kam.test = false; kam.grund = "";
       zeigeVogel(quellen);
+      if (kam.blattWartet) blattAusKamera(kam.blattWartet.still);
       var namen = bilder.map(function (b) { return b.id; }).join(" + ");
       kameraStand("Live " + namen + (a.quelle === "phantom" ? " vom Phantom-Drucker (Simulation)" : "") + " · " + uhr() + ". Genauigkeit der Draufsicht etwa ± 0,5 mm in der Rechnung, am echten Drucker so gut wie die Kalibrierung.",
         "Kamerabild " + namen + " (Draufsicht) · " + uhr());
@@ -383,10 +394,13 @@
       });
       zeigeVogel(quellen);
     }
+    kam.grund = grund;
+    if (kam.blattWartet) blattAusKamera(kam.blattWartet.still);       // C1: still no picture: now say why
     kameraStand("Testbild (berechnet aus K1 + K2 des Phantom-Druckers): " + grund, "Testbild K1 + K2 (kein Kamerabild) · " + grund);
   }
-  function frageKameras() {
-    if (document.hidden || kam.warten && Date.now() - kam.letzte < 15000) return;
+  function frageKameras(jetzt) {
+    if (!jetzt && (document.hidden || kam.warten && Date.now() - kam.letzte < 15000)) return;
+    if (jetzt && kam.warten && Date.now() - kam.letzte < 15000) return;   // an answer is on its way, blattAusKamera runs with it
     kam.warten = true; kam.letzte = Date.now();
     if (!post({ cmd: "kameras" })) { kam.warten = false; testbildKameras("Seite läuft ohne Slicer."); }
   }
