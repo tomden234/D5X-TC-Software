@@ -15,8 +15,9 @@
 // the same anchor, so the host and the boards always agree. Without the file the clock is the normal one (1x).
 //
 // Waiting calls (poll, epoll_wait, select, nanosleep, clock_nanosleep, timer_settime) are given in virtual time by
-// the programs; they are converted to real time and capped at ZR_MAX_WAIT_NS so a change of the factor during a
-// wait is picked up quickly (an early wake-up is harmless: every caller checks the time again).
+// the programs; they are converted to real time in steps of at most ZR_MAX_WAIT_NS so a change of the factor during
+// a wait is picked up quickly. A wait returns only at its virtual deadline or on an event (timer_settime: the board
+// checks the time again itself).
 //
 // Set the factor: zeitraffer_set X  (or write the file the same way, see zr_set below / dtc_watch /instant/zeit).
 #define _GNU_SOURCE
@@ -238,23 +239,35 @@ timer_settime(timer_t id, int flags, const struct itimerspec *nv, struct itimers
     return real_timer_settime(id, TIMER_ABSTIME, &it, old);
 }
 
-static int
-ms_wait(int timeout_ms)
+// Waits with a timeout run until the VIRTUAL deadline: the real wait is cut into short steps (a new factor counts
+// at once), and a step that ends without an event is repeated until the deadline. Returning after the first step
+// looked like a finished timeout to callers that do not check the clock again (Python 3.9/3.10 time.sleep uses
+// select(), so a 1 s sleep took only 20 ms).
+static double
+left_v(double deadline_v)
 {
-    if (timeout_ms < 0)
-        return (int)(ZR_MAX_WAIT_NS / 1000000);     // "forever": wake now and then, callers loop
-    double w = real_wait(timeout_ms * 1e-3);
-    int ms = (int)(w * 1e3 + 0.999);
-    return timeout_ms > 0 && ms == 0 ? 1 : ms;
+    return deadline_v - virt_of(real_now());
+}
+
+static int
+ms_step(double left)
+{
+    int ms = (int)(real_wait(left) * 1e3 + 0.999);
+    return ms < 1 ? 1 : ms;
 }
 
 int
 poll(struct pollfd *fds, nfds_t n, int timeout)
 {
     zr_init();
-    if (timeout < 0)
-        return real_poll(fds, n, timeout);  // nothing to wait for in time: only data wakes it (unchanged)
-    return real_poll(fds, n, ms_wait(timeout));
+    if (timeout <= 0)
+        return real_poll(fds, n, timeout);  // forever or no wait: nothing to convert
+    double dl = virt_of(real_now()) + timeout * 1e-3, left;
+    for (;;) {
+        int ret = real_poll(fds, n, ms_step(left_v(dl)));
+        if (ret != 0 || (left = left_v(dl)) <= 0.)
+            return ret;
+    }
 }
 
 int
@@ -263,37 +276,67 @@ ppoll(struct pollfd *fds, nfds_t n, const struct timespec *t, const sigset_t *si
     zr_init();
     if (!t)
         return real_ppoll(fds, n, t, sig);
-    struct timespec r = d2ts(real_wait(ts2d(*t)));
-    return real_ppoll(fds, n, &r, sig);
+    double dl = virt_of(real_now()) + ts2d(*t), left = ts2d(*t);
+    for (;;) {
+        struct timespec r = d2ts(left > 0. ? real_wait(left) : 0.);
+        int ret = real_ppoll(fds, n, &r, sig);
+        if (ret != 0 || (left = left_v(dl)) <= 0.)
+            return ret;
+    }
 }
 
 int
 epoll_wait(int ep, struct epoll_event *ev, int max, int timeout)
 {
     zr_init();
-    if (timeout < 0)
+    if (timeout <= 0)
         return real_epoll_wait(ep, ev, max, timeout);
-    return real_epoll_wait(ep, ev, max, ms_wait(timeout));
+    double dl = virt_of(real_now()) + timeout * 1e-3;
+    for (;;) {
+        int ret = real_epoll_wait(ep, ev, max, ms_step(left_v(dl)));
+        if (ret != 0 || left_v(dl) <= 0.)
+            return ret;
+    }
 }
 
 int
 epoll_pwait(int ep, struct epoll_event *ev, int max, int timeout, const sigset_t *sig)
 {
     zr_init();
-    if (timeout < 0)
+    if (timeout <= 0)
         return real_epoll_pwait(ep, ev, max, timeout, sig);
-    return real_epoll_pwait(ep, ev, max, ms_wait(timeout), sig);
+    double dl = virt_of(real_now()) + timeout * 1e-3;
+    for (;;) {
+        int ret = real_epoll_pwait(ep, ev, max, ms_step(left_v(dl)), sig);
+        if (ret != 0 || left_v(dl) <= 0.)
+            return ret;
+    }
 }
 
+// select clears the sets on a timeout: keep the caller's sets and restore them before each further step
 int
 select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
 {
     zr_init();
     if (!tv)
         return real_select(n, r, w, e, tv);
-    double s = real_wait(tv->tv_sec + tv->tv_usec * 1e-6);
-    struct timeval t = {(time_t)s, (suseconds_t)((s - (double)(time_t)s) * 1e6)};
-    return real_select(n, r, w, e, &t);
+    double left = tv->tv_sec + tv->tv_usec * 1e-6, dl = virt_of(real_now()) + left;
+    fd_set r0, w0, e0;
+    if (r) r0 = *r;
+    if (w) w0 = *w;
+    if (e) e0 = *e;
+    for (;;) {
+        double s = left > 0. ? real_wait(left) : 0.;
+        struct timeval t = {(time_t)s, (suseconds_t)((s - (double)(time_t)s) * 1e6)};
+        int ret = real_select(n, r, w, e, &t);
+        if (ret != 0 || (left = left_v(dl)) <= 0.) {
+            tv->tv_sec = 0; tv->tv_usec = 0;
+            return ret;
+        }
+        if (r) *r = r0;
+        if (w) *w = w0;
+        if (e) *e = e0;
+    }
 }
 
 int
@@ -302,8 +345,20 @@ pselect(int n, fd_set *r, fd_set *w, fd_set *e, const struct timespec *t, const 
     zr_init();
     if (!t)
         return real_pselect(n, r, w, e, t, sig);
-    struct timespec x = d2ts(real_wait(ts2d(*t)));
-    return real_pselect(n, r, w, e, &x, sig);
+    double left = ts2d(*t), dl = virt_of(real_now()) + left;
+    fd_set r0, w0, e0;
+    if (r) r0 = *r;
+    if (w) w0 = *w;
+    if (e) e0 = *e;
+    for (;;) {
+        struct timespec x = d2ts(left > 0. ? real_wait(left) : 0.);
+        int ret = real_pselect(n, r, w, e, &x, sig);
+        if (ret != 0 || (left = left_v(dl)) <= 0.)
+            return ret;
+        if (r) *r = r0;
+        if (w) *w = w0;
+        if (e) *e = e0;
+    }
 }
 
 // sleeps: until the virtual deadline, in short real steps (a new factor counts at once)
