@@ -33,6 +33,7 @@
 #include <boost/nowide/fstream.hpp>
 #include <boost/log/trivial.hpp>
 
+#include <wx/datetime.h>
 #include <wx/dialog.h>
 #include <wx/filedlg.h>
 #include <wx/menu.h>
@@ -796,40 +797,58 @@ bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::
     return confirm_spools(Toolheads::plate_grams(plate_idx), host, api_key);
 }
 
-// A2 (Tom 22.12.): Moonraker refuses an upload with "File is loaded, upload not permitted" while a file of the
-// same name is printing or paused. Before the upload the slicer asks the printer; if that file is running, it
-// asks the user whether to end the running print (then cancels and waits until the printer is free).
+// Tom 22.12.: a print sent while another one runs is queued (Moonraker: queue_gcode_uploads), never cancels it.
 namespace {
-// A16 (Tom 22.12., vorläufig): G-code files of 200 MB pile up on the printer. Before a new upload: when more than
-// k_keep_gcodes would lie there, ask once and delete the oldest (top folder only; the running file never).
+// Old G-code files stay until the space on the printer gets short (Tom 22.12.); then ask once and delete the
+// oldest (top folder only; the running file never). The newest k_keep_gcodes always stay.
 constexpr size_t k_keep_gcodes = 10;
+constexpr double k_min_free    = 2e9; // bytes
+
+std::string base_url(std::string host)
+{
+    if (!host.empty() && host.find("://") == std::string::npos)
+        host = "http://" + host;
+    while (!host.empty() && host.back() == '/')
+        host.pop_back();
+    return host;
+}
+
+boost::property_tree::ptree get_json(const std::string &url, const std::string &api_key)
+{
+    boost::property_tree::ptree pt;
+    try {
+        std::stringstream ss(http_text(Http::get(url), api_key));
+        boost::property_tree::read_json(ss, pt);
+    } catch (const std::exception &) {
+        pt.clear(); // no answer: the caller takes its defaults
+    }
+    return pt;
+}
 
 void tidy_old_gcodes(const std::string &host, const std::string &api_key, const std::string &upload_name, const std::string &running)
 {
+    const double free = get_json(host + "/server/files/directory?path=gcodes", api_key).get<double>("result.disk_usage.free", -1.);
+    if (free < 0. || free >= k_min_free)
+        return;
     struct File { std::string path; double modified; double size; };
     std::vector<File> files;
-    try {
-        std::stringstream ss(http_text(Http::get(host + "/server/files/list?root=gcodes"), api_key));
-        boost::property_tree::ptree pt;
-        boost::property_tree::read_json(ss, pt);
-        for (const auto &it : pt.get_child("result")) {
+    const auto list = get_json(host + "/server/files/list?root=gcodes", api_key);
+    if (const auto result = list.get_child_optional("result"))
+        for (const auto &it : *result) {
             const std::string path = it.second.get<std::string>("path", "");
             if (path.empty() || path.find('/') != std::string::npos || path == upload_name || path == running)
                 continue;
             files.push_back({path, it.second.get<double>("modified", 0.), it.second.get<double>("size", 0.)});
         }
-    } catch (const std::exception &) {
-        return; // no list (old Moonraker, no answer): keep everything
-    }
-    if (files.size() + 1 <= k_keep_gcodes) // + the file being sent now
+    if (files.size() <= k_keep_gcodes)
         return;
     std::sort(files.begin(), files.end(), [](const File &a, const File &b) { return a.modified > b.modified; });
-    const std::vector<File> old(files.begin() + (k_keep_gcodes - 1), files.end());
+    const std::vector<File> old(files.begin() + k_keep_gcodes, files.end());
     double mb = 0.;
     for (const File &f : old)
         mb += f.size / 1e6;
-    const wxString q = wxString::Format(tr("There are %d G-code files on the printer. Delete the %d oldest (%.0f MB)? The newest %d stay."),
-                                        int(files.size()), int(old.size()), mb, int(k_keep_gcodes));
+    const wxString q = wxString::Format(tr("The printer is nearly full. Delete the %d oldest G-code files (%.0f MB)? The newest %d stay."),
+                                        int(old.size()), mb, int(k_keep_gcodes));
     if (wxMessageBox(q, tr("Old G-code files"), wxYES_NO | wxICON_QUESTION, GUI::wxGetApp().mainframe) != wxYES)
         return;
     wxBusyCursor wait;
@@ -838,47 +857,59 @@ void tidy_old_gcodes(const std::string &host, const std::string &api_key, const 
 }
 } // namespace
 
-bool confirm_busy_printer(std::string host, const std::string &api_key, const std::string &upload_name)
+PrinterNow query_printer(const std::string &host_name, const std::string &api_key)
 {
-    if (host.empty() || upload_name.empty())
-        return true;
-    if (host.find("://") == std::string::npos)
-        host = "http://" + host;
-    while (!host.empty() && host.back() == '/')
-        host.pop_back();
-    const std::string upload_file = boost::filesystem::path(upload_name).filename().string();
-    auto print_stats = [&]() -> std::pair<std::string, std::string> { // state, filename
-        const std::string body = http_text(Http::get(host + "/printer/objects/query?print_stats"), api_key);
-        try {
-            std::stringstream ss(body);
-            boost::property_tree::ptree pt;
-            boost::property_tree::read_json(ss, pt);
-            return {pt.get<std::string>("result.status.print_stats.state", ""), pt.get<std::string>("result.status.print_stats.filename", "")};
-        } catch (const std::exception &) {
-            return {"", ""};
-        }
-    };
-    const auto [state, file] = print_stats();
-    const bool busy = state == "printing" || state == "paused";
-    if (!busy || boost::filesystem::path(file).filename().string() != upload_file) {
-        tidy_old_gcodes(host, api_key, upload_file, busy ? file : std::string());
-        return true;
-    }
-    if (wxMessageBox(tr("This file is printing on the printer right now. End the running print and send again?"), tr("Printer busy"),
-                     wxYES_NO | wxICON_QUESTION, GUI::wxGetApp().mainframe) != wxYES)
-        return false;
-    http_text(Http::post(host + "/printer/print/cancel"), api_key);
+    PrinterNow        now;
+    const std::string host = base_url(host_name);
+    if (host.empty())
+        return now;
     wxBusyCursor wait;
-    for (int i = 0; i < 60; ++i) { // up to 30 s: CANCEL_PRINT parks the head and switches heaters off
-        const auto [s, f] = print_stats();
-        if (s != "printing" && s != "paused") {
-            tidy_old_gcodes(host, api_key, upload_file, std::string());
-            return true;
-        }
-        wxMilliSleep(500);
+    const auto        stats = get_json(host + "/printer/objects/query?print_stats", api_key);
+    const std::string state = stats.get<std::string>("result.status.print_stats.state", "");
+    now.busy                = state == "printing" || state == "paused";
+    if (now.busy)
+        now.file = stats.get<std::string>("result.status.print_stats.filename", "");
+    now.lapse = get_json(host + "/server/database/item?namespace=dtc&key=watch", api_key).get<bool>("result.value.lapse", true);
+    return now;
+}
+
+void set_print_options(const std::string &host_name, const std::string &api_key, int lapse, const std::vector<int> &calibrate_docks)
+{
+    const std::string host = base_url(host_name);
+    if (host.empty())
+        return;
+    auto post = [&](const std::string &path, const std::string &body) {
+        Http http = Http::post(host + path);
+        http.header("Content-Type", "application/json").set_post_body(body);
+        http_text(std::move(http), api_key);
+    };
+    if (lapse >= 0)
+        post("/server/database/item", std::string("{\"namespace\":\"dtc\",\"key\":\"watch.lapse\",\"value\":") + (lapse ? "true}" : "false}"));
+    if (!calibrate_docks.empty()) {
+        // PRINT_START reads these: cal_day 0 = measure the machine, tools_pending = calibrate these tools.
+        // shortcut: they count for the next print that starts; with other jobs queued before this one, that is one of those.
+        std::string tools;
+        for (int dock : calibrate_docks)
+            tools += (tools.empty() ? "" : ",") + std::to_string(dock);
+        post("/printer/gcode/script", "{\"script\":\"SAVE_VARIABLE VARIABLE=d5x_cal_day VALUE=0\\nSAVE_VARIABLE VARIABLE=d5x_cal_tools_pending VALUE=\\\"'" +
+                                          tools + "'\\\"\"}");
     }
-    wxMessageBox(tr("The printer did not end the print. Please try again."), tr("Printer busy"), wxOK | wxICON_WARNING, GUI::wxGetApp().mainframe);
-    return false;
+}
+
+void prepare_upload(const std::string &host_name, const std::string &api_key, boost::filesystem::path &upload_name)
+{
+    const std::string host = base_url(host_name);
+    if (host.empty() || upload_name.empty())
+        return;
+    const PrinterNow  now     = query_printer(host, api_key);
+    const std::string running = boost::filesystem::path(now.file).filename().string();
+    if (now.busy && running == upload_name.filename().string()) {
+        // Moonraker refuses to overwrite the file that is printing: send it under a second name
+        const std::string ext  = upload_name.extension().string();
+        const std::string time = wxDateTime::Now().Format("_%H%M%S").ToStdString();
+        upload_name            = upload_name.parent_path() / (upload_name.stem().string() + time + ext);
+    }
+    tidy_old_gcodes(host, api_key, upload_name.filename().string(), running);
 }
 
 void add_printer_hub_tab(::Notebook *book)

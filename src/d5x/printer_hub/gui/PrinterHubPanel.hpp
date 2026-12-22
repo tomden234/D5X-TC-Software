@@ -12,6 +12,7 @@
 #include "HubConnection.hpp"
 #include "d5x/printer_hub/HubBridge.hpp"
 
+#include <boost/filesystem/path.hpp>
 #include <wx/panel.h>
 #include <wx/timer.h>
 
@@ -114,8 +115,19 @@ bool confirm_station_bin(const std::string &gcode_path);
 // used_g: filament of the print per tool, host: print_host of the printer preset (may be empty).
 bool confirm_spools(const std::map<int, double> &used_g, const std::string &host, const std::string &api_key);
 bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::string &api_key);
-// D5X hook (Plater::send_gcode_legacy, A2): false = the same file is printing and the user keeps it running.
-bool confirm_busy_printer(std::string host, const std::string &api_key, const std::string &upload_name);
+// What the print dialog needs to know about the printer. No answer: not busy, time-lapse on.
+struct PrinterNow
+{
+    bool busy{false}; // printing or paused
+    std::string file; // the running file
+    bool lapse{true}; // time-lapse setting of the watcher service
+};
+PrinterNow query_printer(const std::string &host, const std::string &api_key);
+// lapse: -1 unchanged, else 0/1. calibrate_docks not empty: the next PRINT_START measures everything and these tools.
+void set_print_options(const std::string &host, const std::string &api_key, int lapse, const std::vector<int> &calibrate_docks);
+// D5X hook (Plater::send_gcode_legacy): the running file cannot be overwritten, so upload_name gets a suffix;
+// asks to delete old G-code files when the printer is nearly full.
+void prepare_upload(const std::string &host, const std::string &api_key, boost::filesystem::path &upload_name);
 
 } // namespace gui
 } // namespace hub

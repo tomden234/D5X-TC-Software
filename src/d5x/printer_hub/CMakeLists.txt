@@ -55,6 +55,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/BambuInfoPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrintDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrintDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/TwinAutostart.hpp

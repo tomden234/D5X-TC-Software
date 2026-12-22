@@ -9,6 +9,8 @@
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
 #include "d5x/printer_hub/gui/PrinterHubPanel.hpp" // D5X: AP13
+#include "d5x/printer_hub/gui/PrintDialog.hpp" // D5X: print dialog
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/toolheads/gui/SpoolBooking.hpp" // D5X: booking on send
 #endif
 #include "../Utils/NetworkAgent.hpp"
@@ -21506,6 +21508,17 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                                                    project_filaments,
                                                                    cfg.opt_bool("manual_filament_change"));
         } else {
+#ifdef D5X_ENABLE // D5X: print dialog with the tool row (Tom 22.12.)
+            const auto *model = physical_printer_config->option<ConfigOptionString>("printer_model");
+            if (model != nullptr && Slic3r::D5X::is_printer_model(model->value))
+                pDlg = std::make_unique<Slic3r::D5X::hub::gui::PrintDialog>(
+                    default_output_file, upload_job.printhost->get_post_upload_actions(), storage_paths, storage_names,
+                    config->get_bool("open_device_tab_post_upload"),
+                    plate_idx == PLATE_ALL_IDX ? get_partplate_list().get_curr_plate_index() : resolved_plate_idx,
+                    Slic3r::D5X::hub::gui::query_printer(physical_printer_config->opt_string("print_host"),
+                                                         physical_printer_config->opt_string("printhost_apikey")));
+            else
+#endif
             pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
         }
@@ -21520,11 +21533,13 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
         upload_job.upload_data.upload_path = pDlg->filename();
         upload_job.upload_data.post_action = pDlg->post_action();
-#ifdef D5X_ENABLE // D5X: A2, the same file is still printing -> ask to end it instead of failing with HTTP 403
-        if (!Slic3r::D5X::hub::gui::confirm_busy_printer(physical_printer_config->opt_string("print_host"),
-                                                         physical_printer_config->opt_string("printhost_apikey"),
-                                                         upload_job.upload_data.upload_path.string()))
-            return;
+#ifdef D5X_ENABLE // D5X: second name while the same file prints; time-lapse and calibration switches
+        Slic3r::D5X::hub::gui::prepare_upload(physical_printer_config->opt_string("print_host"),
+                                              physical_printer_config->opt_string("printhost_apikey"),
+                                              upload_job.upload_data.upload_path);
+        if (const auto *d5x_dlg = dynamic_cast<Slic3r::D5X::hub::gui::PrintDialog *>(pDlg.get()))
+            d5x_dlg->apply_options(physical_printer_config->opt_string("print_host"),
+                                   physical_printer_config->opt_string("printhost_apikey"));
 #endif
         upload_job.upload_data.group       = pDlg->group();
         upload_job.upload_data.storage     = pDlg->storage();
