@@ -194,6 +194,10 @@ public:
         Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent &) {});
         Bind(wxEVT_TIMER, [this](wxTimerEvent &) { poll(); });
         Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &e) {
+            if (add_rect().Contains(e.GetPosition())) { // the "+" of the mockup: add a filament
+                CallAfter([] { GUI::wxGetApp().sidebar().add_filament(); });
+                return;
+            }
             m_down = index_at(e.GetPosition());
             m_down_pos = e.GetPosition();
             m_dragging = false;
@@ -225,22 +229,12 @@ public:
                 CallAfter([this, idx] { process_menu(idx); });          // after the change that follow_nozzle() has queued
             }
         });
-        // the "+" of the mockup: the same "add filament" as on the filament page
-        m_add = new ScalableButton(this, wxID_ANY, "add_filament");
-        m_add->SetToolTip(_L("Add one filament"));
-        m_add->Bind(wxEVT_BUTTON, [](wxCommandEvent &) { GUI::wxGetApp().sidebar().add_filament(); });
-        Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
-            e.Skip();
-            m_add->Move(e.GetSize().x - m_add->GetSize().x - FromDIP(2), 0);
-            Refresh(false);
-        });
         m_timer.Start(1000);
         poll();
     }
 
 private:
     wxTimer                m_timer;
-    ScalableButton        *m_add = nullptr;
     std::vector<wxColour>  m_cols;
     std::vector<double>    m_noz;
     std::vector<std::string> m_mat;
@@ -336,6 +330,7 @@ private:
         const int gap = FromDIP(6), w = std::max(FromDIP(16), (GetClientSize().x - 4 * gap) / 5), h = FromDIP(42);
         return wxRect(dock % 5 * (w + gap), FromDIP(24) + dock / 5 * (h + gap), w, h);
     }
+    wxRect add_rect() const { return wxRect(GetClientSize().x - FromDIP(24), 0, FromDIP(24), FromDIP(22)); }
     wxRect card_rect(size_t i) const { return i < m_noz.size() && i < 8 ? tile(dock_of(int(i))) : wxRect(); }
 
     // A click on a card: the processes that fit its nozzle, the one in use ticked, and below the entry that stores the
@@ -458,6 +453,7 @@ private:
         dc.SetFont(GetFont().Bold());
         dc.SetTextForeground(fg);
         dc.DrawText(_L("Filament and nozzles"), 0, FromDIP(2));
+        dc.DrawText("+", add_rect().x + FromDIP(8), FromDIP(2));
         auto text = [&](const wxString &t, const wxRect &c, int y) { dc.DrawText(t, c.x + (c.width - dc.GetTextExtent(t).x) / 2, c.y + y); };
         for (int dock = 0; dock < 10; ++dock) {
             const wxRect c    = tile(dock);
@@ -1316,7 +1312,7 @@ public:
         SetBackgroundColour(*wxWHITE);
         auto *grid = new wxFlexGridSizer(2, FromDIP(4), FromDIP(8));
         grid->AddGrowableCol(1);
-        const wxString names[4] = {_L("Quality"), _L("Infill"), _L("Support"), _L("Speed")};
+        const wxString names[4] = {_L("Quality"), _L("Infill"), _L("Support"), _L("Print tempo")};
         for (int i = 0; i < 4; ++i) {
             grid->Add(new wxStaticText(this, wxID_ANY, names[i]), 0, wxALIGN_CENTER_VERTICAL);
             m_box[i] = new ::ComboBox(this, wxID_ANY, wxEmptyString, wxDefaultPosition, FromDIP(wxSize(150, 26)), 0, nullptr, wxCB_READONLY);
