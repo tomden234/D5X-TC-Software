@@ -46,6 +46,15 @@ def test_part_alarm_only_when_outline_is_gone():
     assert set().union(*(mon.add(gone, soll, hidden, 20) for _ in range(10))) == {"A"}
 
 
+def test_one_lucky_moment_does_not_set_the_mark(monkeypatch):
+    """Noise once gave a part a very good score; measured against that, the good part later counted as gone."""
+    scores = [0.6] * 30 + [0.95] * 8 + [0.6, 0.5, 0.45, 0.6] * 8
+    mon = sb.PartMonitor()
+    monkeypatch.setattr(sb, "outline_score", lambda *a: scores.pop(0))
+    while scores:
+        assert not mon.add(None, {"A": (None, None)}, None, 20, near=0)
+
+
 def test_hidden_outline_is_not_judged():
     cam = sb.Camera(CAM)
     soll = sb.expected(cam, sb.parse_gcode(gcode()), 20)
@@ -113,10 +122,24 @@ def test_scene_names_the_part_that_left_its_place():
     assert [mon.add(gone, soll, none)[0] for _ in range(4)] == [set(), set(), set(), {"A"}]
 
 
+def test_scene_vouches_for_a_part_that_plainly_stands():
+    mon, soll, none = scene()
+    there, half = with_part(plate(), soll["A"][0]), soll["A"][0].copy()
+    half[:, :640] = False
+    assert not mon.stands("A")                                              # nothing seen yet
+    for _ in range(6):
+        mon.add(there, soll, none)
+    assert mon.stands("A")
+    for _ in range(4):
+        mon.add(with_part(plate(), half), soll, none)
+    assert not mon.stands("A")
+
+
 def test_scene_reports_useless_pictures():
     mon, soll, none = scene()
     rng = np.random.default_rng(1)
-    for img in (plate(0.03), rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8)):
+    burnt = np.maximum(plate(1.4), np.uint8(230))                                # the lamp of the camera fails to the bright side
+    for img in (plate(0.03), burnt, rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8)):
         assert mon.add(img, soll, none) == (set(), 0) and not mon.usable and mon.why
     mon.add(plate(), soll, ~none)
     assert not mon.usable and mon.why == "Platte verdeckt"

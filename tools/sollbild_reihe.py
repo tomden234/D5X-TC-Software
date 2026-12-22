@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 EVERY_S = 6.0                     # print seconds between two pictures, less when a layer is short: three pictures a layer
 CLOSEST_S = 1.5                   # but never closer than this. A real camera delivers more, a check takes 0.1 s
-FIRST_LAYER = 9                   # the detection does not judge the first 10 layers: no pictures before this one
+FIRST_LAYER = 9                   # prints with a fault: no pictures before this layer (saves time; good prints are watched from layer 1)
 LAST_LAYER = 55                   # a good print is watched up to here
 AFTER = 12                        # a print with a fault is watched this many layers after its begin
 WITHIN = 10                       # found within so many layers counts as found
@@ -190,7 +190,7 @@ class Bench:
             if layer >= info.get("licht_ab", 1e9):
                 self.hub.lights["light_chamber"] = info["licht_dann"]
             if kind != "gut" and begun is None and layer >= at:
-                faults.inject(kind, self.hub.fault_ctx(), force=True, delay=0, seed=at, trigger="now")
+                faults.inject(kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else None, force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
             elif faults.items:
                 faults.advance(dt, {**self.hub.fault_ctx(), "time_scale": 1.0})
@@ -213,7 +213,7 @@ class Bench:
                 res.update(alarm=mon.info["found"], alarm_schicht=layer, nach_s=None if begun is None else round(t - begun, 1), pausiert=self.hub.paused())
                 break
             long = (starts.get(layer + 1, end) - starts[layer]) if layer else every
-            t = max(t + min(every, max(CLOSEST_S, long / 3)), starts.get(FIRST_LAYER, 0.0))
+            t = max(t + min(every, max(CLOSEST_S, long / 3)), 0.0 if at is None else starts.get(min(FIRST_LAYER, at), 0.0))
         res.update(bilder=frames, gewertet=mon.info.get("pictures"), warnungen=mon.info.get("warnings"), programmfehler=mon.info.get("error"),
                    pruef_ms=round(1000 * spent / max(frames, 1)), dauer_s=round(time.time() - wall, 1), letzte_schicht=job["layer"])
         if keep:
@@ -322,7 +322,8 @@ def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
         text, info = old.gcode(old.trial_parts(seed), tool), {"teile": 3, "farbe": COLOURS[tool], "werkzeug": tool, "licht": 1.0}
     else:
         text, info = wide_print(seed)
-    return text, None if kind == "gut" else rg.randint(16, 30), info
+    at = rg.randint(16, 30)
+    return text, {"gut": None, "first_layer": 1 + at % 2}.get(kind, at), info
 
 
 def worker(a, port: int, jobs: list, out: Path, lock):

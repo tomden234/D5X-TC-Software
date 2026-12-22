@@ -1475,7 +1475,7 @@ function mkTarget(depth, f = 1) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); return {tex, fb};
 }
 function camInit(list) {
-  cams = list; PC = prog(PCVS, PCFS, ['q']);
+  cams = list; PC = prog(PCVS, PCFS, ['q']); cams.forEach(c => { c.fr = c.fr || 0; });   // without a start value c.fr++ stays NaN and a frozen camera never froze
   camBuild();
 }
 function camBuild() {      // targets in the size asked for: 1280x720 for the live view, 1920x1080 while a snapshot is asked for (calibration)
