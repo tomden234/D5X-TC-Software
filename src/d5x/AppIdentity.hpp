@@ -18,7 +18,7 @@ namespace D5X {
 // Hooks that use it (all guarded by #ifdef D5X_ENABLE, see docs/d5x/UPSTREAM.md):
 //   src/slic3r/GUI/GUI_App.cpp  GUI_App::init_app_config()  -> wxApp::SetAppName()
 //   src/libslic3r/utils.cpp     default_data_dir() (Linux)  -> xdg_config_dir()
-inline constexpr char DATA_DIR_NAME[] = "OrcaSlicer";
+inline constexpr char DATA_DIR_NAME[] = "D5XSlicer";
 
 // Name in the title bar of the main window (AP3). Preliminary as well, change it here and in
 // src/d5x/theme/platform/D5XSlicer.rc.in and the logo files in resources/d5x/images.
