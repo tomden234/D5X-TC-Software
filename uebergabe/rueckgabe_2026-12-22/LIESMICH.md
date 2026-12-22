@@ -30,3 +30,29 @@ Lösung: Die Kopfheizung gehört dem Werkzeug im Kopf. Bilder `a4_vorher.png` / 
 Twin: vorher nur Kammerlicht gelesen, kein Knopf, keine Lampe. Jetzt Karte „Licht“ mit Hauptknopf und Station/K1/K2/Kammer, vier Lampen im 3D-Bild (gelb = an; Lage angenommen, bis das CAD die Leisten hat). Bilder `a7_aus.png`, `a7_an.png`, `a7_k2aus.png`. Sim: Knopf → Klipper 0,2/0,2/0,2/0,6, K2 einzeln aus → 0.
 Druckerzentrale: vorher nur ein Knopf mit eigenen Helligkeiten. Jetzt dasselbe Makro LICHT wie Twin und App, darunter die vier Kanäle. Bilder `a7_druckerzentrale_vorher.png` / `_nachher.png`.
 App: hatte Hauptknopf und Kanäle schon (PR 52), liest dieselben Klipper-Ausgänge.
+
+## A3 Kalibrieren nur vor dem Druck, etwa einmal pro Woche (Klipper + Slicer)
+Fehler: PRINT_START hat bei jedem Druck alles neu gemessen. Ein Aufruf mitten im Druck fand sich im Code nicht (wird seit PR 58 abgelehnt); falls Tom es mitten im Druck gesehen hat, bitte die Zeilen aus klippy.log schicken.
+Lösung: Klipper kennt kein Datum, darum gibt der Slicer `DATE=JJJJMMTT` an PRINT_START. Voll kalibriert wird nur, wenn die letzte Kalibrierung 7 Tage alt ist (`_DX_START.cal_days`), `CALIBRATE=1` kommt oder noch nie kalibriert wurde. Datum steht in `d5x_cal_date`. Vorläufig: ein getauschtes Werkzeug (DX_SWAP_DOCKS) wird sofort einzeln kalibriert.
+Sim: erster Start 86 s (voll), zweiter Start am selben Tag 59 s (nur G28, Meldung „gilt noch 7 Tage“), Datum + 8 Tage wieder voll.
+
+## A5 100× soll dasselbe ergeben wie 1× (Simulation)
+Fehler: Bei 100× brach die Sim mit „Lost communication with MCU 'mcu'“ ab. Mit 16 Mikroschritten kommen bei 100× mehr Schritt-Ereignisse, als die virtuelle Platine abarbeitet. Das ist ein Sim-Problem, der echte Drucker läuft nie im Zeitraffer.
+Lösung: nur in `printer_sim.cfg` 4 Mikroschritte (Klipper-Zweig `hendrik/klipper-fixes-2212`). Gleiche Bahn, gröbere Schritte.
+Bild `a5_tempo.png`: 1×, 5×, 20×, 50×, 100× fertig, Filament 148,8 mm gleich (20× war der erste Lauf, bei dem der 15-mm-Rückzug am Ende noch nicht gespeichert war). Echte Wartezeit 449 s → 6 s.
+
+## A6 Slicer schließt sich beim Ziehen oder Rechtsklick
+In der Cloud nicht nachstellbar (kein Bau). Im Code fand sich kein Weg, der beim Ziehen beendet. Verdacht: die Seitenleiste wird beim Ziehen zum eigenen Fenster, und das Schließen dieses Fensters landete im Hauptfenster.
+Lösung: Seitenleiste kann nicht mehr abgelöst werden; das Hauptfenster schließt nicht, solange eine Maustaste gedrückt ist; jede Schließ-Anfrage schreibt „D5X close request:“ mit Tasten und Maus ins Log. Prüfen nach dem Bau: 50× ziehen und rechtsklicken; falls es doch schließt, die Log-Zeile schicken.
+
+## A11 Erste Schicht mit gemischten Düsen
+Fehler: Die erste Schicht durfte bis zur Düse hoch sein, mit dabei der 0,25er.
+Lösung: höchstens 0,76 × kleinste Düse: 0,25 → 0,19 mm, 0,5 → 0,38 mm, 1,0 → 0,76 mm. Höher gibt eine Meldung mit dem Grenzwert. Tests angepasst.
+
+## B1 App zeigt dasselbe wie der Twin
+Fehler: Die App rechnete die Restzeit selbst aus der Prozentzahl, der Twin aus den Bahnen. Vorher in der Sim: Twin 175 s, App leer.
+Lösung: Kommt die App vom Twin, liest sie jede Sekunde dessen Werte. Sim 20 von 20 Sekunden gleich: Fortschritt, Restzeit (175 → 170 s), Düse.
+
+## B2 Drucken aus dem Verlauf
+Fehler: Der Knopf war einfach grau oder tat nichts.
+Lösung: Knopf bleibt antippbar und sagt, warum nicht: Druck läuft, Drucker nicht bereit, Datei nicht mehr da, oder den Fehler beim Start. Bild `b2_druck_laeuft.png`.
