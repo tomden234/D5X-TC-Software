@@ -195,7 +195,7 @@ def test_nicht_vor_die_sicherung_zurueck():
 # ------------------------------------------------------------ geht es weiter?
 def module(tmp_path, rec=None, job=None, text=GCODE, free=550.0):
     f = tmp_path / "teil.gcode"
-    f.write_text(text, newline="\n")
+    f.write_bytes(text.encode())
     data = f.read_bytes()
     m = R.D5XResume.__new__(R.D5XResume)
     m.sd = types.SimpleNamespace(sdcard_dirname=str(tmp_path))
