@@ -86,3 +86,9 @@ Jetzt öffnet ein Tippen ins Kamerabild sofort das Vollbild: auf der Übersicht,
 
 ## C5 Zeichenstile
 Vorläufige Liste: Strich, Wellenlinien, Kreuzschraffur, Spirale, Konturen, Punkte. Neu gebaut: Spirale und Punkte. Bild `c5_stile.png`: alle sechs am selben Logo und am selben Foto, mit Zeit und Zahl der Linienzüge. Das Foto ist ein Kamerabild des Twin (kein echtes Foto zur Hand). Punkte am Foto ca. 20 min, die anderen unter 6 min.
+
+## B6 App startet zu langsam
+In der Sim nicht nachstellbar: Startseite mit Temperaturen nach 0,2 bis 0,4 s. Mit nachgestelltem Handy (150 ms Latenz, 2 Mbit/s, CPU vierfach gebremst) 1,84/1,92/1,95 s. Die Module luden nacheinander; jetzt gleichzeitig (modulepreload): 1,84/1,71/1,68 s. Frage an Tom, wie und wo er startet.
+
+## C6 Stiftmodul
+Die A2-Dateien (`pen2.py`, `pen2.json`, 3 STL, `TESTPLAN_STIFT.md`) liegen weder im Repo noch im Projektordner, nur `DTC_Stift-Tool_A.step` vom 10.12. Vorschläge folgen, sobald die Dateien da sind.
