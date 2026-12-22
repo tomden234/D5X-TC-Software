@@ -244,6 +244,7 @@ HINTS = [
 def explain(reason):
     """(reason in plain words, what to do)"""
     reason = re.sub(r"^(!!|//)\s*", "", (reason or "").strip()).split("\n")[0]
+    reason = re.sub(r"^Error evaluating '[^']*': ([\w.]+: )?", "", reason)
     for pattern, plain, todo in HINTS:
         m = re.search(pattern, reason, re.IGNORECASE)
         if m:
@@ -528,17 +529,27 @@ class Push:
         alert = (st.get("d5x_ace") or {}).get("alert") or {}
         if alert.get("time") != self.ace_seen:
             self.ace_seen = alert.get("time")
-            if re.search("runout|swap", str(alert.get("reason"))):
-                text = alert.get("message") or "Werkzeug T%s" % alert.get(
-                    "head"
-                )
+            why = str(alert.get("reason") or "")
+            text = alert.get("message") or "Werkzeug T%s" % alert.get("head")
+            # d5x_ace: alert.pause says that the print stops for this and somebody has to come
+            if re.search("runout|swap", why):
                 self.tell(
                     "runout",
                     text + at,
                     running,
-                    todo="Neue Spule einlegen, dann „Weiter“.",
+                    todo=""
+                    if "pause" in alert
+                    else "Neue Spule einlegen, dann „Weiter“.",
                     instead=["paused"],
                 )
+            elif why and alert.get("pause"):  # jammed, ACE silent, slot empty
+                self.tell(
+                    "paused",
+                    text + (at if running else ""),
+                    running and "weiter",
+                    title="Filament: bitte nachsehen",
+                )
+                self.told["ace"] = self.told["paused"]
         seen = (st.get("d5x_fehlererkennung") or {}).get("last_event")
         if seen != self.detect_seen:
             self.detect_seen = seen
@@ -558,7 +569,7 @@ class Push:
                     (plain or self.job) + at,
                     "weiter",
                     todo=todo,
-                    instead=["runout", "fehlererkennung"],
+                    instead=["runout", "fehlererkennung", "ace"],
                 )
                 hints = []
             elif state in ("error", "shutdown"):
@@ -698,7 +709,12 @@ class Push:
                         text = json.loads(e.read())["error"]["message"]
                     except (ValueError, KeyError, TypeError):
                         pass
-                out.append(text or "unbekannt")
+                if text in (
+                    "",
+                    "Unknown",
+                ):  # Klipper's reason is only in the console
+                    text = explain(self.last_error())[0] or "unbekannt"
+                out.append(text)
                 if done.is_set():  # the phone was already told "started"
                     self.send(
                         "paused",
