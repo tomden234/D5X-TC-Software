@@ -300,11 +300,13 @@ class SceneMonitor:
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
-    # the grid of the plate shows where a part should stand (1 = the bare plate; good prints with noise and shadow: up to 0.44),
-    # or it shows less clearly but had not shown before (the loose part still lies half on its place)
-    PATTERN, NOISE, DENSE = 4.0, 8.0, 0.4                            # fine pattern: brightness steps away from that of the plate, and share of such
-                                                          # pixels among 5 x 5 around
-    GRID, GRID_LOOKS, GRID_AGAIN, GRID_RISE = 0.7, 6, 0.5, 0.4
+    # fine pattern: brightness steps away from that of the plate, at least so many times the camera noise, and the share
+    # of such pixels among 5 x 5 around
+    PATTERN, NOISE, DENSE = 4.0, 8.0, 0.4
+    # The grid of the plate shows where a part should stand. FIT: share of the fine pattern there that the empty plate
+    # explains (1 = the bare plate; good prints up to 0.09, also with noise). LIKE: plain correlation, for a loose part
+    # that still lies half on its place; it must have risen by RISE, because an infill can resemble the grid by chance.
+    GRID_LOOKS, GRID_FIT, GRID_LIKE, GRID_RISE = 6, 0.3, 0.55, 0.4
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
@@ -325,7 +327,7 @@ class SceneMonitor:
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
         self.usable, self.why = False, "noch kein Bild"
         self.foreign_px, self.missing, self.gone = 0, {}, set()
-        self.grid: dict[str, list[float]] = {}                  # per part: how much its place looks like the bare grid
+        self.grid: dict[str, list[tuple]] = {}                  # per part: how much its place looks like the bare grid
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
 
     @staticmethod
@@ -414,8 +416,9 @@ class SceneMonitor:
             here = mine & inside
             at = mine & core
             if begun and at.sum() >= 150:
-                x, y = fine[at], self.empty_fine[at]
-                self.grid.setdefault(name, []).append(float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6)))
+                x, y = fine[at], g * self.empty_fine[at]
+                yy = float((y * y).sum()) + 1e-6
+                self.grid.setdefault(name, []).append((float((x * y).sum() / np.sqrt((x * x).sum() * yy + 1e-6)), 1 - float(((x - y) ** 2).sum()) / yy))
             n = int(here.sum())
             if n >= 60:
                 looks, now_, best = self.contrast.get(name, (0, 0.0, 0.0))
@@ -433,10 +436,12 @@ class SceneMonitor:
 
     def _grid_shows(self, name: str) -> bool:
         q = self.grid.get(name, [])
-        if len(q) < self.GRID_LOOKS:
+        if len(q) < self.GRID_LOOKS or self.stands(name):
             return False
-        now, before = float(np.median(q[-self.GRID_LOOKS:])), q[:-self.GRID_LOOKS]
-        return now >= self.GRID or (now >= self.GRID_AGAIN and len(before) >= 2 * self.GRID_LOOKS and now - float(np.median(before)) >= self.GRID_RISE)
+        like, fit = np.median(q[-self.GRID_LOOKS:], axis=0)
+        before = [v[0] for v in q[:-self.GRID_LOOKS]]
+        risen = len(before) >= 2 * self.GRID_LOOKS and like - np.median(before) >= self.GRID_RISE
+        return bool(fit >= self.GRID_FIT or (like >= self.GRID_LIKE and fit > -0.6 and risen))
 
     def accept(self) -> set[str]:
         """After a pause the user went on: what lies there now is known and no longer judged. Returns the parts that are gone."""
