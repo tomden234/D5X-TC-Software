@@ -17,13 +17,19 @@ export function kamName(name) {
   return {id: m ? m[1] : (name || ''), text};
 }
 
-export function kameraBild(box, klein) {
+// reihe: eigener Platz für Umschalter und Licht-Knopf (Startseite); poster: letztes Standbild, bis der Stream läuft
+export function kameraBild(box, reihe = null, poster = null) {
   let img = null, aus = false, versuch = 0, wieder = null;
-  const root = h(`<div><div class="kam"><img alt=""><span class="tag"></span><span class="leer">${t('kamera.laedt')}</span><button class="licht" title="${t('knopf.licht')}">💡</button><button class="voll">${t('knopf.vollbild')}</button></div>
+  const root = h(`<div><div class="kam"><img alt=""><span class="tag"></span><span class="leer">${t('kamera.laedt')}</span><button class="voll">${t('knopf.vollbild')}</button></div>
     <div class="kamwahl"></div></div>`);
   box.replaceChildren(root);
   img = root.querySelector('img');
-  const leer = root.querySelector('.leer'), kam = root.querySelector('.kam');
+  const leer = root.querySelector('.leer'), kam = root.querySelector('.kam'), wahl = root.querySelector('.kamwahl');
+  if (poster) kam.style.backgroundImage = `url(${poster})`;
+  if (reihe) reihe.replaceChildren(wahl);
+  // EIN Licht-Knopf (Tom 22.12., f6 B): alles an oder aus
+  const lichtKn = h(`<button class="licht">💡<small>${t('knopf.licht')}</small></button>`);
+  lichtKn.onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
   function laeuft() {
     if (leer.hidden && !kam.classList.contains('offline')) return;
     leer.hidden = true; versuch = 0; kam.classList.remove('offline');
@@ -54,17 +60,14 @@ export function kameraBild(box, klein) {
     img.style.transform = `${c.flip_horizontal ? 'scaleX(-1)' : ''} ${c.flip_vertical ? 'scaleY(-1)' : ''} rotate(${c.rotation || 0}deg)`;
   }
   function knoepfe() {
-    const w = root.querySelector('.kamwahl');
-    w.replaceChildren(...app.cams.map(c => {
+    wahl.replaceChildren(...app.cams.map(c => {
       const b = h(`<button class="${c.name === app.cam ? 'an' : ''} ${offline.has(c.name) ? 'aus' : ''}" title="${esc(kamName(c.name).text)}${offline.has(c.name) ? ' · ' + esc(t('kamera.offline_kurz')) : ''}"><b>${esc(kamName(c.name).id)}</b><small>${esc(kamName(c.name).text)}</small></button>`);
       b.onclick = () => { app.cam = c.name; localStorage.setItem('dtc_control_kamera', c.name); kam.classList.remove('offline'); knoepfe(); quelle(); };
       return b;
-    }));
+    }), ...(reihe ? [lichtKn] : []));
   }
-  // Licht direkt im Kamerabild (Tom 21.12., Vorschlag 14 C)
-  const lichtKn = root.querySelector('.licht');
-  lichtKn.onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
   const lichtT = setInterval(() => { if (!root.isConnected) return clearInterval(lichtT); lichtKn.classList.toggle('an', lichtAn(app.status)); }, 1000);
+  lichtKn.classList.toggle('an', lichtAn(app.status));
   root.querySelector('.voll').onclick = () => vollbild(img.src);
   kam.onclick = e => { if (!e.target.closest('button') && img.src.startsWith('http')) vollbild(img.src); };   // B4: Tippen ins Bild = Vollbild
   const neu = () => { knoepfe(); quelle(); };

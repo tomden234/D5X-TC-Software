@@ -2,8 +2,10 @@
 import {t, lang} from './i18n.js';
 export {t};
 
-export const VERSION = '1.2.0';
-export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {}};
+export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
+  alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
+  queue: {jobs: [], da: true}};
+export const VERSION = '1.3.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -13,6 +15,16 @@ export function dauer(s) {
   if (!isFinite(s) || s < 0) return '–';
   s = Math.round(s); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60);
   return hh ? `${hh}:${String(mm).padStart(2, '0')} h` : `${mm} min`;
+}
+export function dateiName(p) { return String(p || '').replace(/^.*\//, '').replace(/\.(gcode|gco|g|3mf)$/i, '').replace(/_/g, ' '); }
+export function istZeichnung(p) { return /^zeichnen\/|plot|zeichnung/i.test(p || ''); }
+export function zahl(n) { return Number(n).toLocaleString(lang, {maximumFractionDigits: 2, minimumFractionDigits: 1}); }
+export async function ladeQueue() {
+  try {
+    const r = await app.mr.queue();
+    app.queue = {jobs: (r && r.queued_jobs) || [], da: !!r};
+    window.dispatchEvent(new Event('dtc-queue'));
+  } catch (e) { /* offline: alter Stand bleibt */ }
 }
 export function uhr(d) { return d.toLocaleTimeString(lang, {hour: '2-digit', minute: '2-digit'}); }
 export function toast(msg) {

@@ -1,7 +1,7 @@
 // Dateien auf dem Drucker: suchen, auswählen und starten (Rückfrage "Bett frei?").
 // Aufgabe 1 (JETZT2): Suchfeld (Name, ohne Groß/Klein), Anzahl, Vorschau/Dauer nur für sichtbare Zeilen und
 // höchstens 4 Abfragen gleichzeitig (200 Dateien = sonst 200 gleichzeitige Anfragen an den Mini-PC).
-import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast, dateiName, ladeQueue} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>';
 let el = null, beobachter = null;
@@ -9,10 +9,18 @@ const PARALLEL = 4;
 
 // Druck starten (Tom 21.12., Vorschlag 12 A+B+C, zusammengeführt in EINEN Dialog): Datei antippen → Dialog mit
 // Kamerabild „Bett leer?“ (C), den Werkzeugen des Drucks und ob das Filament reicht (B), dann „Drucken“ (A).
-export async function drucken(datei) {
+// Läuft schon ein Druck, stellt sich die Datei hinten an (Tom 22.12., f2 B)
+async function anstellen(datei) {
+  if (!app.queue.da) return toast(t('queue.fehlt'));
+  const r = await befehl(() => app.mr.queueAdd(datei));
+  if (r === null) return;
+  await ladeQueue();
+  toast(t('queue.dazu', {datei: dateiName(datei), n: app.queue.jobs.length}));
+}
+export async function drucken(datei, {jobId = null} = {}) {
   // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
   const l = lage(), wh = (app.status && app.status.webhooks) || {};
-  if (l.drucken || l.pause) return toast(t('start.laeuft', {datei: l.datei || '?'}), 'warn');
+  if (l.drucken || l.pause) return jobId ? toast(t('start.laeuft', {datei: l.datei || '?'})) : anstellen(datei);
   if (wh.state && wh.state !== 'ready') return toast(t('start.nicht_bereit', {m: (wh.state_message || wh.state).split('\n')[0]}), 'warn');
   try { await app.mr.metadata(datei); } catch (e) {
     if (/404|not found|does not exist/i.test(e.message)) return toast(t('start.datei_weg', {datei}), 'warn');
@@ -31,7 +39,11 @@ export async function drucken(datei) {
     d.querySelector('#wzl').replaceChildren(h(`<li>${t('start.keine_daten')}</li>`)));
   const ok = await new Promise(res => { d.querySelectorAll('.zeile button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { res(d.returnValue === 'ja'); d.remove(); }; });
   if (!ok) return;
-  try { await app.mr.start(datei); gehe('uebersicht'); } catch (e) { if (e.message !== 'login') toast(t('start.fehlgeschlagen', {e: e.message}), 'warn'); }
+  try {
+    await app.mr.start(datei);
+    if (jobId) { await befehl(() => app.mr.queueDelete(jobId)); ladeQueue(); }   // gestartet: raus aus der Warteschlange
+    gehe('uebersicht');
+  } catch (e) { if (e.message !== 'login') toast(t('start.fehlgeschlagen', {e: e.message}), 'warn'); }
 }
 
 // Werkzeuge des Drucks und Filament: aus den Metadaten (referenced_tools, Filamentmenge) und dem ACE-Stand (leer, Restmenge)
@@ -81,13 +93,36 @@ export function passt(name, such) {
   return !s || s.split(/\s+/).every(w => name.toLowerCase().includes(w));
 }
 
+// Warteschlange oben in „Dateien“: was läuft, was danach kommt (Bild f2 B)
+function queueKarte() {
+  const box = el && el.querySelector('#schlange');
+  if (!box) return;
+  const l = lage(), jobs = app.queue.jobs;
+  box.hidden = !jobs.length;
+  if (!jobs.length) return box.replaceChildren();
+  const zeile = (art, kopf, name, id) => {
+    const z = h(`<li class="${art}"><b>${kopf}</b><span>${esc(name)}</span>${id ? `<button class="k-grau" aria-label="${t('queue.weg')}">✕</button>` : ''}</li>`);
+    if (id) z.querySelector('button').onclick = () => befehl(async () => { await app.mr.queueDelete(id); await ladeQueue(); });
+    return z;
+  };
+  box.replaceChildren(h(`<h2>${t('queue.titel')}</h2>`), h('<ul></ul>'));
+  box.querySelector('ul').append(...(l.drucken || l.pause ? [zeile('laeuft', t('queue.laeuft'), `${dateiName(l.datei)}, ${Math.floor(l.p * 100)} %`)] : []),
+    ...jobs.map((j, i) => zeile(i ? 'danach' : 'naechste', t(i ? 'queue.danach' : 'queue.naechste'), dateiName(j.filename), j.job_id)));
+}
+function beschriften(st = app.status) {
+  if (!el) return;
+  const busy = lage(st).drucken || lage(st).pause;
+  el.querySelectorAll('li[data-name] button').forEach(b => { b.textContent = t(busy ? 'knopf.anstellen' : 'knopf.starten'); });
+}
+
 export default {
   id: 'dateien', icon: ICON,
   async zeigen(main) {
     el = h(`<section class="karte">${umschalter('dateien')}<h2>${t('dateien.titel')}</h2>
       <label class="feld"><span>${t('dateien.suche')}</span><input type="search" id="such" autocomplete="off" enterkeyhint="search"></label>
-      <p class="anzahl" id="anz"></p><ul class="liste" id="li"></ul></section>`);
+      <div id="schlange" class="schlange" hidden></div><p class="anzahl" id="anz"></p><ul class="liste" id="li"></ul></section>`);
     main.append(el); umschalterAn(el);
+    window.addEventListener('dtc-queue', queueKarte); ladeQueue();
     const r = await befehl(() => app.mr.files());
     if (!el) return;
     const li = el.querySelector('#li'), fs = (r || []).filter(f => /\.(gcode|g|gco|3mf)$/i.test(f.path)).sort((a, b) => b.modified - a.modified);
@@ -116,8 +151,8 @@ export default {
       anz.textContent = such.value.trim() ? t('dateien.treffer', {n, gesamt: fs.length}) : t('dateien.anzahl', {n: fs.length});
     };
     such.oninput = filtern;
-    filtern();
+    filtern(); beschriften();
   },
-  verlassen() { el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
-  status(st) { if (el) el.querySelectorAll('li button.k-pe').forEach(b => b.classList.toggle('aus', lage(st).drucken || lage(st).pause)); },   // B2: antippbar, drucken() sagt warum
+  verlassen() { window.removeEventListener('dtc-queue', queueKarte); el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
+  status(st) { beschriften(st); queueKarte(); },
 };

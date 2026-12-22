@@ -33,7 +33,7 @@ export class Moonraker extends EventTarget {
     }
     if (r.status === 401) { this.dispatchEvent(new Event('login')); throw new Error('login'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((j.error && j.error.message) || j.detail || ('HTTP ' + r.status));
+    if (!r.ok) throw Object.assign(new Error((j.error && j.error.message) || j.detail || ('HTTP ' + r.status)), {status: r.status});
     return j.result !== undefined ? j.result : j;
   }
   get(p) { return this.http('GET', p); }
@@ -72,10 +72,17 @@ export class Moonraker extends EventTarget {
     ws.onopen = async () => {
       this.retry = 1000;
       try {
-        await this.rpc('server.connection.identify', {client_name: 'DTC Control', version: '1.0', type: 'mobile', url: 'https://dtc.local'}).catch(() => null);
-        const list = (await this.rpc('printer.objects.list')).objects || [];
-        this.subs = pickObjects(list);
-        const r = await this.rpc('printer.objects.subscribe', {objects: this.subs});
+        // B6 (Tom 22.12.): alles gleichzeitig. Die zuletzt abonnierten Objekte werden sofort wieder abonniert,
+        // die Objektliste prüft nebenbei, ob sich am Drucker etwas geändert hat.
+        const merk = 'dtc_control_objekte:' + this.base;
+        let alt = null;
+        try { alt = JSON.parse(localStorage.getItem(merk) || 'null'); } catch (e) { /* */ }
+        this.rpc('server.connection.identify', {client_name: 'DTC Control', version: '1.0', type: 'mobile', url: 'https://dtc.local'}).catch(() => null);
+        const liste = this.rpc('printer.objects.list');
+        let r = alt ? await this.rpc('printer.objects.subscribe', {objects: alt}).catch(() => null) : null;
+        this.subs = pickObjects((await liste).objects || []);
+        if (!r || JSON.stringify(this.subs) !== JSON.stringify(alt)) r = await this.rpc('printer.objects.subscribe', {objects: this.subs});
+        localStorage.setItem(merk, JSON.stringify(this.subs));
         this.status = r.status || {};
         this.setOnline(true);
         this.emit('status', this.status);
@@ -96,6 +103,8 @@ export class Moonraker extends EventTarget {
         this.emit('klippy', m.method);
       } else if (m.method === 'notify_klippy_ready') {
         ws.close();                 // nach FIRMWARE_RESTART (z. B. nach NOT-AUS) neu abonnieren, sonst bleibt der Status stehen
+      } else if (m.method === 'notify_job_queue_changed') {
+        this.emit('queue', m.params[0]);
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
       }
@@ -136,6 +145,10 @@ export class Moonraker extends EventTarget {
   async cancel() { const j = await this.instant('stop'); return j && j.stop ? j : this.post('/printer/print/cancel'); }
   emergencyStop() { return this.post('/printer/emergency_stop'); }
   start(filename) { return this.post('/printer/print/start?filename=' + encodeURIComponent(filename)); }
+  // Warteschlange (Tom 22.12.: Druck während Druck stellt sich hinten an). null = am Drucker nicht eingerichtet.
+  async queue() { try { return await this.get('/server/job_queue/status'); } catch (e) { if (e.status === 404) return null; throw e; } }
+  queueAdd(filename) { return this.post('/server/job_queue/job?filenames=' + encodeURIComponent(filename)); }
+  queueDelete(id) { return this.http('DELETE', '/server/job_queue/job?job_ids=' + encodeURIComponent(id)); }
   files() { return this.get('/server/files/list?root=gcodes'); }
   metadata(filename) { return this.get('/server/files/metadata?filename=' + encodeURIComponent(filename)); }
   history(limit = 50) { return this.get('/server/history/list?limit=' + limit + '&order=desc'); }

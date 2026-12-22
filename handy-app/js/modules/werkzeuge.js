@@ -5,7 +5,7 @@ import {app, h, esc, t, lage, setTemp, toast} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3h8v6l-2 3v5l-2 4-2-4v-5L8 9z"/></svg>';
 export const N_WERKZEUGE = 10, STIFT = 5, LEER = 4;
-const DUESEN_MM = [0.25, 0.5, 0.5, 0.5, null, null, 0.5, 0.5, 0.5, 1.0];   // feste Belegung, falls d5x_ace keine Düse meldet
+export const DUESEN_MM = [0.25, 0.5, 0.5, 0.5, null, null, 0.5, 0.5, 0.5, 1.0];   // feste Belegung, falls d5x_ace keine Düse meldet
 let el = null;
 
 export default {
