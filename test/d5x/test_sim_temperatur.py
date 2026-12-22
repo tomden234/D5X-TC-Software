@@ -1,0 +1,88 @@
+"""Issue 66 (22.12.): Laptop bei 20x bis 100x brach mit "Extrude below minimum temp" und "ADC out of range" ab.
+In der Simulation werden die Temperaturen berechnet (klippy/extras/d5x_sim.py, IdealHeating)."""
+
+import configparser
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+from klippy.extras import d5x_sim
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Heater:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.target_temp = 0.0
+        self.smoothed_temp = 0.0
+        self.min_extrude_temp = 170.0
+        self.cold_extrude = False
+        self.can_extrude = False
+        self.seen = []
+        self.sensor = SimpleNamespace(setup_callback=self._set)
+
+    def _set(self, callback):
+        self.sensor_callback = callback
+
+    def temperature_callback(self, read_time, temp):
+        self.seen.append((read_time, temp))
+
+
+def run(sim, heater, start, seconds, step=0.3, measured=-273.0):
+    t = start
+    while t < start + seconds:
+        t += step
+        heater.sensor_callback(t, measured)
+    return t
+
+
+def test_temperature_follows_target_and_time_only(monkeypatch, tmp_path):
+    monkeypatch.setattr(d5x_sim, "HEAT_FILE", str(tmp_path / "fehlt"))
+    h = Heater()
+    sim = d5x_sim.IdealHeating(h, "extruder")
+    h.target_temp = 220.0
+    # the reading of the virtual board does not matter, not even a wild one
+    t = run(sim, h, 100.0, 60.0, measured=999.0)
+    assert h.smoothed_temp == 220.0 and h.can_extrude
+    assert max(temp for _, temp in h.seen) == 220.0
+    # a stall (40 s without a reading) moves no further than the target
+    h.sensor_callback(t + 40.0, 0.0)
+    assert h.smoothed_temp == 220.0
+    # late and out of order readings do not move the clock back
+    h.sensor_callback(t, 0.0)
+    assert h.smoothed_temp == 220.0 and h.seen[-1][0] == t + 40.0
+    assert h.get_temp(1e9) == (220.0, 220.0)
+
+
+def test_cooling_and_faster_heating(monkeypatch, tmp_path):
+    factor = tmp_path / "heat_x"
+    monkeypatch.setattr(d5x_sim, "HEAT_FILE", str(factor))
+    h = Heater()
+    sim = d5x_sim.IdealHeating(h, "heater_bed")
+    h.target_temp = 55.0
+    run(sim, h, 0.0, 9.0)
+    slow = h.smoothed_temp
+    assert d5x_sim.AMBIENT < slow < 40.0
+    factor.write_text("5")
+    t = run(sim, h, 9.0, 9.0)
+    assert h.smoothed_temp == 55.0
+    h.target_temp = 0.0
+    run(sim, h, t, 200.0)
+    assert h.smoothed_temp == d5x_sim.AMBIENT and not h.can_extrude
+
+
+def test_range_check_is_off_only_in_the_simulation():
+    def cfg(name):
+        p = configparser.RawConfigParser(
+            strict=False, inline_comment_prefixes=("#", ";")
+        )
+        p.read_string((ROOT / "deploy/d5x/config" / name).read_text())
+        return p
+
+    sim = cfg("printer_sim.cfg")
+    assert sim.getboolean("danger_options", "temp_ignore_limits")
+    assert sim.has_section("d5x_sim")
+    real = cfg("printer_drucker.cfg")
+    assert not real.has_section("d5x_sim")
+    assert not real.has_option("danger_options", "temp_ignore_limits")

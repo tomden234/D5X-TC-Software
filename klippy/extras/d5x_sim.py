@@ -9,6 +9,11 @@
 #    place where the carriage never was and the reference is off by millimetres, differently per tower. The virtual
 #    board knows where its carriages really are (~/.dtc-sim/tower_steps), so the reference is taken from there.
 #    (The board itself stops a carriage at its switch, see set_line in deploy/d5x/sim/gpio.c.)
+# 3. Temperatures (ideal_heating): the heat model of the virtual board runs on the clock of the PC while the readings
+#    are stamped with the planned time. A loaded PC samples late, the controller then swings, and Klipper switches a
+#    heater off when its main loop is 5 s of simulated time behind (50 ms of the PC at 100x): "Extrude below minimum
+#    temp", "ADC out of range". So the temperatures are calculated here: each one moves towards its target at a fixed
+#    rate. The reading of the board is not used; printer_sim.cfg switches off its range check (temp_ignore_limits).
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -23,6 +28,56 @@ logger = logging.getLogger(__name__)
 ZEIT_FILE = os.environ.get("D5X_ZEIT", "/dev/shm/d5x_zeit")
 ZEIT_MAGIC = 0x5A524431
 TOWER_FILE = os.path.expanduser("~/.dtc-sim/tower_steps")
+# written by the twin ("skip heating"): the heaters warm up and cool down that much faster
+HEAT_FILE = "/tmp/d5x_heat_x"
+AMBIENT = 22.0
+# heating and cooling in K per simulated second (close to the heat model of the virtual board)
+HEAT_RATES = {"extruder": (7.0, 4.0), "heater_bed": (1.5, 0.4)}
+OTHER_RATES = (0.3, 0.1)
+
+
+def heat_factor(path=None):
+    try:
+        with open(path or HEAT_FILE) as f:
+            x = float(f.read().strip())
+    except (OSError, ValueError):
+        return 1.0
+    return x if 1.0 <= x <= 1000.0 else 1.0
+
+
+class IdealHeating:
+    """Replaces the temperature readings of one heater by a value that depends only on target and time."""
+
+    def __init__(self, heater, name):
+        self.heater = heater
+        self.temp = AMBIENT
+        self.last = None
+        self.rates = HEAT_RATES.get(name, OTHER_RATES)
+        self.report = heater.temperature_callback
+        heater.sensor.setup_callback(self.callback)
+        # a late report must not read as "no temperature" (0 C after 7 s of simulated time)
+        heater.get_temp = self.get_temp
+
+    def get_temp(self, eventtime):
+        with self.heater.lock:
+            return self.heater.smoothed_temp, self.heater.target_temp
+
+    def callback(self, read_time, measured):
+        dt = 0.0 if self.last is None else max(0.0, read_time - self.last)
+        self.last = (
+            read_time if self.last is None else max(read_time, self.last)
+        )
+        goal = self.heater.target_temp or AMBIENT
+        up, down = self.rates
+        x = heat_factor()
+        self.temp += max(-down * x * dt, min(up * x * dt, goal - self.temp))
+        self.report(self.last, self.temp)
+        with self.heater.lock:
+            self.heater.smoothed_temp = self.temp
+            self.heater.can_extrude = (
+                self.temp >= self.heater.min_extrude_temp
+                or self.heater.cold_extrude
+            )
 
 
 def swap_factor(new, path=ZEIT_FILE):
@@ -52,12 +107,21 @@ class D5XSim:
         self.printer = config.get_printer()
         self.max_factor = config.getfloat("max_factor", 10.0, minval=1.0)
         self.before = None  # factor to go back to after the homing move
+        self.ideal_heating = config.getboolean("ideal_heating", True)
+        self.heating = []
         reg = self.printer.register_event_handler
+        reg("klippy:connect", self._connect)
         reg("homing:homing_move_begin", self._slow)
         reg("homing:homing_move_end", self._fast)
         reg("gcode:command_error", self._fast)
         reg("klippy:disconnect", self._fast)
         reg("homing:home_rails_end", self._true_reference)
+
+    def _connect(self):
+        if not self.ideal_heating or self.heating:
+            return
+        heaters = self.printer.lookup_object("heaters").heaters
+        self.heating = [IdealHeating(h, n) for n, h in heaters.items()]
 
     def _slow(self, *args):
         cap = self.max_factor
