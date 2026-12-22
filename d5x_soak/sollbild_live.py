@@ -39,15 +39,17 @@ class Monitor(threading.Thread):
 
     def _reset(self, job):
         self._job = job
-        self.outlines, self.foreign = sb.PartMonitor(), sb.ForeignMonitor()
-        self.parts, self.soll, self.soll_layer, self.empty, self.seen = {}, {}, None, None, -1
+        self.outlines, self.scene = sb.PartMonitor(), None
+        self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
+        self.seen, self.last_jpeg, self.why = -1, None, "kein Kamerabild"
+        self.beat = self.clock()
         self.guard.stopped = self.guard.out = False
         self.guard.last = self.guard.last_layer = None
         if job is None:
             return                                   # keep the result of the last print
         self.info = {"job": job["name"], "layer": 0, "pictures": 0, "found": None, "found_layer": None, "warnings": [], "error": None,
                      "per_layer": {}}            # judged pictures per print layer (rate check of the camera feed)
-        self.parts = sb.parse_gcode((self.gdir / job["name"]).read_text(encoding="utf-8", errors="replace"))
+        self.parts, self.loose = sb.parse_file((self.gdir / job["name"]).read_text(encoding="utf-8", errors="replace"))
 
     def _pause(self, reason: str):
         self.info.update(found=reason, found_layer=self.info.get("layer"))
@@ -66,53 +68,75 @@ class Monitor(threading.Thread):
                 self.step()
             except Exception as err:                       # never take the printer down
                 self.info["error"] = f"{type(err).__name__}: {err}"[:300]
+                self._blind(self.info["error"])
                 time.sleep(2.0)
 
+    def _printing(self) -> tuple[bool, int]:
+        job = self.hub.ph.current
+        return self.hub.pr.print_state == "printing" and not self.hub.paused(), int((job or {}).get("layer") or 0)
+
+    def _blind(self, why: str):
+        """The check itself failed: that counts as a picture that could not be judged."""
+        printing, layer = self._printing()
+        self.guard.tick(self.clock(), False, printing, layer, why)
+
+    def watch(self):
+        """Called by the hub's clock, not by this thread: a check that hangs or has died must not go unnoticed."""
+        if self._job is None or self.hub.ph.current is not self._job:
+            return
+        if self.clock() - self.beat > 5.0 or not self.is_alive():
+            self._blind("Erkennung antwortet nicht")
+
     def step(self):
+        self.beat = self.clock()
         job = self.hub.ph.current
         if job is not self._job:
             self._reset(job)
         if job is None:
             return
-        printing = self.hub.pr.print_state == "printing" and not self.hub.paused()
-        layer = int(job.get("layer") or 0)
+        printing, layer = self._printing()
         self.info["layer"] = layer
         want = getattr(self.feeds, "want_cam", None)       # only this camera: the renderer then draws it every slot
         want(self.cid) if want else self.feeds.want()
-        judged = layer <= self.outlines.skip_layers + 1    # nothing to judge yet is not a failure
+        judged = False
         frame = self.feeds.frames.get(self.cid)
         tcp = [float(v) for v in (self.feeds.tcp.get(self.cid) or "").split(",") if v]
-        if frame and tcp and frame[2] != self.seen and (printing or self.empty is None):
+        if frame and tcp and frame[2] != self.seen and (printing or self.scene is None):
             self.seen = frame[2]
-            scored = self._picture(frame[0], tcp, layer, printing)
-            if scored:
+            if frame[0] == self.last_jpeg:                 # a camera never delivers the same bytes twice while the head moves
+                self.why = "Kamerabild steht"
+            else:
+                self.last_jpeg = frame[0]
+                judged = self._picture(frame[0], tcp, layer, printing)
+            if judged:
+                self.why = "kein Kamerabild"
                 pl = self.info.setdefault("per_layer", {})
                 pl[layer] = pl.get(layer, 0) + 1
-            judged = scored or judged
         # ticked every round (also without a new picture): the watchdog counts blind seconds and blind layers
-        self.guard.tick(self.clock(), judged, printing, layer)
+        self.guard.tick(self.clock(), judged, printing, layer, self.why)
 
     def _picture(self, jpeg: bytes, tcp: list, layer: int, printing: bool) -> bool:
+        """-> could this picture be judged?"""
         cam = self.cam
         rgb = np.array(Image.open(io.BytesIO(jpeg)).convert("RGB").resize((cam.w, cam.h), Image.BILINEAR))
         k = self.hexa.ik(tcp)
         hidden = sb.head_mask(cam, self.hull, tcp, arms=list(zip(k.Bw, k.top)))
-        if self.empty is None:
-            if layer <= 1:                                 # plate still (almost) empty: the reference picture
-                self.empty = (rgb, hidden)
+        if self.scene is None:
+            if layer > 1:
+                self.why = "kein Bild der leeren Platte"
+                return False
+            self.scene = sb.SceneMonitor(rgb, hidden, self.bed)      # plate still (almost) empty: the reference picture
+            return True
+        if not printing:
             return False
         done = layer - 1                                   # the layer being printed is not complete yet
-        if not printing or done < 1:
-            return False
         if done != self.soll_layer:
-            self.soll, self.soll_layer = sb.expected(cam, self.parts, done), done
-        empty, empty_hidden = self.empty
-        allowed = sb.grow(np.logical_or.reduce([m for m, _ in self.soll.values()]), 8)
-        near = sb.grow(sb.edges(rgb), 2)                   # once per picture (was computed twice)
-        judged = any(sb.outline_score(near, line, hidden) is not None for _, line in self.soll.values())
-        new = self.outlines.add(rgb, self.soll, hidden, done, near=near)
-        blocked = hidden | empty_hidden
-        px = self.foreign.add(sb.foreign_mask(rgb, empty, allowed, blocked, self.bed), blocked)
+            self.soll, self.soll_layer = sb.expected(cam, self.parts, max(done, 1)), done
+            self.beside = sb.part_mask(cam, self.loose, max(done, 1))
+        gone, px = self.scene.add(rgb, self.soll, hidden, self.beside)
         self.info["pictures"] += 1
-        self.guard.found(new, px)
-        return judged
+        if not self.scene.usable:
+            self.why = self.scene.why
+            return False
+        self.guard.found(self.outlines.add(rgb, self.soll, hidden, done), px, gone)
+        return True

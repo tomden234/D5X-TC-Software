@@ -54,16 +54,191 @@ def test_hidden_outline_is_not_judged():
     assert sb.outline_score(near, soll["A"][1], hidden) is None
 
 
-def test_foreign_needs_to_stay_and_ignores_shadow():
+def plate(level=1.0):
+    """Beige plate with a grid, as float picture scaled by `level`."""
+    img = np.zeros((720, 1280, 3), np.float32) + (190, 158, 104)
+    img[::24] = img[:, ::24] = (225, 200, 150)
+    return np.clip(img * level, 0, 255).astype(np.uint8)
+
+
+def solid(mask):
+    """The test part is a hollow frame; here it counts as filled."""
+    return np.logical_or.accumulate(mask, 1) & np.logical_or.accumulate(mask[:, ::-1], 1)[:, ::-1]
+
+
+def scene():
     cam = sb.Camera(CAM)
-    bed, none = sb.bed_mask(cam), np.zeros((720, 1280), bool)
-    empty = picture(none)
+    none = np.zeros((720, 1280), bool)
+    soll = {n: (solid(m), line) for n, (m, line) in sb.expected(cam, sb.parse_gcode(gcode()), 20).items()}
+    return sb.SceneMonitor(plate(), none, sb.bed_mask(cam)), soll, none
+
+
+def with_part(img, mask, colour=(51, 140, 230)):
+    img = img.copy()
+    img[mask] = colour
+    return img
+
+
+def test_scene_foreign_needs_four_looks_and_ignores_shadow_and_light():
+    mon, soll, none = scene()
+    good = with_part(plate(), soll["A"][0])
     blob = none.copy()
-    blob[400:440, 600:660] = True
-    mon = sb.ForeignMonitor()
-    assert sb.foreign_mask(picture(blob, 40), empty, none, none, bed).sum() == 0
-    hits = [mon.add(sb.foreign_mask(picture(blob), empty, none, none, bed), none) for _ in range(8)]
-    assert hits[:5] == [0] * 5 and hits[-1] > 2000
+    blob[520:560, 600:660] = True
+    dim = with_part(plate(0.7), soll["A"][0])
+    shadow = good.copy()
+    shadow[blob] = shadow[blob] // 2
+    for img in (good, dim, shadow) * 4:
+        assert mon.add(img, soll, none) == (set(), 0) and mon.usable
+    for colour in ((51, 140, 230), (20, 20, 20), (242, 242, 242)):          # blue, black, white filament
+        mon, soll, none = scene()
+        hits = [mon.add(with_part(good, blob, colour), soll, none)[1] for _ in range(4)]
+        assert hits[:3] == [0] * 3 and hits[3] > 2000, colour
+
+
+def test_scene_hidden_pixels_keep_their_memory():
+    mon, soll, none = scene()
+    blob = none.copy()
+    blob[520:560, 600:660] = True
+    img = with_part(with_part(plate(), soll["A"][0]), blob)
+    for _ in range(3):
+        assert mon.add(img, soll, none)[1] == 0
+        assert mon.add(img, soll, blob)[1] == 0                             # the head stands in front: no vote, no reset
+    assert mon.add(img, soll, none)[1] > 2000
+
+
+def test_scene_names_the_part_that_left_its_place():
+    mon, soll, none = scene()
+    there, gone = with_part(plate(), soll["A"][0]), plate()
+    assert not any(mon.add(there, soll, none)[0] for _ in range(6))
+    assert [mon.add(gone, soll, none)[0] for _ in range(4)] == [set(), set(), set(), {"A"}]
+
+
+def test_scene_reports_useless_pictures():
+    mon, soll, none = scene()
+    rng = np.random.default_rng(1)
+    for img in (plate(0.03), rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8)):
+        assert mon.add(img, soll, none) == (set(), 0) and not mon.usable and mon.why
+    mon.add(plate(), soll, ~none)
+    assert not mon.usable and mon.why == "Platte verdeckt"
+
+
+def test_skirt_and_tower_are_not_foreign():
+    text = "M83\nG1 Z0.2\nG0 X60 Y60\nG1 X90 Y60 E1\nG1 X90 Y90 E1\n" + gcode(3).replace("M82", "M82")
+    parts, loose = sb.parse_file(text)
+    assert list(parts) == ["A"] and len(loose.segments) == 2
+
+
+def test_grow_is_a_square_window():
+    m = np.zeros((40, 50), bool)
+    m[10, 12] = m[0, 49] = True
+    for px in (1, 2, 3, 8):
+        want = np.zeros_like(m)
+        want[max(0, 10 - px):11 + px, 12 - px:13 + px] = want[:px + 1, 49 - px:] = True
+        assert (sb.grow(m, px) == want).all()
+        assert (sb.shrink(~m, px) == ~want).all()
+
+
+# ------------------------------------------------------------------ watchdog of the running check (sollbild_live.Monitor)
+class FakeHub:
+    def __init__(self, layer):
+        self.pauses, self.logs, self.stopped, self.fault_msg = [], [], False, None
+        self.pr = type("P", (), {"print_state": "printing"})()
+        self.ph = type("Q", (), {"current": {"name": "a.gcode", "layer": layer}})()
+
+    def paused(self):
+        return self.stopped
+
+    def log(self, text):
+        self.logs.append(text)
+
+    def pause(self):
+        self.stopped = True
+        self.pauses.append(self.ph.current["layer"])
+
+
+def live(tmp_path, broken, layers=20, per_layer=3):
+    """Runs the live check over a print; from layer 12 on `broken(monitor, picture number)` says what the camera delivers."""
+    import io
+
+    from PIL import Image
+
+    from d5x_soak.phantom import CameraFeeds
+    from d5x_soak.sollbild_live import Monitor
+    from d5x_twin import Kinematics, load_machine
+
+    (tmp_path / "a.gcode").write_text(gcode())
+    hub, feeds, clock = FakeHub(0), CameraFeeds(), [0.0]
+    mon = Monitor(hub, feeds, {**CAM, "id": "K2"}, Kinematics(load_machine()), tmp_path, clock=lambda: clock[0])
+    rng = np.random.default_rng(2)
+
+    def jpeg(img):
+        out = io.BytesIO()
+        Image.fromarray(np.clip(img + rng.normal(0, 2, img.shape), 0, 255).astype(np.uint8)).save(out, "JPEG", quality=90)
+        return out.getvalue()
+
+    parts, n = sb.parse_gcode(gcode()), 0
+    for layer in range(0, layers):
+        hub.ph.current["layer"] = layer
+        mask = sb.expected(mon.cam, parts, layer)["A"][0] if layer else np.zeros((720, 1280), bool)
+        for _ in range(per_layer):
+            n += 1
+            clock[0] += 5.0
+            data = jpeg(with_part(plate(), solid(mask)))
+            if layer >= 12:
+                data = broken(mon, data)
+            if data:
+                feeds.tcp["K2"] = "-100,120,200"
+                feeds.put("K2", data)
+            try:
+                mon.step()
+            except ZeroDivisionError as err:
+                mon._blind(str(err))                       # what run() does with an error
+            if hub.stopped:
+                return hub, mon
+    return hub, mon
+
+
+def test_live_good_print_is_not_stopped(tmp_path):
+    hub, mon = live(tmp_path, lambda m, d: d)
+    assert not hub.pauses and not mon.info["warnings"], hub.logs
+
+
+def test_live_watchdog_warns_then_pauses_within_three_layers(tmp_path):
+    last = []
+
+    def frozen(m, d):
+        last.append(d)
+        return last[0]
+
+    def crash(m, d):
+        m.scene.add = lambda *a: 1 / 0
+        return d
+
+    def dark(m, d):
+        import io
+
+        from PIL import Image
+        out = io.BytesIO()
+        Image.fromarray(np.array(Image.open(io.BytesIO(d))) // 30).save(out, "JPEG")
+        return out.getvalue()
+
+    for name, broken, word in (("kein Bild", lambda m, d: None, "kein Kamerabild"), ("eingefroren", frozen, "Kamerabild steht"),
+                               ("dunkel", dark, "zu dunkel"), ("absturz", crash, "division")):
+        hub, mon = live(tmp_path, broken)
+        assert hub.pauses and hub.pauses[0] <= 12 + 3, (name, hub.pauses)
+        assert len(mon.info["warnings"]) == 1 and word in hub.fault_msg, (name, hub.fault_msg)
+
+
+def test_watchdog_notices_a_dead_check(tmp_path):
+    hub, mon = live(tmp_path, lambda m, d: d, layers=13)      # the thread was never started: nobody calls step() any more
+    t = mon.clock()
+    now = [t]
+    mon.clock = lambda: now[0]
+    for layer in range(13, 17):
+        hub.ph.current["layer"] = layer
+        now[0] += 15.0
+        mon.watch()
+    assert hub.pauses and hub.pauses[0] <= 15 and "antwortet nicht" in hub.fault_msg
 
 
 def test_guard_pauses_once_and_warns_when_blind():

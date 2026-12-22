@@ -160,15 +160,16 @@ class Bench:
             self.pr.print_state = "complete"
         self.hub.clear_faults()
 
-    def run(self, name: str, text: str, kind: str, at: int | None, light: float = 1.0, keep: Path | None = None, every: float = EVERY_S,
-            to: int = LAST_LAYER) -> dict:
-        """Print one file. kind: 'gut' or a case of the fault catalogue, begun in layer `at`. keep: folder for the pictures."""
+    def run(self, name: str, text: str, kind: str, at: int | None, info: dict, keep: Path | None = None, every: float = EVERY_S,
+            to: int = LAST_LAYER, record: bool = False) -> dict:
+        """Print one file. kind: 'gut' or a case of the fault catalogue, begun in layer `at`. info: what is special (job_of).
+        keep: folder for the pictures; record: only take them, nothing is judged."""
         from d5x_soak.sollbild_live import Monitor
 
         wall = time.time()
         tl, job = self.load(name, text)
         player, faults, cam = self.pr.player, self.hub.faults, "K2"
-        self.hub.lights["light_chamber"] = light
+        self.hub.lights["light_chamber"] = info["licht"]
         now = [0.0]
         mon = Monitor(self.hub, self.feeds, self.cams[cam], self.kin, self.ph.gdir, clock=lambda: now[0])
         starts: dict[int, float] = {}
@@ -185,6 +186,8 @@ class Bench:
             dt = t - now[0]
             now[0] = player.t = t
             job["layer"] = layer
+            if layer >= info.get("licht_ab", 1e9):
+                self.hub.lights["light_chamber"] = info["licht_dann"]
             if kind != "gut" and begun is None and layer >= at:
                 faults.inject(kind, self.hub.fault_ctx(), force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
@@ -197,7 +200,8 @@ class Bench:
             self.feeds.tcp[cam] = ",".join(f"{v:.2f}" for v in pic["tcp"])
             self.feeds.put(cam, data)
             w = time.time()
-            mon.step()
+            if not record:
+                mon.step()
             spent += time.time() - w
             frames += 1
             if keep:
@@ -265,9 +269,32 @@ def wide_print(seed: int, height_layers: int = 75) -> tuple[str, dict]:
     xs, ys = [p[0] for q in parts for p in q[2]], [p[1] for q in parts for p in q[2]]
     out += [f"PRINT_START PRINT_MIN={min(xs):.1f},{min(ys):.1f} PRINT_MAX={max(xs):.1f},{max(ys):.1f}", "G92 E0"]
     e = 0.0
+
+    def draw(run, speed=6000):
+        nonlocal e
+        out.append(f"G0 X{run[0][0]:.2f} Y{run[0][1]:.2f} F12000")
+        for a, b in zip(run, run[1:]):
+            e += 0.035 * math.dist(a, b)
+            out.append(f"G1 X{b[0]:.2f} Y{b[1]:.2f} E{e:.4f} F{speed}")
+
+    # printed beside the parts: a skirt line in the first layer, and with two tools a prime tower
+    second = rg.choice([t for t in (0, 1, 2, 3, 6, 7, 8, 9) if t != tool]) if n > 1 and rg.random() < 0.3 else None
+    tower = next(((x, y) for x, y in ((rg.uniform(-120, 120), rg.uniform(-120, 120)) for _ in range(500))
+                  if math.hypot(x, y) < 130 and all(math.dist((x, y), q[0]) > 0.75 * q[1] + 24 for q in parts)), None)
+    second = second if tower else None
     for k in range(1, height_layers + 1):
         out += [";LAYER_CHANGE", f"SET_PRINT_STATS_INFO CURRENT_LAYER={k}", f"G1 Z{k * lh:.2f} F3000"]
-        for i, ((cx, cy), size, poly) in enumerate(parts):
+        if k == 1:
+            f = [(x + (a - x) * (1 + 9 / size), y + (b - y) * (1 + 9 / size)) for (x, y), size, poly in parts[:1] for a, b in poly]
+            draw(f + f[:1])
+        if second is not None:
+            order = list(range(n)) if k % 2 else list(range(n))[::-1]
+        for i in (range(n) if second is None else order):
+            (cx, cy), size, poly = parts[i]
+            if second is not None and i == (n // 2 if k % 2 else n // 2 - 1):
+                out.append(f"T{second if i >= n // 2 else tool}")
+                x, y = tower
+                draw([(x - 8, y - 8), (x + 8, y - 8), (x + 8, y + 8), (x - 8, y + 8), (x - 8, y - 8), (x + 8, y + 8)])
             out.append(f"EXCLUDE_OBJECT_START NAME=TEIL_{i}")
             runs = []
             for inset in (0.25, 0.7):
@@ -276,13 +303,11 @@ def wide_print(seed: int, height_layers: int = 75) -> tuple[str, dict]:
                 runs.append(ring + ring[:1])
             runs += [list(s) for s in _fill(poly, 3.0, k % 2 == 0)]
             for run in runs:
-                out.append(f"G0 X{run[0][0]:.2f} Y{run[0][1]:.2f} F12000")
-                for a, b in zip(run, run[1:]):
-                    e += 0.035 * math.dist(a, b)
-                    out.append(f"G1 X{b[0]:.2f} Y{b[1]:.2f} E{e:.4f} F6000")
+                draw(run)
             out.append(f"EXCLUDE_OBJECT_END NAME=TEIL_{i}")
     out.append("PRINT_END")
-    return "\n".join(out) + "\n", {"teile": n, "farbe": colour, "werkzeug": tool, "licht": light}
+    return "\n".join(out) + "\n", {"teile": n, "farbe": colour, "werkzeug": tool, "zweites": second, "licht": light,
+                                       **({"licht_ab": rg.randint(12, 40), "licht_dann": round(rg.uniform(0.5, 1.0), 2)} if rg.random() < 0.3 else {})}
 
 
 def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
@@ -308,8 +333,8 @@ def worker(a, port: int, jobs: list, out: Path, lock):
             for attempt in range(2):
                 try:
                     bench = bench or Bench(port, work / str(time.time_ns()))
-                    keep = out / "bilder" / f"{form}_{kind}_{seed}" if a.bilder else None
-                    res.update(bench.run(f"{form}_{kind}_{seed}.gcode", text, kind, at, info["licht"], keep, a.takt, a.bis))
+                    keep = out / "bilder" / f"{form}_{kind}_{seed}" if a.bilder or a.nur_aufnehmen else None
+                    res.update(bench.run(f"{form}_{kind}_{seed}.gcode", text, kind, at, info, keep, a.takt, a.bis, a.nur_aufnehmen))
                     break
                 except Exception as err:                       # one broken print must not end the series; it is written down as such
                     res["abbruch"] = f"{type(err).__name__}: {err}"[:300]
@@ -361,6 +386,7 @@ def main():
     ap.add_argument("--takt", type=float, default=EVERY_S, help="Druck-Sekunden zwischen zwei Bildern")
     ap.add_argument("--bis", type=int, default=LAST_LAYER, help="gute Drucke bis zu dieser Schicht")
     ap.add_argument("--bilder", action="store_true", help="Bilder und Kopflagen behalten")
+    ap.add_argument("--nur-aufnehmen", action="store_true", help="Bilder speichern, nichts beurteilen (zum Einstellen)")
     ap.add_argument("--nur-tabelle", action="store_true")
     ap.add_argument("--teil", help=argparse.SUPPRESS)          # i/n: one worker process
     a = ap.parse_args()

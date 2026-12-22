@@ -953,7 +953,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         from .sollbild_live import Monitor
 
         want = os.environ.get("D5X_SOLLBILD_CAM", "K2")
-        sollbild = Monitor(hub, feeds, next(c for c in cams if c["id"] == want), kin, ph.gdir)
+        sollbild = hub.sollbild = Monitor(hub, feeds, next(c for c in cams if c["id"] == want), kin, ph.gdir)
         sollbild.start()
 
     @app.get("/phantom/sollbild")

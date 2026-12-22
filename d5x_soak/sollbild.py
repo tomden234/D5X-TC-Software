@@ -6,7 +6,8 @@ Die Kamera ist genau das Modell der simulierten Twin-Kameras (phantom_view.html:
 Eine echte Kamera braucht eine eigene Kalibrierung, die gibt es hier noch nicht.
 
 Bausteine: parse_gcode -> expected (Soll-Masken/-Umrisse je Teil) -> head_mask (Kopf und Arme) ->
-outline_score + PartMonitor (Umriss steht noch?) und foreign_mask + ForeignMonitor (Filament, wo keins sein soll).
+outline_score + PartMonitor (Umriss steht noch?) und SceneMonitor (Vergleich mit der leeren Platte: Filament, wo keins
+sein soll, und Teile, die nicht mehr an ihrem Platz stehen).
 """
 from __future__ import annotations
 
@@ -62,8 +63,13 @@ _WORD = re.compile(r"([XYZE])(-?\d*\.?\d+)")
 
 
 def parse_gcode(text: str) -> dict[str, Part]:
-    """Extruding moves per part (EXCLUDE_OBJECT_START/END). Moves outside a part (purge, prime tower) are left out;
+    """Extruding moves per part (EXCLUDE_OBJECT_START/END). Moves outside a part (skirt, prime tower) are left out;
     a file without parts is one part 'DRUCK'. G2/G3 are taken as straight lines."""
+    return parse_file(text)[0]
+
+
+def parse_file(text: str) -> tuple[dict[str, Part], Part]:
+    """-> (parts as in parse_gcode, everything printed outside of them: it may lie there, but is not judged)."""
     parts: dict[str, Part] = {}
     loose = Part("DRUCK")
     pos, e, rel, erel, name, layer, last_z = [0.0, 0.0, 0.0], 0.0, False, False, None, 0, None
@@ -97,7 +103,7 @@ def parse_gcode(text: str) -> dict[str, Part]:
                 target = parts.setdefault(name, Part(name)) if name else loose
                 target.segments.append((pos[0], pos[1], new[0], new[1], new[2], layer))
             pos = new
-    return parts or ({"DRUCK": loose} if loose.segments else {})
+    return (parts, loose) if parts else ({"DRUCK": loose} if loose.segments else {}, Part("DRUCK"))
 
 
 # ------------------------------------------------------------------ expected picture
@@ -261,40 +267,85 @@ class PartMonitor:
         return new
 
 
-# ------------------------------------------------------------------ foreign filament
-def foreign_mask(rgb: np.ndarray, empty: np.ndarray, allowed: np.ndarray, hidden: np.ndarray, bed: np.ndarray,
-                 brighter=22.0, colour=30.0) -> np.ndarray:
-    """Pixels on the plate that differ from the empty plate although nothing belongs there. Darker alone does not
-    count (shadows); grey or black filament is therefore found badly (open point of the draft)."""
-    hit = np.zeros(bed.shape, bool)
-    ys, xs = np.flatnonzero(bed.any(1)), np.flatnonzero(bed.any(0))
-    if not len(ys):
-        return hit
-    box = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1))                   # the rest of the picture is never counted
-    d = [rgb[box][..., i].astype(np.float32) - empty[box][..., i] for i in range(3)]
-    lift = (d[0] + d[1] + d[2]) / 3
-    chroma = np.maximum(np.maximum(np.abs(d[0] - lift), np.abs(d[1] - lift)), np.abs(d[2] - lift))
-    hit[box] = ((lift > brighter) | (chroma > colour)) & bed[box] & ~allowed[box] & ~hidden[box]
-    return grow(shrink(hit, 1), 1)                           # single pixels are noise
+# ------------------------------------------------------------------ plate and parts against the empty plate
+class SceneMonitor:
+    """Compares every picture with the picture of the empty plate and remembers per pixel what was seen there.
 
+    foreign: something lies where only the plate belongs (loose filament, a part that has moved).
+    gone:    a pixel inside a part that had shown the part shows the bare plate again (the part has left its place).
+    A pixel counts after `need` pictures in a row that show it; pictures in which the head hides it neither help nor
+    reset it. The first version wanted 6 hits in the last 8 pictures and so lost everything near the head."""
 
-class ForeignMonitor:
-    """Alarm when foreign pixels stay: at least `votes` of the last `window` pictures, at least `area` pixels."""
+    MARGIN = 8                                            # px around a part where nothing is judged
+    LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
+    LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
 
-    def __init__(self, window=WINDOW, votes=6, area=150):
-        self.window, self.votes, self.area = window, votes, area
-        self.hits: deque = deque(maxlen=window)
+    def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=150, share=0.25, colour=20.0,
+                 brighter=22.0):
+        self.need, self.area, self.share, self.colour, self.brighter = need, area, share, colour, brighter
+        ys, xs = np.flatnonzero(bed.any(1)), np.flatnonzero(bed.any(0))
+        self.box = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1))
+        self.bed = bed[self.box]
+        self.empty = [empty[self.box][..., i].astype(np.float32) for i in range(3)]
+        self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
+        self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
+        self.usable, self.why = False, "noch kein Bild"
+        self.foreign_px, self.missing = 0, {}
 
-    def add(self, hit: np.ndarray, hidden: np.ndarray, busy=False) -> int:
-        """Returns the number of persistent foreign pixels if above the area limit, else 0."""
-        if busy:
-            return 0
-        self.hits.append((hit, hidden))
-        if len(self.hits) < self.votes:
-            return 0
-        count = sum(h.astype(np.uint8) for h, _ in self.hits)
-        n = int((count >= self.votes).sum())
-        return n if n >= self.area else 0
+    def _plate(self, rgb: np.ndarray, free: np.ndarray):
+        """-> (picture channels, empty plate in the light of this picture); sets usable/why."""
+        now = [rgb[self.box][..., i].astype(np.float32) for i in range(3)]
+        f = free[::3, ::3]
+        self.usable, self.why = False, "Platte verdeckt"
+        if f.sum() < 0.2 * self.bed[::3, ::3].sum():
+            return now, None
+        gain = [float(np.median(a[::3, ::3][f] / np.maximum(b[::3, ::3][f], 8.0))) for a, b in zip(now, self.empty)]
+        x, y = (sum(c[::3, ::3][f] for c in q) for q in (now, self.empty))
+        x, y = x - x.mean(), y - y.mean()
+        like = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-6))
+        if not self.LIGHT[0] < sum(gain) / 3 < self.LIGHT[1]:
+            self.why = "Bild zu dunkel oder zu hell"
+        elif like < self.LIKE_PLATE:
+            self.why = "Bild zeigt die Platte nicht"
+        else:
+            self.usable, self.why = True, ""
+        return now, [b * g for b, g in zip(self.empty, gain)]
+
+    def _differs(self, now: list, plate: list) -> np.ndarray:
+        """Another colour, brighter, or nearly black. Only darker is a shadow and does not count."""
+        shade = sum(a * b for a, b in zip(now, plate)) / (sum(b * b for b in plate) + 1.0)
+        off = np.maximum.reduce([np.abs(a - shade * b) for a, b in zip(now, plate)])
+        return (off > self.colour) | (sum(now) - sum(plate) > 3 * self.brighter) | (shade < 0.35)
+
+    def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, beside: np.ndarray | None = None) -> tuple[set[str], int]:
+        """soll: expected(), nearest part first; beside: mask of what else may lie there (skirt, prime tower).
+        Returns (parts that are gone, foreign pixels if above the limit else 0)."""
+        shape = self.bed.shape
+        masks = {n: m[self.box] for n, (m, _) in soll.items()}
+        union = np.logical_or.reduce(list(masks.values())) if masks else np.zeros(shape, bool)
+        visible = ~hidden[self.box] & self.known
+        free = visible & self.bed & ~grow(union if beside is None else union | beside[self.box], self.MARGIN)
+        now, plate = self._plate(rgb, free)
+        if not self.usable:
+            return set(), 0
+        other = self._differs(now, plate)
+        hit = free & grow(shrink(other, 1), 1)            # single pixels are noise
+        self.foreign[visible & ~hit] = 0
+        self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
+        inside = shrink(union, 2) & visible
+        shows, bare = inside & other, inside & ~other
+        self.part[shows] = np.minimum(self.part[shows], 250) + 1
+        self.bare[shows] = 0
+        self.bare[bare] = np.minimum(self.bare[bare], 250) + 1
+        self.foreign_px = int((self.foreign >= self.need).sum())
+        self.missing, front = {}, np.zeros(shape, bool)
+        for name, m in masks.items():
+            own = m & ~front & (self.part >= 3)
+            front |= m
+            n = int(own.sum())
+            if n >= 60:
+                self.missing[name] = float((own & (self.bare >= self.need)).sum()) / n
+        return {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
 
 
 # ------------------------------------------------------------------ reaction and watchdog
@@ -313,16 +364,18 @@ class Guard:
         self.last_layer: int | None = None
         self.out = self.stopped = False
 
-    def found(self, parts=(), foreign_px=0):
-        reasons = [f"Teil {n}: Umriss weg" for n in sorted(parts)]
+    def found(self, parts=(), foreign_px=0, gone=()):
+        reasons = [f"Teil {n}: steht nicht mehr an seinem Platz" for n in sorted(gone)]
+        reasons += [f"Teil {n}: Umriss weg" for n in sorted(set(parts) - set(gone))]
         if foreign_px:
             reasons.append("Filament, wo keins sein soll")
         if reasons and not self.stopped:
             self.stopped = True
             self.pause("; ".join(reasons))
 
-    def tick(self, now: float, judged: bool, printing=True, layer: int | None = None):
-        """Call regularly, also when no picture arrives. layer: current print layer (None = count seconds only)."""
+    def tick(self, now: float, judged: bool, printing=True, layer: int | None = None, why=""):
+        """Call regularly, also when no picture arrives. layer: current print layer (None = count seconds only).
+        why: what is wrong with the pictures, for the message."""
         if not printing or self.last is None or judged:
             self.last = now
             self.last_layer = layer
@@ -332,10 +385,10 @@ class Guard:
         blind_layers = layer - self.last_layer if layer is not None and self.last_layer is not None else 0
         if (blind_s > self.timeout or blind_layers >= self.warn_layers) and not self.out:
             self.out = True
-            self.warn(f"Fehlererkennung arbeitet seit {int(blind_s)} s / {blind_layers} Lagen nicht")
+            self.warn(f"Fehlererkennung arbeitet seit {int(blind_s)} s / {blind_layers} Lagen nicht" + (f" ({why})" if why else ""))
         if (blind_s > self.pause_after or blind_layers >= self.pause_layers) and not self.stopped:
             self.stopped = True
-            self.pause(f"Fehlererkennung ohne Bild seit {int(blind_s)} s / {blind_layers} Lagen")
+            self.pause(f"Fehlererkennung ohne Bild seit {int(blind_s)} s / {blind_layers} Lagen" + (f" ({why})" if why else ""))
 
 
 def bed_mask(cam: Camera, radius=215.0, z=0.0) -> np.ndarray:
