@@ -183,7 +183,7 @@ bool explain(const StringObjectException &e, ErrorHelp &out)
         const double nozzle = smallest_used_nozzle();
         const bool   first  = e.opt_key == "initial_layer_print_height";
         const double h      = first ? fixed_first_layer_height(nozzle) : fixed_layer_height(nozzle);
-        out.text = lines(first ? _u8L("The first layer is higher than the smallest nozzle in use.")
+        out.text = lines(first ? GUI::format(_u8L("The first layer is too high for the smallest nozzle in use (at most %1% mm)."), mm(h))
                                : _u8L("The layer height is higher than the smallest nozzle in use."),
                          GUI::format(_u8L("The %1% mm nozzle cannot print a layer this high. Usually a process for a larger nozzle is selected while a part uses the small nozzle."),
                                      mm(nozzle)),

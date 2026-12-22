@@ -2763,6 +2763,12 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
             }
             if (initial_layer_print_height > first_layer_min_nozzle_diameter)
                 return {L("Layer height cannot exceed nozzle diameter."), object, "initial_layer_print_height"};
+#ifdef D5X_ENABLE
+            // A11 (Tom 22.12.): with mixed nozzles the first layer is one height for all; the smallest nozzle in use
+            // (0.25 mm) prints it at most 0.19 mm high (76 %). Same message, so the error help offers the fix.
+            if (initial_layer_print_height > std::floor(0.76 * first_layer_min_nozzle_diameter * 100. + 1e-6) / 100. + 1e-6)
+                return {L("Layer height cannot exceed nozzle diameter."), object, "initial_layer_print_height"};
+#endif
 
             // validate layer_height
             double layer_height = object->config().layer_height.value;
