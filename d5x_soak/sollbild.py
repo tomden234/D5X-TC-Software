@@ -289,7 +289,7 @@ class SceneMonitor:
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
-    GRID, GRID_LOOKS = 0.6, 6                             # the grid of the plate shows where a part should stand (good prints: up to 0.4)
+    GRID, GRID_LOOKS = 0.7, 6                             # the grid of the plate shows where a part should stand (good prints with noise and shadow: up to 0.44)
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
@@ -356,8 +356,10 @@ class SceneMonitor:
         rest = [a - np.clip(a, lo, hi) for a, lo, hi in zip(now, low, high)]
         return (off > self.colour) | (sum(rest) > 3 * self.brighter) | (shade < 0.35), np.maximum.reduce([np.abs(r) for r in rest])
 
-    def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, beside: np.ndarray | None = None) -> tuple[set[str], int]:
+    def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, beside: np.ndarray | None = None,
+            begun=True) -> tuple[set[str], int]:
         """soll: expected(), nearest part first; beside: mask of what else may lie there (skirt, prime tower).
+        begun: every part has some finished layers, so an empty place means a missing part.
         Returns (parts that are gone, foreign pixels if above the limit else 0)."""
         shape = self.bed.shape
         masks = {n: m[self.box] for n, (m, _) in soll.items()}
@@ -386,7 +388,7 @@ class SceneMonitor:
             front |= m
             here = mine & inside
             at = mine & core
-            if at.sum() >= 150:
+            if begun and at.sum() >= 150:
                 x, y = fine[at], self.empty_fine[at]
                 self.grid.setdefault(name, deque(maxlen=self.GRID_LOOKS)).append(float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6)))
             n = int(here.sum())

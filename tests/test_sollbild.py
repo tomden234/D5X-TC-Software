@@ -50,7 +50,7 @@ def test_one_lucky_moment_does_not_set_the_mark(monkeypatch):
     """Noise once gave a part a very good score; measured against that, the good part later counted as gone."""
     scores = [0.6] * 30 + [0.95] * 8 + [0.6, 0.5, 0.45, 0.6] * 8
     mon = sb.PartMonitor()
-    monkeypatch.setattr(sb, "outline_score", lambda *a: scores.pop(0))
+    monkeypatch.setattr(sb, "outline_score", lambda *a, **k: scores.pop(0))
     while scores:
         assert not mon.add(None, {"A": (None, None)}, None, 20, near=0)
 
@@ -139,6 +139,8 @@ def test_scene_names_the_part_that_never_came():
     """First layer did not stick: nothing was ever seen there, so there is nothing to miss. The grid of the plate tells it."""
     mon, soll, none = scene()
     assert [mon.add(plate(0.8), soll, none)[0] for _ in range(6)] == [set()] * 5 + [{"A"}]
+    mon, soll, none = scene()
+    assert not any(mon.add(plate(), soll, none, begun=False)[0] for _ in range(12))      # still heating or in the first layer
     mon, soll, none = scene()
     beige = with_part(plate(), soll["A"][0], (190, 158, 104))                 # filament in the colour of the plate, but no grid
     assert not any(mon.add(beige, soll, none)[0] for _ in range(12))
@@ -243,7 +245,7 @@ def test_live_watchdog_warns_then_pauses_within_three_layers(tmp_path):
         return last[0]
 
     def crash(m, d):
-        m.scene.add = lambda *a: 1 / 0
+        m.scene.add = lambda *a, **k: 1 / 0
         return d
 
     def dark(m, d):

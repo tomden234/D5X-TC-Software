@@ -133,7 +133,7 @@ class Monitor(threading.Thread):
         if done != self.soll_layer:
             self.soll, self.soll_layer = sb.expected(cam, self.parts, max(done, 1)), done
             self.beside = sb.part_mask(cam, self.loose, max(done, 1))
-        gone, px = self.scene.add(rgb, self.soll, hidden, self.beside)
+        gone, px = self.scene.add(rgb, self.soll, hidden, self.beside, begun=done >= 6)       # an open infill without a bottom lets the plate show through at first
         self.info["pictures"] += 1
         if not self.scene.usable:
             self.why = self.scene.why
