@@ -11,14 +11,13 @@
   W.card = function (title, icon, side, body) {
     return el("div", { "class": "card" }, title ? el("div", { "class": "hd" }, icon ? H.ic(icon) : null, typeof title === "string" ? el("span", { text: title }) : title, side) : null, body);
   };
-  // A7: the four light channels under the main switch, each lit while its output is on
-  W.lightChannels = function (v) {
-    return H.block(v, { "class": "row wrap", style: "gap:6px;margin-top:6px" }, function () { return D.lightChannels().map(function (c) { return c.k; }).join(); }, function (b) {
-      return D.lightChannels().map(function (c) {
-        var btn = H.button(b, { key: "light_" + c.k, icon: "bulb", label: c.label, reason: D.offline }, function () { D.toggleChannel(c); });
-        b.on(function () { btn.classList.toggle("on", D.channelOn(c)); });
-        return btn;
-      });
+  // Tom 22.12.: a print sent while another runs waits in Moonraker's queue; started here, once the plate is free
+  W.queueCard = function (v) {
+    return H.block(v, {}, function () { return (D.queue || []).map(function (j) { return j.job_id; }).join() + D.printing(); }, function (b) {
+      if (!(D.queue || []).length) return [];
+      return [W.card("Warteschlange", "clock", el("span", { "class": "sm", text: D.queue.length + " wartet" }), W.bd(
+        D.queue.map(function (j) { return el("div", { "class": "ell", text: j.filename }); }),
+        el("div", { style: "margin-top:10px" }, H.button(b, { key: "queue_start", icon: "play", label: "Nächsten starten", reason: D.locked }, D.startQueued))))];
     });
   };
   W.bd = function () { var b = el("div", { "class": "bd" }); for (var i = 0; i < arguments.length; i++) H.add(b, arguments[i]); return b; };
@@ -165,7 +164,7 @@
           el("div", { "class": "row wrap", style: "gap:8px" }, H.t(v, "span", { "class": "title ell", style: "max-width:100%" }, function () { return D.filename() && D.printState() !== "standby" ? D.filename() : "Kein Druck"; }), tag),
           H.t(v, "div", { "class": "muted", style: "margin-top:4px" }, jobLine)),
         el("div", { style: "text-align:right;flex:none" }, H.t(v, "div", { "class": "pct" }, W.pct), eta)),
-      el("div", { style: "margin:14px 0 0" }, barBox), buttons, W.lightChannels(v)));
+      el("div", { style: "margin:14px 0 0" }, barBox), buttons));
   };
 
   // ---------- temperatures ----------

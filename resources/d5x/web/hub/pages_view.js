@@ -100,7 +100,7 @@
       el("div", { "class": "grid" },
         status,
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
-        W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
+        W.jobCard(v), W.queueCard(v), W.partsCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, deviceOverview(v), W.tempsCard(v), toolsCard(v),
         W.tiltCards.uebersicht ? W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]]))) : null));
   };
@@ -134,8 +134,7 @@
         return H.button(v, { key: "snap" + id, icon: "camera", label: id, reason: function () { return D.camera(id) ? null : "Keine Kamera"; } }, function () { snapshot(id); });
       })),
       W.timelapseButton(v),
-      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight),
-      W.lightChannels(v)
+      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight)
     ]);
     var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"), W.cam(v, "K4"));
     var cards = el("div", { "class": "grid cols3 g12", style: "margin-top:14px;align-items:stretch" }, ["K1", "K2", "K3", "K4"].map(function (id) {
@@ -246,7 +245,7 @@
       if (!m.length) return el("div", { "class": "muted", style: "padding:6px 0", text: D.connected() ? "Keine Meldungen." : "–" });
       return m.map(function (x) { return W.setrow(x[1], x[2], el("span", { "class": "tag " + x[0], text: x[0] === "err" ? "Fehler" : "Hinweis" })); });
     }));
-    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, W.partsCard(v), numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
+    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), W.queueCard(v), swap, heads, job), el("div", { "class": "grid" }, W.partsCard(v), numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
   };
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------

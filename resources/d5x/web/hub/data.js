@@ -327,6 +327,10 @@
     return D.act({ title: "Druck starten?", text: "Datei auf dem Drucker: " + filename + "\nDer Drucker heizt und fährt. Das Druckbett muss frei sein.", ok: "Drucken",
       run: function () { return D.post("/printer/print/start", { filename: filename }, "Druck gestartet"); } });
   };
+  D.startQueued = function () {
+    return D.act({ title: "Nächsten Druck starten?", text: "Das Druckbett muss frei sein: das fertige Teil vorher abnehmen.", ok: "Starten",
+      run: function () { return D.post("/server/job_queue/start", undefined, "Nächster Druck wird gestartet"); } });
+  };
   D.emergency = function () {
     return H.dialog({ title: "NOT-AUS auslösen?", text: "Der Drucker hält sofort an, Heizungen und Motoren werden abgeschaltet. Danach ist ein Firmware-Neustart nötig.", ok: "NOT-AUS jetzt", danger: true, focusOk: true }).then(function (yes) {
       if (yes) D.post("/printer/emergency_stop", undefined, "Not-Aus gesendet");
@@ -337,26 +341,17 @@
       if (yes) D.post("/printer/firmware_restart", undefined, "Firmware-Neustart gesendet");
     });
   };
-  // A7 (Tom 22.12.): one main switch, then station, K1, K2 and chamber one by one; the same macro LICHT as twin and app,
-  // brightness of scene "normal" (DX_LIGHT_SCENE). Without the macro (other printers) the pins are set directly.
-  var LIGHT_CH = [{ k: "station", label: "Station", pin: "light_station", on: 0.2 }, { k: "k1", label: "K1", pin: "light_cam_k1", on: 0.2 },
-                  { k: "k2", label: "K2", pin: "light_cam_k2", on: 0.2 }, { k: "kammer", label: "Kammer", pin: "light_chamber", on: 0.6 }];
-  D.lightChannels = function () { return LIGHT_CH.filter(function (c) { return D.lights().indexOf("output_pin " + c.pin) >= 0; }); };
-  D.channelOn = function (c) { return H.num(D.val("output_pin " + c.pin, "value")) > 0; };
+  // Tom 22.12.: one light button, everything on or off; the same macro LICHT as twin and app, brightness of scene
+  // "normal" (DX_LIGHT_SCENE). Without the macro (other printers) the pins are set directly.
+  var LIGHT_ON = { "output_pin light_station": 0.2, "output_pin light_cam_k1": 0.2, "output_pin light_cam_k2": 0.2 };
   function hasLichtMacro() { return (D.objects || []).indexOf("gcode_macro LICHT") >= 0; }
   D.toggleLight = function () {
     var on = D.lightOn(), names = D.lights();
     if (D.offline() || !names.length) return;
     if (hasLichtMacro()) { D.gcode(on ? "LICHT WERT=0" : "LICHT", on ? "Licht aus" : "Licht an"); return; }
     D.gcode(names.map(function (n) {
-      var c = LIGHT_CH.filter(function (x) { return "output_pin " + x.pin === n; })[0];
-      return "SET_PIN PIN=" + n.replace(/^output_pin /, "") + " VALUE=" + (on ? 0 : c ? c.on : 0.6);
+      return "SET_PIN PIN=" + n.replace(/^output_pin /, "") + " VALUE=" + (on ? 0 : LIGHT_ON[n] || 0.6);
     }).join("\n"), on ? "Licht aus" : "Licht an");
-  };
-  D.toggleChannel = function (c) {
-    if (D.offline()) return;
-    var on = D.channelOn(c), v = on ? 0 : c.on;
-    D.gcode(hasLichtMacro() ? "LICHT KANAL=" + c.k + " WERT=" + v : "SET_PIN PIN=" + c.pin + " VALUE=" + v, c.label + (on ? " aus" : " an"));
   };
   D.setFan = function (pct) {
     var n = D.chamberFan();
@@ -436,6 +431,9 @@
     } },
     phjobs: { every: function () { return D.sim() && D.histErr && onPage("verlauf") ? 5000 : 0; }, run: function (g) {
       return get("/phantom/jobs", this, g, function (r) { D.phJobs = r.ok && r.result && r.result.jobs ? r.result.jobs : false; });
+    } },
+    queue: { every: function () { return onPage("uebersicht", "druck") || !D.queue ? 5000 : 30000; }, run: function (g) {
+      return get("/server/job_queue/status", this, g, function (r) { D.queue = r.ok && r.result ? r.result.queued_jobs || [] : []; });
     } },
     files: { every: function () { return onPage("verlauf") ? 12000 : 0; }, run: function (g) {
       return get("/server/files/list?root=gcodes", this, g, function (r) { if (r.ok && Array.isArray(r.result)) { D.files = r.result; D.filesErr = null; } else D.filesErr = r.error || "?"; });
