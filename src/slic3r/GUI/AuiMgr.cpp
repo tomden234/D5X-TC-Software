@@ -244,6 +244,9 @@ wxAuiPaneInfo AuiMgr::sidebar_pane_info()
         .TopDockable(false)
         .BottomDockable(false)
 #ifdef D5X_ENABLE
+        // A6 (Tom 22.12.): the sidebar never leaves the window. Dragged by its bar it became a window of its own
+        // (a floating frame); the sidebar is resized at its edge, it is not meant to be moved.
+        .Floatable(false)
         .BestSize(wxSize(47 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit())); // D5X: AP3, wider by the icon rail
 #else
         .BestSize(wxSize(39 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit()));

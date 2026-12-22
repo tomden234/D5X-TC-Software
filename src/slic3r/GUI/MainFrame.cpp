@@ -1,6 +1,7 @@
 #include "MainFrame.hpp"
 
 #include <wx/event.h>
+#include <wx/utils.h>
 #include "slic3r/GUI/Event.hpp"
 #include <wx/gdicmn.h>
 #include <wx/dcclient.h>
@@ -757,6 +758,24 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     // declare events
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__<< ": mainframe received close_widow event";
+#ifdef D5X_ENABLE
+        {
+            // A6 (Tom 22.12.): "the slicer closes by itself, also while dragging the sidebar". The log showed a normal
+            // exit, so something asked the window to close. Who it was is written down here, and a close that arrives
+            // while a mouse button is held (dragging, right click) is refused: the window's own X closes on release.
+            const wxMouseState ms = wxGetMouseState();
+            BOOST_LOG_TRIVIAL(warning) << "D5X close request: can_veto=" << event.CanVeto() << " logging_off=" << event.GetLoggingOff()
+                                       << " left=" << ms.LeftIsDown() << " right=" << ms.RightIsDown() << " middle=" << ms.MiddleIsDown()
+                                       << " ctrl=" << wxGetKeyState(WXK_CONTROL) << " q=" << wxGetKeyState(wxKeyCode('Q'))
+                                       << " alt=" << wxGetKeyState(WXK_ALT) << " f4=" << wxGetKeyState(WXK_F4)
+                                       << " focus=" << (wxWindow::FindFocus() ? wxWindow::FindFocus()->GetClassInfo()->GetClassName() : wxString("-")).ToStdString();
+            if (event.CanVeto() && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
+                event.Veto();
+                BOOST_LOG_TRIVIAL(warning) << "D5X close request refused: a mouse button is held (drag or click in progress)";
+                return;
+            }
+        }
+#endif
         if (event.CanVeto() && m_plater->get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true)) {
             // prevents to open the save dirty project dialog
             event.Veto();
@@ -1021,6 +1040,9 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
             publish_project();
         break;
     case Shortcut::Quit:
+#ifdef D5X_ENABLE
+        BOOST_LOG_TRIVIAL(warning) << "D5X close request: keyboard shortcut Quit (Ctrl+Q)";
+#endif
         Close(false);
         break;
     case Shortcut::ShowLabels:

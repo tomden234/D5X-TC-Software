@@ -8137,6 +8137,11 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
             sidebar_layout.is_collapsed = !sidebar.IsShown();
         }
+#ifdef D5X_ENABLE
+        // A6: a layout saved while the sidebar floated must not bring it back as a window of its own
+        if (sidebar.IsOk() && (sidebar.IsFloating() || sidebar.IsFloatable()))
+            sidebar.Dock().Floatable(false);
+#endif
 
         // Keep tracking the current sidebar size, by storing it using `best_size`, which will be stored
         // in the config and re-applied when the app is opened again.
