@@ -32,7 +32,8 @@ from d5x_soak.phantom import VIEW, CameraFeeds, camera_list, default_data_dir
 VM_DIR = r"C:/dev/vm/d5x-klipper-vm"
 
 OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcard", "display_status", "motion_report", "exclude_object", "d5x_kinematics", "d5x_instant",
-           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber")
+           "save_variables", "extruder", "heater_bed", "heater_generic chamber", "heater_generic bed_outer", "output_pin light_chamber",
+           "output_pin light_station", "output_pin light_cam_k1", "output_pin light_cam_k2")
 
 
 PEN_Z = 0.3      # ink line height above the bed (on the sheet of paper)
@@ -652,6 +653,29 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     def gcode(script: str):
         klipper.post("/printer/gcode/script?script=" + urllib.parse.quote(script))
 
+    # A7 (Tom 22.12.): light in twin, app and printer hub from ONE source, Klipper's four light outputs
+    # (d5x_lights.cfg). Main switch = macro LICHT (all on, scene normal) / LICHT WERT=0; one channel = LICHT KANAL=.. WERT=..
+    LIGHT_PINS = {"station": "light_station", "k1": "light_cam_k1", "k2": "light_cam_k2", "kammer": "light_chamber"}
+    LIGHT_ON = {"station": 0.2, "k1": 0.2, "k2": 0.2, "kammer": 0.6}     # brightness of scene "normal" (DX_LIGHT_SCENE)
+
+    def lights_of(st) -> dict:
+        return {k: (st.get("output_pin " + pin) or {}).get("value") for k, pin in LIGHT_PINS.items()}
+
+    @app.post("/phantom/licht")
+    def light(kanal: str = ""):
+        """Toggles the light: without kanal all four (main switch), otherwise one channel."""
+        now = lights_of(klipper.state())
+        if kanal and kanal not in LIGHT_PINS:
+            raise HTTPException(422, "Kanal unbekannt: station, k1, k2 oder kammer")
+        if kanal:
+            on = (now.get(kanal) or 0) > 0
+            script = "LICHT KANAL=%s WERT=%s" % (kanal, 0 if on else LIGHT_ON[kanal])
+        else:
+            on = any((v or 0) > 0 for v in now.values())
+            script = "LICHT WERT=0" if on else "LICHT"
+        threading.Thread(target=lambda: gcode(script), daemon=True).start()   # in a print it waits in Klipper's queue
+        return {"ok": True, "gcode": script}
+
     def instant(path: str):
         """Printer side switches that do not wait in Klipper's G-code queue (/instant/..., dtc_watch). None: not there
         (older printer side) or refused."""
@@ -944,7 +968,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "progress": progress, "remaining_s": None if phase == "Druckende" else smooth_rest(name, progress, used) * (1.0 - skipped_share(path[0] if path else None, seg, excluded)),
                 "layer": info.get("current_layer"), "layers": info.get("total_layer"),
                 "klippy": ready, "printer_url": urllib.parse.urlsplit(klipper.url).netloc, "message": (st.get("webhooks") or {}).get("state_message", ""),
-                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "temps": temps, "skip_start": opts["skip_start"],
+                "faults": {"visuals": test.get("v", []), "cam": {}, "n": int(bool(test))}, "light": (st.get("output_pin light_chamber") or {}).get("value"), "lights": lights_of(st), "temps": temps, "skip_start": opts["skip_start"],
                 "headless_cams": True, "cams_wanted": feeds.wanted(), "cams_full": feeds.full(),
                 "job": {"name": name, "state": state, "findings": [], "checked": True} if name else None, "jobs": []}
 
