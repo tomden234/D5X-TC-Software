@@ -28,6 +28,8 @@
 #include "slic3r/Utils/PrintHost.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/property_tree/ptree.hpp>
+#include <boost/property_tree/json_parser.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/log/trivial.hpp>
 
@@ -792,6 +794,91 @@ bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::
     if (model == nullptr || !D5X::is_printer_model(model->value))
         return true;
     return confirm_spools(Toolheads::plate_grams(plate_idx), host, api_key);
+}
+
+// A2 (Tom 22.12.): Moonraker refuses an upload with "File is loaded, upload not permitted" while a file of the
+// same name is printing or paused. Before the upload the slicer asks the printer; if that file is running, it
+// asks the user whether to end the running print (then cancels and waits until the printer is free).
+namespace {
+// A16 (Tom 22.12., vorläufig): G-code files of 200 MB pile up on the printer. Before a new upload: when more than
+// k_keep_gcodes would lie there, ask once and delete the oldest (top folder only; the running file never).
+constexpr size_t k_keep_gcodes = 10;
+
+void tidy_old_gcodes(const std::string &host, const std::string &api_key, const std::string &upload_name, const std::string &running)
+{
+    struct File { std::string path; double modified; double size; };
+    std::vector<File> files;
+    try {
+        std::stringstream ss(http_text(Http::get(host + "/server/files/list?root=gcodes"), api_key));
+        boost::property_tree::ptree pt;
+        boost::property_tree::read_json(ss, pt);
+        for (const auto &it : pt.get_child("result")) {
+            const std::string path = it.second.get<std::string>("path", "");
+            if (path.empty() || path.find('/') != std::string::npos || path == upload_name || path == running)
+                continue;
+            files.push_back({path, it.second.get<double>("modified", 0.), it.second.get<double>("size", 0.)});
+        }
+    } catch (const std::exception &) {
+        return; // no list (old Moonraker, no answer): keep everything
+    }
+    if (files.size() + 1 <= k_keep_gcodes) // + the file being sent now
+        return;
+    std::sort(files.begin(), files.end(), [](const File &a, const File &b) { return a.modified > b.modified; });
+    const std::vector<File> old(files.begin() + (k_keep_gcodes - 1), files.end());
+    double mb = 0.;
+    for (const File &f : old)
+        mb += f.size / 1e6;
+    const wxString q = wxString::Format(tr("There are %d G-code files on the printer. Delete the %d oldest (%.0f MB)? The newest %d stay."),
+                                        int(files.size()), int(old.size()), mb, int(k_keep_gcodes));
+    if (wxMessageBox(q, tr("Old G-code files"), wxYES_NO | wxICON_QUESTION, GUI::wxGetApp().mainframe) != wxYES)
+        return;
+    wxBusyCursor wait;
+    for (const File &f : old)
+        http_text(Http::del(host + "/server/files/gcodes/" + Http::url_encode(f.path)), api_key);
+}
+} // namespace
+
+bool confirm_busy_printer(std::string host, const std::string &api_key, const std::string &upload_name)
+{
+    if (host.empty() || upload_name.empty())
+        return true;
+    if (host.find("://") == std::string::npos)
+        host = "http://" + host;
+    while (!host.empty() && host.back() == '/')
+        host.pop_back();
+    const std::string upload_file = boost::filesystem::path(upload_name).filename().string();
+    auto print_stats = [&]() -> std::pair<std::string, std::string> { // state, filename
+        const std::string body = http_text(Http::get(host + "/printer/objects/query?print_stats"), api_key);
+        try {
+            std::stringstream ss(body);
+            boost::property_tree::ptree pt;
+            boost::property_tree::read_json(ss, pt);
+            return {pt.get<std::string>("result.status.print_stats.state", ""), pt.get<std::string>("result.status.print_stats.filename", "")};
+        } catch (const std::exception &) {
+            return {"", ""};
+        }
+    };
+    const auto [state, file] = print_stats();
+    const bool busy = state == "printing" || state == "paused";
+    if (!busy || boost::filesystem::path(file).filename().string() != upload_file) {
+        tidy_old_gcodes(host, api_key, upload_file, busy ? file : std::string());
+        return true;
+    }
+    if (wxMessageBox(tr("This file is printing on the printer right now. End the running print and send again?"), tr("Printer busy"),
+                     wxYES_NO | wxICON_QUESTION, GUI::wxGetApp().mainframe) != wxYES)
+        return false;
+    http_text(Http::post(host + "/printer/print/cancel"), api_key);
+    wxBusyCursor wait;
+    for (int i = 0; i < 60; ++i) { // up to 30 s: CANCEL_PRINT parks the head and switches heaters off
+        const auto [s, f] = print_stats();
+        if (s != "printing" && s != "paused") {
+            tidy_old_gcodes(host, api_key, upload_file, std::string());
+            return true;
+        }
+        wxMilliSleep(500);
+    }
+    wxMessageBox(tr("The printer did not end the print. Please try again."), tr("Printer busy"), wxOK | wxICON_WARNING, GUI::wxGetApp().mainframe);
+    return false;
 }
 
 void add_printer_hub_tab(::Notebook *book)

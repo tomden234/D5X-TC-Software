@@ -114,6 +114,8 @@ bool confirm_station_bin(const std::string &gcode_path);
 // used_g: filament of the print per tool, host: print_host of the printer preset (may be empty).
 bool confirm_spools(const std::map<int, double> &used_g, const std::string &host, const std::string &api_key);
 bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::string &api_key);
+// D5X hook (Plater::send_gcode_legacy, A2): false = the same file is printing and the user keeps it running.
+bool confirm_busy_printer(std::string host, const std::string &api_key, const std::string &upload_name);
 
 } // namespace gui
 } // namespace hub

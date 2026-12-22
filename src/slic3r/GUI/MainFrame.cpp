@@ -1,6 +1,7 @@
 #include "MainFrame.hpp"
 
 #include <wx/event.h>
+#include <wx/utils.h>
 #include "slic3r/GUI/Event.hpp"
 #include <wx/gdicmn.h>
 #include <wx/dcclient.h>
@@ -174,6 +175,7 @@
 #include "d5x/MachineFeatures.hpp" // D5X: tilt functions only when I1 allows them
 #include "d5x/toolheads/gui/ToolheadsPanel.hpp" // D5X: tab "Toolheads" (8 heads, nozzles, spools)
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: "Slice plate" stays usable for the nozzle question
+#include "d5x/speed/FastSlice.hpp" // D5X A18: "Slice ... fast"
 #endif
 #include <wx/defs.h>
 #include <cassert>
@@ -757,6 +759,24 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     // declare events
     Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& event) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__<< ": mainframe received close_widow event";
+#ifdef D5X_ENABLE
+        {
+            // A6 (Tom 22.12.): "the slicer closes by itself, also while dragging the sidebar". The log showed a normal
+            // exit, so something asked the window to close. Who it was is written down here, and a close that arrives
+            // while a mouse button is held (dragging, right click) is refused: the window's own X closes on release.
+            const wxMouseState ms = wxGetMouseState();
+            BOOST_LOG_TRIVIAL(warning) << "D5X close request: can_veto=" << event.CanVeto() << " logging_off=" << event.GetLoggingOff()
+                                       << " left=" << ms.LeftIsDown() << " right=" << ms.RightIsDown() << " middle=" << ms.MiddleIsDown()
+                                       << " ctrl=" << wxGetKeyState(WXK_CONTROL) << " q=" << wxGetKeyState(wxKeyCode('Q'))
+                                       << " alt=" << wxGetKeyState(WXK_ALT) << " f4=" << wxGetKeyState(WXK_F4)
+                                       << " focus=" << (wxWindow::FindFocus() ? wxString(wxWindow::FindFocus()->GetClassInfo()->GetClassName()) : wxString("-")).ToStdString();
+            if (event.CanVeto() && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
+                event.Veto();
+                BOOST_LOG_TRIVIAL(warning) << "D5X close request refused: a mouse button is held (drag or click in progress)";
+                return;
+            }
+        }
+#endif
         if (event.CanVeto() && m_plater->get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true)) {
             // prevents to open the save dirty project dialog
             event.Veto();
@@ -1021,6 +1041,9 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
             publish_project();
         break;
     case Shortcut::Quit:
+#ifdef D5X_ENABLE
+        BOOST_LOG_TRIVIAL(warning) << "D5X close request: keyboard shortcut Quit (Ctrl+Q)";
+#endif
         Close(false);
         break;
     case Shortcut::ShowLabels:
@@ -2609,6 +2632,7 @@ wxBoxSizer* MainFrame::create_side_tools()
             slice_all_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
                 m_slice_btn->SetLabel(_L("Slice all"));
                 m_slice_select = eSliceAll;
+                Slic3r::D5X::speed::fast_slice() = false; // D5X A18: normal slicing stays exact
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2620,6 +2644,7 @@ wxBoxSizer* MainFrame::create_side_tools()
             slice_plate_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
                 m_slice_btn->SetLabel(_L("Slice plate"));
                 m_slice_select = eSlicePlate;
+                Slic3r::D5X::speed::fast_slice() = false;
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2629,6 +2654,27 @@ wxBoxSizer* MainFrame::create_side_tools()
                 });
             m_slice_option_pop_up->append_button(slice_all_btn);
             m_slice_option_pop_up->append_button(slice_plate_btn);
+#ifdef D5X_ENABLE
+            // A18 (Tom 22.12.): two more entries; "fast" merges tiny details (resolution at least 0.05 mm), no message
+            auto add_fast = [this](const wxString& label, int select) {
+                SideButton* btn = new SideButton(m_slice_option_pop_up, label, "");
+                btn->SetCornerRadius(0);
+                btn->Bind(wxEVT_BUTTON, [this, label, select](wxCommandEvent&) {
+                    m_slice_btn->SetLabel(label);
+                    m_slice_select = select;
+                    Slic3r::D5X::speed::fast_slice() = true;
+                    m_slice_enable = get_enable_slice_status();
+                    m_slice_btn->Enable(m_slice_enable);
+                    this->Layout();
+                    fit_tab_labels();
+                    if (m_slice_option_pop_up)
+                        m_slice_option_pop_up->Dismiss();
+                });
+                m_slice_option_pop_up->append_button(btn);
+            };
+            add_fast(_L("Slice all fast"), eSliceAll);
+            add_fast(_L("Slice plate fast"), eSlicePlate);
+#endif
             m_slice_option_pop_up->Popup(m_slice_btn);
         }
     );
@@ -3106,10 +3152,12 @@ wxMenu* MainFrame::generate_help_menu()
 
     helpMenu->AppendSeparator();
 
+#ifndef D5X_ENABLE   // D5X A15 (Tom 22.12.): "Tägliche Tipps" removed
     append_menu_item(helpMenu, wxID_ANY, _L("Show Tip of the Day"), _L("Show Tip of the Day"), [](wxCommandEvent&) {
         wxGetApp().plater()->get_dailytips()->open();
         wxGetApp().plater()->get_current_canvas3D()->set_as_dirty();
         });
+#endif
 
     // Report a bug
     //append_menu_item(helpMenu, wxID_ANY, _L("Report Bug(TODO)"), _L("Report a bug of OrcaSlicer"),

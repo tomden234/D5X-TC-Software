@@ -607,6 +607,7 @@ std::vector<NativeCommand> build_command_catalog()
         run_scene_benchmark();
         return AppActionRunResult{AppActionRunResult::Level::Success};
     });
+#ifndef D5X_ENABLE   // D5X A15: "Tägliche Tipps" removed
     add_with_icon("help_tip_of_the_day", L("Show Tip of the Day"), L("Help"), "info", [](const std::string&) {
         if (Plater* plater = wxGetApp().plater()) {
             plater->get_dailytips()->open();
@@ -615,6 +616,7 @@ std::vector<NativeCommand> build_command_catalog()
         }
         return AppActionRunResult{AppActionRunResult::Level::Success};
     });
+#endif
     add_with_icon("help_check_updates", L("Check for Updates"), L("Help"), "refresh", [](const std::string&) {
         wxGetApp().check_new_version_sf(true, 1);
         return AppActionRunResult{AppActionRunResult::Level::Success};

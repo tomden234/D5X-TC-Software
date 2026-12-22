@@ -361,7 +361,8 @@ TEST_CASE("fix values pass the checks of Print::validate", "[toolheads][errors]"
         CHECK(fixed_first_layer_height(nozzle) <= nozzle);
     }
     CHECK(fixed_layer_height(0.25) == Approx(0.12));
-    CHECK(fixed_first_layer_height(0.25) == Approx(0.2));
+    CHECK(fixed_first_layer_height(0.25) == Approx(0.19)); // A11: at most 0.19 mm on the 0.25 nozzle
+    CHECK(fixed_first_layer_height(0.5) == Approx(0.38));
 }
 
 // ---- import of a project made for another printer (ImportFit.hpp, Tom issue 43, 2026-12-21)

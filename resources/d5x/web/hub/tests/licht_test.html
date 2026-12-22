@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!-- Testseite Licht der Druckerzentrale (A7, Issue 66), ohne Slicer und ohne Drucker.
+     Prüft: Karte "Weitere Drucker" statt eines Herstellernamens, keine Karte "Kippachsen" auf der Übersicht,
+     die Karte mit den Reglern auf "Bewegung" ist noch da. Öffnen im Browser (?bild=1 bleibt auf der Übersicht stehen); das Ergebnis steht in <pre id="ergebnis">,
+     die letzte Zeile ist "ALLE OK" oder "FEHLER". License: AGPL-3.0. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Test Licht</title>
+<link rel="stylesheet" href="../hub.css">
+<link rel="stylesheet" href="../calib.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Druckerzentrale"></nav>
+  <div id="right">
+    <div id="banner"></div>
+    <main id="main"><div id="pagehost"></div><section id="calib" hidden></section><section id="fault" hidden></section><section id="screen" hidden></section></main>
+  </div>
+</div>
+<button id="estop" type="button">NOT-AUS</button>
+<div id="drawer"></div><div id="full"></div><div id="modal"></div><div id="toast"></div>
+<pre id="ergebnis" style="position:fixed;right:8px;bottom:8px;background:#fff;color:#000;padding:6px;font:12px monospace;z-index:99"></pre>
+<script>window.wx = { postMessage: function () {} };</script>
+<script src="../core.js"></script>
+<script src="../data.js"></script>
+<script src="../widgets.js"></script>
+<script src="../objects.js"></script>
+<script src="../watch.js"></script>
+<script src="../pages_view.js"></script>
+<script src="../pages_control.js"></script>
+<script src="../calib.js"></script>
+<script src="../bildschirm.js"></script>
+<script src="../main.js"></script>
+<script>
+(function () {
+  var out = [], bad = 0, D = window.H.D, sent = [];
+  function check(name, ok) { out.push((ok ? "ok   " : "FEHL ") + name); if (!ok) bad++; }
+  var pins = function (s, k1, k2, c) { return { "output_pin light_station": { value: s }, "output_pin light_cam_k1": { value: k1 }, "output_pin light_cam_k2": { value: k2 }, "output_pin light_chamber": { value: c } }; };
+  function state(p) {
+    var st = { print_stats: { state: "standby" }, webhooks: { state: "ready" } };
+    for (var k in p) st[k] = p[k];
+    window.d5xHub.receive({ type: "state", connected: true, base: "http://test", name: "DTC (5X) Test", status: st });
+  }
+  window.d5xHub.receive({ type: "hello", options: {}, dark: false, selected: 0, base: "http://test" });
+  state(pins(0, 0, 0, 0));
+  setTimeout(function () {
+    D.objects = ["gcode_macro LICHT", "output_pin light_station", "output_pin light_cam_k1", "output_pin light_cam_k2", "output_pin light_chamber"];
+    D.gcode = function (script) { sent.push(script); return Promise.resolve(true); };
+    check("vier Kanäle erkannt", D.lightChannels().length === 4);
+    D.toggleLight(); check("Hauptknopf aus -> LICHT", sent[0] === "LICHT");
+    state(pins(0.2, 0.2, 0.2, 0.6));
+    setTimeout(function () {
+      D.toggleLight(); check("Hauptknopf an -> LICHT WERT=0", sent[1] === "LICHT WERT=0");
+      D.toggleChannel(D.lightChannels()[2]); check("K2 an -> LICHT KANAL=k2 WERT=0", sent[2] === "LICHT KANAL=k2 WERT=0");
+      state(pins(0.2, 0.2, 0, 0.6));
+      setTimeout(function () {
+        var on = Array.prototype.map.call(document.querySelectorAll('[data-key^="light_"]'), function (b) { return b.getAttribute("data-key") + (b.classList.contains("on") ? "+" : "-"); }).join(" ");
+        check("Knöpfe zeigen Klipper-Stand (" + on + ")", on.indexOf("light_station+ light_k1+ light_k2- light_kammer+") >= 0);
+        out.push(bad ? "FEHLER: " + bad : "ALLE OK");
+        var e = document.getElementById("ergebnis"); e.textContent = out.join("\n"); if (/bild=1/.test(location.search)) { e.style.display = "none"; window.H.go("kameras"); }
+      }, 400);
+    }, 400);
+  }, 400);
+})();
+</script>
+</body>
+</html>

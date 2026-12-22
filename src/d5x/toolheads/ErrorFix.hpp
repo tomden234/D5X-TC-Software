@@ -27,7 +27,10 @@ inline double fixed_line_width(double nozzle, double layer_height)
 // "Layer height cannot exceed nozzle diameter": half the smallest nozzle (the usual standard), at least 0.04 mm.
 inline double fixed_layer_height(double smallest_nozzle) { return std::max(0.04, round_down_01(0.5 * smallest_nozzle)); }
 
-// First layer: 80 % of the smallest nozzle (a thick first layer sticks better), never above it.
-inline double fixed_first_layer_height(double smallest_nozzle) { return std::max(0.04, round_down_01(0.8 * smallest_nozzle)); }
+// First layer: at most 76 % of the smallest nozzle in use (Tom 22.12., A11: 0.25 mm nozzle -> at most 0.19 mm; a first
+// layer as high as the nozzle is not pressed onto the bed). A thick first layer sticks better, so the fix uses the limit.
+constexpr double FIRST_LAYER_MAX_FACTOR = 0.76;
+inline double first_layer_limit(double smallest_nozzle) { return round_down_01(FIRST_LAYER_MAX_FACTOR * smallest_nozzle + 1e-9); }
+inline double fixed_first_layer_height(double smallest_nozzle) { return std::max(0.04, first_layer_limit(smallest_nozzle)); }
 
 }}} // namespace Slic3r::D5X::Toolheads

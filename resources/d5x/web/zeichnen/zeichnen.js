@@ -7,7 +7,11 @@
   var R_BETT = 220, R_MAX = P.R_MAX;
   var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
     mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
-    schraffur: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen übereinander." };
+    schraffur: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen übereinander.",
+    xdog: "Feine Linien an allen Kanten, für Strichbilder und Logos.", kritzel: "Eine wandernde Linie, dunkel = viele Striche.",
+    fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Wellenlinien, dunkel = stärkere Wellen.",
+    spirale: "Eine Spirale von der Mitte nach außen, dunkel = stärkere Wellen. Sehr wenige Stiftheber.",
+    punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam." };
 
   var st = { img: null, name: "", bild: null, o: null, quelle: null,
     x0: 0, y0: 0, breite: 200, dreh: 0, px: [], mm: [], aussen: 0, rechnen: 0 };
@@ -15,7 +19,7 @@
 
 
   // ---------- Linien-Einstellungen (Regler aus einer Tabelle) ----------
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien" };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
@@ -44,6 +48,14 @@
       o: { arten: ["kritzel"], auto: false, detail: 900, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 3,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.4, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3,
         ink: 0.35, kpen: 2, kgamma: 1.8, kmin: 1.5, kmax: 4, kspread: 40, kflow: 0.7, kedge: 0.25, kthr: 0.18, kstop: 0.03, kmax_pts: 1000000, kequal: 0, khi: 0.99, kunsharp: 0.8 } },
+    spirale: { name: "Spirale", hilfe: "Eine Spirale von der Mitte nach außen; in dunklen Stellen wellt sie stärker, auf weißem Papier hebt der Stift. Sehr wenige Stiftheber.",
+      o: { arten: ["spirale"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        wabstand: 5, wamp: 0.45, wperiode: 5, wweiss: 0.06 } },
+    punkte: { name: "Punkte", hilfe: "Punkte, in dunklen Stellen dichter. Jeder Punkt ist ein kleiner Kreis, viele Stiftheber: langsam.",
+      o: { arten: ["punkte"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.08 } },
     wellen: { name: "Wellenlinien", hilfe: "Waagrechte Zeilen, die in dunklen Stellen stärker und enger wellen; auf weißem Papier hebt der Stift. Wenige Stiftheber, schnell.",
       o: { arten: ["wellen"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
@@ -170,7 +182,17 @@
     var stand = $("blattstand");
     function melde(text, art) { stand.textContent = text; stand.className = "klein" + (art ? " " + art : ""); if (!still) toast(text); }
     if (!st.img) { melde("Erst ein Bild laden.", "err"); return false; }
-    if (!kam.canvas || kam.test) { melde("Kein Kamerabild vom Drucker. Ohne Kamera das Bild mit der Maus oder den Feldern unten aufs Blatt legen.", "err"); return false; }
+    if (!kam.canvas || kam.test || !kam.blattWartet && !still) {
+      // C1: the button always fetches a fresh picture (the sheet was just laid down; the last one can be 6 s old),
+      // also when there is none yet (the twin starts its camera renderer only when asked); the sheet is found when it arrives
+      if (!kam.blattWartet) { kam.blattWartet = { still: still }; melde("Hole das Kamerabild von Drucker oder Twin …"); frageKameras(true); return false; }
+      if (kam.canvas && !kam.test) { kam.blattWartet = null; }      // the fresh picture came, go on below
+      else {
+        kam.blattWartet = null;
+        melde("Kein Kamerabild vom Drucker" + (kam.grund ? " (" + kam.grund + ")" : "") + ". Ohne Kamera das Bild mit der Maus oder den Feldern unten aufs Blatt legen.", "err"); return false;
+      }
+    }
+    kam.blattWartet = null;
     var n = kam.canvas.width, px = kam.canvas.getContext("2d").getImageData(0, 0, n, n).data;
     var b = A.blattFinden(px, n, VOGEL_MMPX);
     if (!b) { st.blatt = null; zeichnen(); melde("Kein Blatt erkannt. Liegt ein weißes Blatt auf dem Bett und ist das Licht an?", "err"); return false; }
@@ -186,7 +208,7 @@
 
   // ---------- Linien tab: cards fold, and only what the chosen line types need is shown ----------
   var zu = { r_bild: true, r_linien: true };           // folded cards (by the id of their slider box), remembered
-  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen"] };       // card only for these line types
+  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen", "spirale", "punkte"] };       // card only for these line types
   var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss"], winkel: ["schraffur", "fluss"] };
   function kartenAnordnen() {
     var tab = document.querySelector('.tab[data-tab="linien"]'); if (!tab) return;
@@ -366,8 +388,9 @@
         return { rgba: b.rgba, w: b.w, h: b.h, karte: karteFuer(cam) };
       });
       if (!quellen.length) { testbildKameras("Zu den Bildern fehlt das Kameramodell."); return; }
-      kam.test = false;
+      kam.test = false; kam.grund = "";
       zeigeVogel(quellen);
+      if (kam.blattWartet) blattAusKamera(kam.blattWartet.still);
       var namen = bilder.map(function (b) { return b.id; }).join(" + ");
       kameraStand("Live " + namen + (a.quelle === "phantom" ? " vom Phantom-Drucker (Simulation)" : "") + " · " + uhr() + ". Genauigkeit der Draufsicht etwa ± 0,5 mm in der Rechnung, am echten Drucker so gut wie die Kalibrierung.",
         "Kamerabild " + namen + " (Draufsicht) · " + uhr());
@@ -383,10 +406,13 @@
       });
       zeigeVogel(quellen);
     }
+    kam.grund = grund;
+    if (kam.blattWartet) blattAusKamera(kam.blattWartet.still);       // C1: still no picture: now say why
     kameraStand("Testbild (berechnet aus K1 + K2 des Phantom-Druckers): " + grund, "Testbild K1 + K2 (kein Kamerabild) · " + grund);
   }
-  function frageKameras() {
-    if (document.hidden || kam.warten && Date.now() - kam.letzte < 15000) return;
+  function frageKameras(jetzt) {
+    if (!jetzt && (document.hidden || kam.warten && Date.now() - kam.letzte < 15000)) return;
+    if (jetzt && kam.warten && Date.now() - kam.letzte < 15000) return;   // an answer is on its way, blattAusKamera runs with it
     kam.warten = true; kam.letzte = Date.now();
     if (!post({ cmd: "kameras" })) { kam.warten = false; testbildKameras("Seite läuft ohne Slicer."); }
   }

@@ -46,7 +46,7 @@
   D.names = function (re) {
     var set = {};
     (D.objects || []).forEach(function (n) { if (re.test(n)) set[n] = 1; });
-    Object.keys((D.st && D.st.status) || {}).forEach(function (n) { if (re.test(n)) set[n] = 1; });
+    Object.keys((D.st && D.st.status) || {}).forEach(function (n) { if (re.test(n) && D.obj(n)) set[n] = 1; }); // Moonraker answers {} for unknown objects
     return Object.keys(set).sort();
   };
   D.base = function () { return (D.st && D.st.base) || (D.hello && D.hello.base) || ""; };
@@ -169,6 +169,9 @@
     if (key === "cham") return "heater_generic chamber";
     var t = key === "noz" ? D.activeTool() : Number(key);
     if (D.nozzleDocks.indexOf(t) < 0) return null;
+    // A4 (Tom 22.12.): the DTC has ONE head heater [extruder] (INDX); it belongs to the tool in the head. Before, tool N
+    // read "extruderN", which the real printer does not have: no temperature unless T0 was in the head.
+    if (D.names(/^extruder\d$/).length === 0) return t === D.activeTool() ? "extruder" : null;
     return t === 0 ? "extruder" : "extruder" + t;
   };
   D.heater = function (key) {
@@ -334,10 +337,26 @@
       if (yes) D.post("/printer/firmware_restart", undefined, "Firmware-Neustart gesendet");
     });
   };
+  // A7 (Tom 22.12.): one main switch, then station, K1, K2 and chamber one by one; the same macro LICHT as twin and app,
+  // brightness of scene "normal" (DX_LIGHT_SCENE). Without the macro (other printers) the pins are set directly.
+  var LIGHT_CH = [{ k: "station", label: "Station", pin: "light_station", on: 0.2 }, { k: "k1", label: "K1", pin: "light_cam_k1", on: 0.2 },
+                  { k: "k2", label: "K2", pin: "light_cam_k2", on: 0.2 }, { k: "kammer", label: "Kammer", pin: "light_chamber", on: 0.6 }];
+  D.lightChannels = function () { return LIGHT_CH.filter(function (c) { return D.lights().indexOf("output_pin " + c.pin) >= 0; }); };
+  D.channelOn = function (c) { return H.num(D.val("output_pin " + c.pin, "value")) > 0; };
+  function hasLichtMacro() { return (D.objects || []).indexOf("gcode_macro LICHT") >= 0; }
   D.toggleLight = function () {
     var on = D.lightOn(), names = D.lights();
     if (D.offline() || !names.length) return;
-    D.gcode(names.map(function (n) { return "SET_PIN PIN=" + n.replace(/^output_pin /, "") + " VALUE=" + (on ? 0 : /station/i.test(n) ? 0.2 : 0.6); }).join("\n"), on ? "Licht aus" : "Licht an");
+    if (hasLichtMacro()) { D.gcode(on ? "LICHT WERT=0" : "LICHT", on ? "Licht aus" : "Licht an"); return; }
+    D.gcode(names.map(function (n) {
+      var c = LIGHT_CH.filter(function (x) { return "output_pin " + x.pin === n; })[0];
+      return "SET_PIN PIN=" + n.replace(/^output_pin /, "") + " VALUE=" + (on ? 0 : c ? c.on : 0.6);
+    }).join("\n"), on ? "Licht aus" : "Licht an");
+  };
+  D.toggleChannel = function (c) {
+    if (D.offline()) return;
+    var on = D.channelOn(c), v = on ? 0 : c.on;
+    D.gcode(hasLichtMacro() ? "LICHT KANAL=" + c.k + " WERT=" + v : "SET_PIN PIN=" + c.pin + " VALUE=" + v, c.label + (on ? " aus" : " an"));
   };
   D.setFan = function (pct) {
     var n = D.chamberFan();

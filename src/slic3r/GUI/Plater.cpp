@@ -4,6 +4,7 @@
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
 #include "d5x/color/gui/ImportColoursDialog.hpp" // D5X: more colours than 0.5 mm heads
 #include "d5x/toolheads/ImportFit.hpp" // D5X: does an imported object fit the round plate
+#include "d5x/speed/FastSlice.hpp" // D5X A18: "Slice ... fast"
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -3446,6 +3447,21 @@ Sidebar::Sidebar(Plater *parent)
     sizer_filaments2->Add(p->sizer_filaments, 0, wxEXPAND, 0);
     p->m_panel_filament_content->SetSizer(sizer_filaments2);
     p->m_panel_filament_content->Layout();
+#ifdef D5X_ENABLE
+    // D5X: in a narrow sidebar two filament columns only leave room for
+    // "Ge..."; below 30 em the columns are stacked (left column, then right).
+    p->m_panel_filament_content->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+        e.Skip();
+        const int  want = e.GetSize().x < 30 * wxGetApp().em_unit() ? wxVERTICAL : wxHORIZONTAL;
+        if (p->sizer_filaments->GetOrientation() == want)
+            return;
+        p->sizer_filaments->SetOrientation(want);
+        CallAfter([this]() {
+            p->m_panel_filament_content->Layout();
+            update_filaments_area_height();
+        });
+    });
+#endif
     
     update_filaments_area_height(); // ORCA
 
@@ -5513,7 +5529,13 @@ void Sidebar::update_filaments_area_height()
     // ORCA use a height with user preference
     auto left_sizer          = p->sizer_filaments->GetItem((size_t) 0)->GetSizer();
     auto combo_sizer         = left_sizer->GetItem((size_t) 0)->GetSizer();
+#ifdef D5X_ENABLE
+    // D5X: one column when the sidebar is narrow (see the size handler in Sidebar())
+    const double columns     = p->sizer_filaments->GetOrientation() == wxVERTICAL ? 1.0 : 2.0;
+    int  preferred_rows      = std::ceil(std::stoi(wxGetApp().app_config->get("filaments_area_preferred_count")) / columns);
+#else
     int  preferred_rows      = std::ceil(0.5 * std::stoi(wxGetApp().app_config->get("filaments_area_preferred_count")));
+#endif
     auto height_with_borders = combo_sizer->GetSize().GetHeight(); // gets height from sizer instead static numbers
     p->m_panel_filament_content->SetMaxSize(wxSize{-1, preferred_rows * height_with_borders});
 
@@ -8116,6 +8138,11 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
             sidebar_layout.is_collapsed = !sidebar.IsShown();
         }
+#ifdef D5X_ENABLE
+        // A6: a layout saved while the sidebar floated must not bring it back as a window of its own
+        if (sidebar.IsOk() && (sidebar.IsFloating() || sidebar.IsFloatable()))
+            sidebar.Dock().Floatable(false);
+#endif
 
         // Keep tracking the current sidebar size, by storing it using `best_size`, which will be stored
         // in the config and re-applied when the app is opened again.
@@ -11688,11 +11715,17 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         if (f_volume_maps.empty()) {
             f_volume_maps = preset_bundle->get_default_nozzle_volume_types_for_filaments(f_maps);
         }
-        invalidated = background_process.apply(this->model, preset_bundle->full_config(false, f_maps, f_volume_maps));
+        DynamicPrintConfig cfg = preset_bundle->full_config(false, f_maps, f_volume_maps);
+        Slic3r::D5X::speed::apply_fast_slice(cfg); // D5X A18: fast = coarser contour, normal unchanged
+        invalidated = background_process.apply(this->model, cfg);
         background_process.fff_print()->set_extruder_filament_info(get_extruder_filament_info());
     }
     else
-        invalidated = background_process.apply(this->model, preset_bundle->full_config(false));
+    {
+        DynamicPrintConfig cfg = preset_bundle->full_config(false);
+        Slic3r::D5X::speed::apply_fast_slice(cfg); // D5X A18
+        invalidated = background_process.apply(this->model, cfg);
+    }
 
     if ((invalidated == Print::APPLY_STATUS_CHANGED) || (invalidated == Print::APPLY_STATUS_INVALIDATED))
         // BBS: add only gcode mode
@@ -21487,6 +21520,12 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
         upload_job.upload_data.upload_path = pDlg->filename();
         upload_job.upload_data.post_action = pDlg->post_action();
+#ifdef D5X_ENABLE // D5X: A2, the same file is still printing -> ask to end it instead of failing with HTTP 403
+        if (!Slic3r::D5X::hub::gui::confirm_busy_printer(physical_printer_config->opt_string("print_host"),
+                                                         physical_printer_config->opt_string("printhost_apikey"),
+                                                         upload_job.upload_data.upload_path.string()))
+            return;
+#endif
         upload_job.upload_data.group       = pDlg->group();
         upload_job.upload_data.storage     = pDlg->storage();
         upload_job.upload_data.extended_info = pDlg->extendedInfo();

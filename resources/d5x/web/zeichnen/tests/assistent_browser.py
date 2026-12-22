@@ -56,13 +56,17 @@ async def main():
         await pg.screenshot(path=OUT + "3_blatt_gefunden.png")
         # sheet moved: button finds it again
         await pg.evaluate(KAM_JS, [-15, 12, -30]); await pg.wait_for_timeout(4000)
-        await pg.click("#blattfinden"); await pg.wait_for_timeout(1500)
+        await pg.click("#blattfinden"); await pg.wait_for_timeout(300)
+        erg["blatt2_wartet"] = await pg.text_content("#blattstand")      # C1: the button asks the slicer for a fresh picture
+        erg["blatt2_frage"] = await pg.evaluate("(window.__an || []).some(m => JSON.parse(m).cmd === 'kameras')")
+        await pg.evaluate(KAM_JS, [-15, 12, -30]); await pg.wait_for_timeout(1500)     # ... and the slicer answers
         erg["blatt2"] = await pg.text_content("#blattstand")
         erg["felder2"] = await pg.evaluate("['x0','y0','breite','dreh'].map(i=>document.getElementById(i).value)")
         await pg.screenshot(path=OUT + "4_blatt_verschoben.png")
         # no sheet
         await pg.evaluate(KAM_JS, [999, 999, 0]); await pg.wait_for_timeout(4000)
-        await pg.click("#blattfinden"); await pg.wait_for_timeout(800)
+        await pg.click("#blattfinden"); await pg.wait_for_timeout(300)
+        await pg.evaluate(KAM_JS, [999, 999, 0]); await pg.wait_for_timeout(800)
         erg["ohne_blatt"] = await pg.text_content("#blattstand")
         # dark theme screenshot of step 2
         await pg.click("#zurueck"); await pg.evaluate("window.D5XDraw.theme(true)"); await pg.wait_for_timeout(400)

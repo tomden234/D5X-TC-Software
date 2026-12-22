@@ -39,19 +39,21 @@ public:
 };
 
 #ifdef D5X_ENABLE
-// The grip of the sidebar: a lighter bar over the whole height with three dots in the middle.
-void d5x_draw_grip(wxDC& dc, wxWindow* window, const wxRect& rect)
+// A14 (Tom 22.12.): the light grey grip bar is gone. The sidebar is dragged at a thin dark edge; three dots show only
+// while the mouse is over it (vorläufig: colour and width below, easy to change).
+constexpr int k_edge_dip = 6;                                            // width of the edge = drag area
+bool          g_edge_hover = false;                                      // mouse over the edge (sash or collapsed strip)
+wxColour      edge_colour(bool dark) { return dark ? wxColour(12, 14, 15) : wxColour(34, 38, 40); }
+
+void d5x_draw_grip(wxDC& dc, wxWindow* window, const wxRect& rect, bool dots)
 {
     const bool dark = wxGetApp().dark_mode();
     dc.SetPen(*wxTRANSPARENT_PEN);
-    dc.SetBrush(wxBrush(dark ? wxColour(38, 46, 48) : wxColour(206, 206, 206)));
+    dc.SetBrush(wxBrush(edge_colour(dark)));
     dc.DrawRectangle(rect);
-    if (rect.height <= rect.width * 4)
+    if (!dots || rect.height <= rect.width * 4)
         return; // a horizontal sash keeps the plain look
-    const int inset = std::max(1, rect.width / 5);
-    dc.SetBrush(wxBrush(dark ? wxColour(98, 110, 113) : wxColour(160, 165, 165)));
-    dc.DrawRoundedRectangle(wxRect(rect.x + inset, rect.y + window->FromDIP(4), rect.width - 2 * inset, rect.height - window->FromDIP(8)), (rect.width - 2 * inset) / 2.);
-    dc.SetBrush(wxBrush(dark ? wxColour(240, 244, 244) : wxColour(40, 46, 46)));
+    dc.SetBrush(wxBrush(wxColour(230, 234, 234)));
     const int d = std::max(2, window->FromDIP(3)), cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2, step = window->FromDIP(8);
     for (int i = -1; i <= 1; ++i)
         dc.DrawRectangle(cx - d / 2, cy + i * step - d / 2, d, d);
@@ -65,7 +67,7 @@ public:
         if (window == nullptr || rect.height <= rect.width * 4)
             wxAuiDefaultDockArt::DrawSash(dc, window, orientation, rect);
         else
-            d5x_draw_grip(dc, window, rect);
+            d5x_draw_grip(dc, window, rect, g_edge_hover);
     }
 };
 #endif
@@ -78,7 +80,7 @@ void AuiMgr::init(wxWindow* window)
     SetDockSizeConstraint(1, 1);
 #ifdef D5X_ENABLE
     SetArtProvider(new GripArt); // the manager owns it
-    GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, window->FromDIP(10));
+    GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, window->FromDIP(k_edge_dip));
 #endif
 #ifdef __WXGTK__
     // Floating and its docking hints need global pointer positions and window moves, which Wayland does not provide.
@@ -119,21 +121,46 @@ void AuiMgr::d5x_grip(wxWindow* sidebar, std::function<void(bool)> collapse)
     m_d5x_sidebar  = sidebar;
     m_d5x_collapse = std::move(collapse);
     wxWindow* frame = GetManagedWindow();
-    m_d5x_strip     = new wxWindow(frame, wxID_ANY, wxDefaultPosition, wxSize(frame->FromDIP(10), -1));
+    m_d5x_strip     = new wxWindow(frame, wxID_ANY, wxDefaultPosition, wxSize(frame->FromDIP(k_edge_dip), -1));
     m_d5x_strip->SetBackgroundStyle(wxBG_STYLE_PAINT);
     m_d5x_strip->SetCursor(wxCursor(wxCURSOR_HAND));
     m_d5x_strip->SetToolTip(_L("Expand sidebar"));
     m_d5x_strip->Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
         wxAutoBufferedPaintDC dc(m_d5x_strip);
-        d5x_draw_grip(dc, m_d5x_strip, m_d5x_strip->GetClientRect());
+        d5x_draw_grip(dc, m_d5x_strip, m_d5x_strip->GetClientRect(), m_d5x_strip_hover);
     });
+    m_d5x_strip->Bind(wxEVT_ENTER_WINDOW, [this](wxMouseEvent& e) { m_d5x_strip_hover = true; m_d5x_strip->Refresh(); e.Skip(); });
+    m_d5x_strip->Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent& e) { m_d5x_strip_hover = false; m_d5x_strip->Refresh(); e.Skip(); });
     m_d5x_strip->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { m_d5x_strip->Refresh(); e.Skip(); });
     m_d5x_strip->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) {
         if (m_d5x_collapse)
             m_d5x_collapse(false);
     });
     AddPane(m_d5x_strip, wxAuiPaneInfo().Name("d5x_grip").Left().Layer(1).CaptionVisible(false).PaneBorder(false).CloseButton(false)
-                             .Floatable(false).Movable(false).Fixed().MinSize(wxSize(frame->FromDIP(10), -1)).BestSize(wxSize(frame->FromDIP(10), -1)).Hide());
+                             .Floatable(false).Movable(false).Fixed().MinSize(wxSize(frame->FromDIP(k_edge_dip), -1)).BestSize(wxSize(frame->FromDIP(k_edge_dip), -1)).Hide());
+    // A14: the three dots show only while the mouse is over the sash beside the sidebar
+    auto over_sash = [this](int x) {
+        wxAuiPaneInfo& pane = GetPane(m_d5x_sidebar);
+        if (!pane.IsOk() || !pane.IsShown() || !pane.IsDocked())
+            return false;
+        const int  sash = GetArtProvider()->GetMetric(wxAUI_DOCKART_SASH_SIZE);
+        const bool left = pane.dock_direction == wxAUI_DOCK_LEFT;
+        const int  edge = left ? pane.rect.GetRight() : pane.rect.GetLeft();
+        return left ? (x > edge && x <= edge + sash) : (x < edge && x >= edge - sash);
+    };
+    auto set_hover = [this, frame](bool on) {
+        if (g_edge_hover == on)
+            return;
+        g_edge_hover = on;
+        wxAuiPaneInfo& pane = GetPane(m_d5x_sidebar);
+        if (!pane.IsOk())
+            return;
+        const int sash = GetArtProvider()->GetMetric(wxAUI_DOCKART_SASH_SIZE);
+        const int x    = pane.dock_direction == wxAUI_DOCK_LEFT ? pane.rect.GetRight() + 1 : pane.rect.GetLeft() - sash;
+        frame->RefreshRect(wxRect(x, pane.rect.GetTop(), sash, pane.rect.GetHeight()), false);
+    };
+    frame->Bind(wxEVT_MOTION, [over_sash, set_hover](wxMouseEvent& e) { set_hover(over_sash(e.GetX())); e.Skip(); });
+    frame->Bind(wxEVT_LEAVE_WINDOW, [set_hover](wxMouseEvent& e) { set_hover(false); e.Skip(); });
     // A double click on the sash beside the sidebar (the manager gets its mouse events from the managed window too).
     frame->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent& e) {
         wxAuiPaneInfo& pane = GetPane(m_d5x_sidebar);
@@ -244,6 +271,9 @@ wxAuiPaneInfo AuiMgr::sidebar_pane_info()
         .TopDockable(false)
         .BottomDockable(false)
 #ifdef D5X_ENABLE
+        // A6 (Tom 22.12.): the sidebar never leaves the window. Dragged by its bar it became a window of its own
+        // (a floating frame); the sidebar is resized at its edge, it is not meant to be moved.
+        .Floatable(false)
         .BestSize(wxSize(47 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit())); // D5X: AP3, wider by the icon rail
 #else
         .BestSize(wxSize(39 * wxGetApp().em_unit(), 90 * wxGetApp().em_unit()));

@@ -203,6 +203,7 @@
   "Set the bridge line width to 100 % of the nozzle for this part.": "Für dieses Teil die Brücken-Linienbreite auf 100 % der Düse setzen.",
   "Apply: bridge line width = 100 %": "Übernehmen: Brücken-Linienbreite = 100 %",
   "The first layer is higher than the smallest nozzle in use.": "Die erste Schicht ist höher als die kleinste benutzte Düse.",
+  "The first layer is too high for the smallest nozzle in use (at most %1% mm).": "Die erste Schicht ist zu hoch für die kleinste benutzte Düse (höchstens %1% mm).",
   "The layer height is higher than the smallest nozzle in use.": "Die Schichthöhe ist größer als die kleinste benutzte Düse.",
   "The %1% mm nozzle cannot print a layer this high. Usually a process for a larger nozzle is selected while a part uses the small nozzle.": "Die %1%-mm-Düse kann keine so hohe Schicht drucken. Meist ist ein Prozess für eine größere Düse gewählt, während ein Teil die kleine Düse benutzt.",
   "Set %1% mm in the process.": "Im Prozess %1% mm einstellen.",

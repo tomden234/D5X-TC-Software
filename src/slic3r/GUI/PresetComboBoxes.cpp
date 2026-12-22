@@ -1566,8 +1566,14 @@ void PlaterPresetComboBox::update()
 #ifdef __WXMSW__
     // Use this part of code just on Windows to avoid of some layout issues on Linux
     // Update control min size after rescale (changed Display DPI under MSW)
-    if (GetMinWidth() != 10 * m_em_unit)
-        SetMinSize(wxSize(10 * m_em_unit, GetSize().GetHeight()));
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): two filament columns must fit a narrow sidebar (300 px); the name is shortened instead
+    const int min_em = 6;
+#else
+    const int min_em = 10;
+#endif
+    if (GetMinWidth() != min_em * m_em_unit)
+        SetMinSize(wxSize(min_em * m_em_unit, GetSize().GetHeight()));
 #endif //__WXMSW__
 }
 
@@ -1671,6 +1677,11 @@ TabPresetComboBox::TabPresetComboBox(wxWindow* parent, Preset::Type preset_type)
     PresetComboBox(parent, preset_type, wxSize(20 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10))
 {
     GetDropDown().SetUseContentWidth(true,true);
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): the whole preset name stays readable; in a narrow sidebar
+    // the buttons beside it wrap into a second row (wxWrapSizer in Tab::create_preset_tab)
+    SetMinSize(wxSize(10 * wxGetApp().em_unit(), 30 * wxGetApp().em_unit() / 10)); // widened to the name by Tab's size handler
+#endif
 }
 
 void TabPresetComboBox::OnSelect(wxCommandEvent &evt)
@@ -1935,7 +1946,12 @@ void TabPresetComboBox::msw_rescale()
 {
     PresetComboBox::msw_rescale();
     // BBS: new layout
+#ifdef D5X_ENABLE
+    // D5X (Tom 21.12.): whole name readable, the buttons wrap below it when narrow
+    wxSize sz = wxSize(10 * m_em_unit, 30 * m_em_unit / 10); // widened to the name by Tab's size handler
+#else
     wxSize sz = wxSize(20 * m_em_unit, 30 * m_em_unit / 10);
+#endif
     SetMinSize(sz);
     SetSize(sz);
 }

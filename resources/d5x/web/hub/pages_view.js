@@ -134,7 +134,8 @@
         return H.button(v, { key: "snap" + id, icon: "camera", label: id, reason: function () { return D.camera(id) ? null : "Keine Kamera"; } }, function () { snapshot(id); });
       })),
       W.timelapseButton(v),
-      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight)
+      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight),
+      W.lightChannels(v)
     ]);
     var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"), W.cam(v, "K4"));
     var cards = el("div", { "class": "grid cols3 g12", style: "margin-top:14px;align-items:stretch" }, ["K1", "K2", "K3", "K4"].map(function (id) {

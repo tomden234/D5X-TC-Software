@@ -273,14 +273,14 @@ void DrawPanel::send(const std::string &name, const std::string &gcode)
 namespace {
 
 // GET with short timeouts; body and HTTP status (0 = no answer)
-std::pair<std::string, unsigned> http_get(const std::string &url, const std::string &api_key)
+std::pair<std::string, unsigned> http_get(const std::string &url, const std::string &api_key, long max_s = 5)
 {
     std::pair<std::string, unsigned> out{"", 0};
     auto http = Slic3r::Http::get(url);
     if (!api_key.empty())
         http.header("X-Api-Key", api_key);
     http.timeout_connect(2)
-        .timeout_max(5)
+        .timeout_max(max_s)
         .on_complete([&out](std::string body, unsigned status) { out = {std::move(body), status}; })
         .on_error([&out](std::string body, std::string, unsigned status) { out = {std::move(body), status}; })
         .perform_sync();
@@ -295,8 +295,8 @@ std::string data_url(const std::string &jpeg)
     return "data:image/jpeg;base64," + text;
 }
 
-// pictures and camera models of K1 + K2 (runs off the UI thread)
-nlohmann::json camera_answer(std::string host, const std::string &api_key)
+// pictures and camera models of K1 + K2 from one address (runs off the UI thread)
+nlohmann::json camera_answer_from(std::string host, const std::string &api_key)
 {
     nlohmann::json out = {{"quelle", ""}, {"kameras", nlohmann::json::array()}, {"bilder", nlohmann::json::object()}};
     if (host.empty()) {
@@ -318,7 +318,7 @@ nlohmann::json camera_answer(std::string host, const std::string &api_key)
     }
     const nlohmann::json list = nlohmann::json::parse(cams.first, nullptr, false);
     if (cams.second != 200 || !list.is_array()) {
-        // a real printer: the bird's eye view needs the camera calibration (d5x_camera), not reachable from here yet
+        // a real printer (Mainsail answers unknown paths with its start page): the bird's eye view needs the camera calibration
         out["quelle"] = "drucker";
         out["fehler"] = "Für die Draufsicht fehlt die Kamera-Kalibrierung des Druckers.";
         return out;
@@ -329,12 +329,36 @@ nlohmann::json camera_answer(std::string host, const std::string &api_key)
         if (id != "K1" && id != "K2")
             continue;
         out["kameras"].push_back(c);
-        const auto pic = http_get(base + "/webcam/" + id + "/snapshot?wait=3", api_key);
+        // C1: the twin starts its camera renderer only when asked; the first picture can take up to about 10 s
+        const auto pic = http_get(base + "/webcam/" + id + "/snapshot?wait=12&neu=1", api_key, 15);
         if (pic.second == 200 && pic.first.size() > 100)
             out["bilder"][id] = data_url(pic.first);
     }
     if (out["bilder"].empty())
-        out["fehler"] = "Der Phantom-Drucker liefert noch keine Kamerabilder (die Geräte-Seite des Twin muss offen sein).";
+        out["fehler"] = "Der Phantom-Drucker liefert noch keine Kamerabilder (der Kamera-Renderer des Twin startet noch).";
+    return out;
+}
+
+// C1 (Tom 22.12.): the printer address is the Klipper VM; the sheet lies in the twin, which has its own address.
+// Ask the printer first, then the twin; keep the first answer with pictures.
+nlohmann::json camera_answer(const std::string &host, const std::string &api_key, const std::string &twin)
+{
+    nlohmann::json out = camera_answer_from(host, api_key);
+    if (!out["bilder"].empty())
+        return out;
+    std::vector<std::string> twins{twin};
+    // The cameras belong to the twin view (8766), the configured twin is the collision service (8765). Only for a
+    // simulated printer on this PC: a real printer must never get a picture of the twin's bed.
+    if (host.find("127.0.0.1") != std::string::npos || host.find("localhost") != std::string::npos)
+        twins.push_back("http://127.0.0.1:8766");
+    for (const std::string &t : twins) {
+        if (t.empty() || t == host)
+            continue;
+        nlohmann::json from_twin = camera_answer_from(t, "");
+        // no pictures but "phantom": the twin answers, its renderer is still starting: say that
+        if (!from_twin["bilder"].empty() || from_twin.value("quelle", "") == "phantom")
+            return from_twin;
+    }
     return out;
 }
 
@@ -390,10 +414,10 @@ void DrawPanel::fetch_cameras()
     std::string url, key, twin;
     HubConnection::address_from_app(url, key, twin);
     wxWeakRef<wxWindow> self(this);
-    m_job = std::thread([self, this, url, key]() {
+    m_job = std::thread([self, this, url, key, twin]() {
         nlohmann::json answer;
         try {
-            answer = camera_answer(url, key);
+            answer = camera_answer(url, key, twin);
         } catch (const std::exception &e) {
             answer = {{"fehler", e.what()}};
         }
