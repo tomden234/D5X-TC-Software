@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../PrintConfig.hpp"
+#include "../../d5x/ToolDockIds.hpp"
 #include "../GCode.hpp"
 
 #include "PressureEqualizer.hpp"
@@ -41,9 +42,10 @@ static constexpr int max_look_back_limit = 128;
 // lines where some extruder pressure will remain (so we should equalize between these small travels)
 static constexpr long max_ignored_gap_between_extruding_segments = 3;
 
-PressureEqualizer::PressureEqualizer(const Slic3r::GCodeConfig &config)
+PressureEqualizer::PressureEqualizer(const Slic3r::GCodeConfig &config, bool dtc_docks)
     : m_use_relative_e_distances(config.use_relative_e_distances.value),
-      m_high_precision(config.high_precision_gcode.value)
+      m_high_precision(config.high_precision_gcode.value),
+      m_dtc_docks(dtc_docks)
 {
     // Preallocate some data, so that output_buffer.data() will return an empty string.
     output_buffer.assign(32, 0);
@@ -460,6 +462,10 @@ bool PressureEqualizer::process_line(const char *line, const char *line_end, GCo
             break;
         }
         assert(new_extruder != -1);
+        if (m_dtc_docks && (new_extruder = D5X::slot_for_dock(new_extruder)) < 0) {
+            buf.type = GCODELINETYPE_NOOP;
+            break;
+        }
 
         if (new_extruder != int(m_current_extruder)) {
             m_current_extruder = new_extruder;

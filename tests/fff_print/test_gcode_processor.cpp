@@ -26,7 +26,7 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
 {
     FullPrintConfig config;
     config.printer_model.value = "DTC (5X)";
-    config.gcode_flavor = gcfKlipper;
+    config.gcode_flavor.value = gcfKlipper;
     config.single_extruder_multi_material.value = false;
     config.filament_diameter.values.resize(8, 1.75);
 
@@ -41,7 +41,7 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
     for (size_t slot = 0; slot < docks.size(); ++slot) {
         const auto swap = writer.toolchange(static_cast<unsigned>(slot), static_cast<int>(slot));
         const auto tool = "T" + std::to_string(docks[slot]);
-        CHECK(swap.rfind(tool + "\n", 0) == 0 || swap.rfind(tool + " ;", 0) == 0);
+        CHECK((swap.rfind(tool + "\n", 0) == 0 || swap.rfind(tool + " ;", 0) == 0));
         CHECK(writer.set_temperature(210, false, static_cast<int>(slot)).find("S210 " + tool + " ;") != std::string::npos);
         processor.process_buffer(swap + "G1 X" + std::to_string(10 + slot * 5) + " Y5 E0.5 F1200\n");
     }

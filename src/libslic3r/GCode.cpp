@@ -3591,7 +3591,7 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
         m_spiral_vase = make_unique<SpiralVase>(print.config());
 
     if (print.config().max_volumetric_extrusion_rate_slope.value > 0){
-    		m_pressure_equalizer = make_unique<PressureEqualizer>(print.config());
+    		m_pressure_equalizer = make_unique<PressureEqualizer>(print.config(), m_writer.uses_dtc_docks());
     		m_enable_extrusion_role_markers = (bool)m_pressure_equalizer;
     } else
 	    m_enable_extrusion_role_markers = false;
@@ -4436,7 +4436,7 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
 
     //BBS: gcode writer doesn't know where the real position of extruder is after inserting custom gcode
     m_writer.set_current_position_clear(false);
-    m_start_gcode_filament = GCodeProcessor::get_gcode_last_filament(machine_start_gcode);
+    m_start_gcode_filament = m_writer.filament_of_tool_id(GCodeProcessor::get_gcode_last_filament(machine_start_gcode));
 
     if (is_bbl_printers) {
         m_writer.init_extruder(initial_non_support_extruder_id);
