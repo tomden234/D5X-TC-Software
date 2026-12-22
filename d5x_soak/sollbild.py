@@ -278,7 +278,7 @@ class SceneMonitor:
 
     MARGIN = 8                                            # px around a part where nothing is judged
     CLEAR = 0.7                                           # a part must have stood out from the plate with this share of its pixels
-    SAME = 14.0                                           # brightness steps up to which a pixel is the bare plate
+    SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
 
@@ -336,9 +336,10 @@ class SceneMonitor:
         self.foreign[visible & ~hit] = 0
         self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
         inside = shrink(union, 2) & visible
-        # bare: as the plate itself, also in brightness. A brown part differs from a beige plate little more than by
-        # its brightness: such pixels are neither, instead of changing sides from picture to picture
-        shows, bare = inside & other, inside & (np.maximum.reduce([np.abs(a - b) for a, b in zip(now, plate)]) < self.SAME)
+        # between "clearly not the plate" and "the plate itself" lies a gap: a beige part on a beige plate is neither,
+        # instead of changing sides from picture to picture. A shadow cannot hurt here, it only looks like "still there".
+        step = np.maximum.reduce([np.abs(a - b) for a, b in zip(now, plate)])
+        shows, bare = inside & (step > self.APART), inside & (step < self.SAME)
         self.part[shows] = np.minimum(self.part[shows], 250) + 1
         self.bare[shows] = 0
         self.bare[bare] = np.minimum(self.bare[bare], 250) + 1
