@@ -140,3 +140,17 @@ def test_plot_start_measures_only_with_a_probe():
         printer=dict(printer, probe={}),
         action_raise_error=fail,
     )
+
+
+def test_touch_by_hand_takes_the_tip_into_account():
+    # the tip stands below the nozzle plane: touching at Z 1.6 means the paper is at 0.1
+    tpl, _ = macros()["PEN_TOUCH"]
+    _, var = macros()["_D5X_PEN_VARS"]
+    printer = {
+        "gcode_move": {"gcode_position": Coord(0, 0, 1.6, 0)},
+        "gcode_macro _D5X_PEN_VARS": var,
+    }
+    out = lines(tpl.render(params={}, printer=printer))
+    assert "VARIABLE=paper_offset VALUE=0.100" in out[0]
+    out = lines(tpl.render(params={"SPITZE": "2"}, printer=printer))
+    assert "VARIABLE=paper_offset VALUE=-0.400" in out[0]
