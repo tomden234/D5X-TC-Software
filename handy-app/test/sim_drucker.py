@@ -192,6 +192,9 @@ class Klippy:
                 req = json.loads(data[:-1])
                 if "id" not in req:
                     continue
+                if self.aus and "SIM AN" not in json.dumps(req):   # weg ist weg: neue Verbindungen bekommen keine Antwort
+                    writer.close()
+                    return
                 try:
                     result = self.antwort(writer, req["method"], req.get("params") or {})
                     msg = {"id": req["id"], "result": result}

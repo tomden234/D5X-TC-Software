@@ -15,6 +15,7 @@ Kein Build-Schritt, keine Fremd-Bibliotheken: reines HTML/CSS/JavaScript, sprich
 | `deploy/nginx_dtc_control.conf` | Ausliefern am Mini-PC unter `http://<drucker>/dtc/` |
 | `capacitor/` | APK: Konfiguration, package.json, Brücke für Dauer-Benachrichtigung, Bauanleitung |
 | `test/sim_drucker.py` | Testumgebung: echtes Moonraker + nachgebildetes Klippy (Warteschlange, Licht, Verbindung weg) |
+| `test/test_meldungen.py` | Meldungen vom Drucker bis zum Handy: Dauer, Knöpfe, Schalter, Zugang von außen, QR-Code |
 | `test/test_app_phantom.py` | Abnahmetest gegen den Phantom-Drucker (7 Tests), Bildschirmfotos in `test/bilder/` |
 
 ## Ausprobieren am Laptop (gegen den Phantom-Drucker)
@@ -38,6 +39,16 @@ Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal
 - Ohne Druck: Warteschlange und letzte Dateien zum direkten Drucken.
 - Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
 - Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.
+
+## Meldungen direkt vom Drucker (Version 1.4.0)
+
+- Der Drucker schickt Web-Push selbst (`deploy/d5x/watch/dtc_push.py` im Zweig `klipper`), auch wenn die App zu ist. Kein ntfy mehr.
+- Meldung mit Kamerabild, Klartext und Knopf: „Weiter“ bei Pause, „Pause“ bei laufendem Druck, sonst nur „Ansehen“. Jeder Knopf gilt einmal und nur für diesen Halt.
+- Zehn Ereignisse mit Schalter unter „Mehr“, dazu Nachtruhe (Fehler kommen trotzdem).
+- Verbinden: QR-Code auf der PC-Seite (Karte „Meldung aufs Handy“). Einrichtung mit Tailscale: `deploy/d5x/ANSCHLUSS.md`, Zweig `klipper`.
+- Ist die App offen, zeigt ein Fehlerfenster Bild, Ursache und was zu tun ist (`js/fehlerfenster.js`). Verbinden und Schalter: `js/push.js`.
+- „Drucker nicht erreichbar“ kommt nach 30 s, weil ein Neustart von Klipper bis zu 20 s dauert. Ist der Drucker-PC aus, kann er nichts schicken.
+- Tests: `test/test_meldungen.py` (12, mit nachgebildetem Push-Dienst, ohne Fenster). Messwerte und Bilder: `test/messung_meldungen_2212/`.
 
 ## Nachgebessert am 22.12. (Version 1.3.1)
 

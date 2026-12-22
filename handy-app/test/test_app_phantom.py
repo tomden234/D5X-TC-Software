@@ -177,6 +177,9 @@ def test_licht_hell_dunkel_und_testmeldung(page):
 
 
 def test_stopp_halten_und_verlauf(page):
+    # „Abgebrochen“ ist ab Werk aus (Tom 22.12., Issue 85 S): hier einschalten, dann muss die Meldung kommen
+    gehe(page, "mehr")
+    page.locator("#ereig label:has-text('Abgebrochen') input").check()
     # Start a fresh print once any earlier job has finished.
     gehe(page, "uebersicht")
     page.wait_for_selector("#zst.standby, #zst.complete, #zst.cancelled", state="attached", timeout=120000)

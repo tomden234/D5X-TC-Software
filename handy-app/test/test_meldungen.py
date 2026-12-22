@@ -295,9 +295,11 @@ def anlage_direkt(a, was, daten):
 def test_nicht_erreichbar(anlage, handy):
     """Ein Neustart von Klipper dauert auch mal 20 s, deshalb erst nach 30 s."""
     anlage.drucken()
-    m = messen(anlage, "Drucker nicht erreichbar (nach 30 s Wartezeit)", "offline", lambda: anlage.gcode("SIM AUS"), grenze=35, warte=40)
-    assert "Klipper antwortet nicht" in m["text"]
-    ruf(f"http://127.0.0.1:{anlage.mr}/server/restart", {}, methode="POST"); time.sleep(3)
+    try:
+        m = messen(anlage, "Drucker nicht erreichbar (nach 30 s Wartezeit)", "offline", lambda: anlage.gcode("SIM AUS"), grenze=35, warte=40)
+        assert "Klipper antwortet nicht" in m["text"]
+    finally:
+        neu_verbinden(anlage)
 
 
 # ------------------------------------------------------------------ Schalter, Schutz, Simulation
@@ -309,7 +311,6 @@ def neu_verbinden(anlage):
 
 
 def test_schalter_nachtruhe_trennen(anlage, handy):
-    neu_verbinden(anlage)
     aus = anlage.koppeln("aus", {"an": {"paused": False}})
     nacht = anlage.koppeln("nacht", {"an": {}, "ruhe": True, "von": "00:00", "bis": "23:59", "zone": "Europe/Berlin"})
     weg = anlage.koppeln("weg")
