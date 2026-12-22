@@ -133,7 +133,8 @@ export async function standbild(name = app.cam, breite = 480) {
   try {
     const img = new Image(); img.crossOrigin = 'anonymous';
     img.src = app.mr.abs(c.snapshot_url) + (c.snapshot_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now();
-    await img.decode();
+    // eine langsame Kamera darf die Meldung nicht aufhalten
+    await Promise.race([img.decode(), new Promise((_, nein) => setTimeout(() => nein(new Error('zu langsam')), 4000))]);
     const k = Math.min(1, breite / img.naturalWidth), cv = document.createElement('canvas');
     cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);

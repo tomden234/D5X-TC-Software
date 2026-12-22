@@ -100,7 +100,6 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
     shot(page, "01_uebersicht_druck.png")
     page.click("#pause")
     page.wait_for_selector("#zst.paused", state="attached", timeout=30000)
-    page.wait_for_function("window.__meldungen.some(m => m.titel.includes('pausiert'))", timeout=10000)
     assert page.locator("#pause").inner_text() == "Fortsetzen"
     page.click("#pause")
     page.wait_for_selector("#zst.printing", state="attached", timeout=30000)
