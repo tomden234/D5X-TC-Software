@@ -37,7 +37,9 @@ def find_gcc():
     # WinLibs installed by winget (Windows)
     base = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages")
     hits = glob.glob(
-        os.path.join(base, "BrechtSanders.WinLibs*", "mingw64", "bin", "gcc.exe")
+        os.path.join(
+            base, "BrechtSanders.WinLibs*", "mingw64", "bin", "gcc.exe"
+        )
     )
     return hits[0] if hits else None
 
@@ -56,8 +58,17 @@ def load_lib():
     outdir = pathlib.Path(tempfile.mkdtemp(prefix="d5x_kin_"))
     ext = ".dll" if sys.platform.startswith("win") else ".so"
     lib_path = outdir / ("d5x_kin" + ext)
-    cmd = [gcc, "-Wall", "-O2", "-shared", "-fPIC", "-o", str(lib_path),
-           str(CHELPER / "kin_d5x.c"), str(CHELPER / "trapq.c")]
+    cmd = [
+        gcc,
+        "-Wall",
+        "-O2",
+        "-shared",
+        "-fPIC",
+        "-o",
+        str(lib_path),
+        str(CHELPER / "kin_d5x.c"),
+        str(CHELPER / "trapq.c"),
+    ]
     env = dict(os.environ)
     env["PATH"] = os.path.dirname(gcc) + os.pathsep + env.get("PATH", "")
     subprocess.run(cmd, check=True, env=env)
@@ -80,6 +91,7 @@ def make_geometry(params=None):
     """Geometry of CAD v12 (6 carriages, archived tilt machine) unless params
     are given: the legacy tests and tooling compare against the v12 twin."""
     from v12_params import V12_PARAMS
+
     ffi, lib = load_lib()
     mod = geometry_module()
     return mod, mod.D5XGeometry(params or dict(V12_PARAMS), ffi, lib)

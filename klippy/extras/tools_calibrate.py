@@ -164,7 +164,9 @@ class ToolsCalibrate:
                 [None, None, center_z + self.lift_z], self.lift_speed
             )
             toolhead.manual_move([center_x, center_y, None], self.travel_speed)
-            center_z = self.probe_multi_axis.run_probe("z-", gcmd, speed_ratio=0.5)[2]
+            center_z = self.probe_multi_axis.run_probe(
+                "z-", gcmd, speed_ratio=0.5
+            )[2]
             # Repeat XY at the refined Z for precision hardware calibration.
             center_x, center_y = self.calibrate_xy(
                 toolhead, [center_x, center_y, center_z], gcmd, self.spread
@@ -281,7 +283,9 @@ class PrinterProbeMultiAxis:
 
         # Multi-sample support (for improved accuracy)
         self.station_xy_travel = config.getboolean("station_xy_travel", False)
-        self.z_probe_distance = config.getfloat("z_probe_distance", 999999.0, above=0.0)
+        self.z_probe_distance = config.getfloat(
+            "z_probe_distance", 999999.0, above=0.0
+        )
         self.sample_count = config.getint("samples", 1, minval=1)
         self.sample_retract_dist = config.getfloat(
             "sample_retract_dist", 2.0, above=0.0

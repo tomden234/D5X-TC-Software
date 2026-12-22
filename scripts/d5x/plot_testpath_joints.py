@@ -20,14 +20,14 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..",
-                                "test", "d5x"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "..", "test", "d5x")
+)
 from d5x_testlib import make_geometry  # noqa: E402
 
 
 def read_poses(path):
-    pos = {"X": 0.0, "Y": 0.0, "Z": 0.0, "A": 0.0, "B": 0.0, "P": 0.0,
-           "Q": 0.0}
+    pos = {"X": 0.0, "Y": 0.0, "Z": 0.0, "A": 0.0, "B": 0.0, "P": 0.0, "Q": 0.0}
     out = []
     for line in open(path):
         line = line.split(";")[0].strip().upper()
@@ -41,6 +41,7 @@ def read_poses(path):
 
 def main():
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from d5x_twin import Kinematics, load_machine
@@ -53,7 +54,7 @@ def main():
     for k in range(1, len(poses)):
         a = geo.pose7(*poses[k - 1])
         b = geo.pose7(*poses[k])
-        for s in np.linspace(0.0, 1.0, 11)[(1 if k > 1 else 0):]:
+        for s in np.linspace(0.0, 1.0, 11)[(1 if k > 1 else 0) :]:
             p7 = [u + (v - u) * s for u, v in zip(a, b)]
             xs.append(k - 1 + s)
             cj.append(geo.joints(p7))
@@ -81,8 +82,10 @@ def main():
     axs[2].semilogy(xs, np.maximum(np.abs(cj - tj).max(axis=1), 1e-16), lw=1)
     axs[2].set_ylabel("|C - Twin| max [mm]")
     axs[2].set_xlabel("Segment der I3-Testbahn (je 10 Zwischenpunkte)")
-    fig.suptitle("D5X AP9: Gelenkverlaeufe der I3-Testbahn (Linien: C-Kinematik,"
-                 " Punkte: Twin), max. Abweichung %.1e mm" % dev)
+    fig.suptitle(
+        "D5X AP9: Gelenkverlaeufe der I3-Testbahn (Linien: C-Kinematik,"
+        " Punkte: Twin), max. Abweichung %.1e mm" % dev
+    )
     fig.tight_layout()
     fig.savefig(dst, dpi=130)
     print("max deviation", dev, "samples", len(xs))

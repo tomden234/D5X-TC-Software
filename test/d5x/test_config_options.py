@@ -9,24 +9,30 @@ import re
 
 from d5x_testlib import ROOT, geometry_module
 
-SRC = [ROOT / "klippy" / "kinematics" / "d5x.py",
-       ROOT / "klippy" / "extras" / "d5x_kinematics.py"]
+SRC = [
+    ROOT / "klippy" / "kinematics" / "d5x.py",
+    ROOT / "klippy" / "extras" / "d5x_kinematics.py",
+]
 
 
 def known_options():
     names = set(geometry_module().DEFAULTS)
     for path in SRC:
         text = path.read_text(encoding="utf-8")
-        names |= set(re.findall(
-            r'\.get(?:float|int|boolean|choice)?\(\s*"([a-z0-9_]+)"', text))
+        names |= set(
+            re.findall(
+                r'\.get(?:float|int|boolean|choice)?\(\s*"([a-z0-9_]+)"', text
+            )
+        )
         names |= set(re.findall(r'_floatlist\(cfg, "([a-z0-9_]+)"', text))
     names |= {"tool_offset_t%d" % t for t in range(10)}
     return names
 
 
 def read_cfg(path):
-    cp = configparser.RawConfigParser(strict=False,
-                                      inline_comment_prefixes=("#", ";"))
+    cp = configparser.RawConfigParser(
+        strict=False, inline_comment_prefixes=("#", ";")
+    )
     cp.read(path, encoding="utf-8")
     return cp
 
@@ -43,8 +49,11 @@ def _check_matches(cfg_name, D):
     for key, val in D.items():
         if key not in sec or key.startswith("head_hull"):
             continue
-        cfg_vals = [float(v) for v in sec[key].replace("\n", ",").split(",")
-                    if v.strip()]
+        cfg_vals = [
+            float(v)
+            for v in sec[key].replace("\n", ",").split(",")
+            if v.strip()
+        ]
         ref = val if isinstance(val, list) else [val]
         assert len(cfg_vals) == len(ref), key
         assert max(abs(a - b) for a, b in zip(cfg_vals, ref)) < 1e-9, key
@@ -53,6 +62,7 @@ def _check_matches(cfg_name, D):
 def test_example_matches_v12_params():
     """printer.cfg (archived v12 example) = explicit v12 parameters"""
     from v12_params import V12_PARAMS
+
     _check_matches("printer.cfg", V12_PARAMS)
 
 
@@ -84,8 +94,11 @@ def test_test_config_options_known():
 
 
 def test_head_hull_file():
-    data = json.loads((ROOT / "config" / "d5x" / "head_hull_v12.json")
-                      .read_text(encoding="utf-8"))
+    data = json.loads(
+        (ROOT / "config" / "d5x" / "head_hull_v12.json").read_text(
+            encoding="utf-8"
+        )
+    )
     pts = data["points"]
     assert 100 < len(pts) <= 1024  # D5X_HULL_MAX in kin_d5x.c
     assert min(p[2] for p in pts) >= 3.0  # nozzle zone left out
@@ -99,5 +112,14 @@ def test_delta_fest_cfg():
     assert cp.get("d5x_kinematics", "head_tilt_enabled") == "False"
     assert not [s for s in cp.sections() if s.startswith("stepper_bed")]
     assert float(cp.get("printer", "max_velocity")) == 1000
-    assert len([s for s in cp.sections() if s.startswith("stepper_") and not s.startswith("stepper_bed")]) == 6
+    assert (
+        len(
+            [
+                s
+                for s in cp.sections()
+                if s.startswith("stepper_") and not s.startswith("stepper_bed")
+            ]
+        )
+        == 6
+    )
     assert cp.get("d5x_kinematics", "carriage_count") == "6"

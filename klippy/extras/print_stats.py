@@ -95,7 +95,13 @@ class PrintStats:
     def cmd_SET_PRINT_STATS_INFO(self, gcmd):
         phase = gcmd.get("DTC_PHASE", None)
         if phase is not None:
-            if phase not in ("lift", "filament_cool", "filament_retract", "park", "dock"):
+            if phase not in (
+                "lift",
+                "filament_cool",
+                "filament_retract",
+                "park",
+                "dock",
+            ):
                 raise gcmd.error("Unknown DTC print end phase: %s" % phase)
             self.dtc_phase = phase
         total_layer = gcmd.get_int(

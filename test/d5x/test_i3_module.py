@@ -69,10 +69,17 @@ class FakePrinter:
 def make_module():
     mod, geo = make_geometry()
     kin = types.SimpleNamespace(geo=geo, axis_index=4)
-    for name in ("pose_from_position", "position_angles", "_angle_deltas",
-                 "calc_sync_move_d"):
-        setattr(kin, name, types.MethodType(
-            getattr(d5x_kin.D5XKinematics, name), kin))
+    for name in (
+        "pose_from_position",
+        "position_angles",
+        "_angle_deltas",
+        "calc_sync_move_d",
+    ):
+        setattr(
+            kin,
+            name,
+            types.MethodType(getattr(d5x_kin.D5XKinematics, name), kin),
+        )
     m = d5x_mod.D5XKinematicsModule.__new__(d5x_mod.D5XKinematicsModule)
     m.kin = kin
     m.toolhead = FakeToolhead()
@@ -92,7 +99,10 @@ def test_parse_d5x_line():
     assert params["Q"] == "40" and not words
     assert P("D5X_DRY_RUN=1") == ("D5X_DRY_RUN", {"VALUE": "1"}, [])
     assert P("N12 D5X_PARK_BED Z=520 SPEED=40") == (
-        "D5X_PARK_BED", {"Z": "520", "SPEED": "40"}, [])
+        "D5X_PARK_BED",
+        {"Z": "520", "SPEED": "40"},
+        [],
+    )
 
 
 def test_world_speed_bed_static_and_tilting():
@@ -175,10 +185,12 @@ class FakeStepper:
 def test_bookkeeping_set_position_keeps_step_grid():
     steppers = []
     kin = types.SimpleNamespace(
-        keep_step_grid=True, head_homed=False,
+        keep_step_grid=True,
+        head_homed=False,
         toolhead=types.SimpleNamespace(get_position=lambda: [0.0] * 8),
         get_steppers=lambda: steppers,
-        calc_trapq_position=lambda pos: [10.0] + list(pos[1:7]))
+        calc_trapq_position=lambda pos: [10.0] + list(pos[1:7]),
+    )
     set_position = types.MethodType(d5x_kin.D5XKinematics.set_position, kin)
     # within half a step of the grid: kept; farther away: re-anchored
     steppers[:] = [FakeStepper(10.0099), FakeStepper(10.0101)]
@@ -216,28 +228,57 @@ class MoveError(Exception):
 
 def fixed_kin(bed_fixed, head_tilt_enabled):
     kin = types.SimpleNamespace(
-        axis_index=4, head_homed=True, bed_homed=True, homing=False,
-        home_pos=[0.0, 0.0, 400.0], bed_fixed=bed_fixed,
-        head_tilt_enabled=head_tilt_enabled)
+        axis_index=4,
+        head_homed=True,
+        bed_homed=True,
+        homing=False,
+        home_pos=[0.0, 0.0, 400.0],
+        bed_fixed=bed_fixed,
+        head_tilt_enabled=head_tilt_enabled,
+    )
     for name in ("pose_from_position", "position_angles", "_angle_deltas"):
-        setattr(kin, name, types.MethodType(
-            getattr(d5x_kin.D5XKinematics, name), kin))
+        setattr(
+            kin,
+            name,
+            types.MethodType(getattr(d5x_kin.D5XKinematics, name), kin),
+        )
     return types.MethodType(d5x_kin.D5XKinematics.check_move, kin)
 
 
 def fake_move(end):
     return types.SimpleNamespace(
-        start_pos=[0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 0.0], end_pos=end,
-        axes_d=[e for e in end[:4]], move_d=1.0,
-        move_error=lambda msg: MoveError(msg))
+        start_pos=[0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        end_pos=end,
+        axes_d=[e for e in end[:4]],
+        move_d=1.0,
+        move_error=lambda msg: MoveError(msg),
+    )
 
 
-@pytest.mark.parametrize("end, bed_fixed, head_on, word", [
-    ([0.0, 0.0, 50.0, 0.0, 5.0, 0.0, 0.0, 0.0], True, True, "bed is fixed"),
-    ([0.0, 0.0, 50.0, 0.0, 0.0, -1.0, 0.0, 0.0], True, True, "bed is fixed"),
-    ([0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 10.0, 0.0], True, False, "head tilt is off"),
-    ([0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 90.0], False, False, "head tilt is off"),
-])
+@pytest.mark.parametrize(
+    "end, bed_fixed, head_on, word",
+    [
+        ([0.0, 0.0, 50.0, 0.0, 5.0, 0.0, 0.0, 0.0], True, True, "bed is fixed"),
+        (
+            [0.0, 0.0, 50.0, 0.0, 0.0, -1.0, 0.0, 0.0],
+            True,
+            True,
+            "bed is fixed",
+        ),
+        (
+            [0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 10.0, 0.0],
+            True,
+            False,
+            "head tilt is off",
+        ),
+        (
+            [0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 0.0, 90.0],
+            False,
+            False,
+            "head tilt is off",
+        ),
+    ],
+)
 def test_fixed_bed_and_level_head_reject_angles(end, bed_fixed, head_on, word):
     """2026-12-03 (Tom): bed_kinematics fixed keeps A/B at 0,
     head_tilt_enabled False keeps P/Q at 0 (I1 1.2)."""

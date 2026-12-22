@@ -42,13 +42,19 @@ def _floatlist(cfg, name, default, count=None):
     if raw is None:
         return list(default)
     try:
-        vals = [float(v) for v in raw.replace("\n", ",").split(",") if v.strip()]
+        vals = [
+            float(v) for v in raw.replace("\n", ",").split(",") if v.strip()
+        ]
     except ValueError:
-        raise cfg.error("Unable to parse option '%s' in section '%s'" % (
-            name, cfg.get_name()))
+        raise cfg.error(
+            "Unable to parse option '%s' in section '%s'"
+            % (name, cfg.get_name())
+        )
     if count is not None and len(vals) != count:
-        raise cfg.error("Option '%s' in section '%s' needs %d values" % (
-            name, cfg.get_name(), count))
+        raise cfg.error(
+            "Option '%s' in section '%s' needs %d values"
+            % (name, cfg.get_name(), count)
+        )
     return vals
 
 
@@ -74,21 +80,37 @@ def read_geometry_params(cfg):
     D = d5xg.DEFAULTS
     p = {}
     p["tower_angles"] = _floatlist(cfg, "tower_angles", D["tower_angles"], 3)
-    p["towers_center"] = _floatlist(
-        cfg, "towers_center", D["towers_center"], 2)
+    p["towers_center"] = _floatlist(cfg, "towers_center", D["towers_center"], 2)
     for name in ("effector_joints",):
         p[name] = _floatlist(cfg, name, D[name], 12)
     for name in ("effector_cone_axes", "carriage_cone_axes"):
         p[name] = _floatlist(cfg, name, D[name], 18)
     scalars = [
-        "carriage_joint_radius", "carriage_joint_tangential_offset",
-        "arm_length", "joint_plane_height", "arm_angle_max",
-        "effector_cone_limit", "carriage_cone_limit", "error_amplification_max",
-        "carriage_z_min", "carriage_z_max", "bed_star_joint_radius",
-        "bed_star_joint_z", "bed_slider_pivot_radius", "bed_strut_length",
-        "bed_heave", "bed_tilt_max", "bed_slider_min", "bed_slider_max",
-        "bed_strut_lean_min", "bed_strut_lean_max", "bed_condition_max",
-        "print_radius", "print_height", "plate_radius", "clearance",
+        "carriage_joint_radius",
+        "carriage_joint_tangential_offset",
+        "arm_length",
+        "joint_plane_height",
+        "arm_angle_max",
+        "effector_cone_limit",
+        "carriage_cone_limit",
+        "error_amplification_max",
+        "carriage_z_min",
+        "carriage_z_max",
+        "bed_star_joint_radius",
+        "bed_star_joint_z",
+        "bed_slider_pivot_radius",
+        "bed_strut_length",
+        "bed_heave",
+        "bed_tilt_max",
+        "bed_slider_min",
+        "bed_slider_max",
+        "bed_strut_lean_min",
+        "bed_strut_lean_max",
+        "bed_condition_max",
+        "print_radius",
+        "print_height",
+        "plate_radius",
+        "clearance",
     ]
     for name in scalars:
         p[name] = cfg.getfloat(name, D[name])
@@ -103,8 +125,9 @@ def read_geometry_params(cfg):
             with open(path, "r") as f:
                 p["head_hull_points"] = json.load(f)["points"]
         except (OSError, ValueError, KeyError) as e:
-            raise cfg.error("d5x: cannot read head_hull_file '%s': %s"
-                            % (path, e))
+            raise cfg.error(
+                "d5x: cannot read head_hull_file '%s': %s" % (path, e)
+            )
     return p
 
 
@@ -212,9 +235,20 @@ class D5XBedHoming:
         )
         r = [v / dist for v in d]
         self.trapq_append(
-            self.trapq, movetime, accel_t, cruise_t, accel_t,
-            self.pos[0], self.pos[1], self.pos[2], r[0], r[1], r[2],
-            0.0, cruise_v, accel,
+            self.trapq,
+            movetime,
+            accel_t,
+            cruise_t,
+            accel_t,
+            self.pos[0],
+            self.pos[1],
+            self.pos[2],
+            r[0],
+            r[1],
+            r[2],
+            0.0,
+            cruise_v,
+            accel,
         )
         self.pos = [float(v) for v in newpos[:3]]
         return movetime + accel_t + cruise_t + accel_t
@@ -246,7 +280,9 @@ class D5XBedHoming:
         return [s for rail in self.kin.bed_rails for s in rail.get_steppers()]
 
     def calc_position(self, stepper_positions):
-        return [stepper_positions[rail.get_name()] for rail in self.kin.bed_rails]
+        return [
+            stepper_positions[rail.get_name()] for rail in self.kin.bed_rails
+        ]
 
     # Homing sequence
     def home(self, gcmd):
@@ -256,8 +292,9 @@ class D5XBedHoming:
         hi = infos[0]
         ends = [h.position_endstop for h in infos]
         sign = 1.0 if hi.positive_dir else -1.0
-        travel = 1.5 * (kin.geo.params["bed_slider_max"]
-                        - kin.geo.params["bed_slider_min"])
+        travel = 1.5 * (
+            kin.geo.params["bed_slider_max"] - kin.geo.params["bed_slider_min"]
+        )
         endstops = [es for rail in rails for es in rail.get_endstops()]
         self.accel = hi.accel or kin.bed_homing_accel
         self._toolhead().flush_step_generation()
@@ -269,8 +306,9 @@ class D5XBedHoming:
             if hi.retract_dist:
                 retract = [e - sign * hi.retract_dist for e in ends]
                 self.move(retract, hi.retract_speed)
-                self.set_position([e - sign * 2.0 * hi.retract_dist
-                                   for e in ends])
+                self.set_position(
+                    [e - sign * 2.0 * hi.retract_dist for e in ends]
+                )
                 hmove = homing_mod.HomingMove(
                     self.printer, endstops, self, gcmd
                 )
@@ -282,9 +320,11 @@ class D5XBedHoming:
                 names = [s.get_name() for s in rail.get_steppers()]
                 for sp in hmove.stepper_positions:
                     if sp.stepper_name == names[0] and sp.trig_pos is not None:
-                        true_pos[k] = ends[k] + (
-                            sp.halt_pos - sp.trig_pos
-                        ) * sp.stepper.get_step_dist()
+                        true_pos[k] = (
+                            ends[k]
+                            + (sp.halt_pos - sp.trig_pos)
+                            * sp.stepper.get_step_dist()
+                        )
             self.set_position(true_pos)
             # Move to the flat bed at the configured heave
             target = kin.geo.bed_ik(0.0, 0.0)["slider"]
@@ -307,18 +347,21 @@ class D5XKinematics:
         # [stepper_bed_*] sections; A/B stay 0. head_tilt_enabled: False
         # keeps P/Q at 0 until the head tilt is wanted again (I1 1.2).
         self.bed_fixed = dcfg.getchoice(
-            "bed_kinematics", {"3-PRS": False, "fixed": True}, "3-PRS")
+            "bed_kinematics", {"3-PRS": False, "fixed": True}, "3-PRS"
+        )
         self.head_tilt_enabled = dcfg.getboolean("head_tilt_enabled", True)
         # D5X CAD v15: one carriage (= one motor) per tower. The two arms of
         # a tower share the carriage joint height, which only works for a
         # level head. carriage_count: 6 keeps the v12 layout (one stepper per
         # arm, head tilt possible).
         self.carriage_count = dcfg.getchoice(
-            "carriage_count", {"3": 3, "6": 6}, "3")
+            "carriage_count", {"3": 3, "6": 6}, "3"
+        )
         if self.carriage_count == 3 and self.head_tilt_enabled:
             raise config.error(
                 "d5x: carriage_count 3 (one carriage per tower) needs"
-                " head_tilt_enabled: False")
+                " head_tilt_enabled: False"
+            )
         if self.carriage_count == 3:
             names = d5xg.CARRIAGE_NAMES
             self.arm_of_rail = [0, 2, 4]  # first arm of each tower
@@ -333,22 +376,33 @@ class D5XKinematics:
             )
             for name in names
         ]
-        self.bed_rails = [] if self.bed_fixed else [
-            stepper.LookupMultiRail(config.getsection("stepper_bed_" + name))
-            for name in d5xg.LEG_NAMES
-        ]
+        self.bed_rails = (
+            []
+            if self.bed_fixed
+            else [
+                stepper.LookupMultiRail(
+                    config.getsection("stepper_bed_" + name)
+                )
+                for name in d5xg.LEG_NAMES
+            ]
+        )
         params = read_geometry_params(dcfg)
         ranges = [r.get_range() for r in self.bed_rails]
         params["bed_slider_min"] = max(
-            [params["bed_slider_min"]] + [lo for lo, hi in ranges])
+            [params["bed_slider_min"]] + [lo for lo, hi in ranges]
+        )
         params["bed_slider_max"] = min(
-            [params["bed_slider_max"]] + [hi for lo, hi in ranges])
+            [params["bed_slider_max"]] + [hi for lo, hi in ranges]
+        )
         ffi_main, ffi_lib = chelper.get_ffi()
         self.ffi_main, self.ffi_lib = ffi_main, ffi_lib
         self.geo = d5xg.D5XGeometry(params, ffi_main, ffi_lib)
         for idx, rail in enumerate(self.head_rails):
-            rail.setup_itersolve("d5x_carriage_stepper_alloc", self.geo.geom,
-                                 self.arm_of_rail[idx])
+            rail.setup_itersolve(
+                "d5x_carriage_stepper_alloc",
+                self.geo.geom,
+                self.arm_of_rail[idx],
+            )
         for idx, rail in enumerate(self.bed_rails):
             rail.setup_itersolve("d5x_slider_stepper_alloc", self.geo.geom, idx)
         self.rails = self.head_rails + self.bed_rails
@@ -357,7 +411,9 @@ class D5XKinematics:
         # Velocity limits (I1 dynamics.planner, assumed start values)
         self.max_velocity, self.max_accel = toolhead.get_max_velocity()
         self.max_z_velocity = dcfg.getfloat(
-            "max_z_velocity", self.max_velocity, above=0.0,
+            "max_z_velocity",
+            self.max_velocity,
+            above=0.0,
             maxval=self.max_velocity,
         )
         self.max_z_accel = dcfg.getfloat(
@@ -365,7 +421,9 @@ class D5XKinematics:
         )
         self.bed_rate = dcfg.getfloat("max_bed_tilt_velocity", 8.0, above=0.0)
         self.bed_accel = dcfg.getfloat("max_bed_tilt_accel", 80.0, above=0.0)
-        self.head_rate = dcfg.getfloat("max_head_tilt_velocity", 20.0, above=0.0)
+        self.head_rate = dcfg.getfloat(
+            "max_head_tilt_velocity", 20.0, above=0.0
+        )
         self.head_accel = dcfg.getfloat("max_head_tilt_accel", 200.0, above=0.0)
         self.corner_rate = dcfg.getfloat(
             "angular_corner_velocity", 1.0, above=0.0
@@ -390,8 +448,10 @@ class D5XKinematics:
         guess = [0.0, 0.0, max(ends) - 900.0, 0.0, 0.0, 0.0]
         home, it = self.geo.head_fk(self._arm_heights(ends), guess)
         if home is None:
-            raise config.error("d5x: carriage position_endstop values have"
-                               " no head pose (forward kinematics failed)")
+            raise config.error(
+                "d5x: carriage position_endstop values have"
+                " no head pose (forward kinematics failed)"
+            )
         p_home, q_home = d5xg.head_angles(home[3], home[4])
         if p_home > 0.05 or abs(home[5]) > 0.05:
             hint = self.geo.head_ik(self.geo.pose7(0.0, 0.0, home[2]))
@@ -399,12 +459,19 @@ class D5XKinematics:
             raise config.error(
                 "d5x: the carriage position_endstop values describe a tilted"
                 " head (tilt %.3f deg, yaw %.3f deg). For an untilted home"
-                " pose at z=%.2f use: %s" % (
-                    p_home, home[5], home[2],
-                    ", ".join("%.3f" % v for v in hint)))
+                " pose at z=%.2f use: %s"
+                % (
+                    p_home,
+                    home[5],
+                    home[2],
+                    ", ".join("%.3f" % v for v in hint),
+                )
+            )
         self.home_pos = [home[0], home[1], home[2]]
-        self.carriage_travel = (self.geo.params["carriage_z_max"]
-                                - self.geo.params["carriage_z_min"])
+        self.carriage_travel = (
+            self.geo.params["carriage_z_max"]
+            - self.geo.params["carriage_z_min"]
+        )
         logging.info("d5x: head home pose %s", self.home_pos)
         # State
         self.head_homed = self.bed_homed = False
@@ -483,7 +550,9 @@ class D5XKinematics:
     def calc_position(self, stepper_positions):
         zc = [stepper_positions[rail.get_name()] for rail in self.head_rails]
         cur = self.pose_from_position(self.toolhead.get_position())
-        res, it = self.geo.head_fk(self._arm_heights(zc), cur[:3] + cur[5:7] + [0.0])
+        res, it = self.geo.head_fk(
+            self._arm_heights(zc), cur[:3] + cur[5:7] + [0.0]
+        )
         if res is None:
             # not a set of positions (eg homing distance check): mean height
             return [0.0, 0.0, sum(zc) / len(zc)]
@@ -508,8 +577,10 @@ class D5XKinematics:
             # add up over many tool changes. Homing is not affected.
             if keep:
                 q = s.calc_position_from_axes(arr)
-                if (abs(q - s.get_commanded_position())
-                        <= 0.5 * s.get_step_dist() + 1e-9):
+                if (
+                    abs(q - s.get_commanded_position())
+                    <= 0.5 * s.get_step_dist() + 1e-9
+                ):
                     continue
             s.set_position_axes(arr)
         if homing_axes == "xyz":
@@ -551,8 +622,7 @@ class D5XKinematics:
         toolhead.set_position(pos, homing_axes="xyz")
 
     def _pose_flags(self, move, start, end):
-        flags = (d5xg.CF_AMPLIFICATION | d5xg.CF_BED_COND
-                 | d5xg.CF_COLLISION)
+        flags = d5xg.CF_AMPLIFICATION | d5xg.CF_BED_COND | d5xg.CF_COLLISION
         extruding = len(move.axes_d) > 3 and move.axes_d[3] > 0.0
         tilted = any(abs(v) > 1e-9 for v in start[3:] + end[3:])
         if extruding or tilted or self.volume_check_always:
@@ -572,9 +642,11 @@ class D5XKinematics:
         if self.bed_fixed and any(abs(v) > 1e-9 for v in angles[:2]):
             raise move.move_error("D5X: the bed is fixed, A and B must be 0")
         if not self.head_tilt_enabled and any(
-                abs(v) > 1e-9 for v in angles[2:]):
-            raise move.move_error("D5X: head tilt is off, P and Q must be 0"
-                                  " (head_tilt_enabled)")
+            abs(v) > 1e-9 for v in angles[2:]
+        ):
+            raise move.move_error(
+                "D5X: head tilt is off, P and Q must be 0 (head_tilt_enabled)"
+            )
         d_bed, d_head = self._angle_deltas(start, end)
         xyz_d = math.sqrt(sum(d * d for d in move.axes_d[:3]))
         samples = max(
@@ -589,11 +661,15 @@ class D5XKinematics:
         )
         if bits:
             codes = d5xg.violation_codes(bits)
-            self.last_check = {"ok": False, "codes": codes,
-                               "pose": [round(v, 4) for v in move.end_pos]}
+            self.last_check = {
+                "ok": False,
+                "codes": codes,
+                "pose": [round(v, 4) for v in move.end_pos],
+            }
             self.printer.send_event("d5x:pose_error", codes, move.end_pos)
-            raise move.move_error("D5X pose check failed (%s)"
-                                  % (",".join(codes),))
+            raise move.move_error(
+                "D5X pose check failed (%s)" % (",".join(codes),)
+            )
         self.last_check = {"ok": True, "codes": []}
         move_d = move.move_d
         # TCP z (like delta)

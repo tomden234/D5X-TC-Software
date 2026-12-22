@@ -150,7 +150,9 @@ class HomingMove:
             error = "Error during homing move: %s" % (str(e),)
         if self.printer.is_shutdown():
             self.printer.send_event("homing:homing_move_end", self)
-            raise self.printer.command_error("Homing aborted: printer is shut down")
+            raise self.printer.command_error(
+                "Homing aborted: printer is shut down"
+            )
         # Wait for endstops to trigger
         trigger_times = {}
         move_end_print_time = self.toolhead.get_last_move_time()
@@ -167,7 +169,9 @@ class HomingMove:
                 error = "No trigger on %s after full movement" % (name,)
         if self.printer.is_shutdown():
             self.printer.send_event("homing:homing_move_end", self)
-            raise self.printer.command_error("Homing aborted: printer is shut down")
+            raise self.printer.command_error(
+                "Homing aborted: printer is shut down"
+            )
         # Determine stepper halt positions
         self.toolhead.flush_step_generation()
         for sp in self.stepper_positions:

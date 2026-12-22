@@ -640,7 +640,9 @@ class ToolHead:
             if self.kin_trapq_pose is not None:
                 # D5X: append with the synchronous extra axes
                 self._trapq_append_axes(end_time, move)
-                end_time = end_time + move.accel_t + move.cruise_t + move.decel_t
+                end_time = (
+                    end_time + move.accel_t + move.cruise_t + move.decel_t
+                )
                 continue
             self.trapq_append(
                 self.trapq,
