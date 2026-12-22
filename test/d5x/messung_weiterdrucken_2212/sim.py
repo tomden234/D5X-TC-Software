@@ -1,6 +1,7 @@
 """Klipper-Simulation der Cloud starten, hart beenden (wie Stromausfall) und die wirkliche Kopfposition mitschreiben.
-Umgebung wie deploy/d5x/install.sh --sim, nur ohne Dienste: SIM_HOME enthält klipper, mcu (virtuelle Boards) und
-printer_data. Die Position kommt aus den gezählten Schritten der virtuellen Boards (.dtc-sim/tower_steps), nicht
+Umgebung wie deploy/d5x/install.sh --sim, nur ohne Dienste: SIM_BASIS enthält klipper, mcu (virtuelle Boards) und
+printer_data. SIM_LAUF=<Name> gibt jedem Lauf eigene Daten, Boards und Uhr, so laufen mehrere nebeneinander.
+16 Mikroschritte wie am Drucker (printer_sim.cfg hat 4 wegen des Zeitraffers 100x), Schritt = 0,02 mm. Die Position kommt aus den gezählten Schritten der virtuellen Boards (.dtc-sim/tower_steps), nicht
 aus dem, was Klipper glaubt."""
 
 import json
@@ -8,21 +9,25 @@ import math
 import mmap
 import os
 import pathlib
+import shutil
 import signal
 import socket
 import struct
 import subprocess
-import threading
+import sys
 import time
 
-HOME = pathlib.Path(os.environ.get("SIM_HOME", "/home/user/sim/home"))
+BASE = pathlib.Path(os.environ.get("SIM_BASIS", "/home/user/sim/home"))
+RUN = os.environ.get("SIM_LAUF", "a")
+HOME = BASE.parent / "laeufe" / RUN
+MICRO = int(os.environ.get("SIM_MIKRO", "16"))
 PY = os.environ.get("SIM_PY", "/home/user/sim/env/bin/python")
 SOCK = str(HOME / "printer_data/comms/klippy.sock")
 STEPS = HOME / ".dtc-sim/tower_steps"
-ZEIT = os.environ.get("D5X_ZEIT", "/dev/shm/d5x_zeit")
+ZEIT = "/dev/shm/d5x_zeit_" + RUN
 # Maße aus printer_v15.cfg
 ANG = (210.0, 330.0, 90.0)
-STEP = 66.0 / 200 / 4
+STEP = 66.0 / 200 / MICRO
 END_Z, ARM, JOINT = 1262.0, 540.0, 191.0
 EFF = [-63.30127, 39.641016, -23.30127, -29.641016, 23.30127, -29.641016,
        63.30127, 39.641016, 40, 80, -40, 80]  # fmt: skip
@@ -32,27 +37,44 @@ PROCS = []
 
 def env():
     e = dict(os.environ, HOME=str(HOME), D5X_ZEIT=ZEIT)
-    e["LD_PRELOAD"] = str(HOME / "mcu/out/zeitraffer.so")
+    e["LD_PRELOAD"] = str(BASE / "mcu/out/zeitraffer.so")
     return e
 
 
 def zeit(x):
-    subprocess.run([str(HOME / "mcu/out/zeitraffer_set"), str(x)], check=True, env=dict(os.environ, D5X_ZEIT=ZEIT),
+    subprocess.run([str(BASE / "mcu/out/zeitraffer_set"), str(x)], check=True, env=dict(os.environ, D5X_ZEIT=ZEIT),
                    stdout=subprocess.DEVNULL)  # fmt: skip
+
+
+def setup():
+    """Eigene Kopie von printer_data, Boards mit eigenem Anschluss."""
+    shutil.rmtree(HOME, ignore_errors=True)
+    data = HOME / "printer_data"
+    for d in ("logs", "gcodes", "comms"):
+        (data / d).mkdir(parents=True)
+    shutil.copytree(BASE / "printer_data/config", data / "config")
+    cfg = (data / "config/printer.cfg").read_text()
+    cfg = cfg.replace("/tmp/klipper_sim_", "/tmp/klipper_sim_%s_" % RUN)
+    cfg = cfg.replace("microsteps: 4 ", "microsteps: %d " % MICRO)
+    (data / "config/printer.cfg").write_text(cfg)
+    for board in ("kraken", "octopus"):
+        rig = (BASE / ("mcu/deploy/d5x/sim/rig_%s.txt" % board)).read_text()
+        rig = rig.replace(" 485\n", " %d\n" % (485 * MICRO // 4))
+        (HOME / ("rig_%s.txt" % board)).write_text(rig)
 
 
 def start(log="klippy.log"):
     for board in ("kraken", "octopus"):
         e = env()
-        e["D5X_SIM_RIG"] = str(HOME / ("mcu/deploy/d5x/sim/rig_%s.txt" % board))
-        PROCS.append(subprocess.Popen([str(HOME / "mcu/out/klipper.elf"), "-I", "/tmp/klipper_sim_" + board], env=e,
+        e["D5X_SIM_RIG"] = str(HOME / ("rig_%s.txt" % board))
+        PROCS.append(subprocess.Popen([str(BASE / "mcu/out/klipper.elf"), "-I", "/tmp/klipper_sim_%s_%s" % (RUN, board)], env=e,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))  # fmt: skip
     time.sleep(1.0)
     pathlib.Path(SOCK).unlink(missing_ok=True)
     data = HOME / "printer_data"
     PROCS.append(subprocess.Popen(
         [PY, "-m", "klippy", str(data / "config/printer.cfg"), "-l", str(data / "logs" / log), "-a", SOCK],
-        cwd=HOME / "klipper", env=env(), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))  # fmt: skip
+        cwd=BASE / "klipper", env=env(), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))  # fmt: skip
     for _ in range(120):
         time.sleep(0.5)
         try:
@@ -75,12 +97,22 @@ def kill():
     PROCS.clear()
 
 
+def kill_motors():
+    """Nur das Board der Türme: 24 V weg, der Rechner läuft noch kurz weiter."""
+    os.kill(PROCS[0].pid, signal.SIGKILL)
+
+
 def rpc(method, params=None, timeout=600):
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(timeout)
     s.connect(SOCK)
     try:
-        s.sendall(json.dumps({"id": 1, "method": method, "params": params or {}}).encode() + b"\x03")
+        s.sendall(
+            json.dumps(
+                {"id": 1, "method": method, "params": params or {}}
+            ).encode()
+            + b"\x03"
+        )
         buf = b""
         while not buf.endswith(b"\x03"):
             d = s.recv(65536)
@@ -97,7 +129,9 @@ def gcode(script):
 
 
 def status(**objs):
-    return rpc("objects/query", {"objects": {k: v for k, v in objs.items()}})["result"]["status"]
+    return rpc("objects/query", {"objects": {k: v for k, v in objs.items()}})[
+        "result"
+    ]["status"]
 
 
 def _centers():
@@ -158,24 +192,46 @@ def steps():
     return struct.unpack("<3q", STEPS.read_bytes())
 
 
-class Recorder(threading.Thread):
-    """Schreibt die Wagenstellungen etwa 1000-mal je Sekunde mit (nur Änderungen)."""
+class Recorder:
+    """Schreibt die Wagenstellungen mehrere tausendmal je Sekunde mit (nur Änderungen), als eigener Prozess."""
 
     def __init__(self):
-        super().__init__(daemon=True)
-        self.rows, self.go = [], True
+        self.path = HOME / "weg.bin"
 
-    def run(self):
-        with open(STEPS, "rb") as f, mmap.mmap(f.fileno(), 24, prot=mmap.PROT_READ) as m:
-            last = None
-            while self.go:
-                b = m[:24]
-                if b != last:
-                    last = b
-                    self.rows.append((time.time(), struct.unpack("<3q", b)))
-                time.sleep(0.001)
+    def start(self):
+        self.path.write_bytes(b"")
+        self.proc = subprocess.Popen([PY, __file__, str(STEPS), str(self.path)])
 
     def stop(self):
-        self.go = False
-        self.join()
-        return self.rows
+        self.proc.terminate()
+        self.proc.wait()
+        data = self.path.read_bytes()
+        rows = struct.iter_unpack("<d3q", data[: len(data) // 32 * 32])
+        return [(r[0], r[1:]) for r in rows]
+
+
+def record(src, dst):
+    while not os.path.exists(src):
+        time.sleep(0.1)
+    with (
+        open(src, "rb") as f,
+        mmap.mmap(f.fileno(), 24, prot=mmap.PROT_READ) as m,
+        open(dst, "ab", 0) as out,
+    ):
+        last, buf, saved = None, [], time.time()
+        while True:
+            b = m[:24]
+            now = time.time()
+            if (
+                b != last and b == m[:24]
+            ):  # nicht mitten in einem Schritt gelesen
+                last = b
+                buf.append(struct.pack("<d", now) + b)
+            if now - saved > 0.05 and buf:
+                out.write(b"".join(buf))
+                buf, saved = [], now
+            time.sleep(0.0001)
+
+
+if __name__ == "__main__":
+    record(*sys.argv[1:3])

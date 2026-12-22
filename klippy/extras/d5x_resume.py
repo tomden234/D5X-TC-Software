@@ -91,18 +91,17 @@ def unpack_slot(block):
 
 
 def read_journal(path):
-    """The newest intact record of the journal file, None if there is none."""
+    """All intact records of the journal file, the newest one last."""
     try:
         with open(path, "rb") as f:
             data = f.read(SLOT_SIZE * SLOTS)
     except OSError:
-        return None
-    best = None
-    for i in range(0, len(data), SLOT_SIZE):
-        rec = unpack_slot(data[i : i + SLOT_SIZE])
-        if rec is not None and (best is None or rec["q"] > best["q"]):
-            best = rec
-    return best
+        return []
+    recs = [
+        unpack_slot(data[i : i + SLOT_SIZE])
+        for i in range(0, len(data), SLOT_SIZE)
+    ]
+    return sorted((r for r in recs if r is not None), key=lambda r: r["q"])
 
 
 def write_atomic(path, data):
@@ -273,16 +272,22 @@ def follow(lines, state, max_len):
             return
 
 
-def find_stop(entries, first_f, stop, tol, near=0.25):
+def find_stop(entries, first_f, stop, tol, expect=0.0, flat=False, near=0.25):
     """The place on the path where the head stopped: (entry, fraction, gap).
 
     entries from follow(), first_f fraction already done on the first one,
-    stop (x, y, z) measured. The EARLIEST place that is at most `near` mm
-    further away than the best one wins: rather print a short piece twice
-    than leave one out. None if nothing is closer than tol."""
-    hits = []
+    stop (x, y, z) measured. The path can pass the same place several times:
+    of all places that are at most `near` mm further away than the best one
+    the first one after `expect` (mm of path) wins, else the last one before
+    it. flat: compare x and y only. None if nothing is closer than tol."""
+    hits, way = [], 0.0
+    if flat:
+        stop = stop[:2]
+    dim = len(stop)
     for n, e in enumerate(entries):
-        a, b = e["start"][:3], e["end"][:3]
+        full = _dist(e["start"][:3], e["end"][:3])
+        way += full
+        a, b = e["start"][:dim], e["end"][:dim]
         d2 = sum((w - v) ** 2 for v, w in zip(a, b))
         f = 0.0
         if d2 > 1e-12:
@@ -291,14 +296,30 @@ def find_stop(entries, first_f, stop, tol, near=0.25):
         if n == 0:
             f = max(f, first_f)
         p = [v + f * (w - v) for v, w in zip(a, b)]
-        hits.append((_dist(p, stop), n, f))
+        hits.append((_dist(p, stop), n, f, way - (1.0 - f) * full))
     if not hits:
         return None
     best = min(hits)[0]
     if best > tol:
         return None
-    gap, n, f = next(h for h in hits if h[0] <= best + near)
+    hits = [h for h in hits if h[0] <= best + near]
+    late = [h for h in hits if h[3] >= expect]
+    gap, n, f, _ = late[0] if late else hits[-1]
     return entries[n], f, gap
+
+
+def way_to(entries, offset, f):
+    """Length of the path up to fraction f of the line at offset, None if
+    the path does not get there."""
+    way = 0.0
+    for e in entries:
+        full = _dist(e["start"][:3], e["end"][:3])
+        if e["offset"] == offset:
+            return way + f * full
+        if e["offset"] > offset:
+            return way
+        way += full
+    return None
 
 
 def fraction(start, end, live):
@@ -410,9 +431,11 @@ class D5XResume:
         self._clear_run()
         # what was found after the restart
         self.found = self.found_job = None
+        self.records = []
         self.pending = None
         self.stage = "idle"  # idle, frage, laeuft
         self.stop_pose = self.plan = None
+        self.stop_flat = self.first_try = False
         self.measure = False
         self.offers = 0
         self.last_result = None
@@ -421,6 +444,7 @@ class D5XResume:
         reg("klippy:ready", self._ready)
         reg("klippy:shutdown", self._shutdown)
         reg("klippy:disconnect", self._disconnect)
+        reg("homing:homing_move_begin", self._homing_begin)
         reg("homing:homing_move_end", self._homing_end)
         reg("print_stats:complete_printing", self._job_over)
         reg("print_stats:cancelled_printing", self._job_over)
@@ -506,7 +530,8 @@ class D5XResume:
             logging.exception("d5x_resume: %s", self.path)
         slots = os.path.join(self.path, "stand.bin")
         job = os.path.join(self.path, "auftrag.json")
-        self.found = read_journal(slots)
+        self.records = read_journal(slots)
+        self.found = self.records[-1] if self.records else None
         if self.found is not None:
             self.seq = self.found["q"]
             try:
@@ -909,7 +934,10 @@ class D5XResume:
             p["grund"] = "Die Auftragsdaten fehlen oder sind beschädigt."
             return
         m, temps = rec["m"], rec["temps"]
-        z = rec["pos"][2] - m["base"][2]
+        z = rec["pos"][2]
+        if rec["zmax"] is not None:
+            z = min(z, rec["zmax"])  # not the height of docks and station
+        z -= m["base"][2]
         p.update(
             hoehe=round(z, 3),
             schicht=m["lay"][0],
@@ -938,9 +966,7 @@ class D5XResume:
         try:
             self._open_file()
         except (OSError, ValueError):
-            p["grund"] = (
-                "Die G-Code-Datei fehlt oder wurde seitdem geändert."
-            )
+            p["grund"] = "Die G-Code-Datei fehlt oder wurde seitdem geändert."
             return
         # homing: straight up only until the first carriage is at its switch
         free = self._free_height(rec["live"])
@@ -1044,6 +1070,12 @@ class D5XResume:
     def _close_prompt(self):
         self.gcode.respond_raw("// action:prompt_end")
 
+    def _homing_begin(self, hmove):
+        # from here on the head leaves the place
+        if self.measure and self._earlier_try() is None:
+            self.first_try = True
+            self._note_try(os.path.join(self.path, "halt.json"), True)
+
     def _homing_end(self, hmove):
         """First homing move after the power cut: where did the head stand?
         The brakes keep the carriages in place, so the way up to the switches
@@ -1058,6 +1090,7 @@ class D5XResume:
                     sp.trig_pos - sp.start_pos
                 ) * sp.stepper.get_step_dist()
         self.measure = False
+        self.stop_flat = False
         try:
             spos = {}
             for rail in rails:
@@ -1070,6 +1103,39 @@ class D5XResume:
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             logging.exception("d5x_resume: stop position")
             self.stop_pose = None
+        self._remember_stop()
+
+    def _remember_stop(self):
+        """A second power cut while going on: the head has already left the
+        place. The first measurement counts; if there was none yet, the head
+        was on its way straight up: x and y are still right."""
+        path = os.path.join(self.path, "halt.json")
+        old = self._earlier_try()
+        if old is not None and not self.first_try:
+            if old["halt"] is not None:
+                self.stop_pose = old["halt"]
+                return
+            self.stop_flat = True
+        self.first_try = False
+        self._note_try(path, self.stop_flat)
+
+    def _earlier_try(self):
+        try:
+            with open(os.path.join(self.path, "halt.json"), "rb") as f:
+                old = json.loads(f.read())
+            if old["id"] == self.found["id"] and old["q"] == self.found["q"]:
+                return old
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def _note_try(self, path, flat=False):
+        stop = None if flat else self.stop_pose
+        data = {"id": self.found["id"], "q": self.found["q"], "halt": stop}
+        try:
+            write_atomic(path, json.dumps(data).encode())
+        except OSError:
+            logging.exception("d5x_resume: %s", path)
 
     def _pose(self, spos):
         instant = self.printer.lookup_object("d5x_instant", None)
@@ -1079,52 +1145,98 @@ class D5XResume:
             return instant._level_head_pose(self.kin.geo, zc)
         return self.kin.calc_position(spos)
 
-    def _make_plan(self):
-        """Where exactly the print goes on."""
-        rec = self.found
+    @staticmethod
+    def _path_state(rec):
         m = rec["m"]
-        path = self._open_file()
-        plan = {
-            "v": rec["v"],
-            "offset": rec["off"],
-            "f": rec["f"],
-            "start": rec["pos"],
-            "end": None,
+        return {
+            "pos": rec["pos"],
             "base": m["base"],
             "abs": m["abs"],
             "abse": m["abse"],
+            "ef": m["ef"],
             "r": rec["r"],
-            "side": [],
-            "gemessen": None,
+            "v": rec["v"],
+            "sf": m["sf"],
         }
+
+    def _follow(self, path, rec, seconds):
+        length = min(3000.0, max(20.0, rec["v"]) * seconds + 50.0)
         with open(path, "rb") as f:
-            if rec["word"] not in ("G1", ""):
-                return plan
-            speed = max(20.0, rec["v"])
-            # path of the time between the record and the power cut
-            window = min(2000.0, speed * (self.interval * 2.0 + 1.0) + 50.0)
-            state = {
-                "pos": rec["pos"],
-                "base": m["base"],
-                "abs": m["abs"],
-                "abse": m["abse"],
-                "ef": m["ef"],
-                "r": rec["r"],
-                "v": rec["v"],
-                "sf": m["sf"],
-            }
-            path = list(follow(file_lines(f, rec["off"]), state, window))
-        if not path:
+            state = self._path_state(rec)
+            entries = list(follow(file_lines(f, rec["off"]), state, length))
+        if not entries:
+            return [], 0.0
+        same = entries[0]["offset"] == rec["off"]
+        return entries, rec["f"] if same else 0.0
+
+    def _make_plan(self):
+        """Where exactly the print goes on.
+
+        The motors lose their 24 V up to a few tenths of a second before the
+        computer stops writing records: the newest record can be ahead of
+        the place where the head stopped. So the measured place is looked
+        for from the oldest record on, and without a measurement the print
+        goes on from the record before the newest one."""
+        newest = self.found
+        path = self._open_file()
+        plan = dict(
+            self._path_state(newest),
+            offset=newest["off"],
+            f=newest["f"],
+            start=newest["pos"],
+            end=None,
+            side=[],
+            gemessen=None,
+            eigen=bool(OWN_MOTION.match(newest["word"])),
+        )
+        if newest["st"] != "druck":
             return plan
-        first_f = rec["f"] if path[0]["offset"] == rec["off"] else 0.0
-        plan.update(path[0], f=first_f)
-        hit = None
-        if self.stop_pose is not None:
-            hit = find_stop(path, first_f, self.stop_pose, self.match)
-        if hit is not None:
-            entry, f, gap = hit
-            plan.update(entry, f=f, gemessen=gap)
+        older = [
+            r
+            for r in self.records
+            if r.get("id") == newest["id"]
+            and r["st"] == "druck"
+            and r["rev"] == newest["rev"]
+            and r["word"] in ("G1", "")
+            and newest["wall"] - r["wall"] < 5.0
+        ]
+        age = self.interval * SLOTS + 1.0
+        for rec in older if self.stop_pose is not None else []:
+            entries, first_f = self._follow(path, rec, age)
+            way = way_to(entries, newest["off"], newest["f"])
+            if way is None and not plan["eigen"]:
+                continue  # a tool change lies between
+            if way is None:
+                way = sum(_dist(e["start"][:3], e["end"][:3]) for e in entries)
+            expect = way - max(20.0, newest["v"]) * 0.3
+            stop = self._without_mesh(self.stop_pose)
+            hit = find_stop(
+                entries, first_f, stop, self.match, expect, self.stop_flat
+            )
+            if hit is not None:
+                entry, f, gap = hit
+                plan.update(entry, f=f, gemessen=gap, eigen=False)
+                return plan
+            break
+        if plan["eigen"]:
+            return plan
+        rec = older[-2] if len(older) > 1 else newest
+        entries, first_f = self._follow(path, rec, age)
+        if way_to(entries, newest["off"], 0.0) is None:
+            rec = newest
+            entries, first_f = self._follow(path, rec, age)
+        if entries:
+            plan.update(entries[0], f=first_f)
         return plan
+
+    def _without_mesh(self, pos):
+        """The measured height follows the bed mesh, the file does not."""
+        mesh = self.mesh.z_mesh if self.mesh is not None else None
+        if mesh is None:
+            return pos
+        fade = self.mesh.fade_target
+        up = mesh.calc_z(pos[0], pos[1]) - fade
+        return pos[:2] + [pos[2] - fade - self.mesh.get_z_factor(pos[2]) * up]
 
     # --------------------------------------------------------------- commands
     cmd_DX_RESUME_BEGIN_help = "Weiterdrucken: Prüfen und sperren (intern)"
@@ -1175,13 +1287,13 @@ class D5XResume:
         down = gcmd.get_float("FZ", 600.0, above=0.0) / 60.0
         lift = gcmd.get_float("LIFT", 10.0, minval=1.0)
         rec, job, run = self.found, self.found_job, gcmd.run_script
+        self._restore_mesh(gcmd, job)
         self.plan = plan = self._make_plan()
         m, gm = rec["m"], self.gcode_move
-        own = bool(OWN_MOTION.match(rec["word"]))
+        own = plan["eigen"]
         # the file, without starting it
         self.sd._reset_file()
         self.sd._load_file(gcmd, job["file"], check_subdirs=True)
-        self._restore_mesh(gcmd, job)
         self._restore_objects(run, job, m)
         self._restore_limits(run, rec)
         for text in plan["side"]:
@@ -1269,9 +1381,10 @@ class D5XResume:
         self.print_stats.prev_pause_duration = idle
         self.print_stats.init_duration = 0.0
         self.print_stats.filament_used = filament
-        self.print_stats.info_current_layer, self.print_stats.info_total_layer = rec["m"][
-            "lay"
-        ]
+        (
+            self.print_stats.info_current_layer,
+            self.print_stats.info_total_layer,
+        ) = rec["m"]["lay"]
         self.pending = self.found = self.found_job = None
         self.stage = "idle"
         self.sd.do_resume()

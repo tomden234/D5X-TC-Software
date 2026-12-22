@@ -6,6 +6,7 @@ import math
 import sys
 
 W, H = 0.5, 0.2
+HOP = 0.3  # liegt zwischen zwei Schichten: die Auswertung kann Hub und Druck trennen
 AREA = math.pi * 1.75**2 / 4
 
 
@@ -13,7 +14,9 @@ def write(path, layers):
     out = []
     add = out.append
     add("; DTC Testteil Weiterdrucken")
-    add("EXCLUDE_OBJECT_DEFINE NAME=KLOTZ CENTER=10,10 POLYGON=[[-20,-10],[40,-10],[40,30],[-20,30]]")
+    add(
+        "EXCLUDE_OBJECT_DEFINE NAME=KLOTZ CENTER=10,10 POLYGON=[[-20,-10],[40,-10],[40,30],[-20,30]]"
+    )
     add("SET_PRINT_STATS_INFO TOTAL_LAYER=%d" % layers)
     add(
         "PRINT_START BED_TEMP=60 EXTRUDER_TEMP=215 CHAMBER_TEMP=30 TOOL=1 TOOLS=1,3"
@@ -26,7 +29,7 @@ def write(path, layers):
 
     def travel(x, y, z):
         add("G1 E-0.8 F2400")
-        add("G1 Z%.3f F6000" % (z + 0.4))
+        add("G1 Z%.3f F6000" % (z + HOP))
         add("G1 X%.3f Y%.3f F18000" % (x, y))
         add("G1 Z%.3f F6000" % z)
         add("G1 E0.8 F2400")
@@ -50,7 +53,7 @@ def write(path, layers):
             add("T%d" % tool)
             add("D5X_PRIME_STATION TOOL=%d TEMP=215 MM3=10.5 TYPE=PLA" % tool)
             add("G1 X-20 Y-10 F18000")
-            add("G1 Z%.3f F6000" % (z + 0.4))
+            add("G1 Z%.3f F6000" % (z + HOP))
             add("G1 E2 F2400")
         if n == 2:
             add("M106 S255")
@@ -60,7 +63,12 @@ def write(path, layers):
             a = k * W
             add(";TYPE:Outer wall" if k == 0 else ";TYPE:Inner wall")
             travel(-20 + a, -10 + a, z)
-            for x, y in ((40 - a, -10 + a), (40 - a, 30 - a), (-20 + a, 30 - a), (-20 + a, -10 + a)):
+            for x, y in (
+                (40 - a, -10 + a),
+                (40 - a, 30 - a),
+                (-20 + a, 30 - a),
+                (-20 + a, -10 + a),
+            ):
                 line(x, y, 4800)
         add("SET_VELOCITY_LIMIT ACCEL=10000")
         add(";TYPE:Sparse infill")
