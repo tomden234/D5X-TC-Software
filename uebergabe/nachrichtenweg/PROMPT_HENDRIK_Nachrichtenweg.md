@@ -1,7 +1,7 @@
 # Prompt für Hendriks Claude: Nachrichtenweg mit Tom
 (Hendrik gibt dir diesen Ordner. Installationen/Anlegen nur mit Hendriks Ja.)
 
-Tom und Hendrik tauschen Nachrichten über GitHub-Issues im privaten Repo `tomden234/D5X-TC-Software`.
+Tom und Hendrik tauschen Nachrichten über GitHub-Issues im Repo `tomden234/D5X-TC-Software`. Das Repo ist öffentlich: nichts Privates in Issues, Kommentare oder Code schreiben.
 
 **Nachrichten-Automatik: jetzt NICHT einrichten.** Hendrik richtet sie später auf seinem alten Laptop ein, wenn er dir sagt „jetzt einrichten auf meinem alten Laptop“. Das Test-Issue „Prompt gelesen“ und die Fragen an Hendrik (Freigaben aus der Ferne, VM ja/nein) kommen trotzdem gleich am Anfang (Test-Issue nur, wenn `gh` schon da ist).
 
