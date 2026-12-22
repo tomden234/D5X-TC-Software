@@ -6,16 +6,6 @@ import {setLang, lang} from '../i18n.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
 let el = null;
-// Licht-Kanäle wie klipper/d5x_bedienung.cfg (LICHT KANAL=dock|ring|decke WERT=0..1), Pins licht_dock/ring/decke.
-// Klipper-Satz d5x_lights.cfg: light_station, light_cam_k1, light_cam_k2, light_chamber (Makro LICHT KANAL=station|k1|k2|kammer)
-export const KANAELE = ['station', 'k1', 'k2', 'kammer'];
-const PIN = {station: 'light_station', k1: 'light_cam_k1', k2: 'light_cam_k2', kammer: 'light_chamber'};
-const kanalAn = {};
-function kanalStand(st, k) {
-  const p = st['output_pin ' + PIN[k]] || st['output_pin licht_' + k];
-  return p && p.value !== undefined ? Number(p.value) > 0 : kanalAn[k];
-}
-
 function wahl(id, werte, aktiv, fn) {
   const w = h(`<div class="wahl" id="${id}"></div>`);
   for (const [v, txt] of werte) {
@@ -32,9 +22,7 @@ export default {
     const mel = localStorage.getItem('dtc_control_meldungen') !== 'aus' && 'Notification' in window && Notification.permission === 'granted';
     el = h(`<div>
       <section class="karte"><div class="daumen" style="position:static;padding:0;background:none">
-        <button class="k-pe" id="licht">💡 ${t('knopf.licht')}</button></div>
-        <h2 style="margin-top:14px">${t('mehr.licht_kanaele')}</h2><div class="wahl" id="kanaele">${KANAELE.map(k =>
-          `<button data-k="${k}">${t('licht.' + k)}</button>`).join('')}</div></section>
+        <button class="k-pe" id="licht">💡 ${t('knopf.licht')}</button></div></section>
       <section class="karte"><button class="notaus" id="notaus">${t('knopf.notaus')}</button></section>
       <section class="karte"><h2>${t('wartung.titel')}</h2><ul class="liste" id="wart"></ul></section>
       <section class="karte"><h2>${t('mehr.meldungen')}</h2><p id="mz">${mel ? '✓' : t('mehr.meldungen_aus')}</p>
@@ -56,12 +44,6 @@ export default {
     ruhe.onchange = () => { e.ruhe = ruhe.checked; sichern(); }; von.onchange = () => { e.von = von.value; sichern(); }; bis.onchange = () => { e.bis = bis.value; sichern(); };
     el.querySelector('#sp').append(wahl('spw', [['de', 'Deutsch'], ['en', 'English']], lang, v => { setLang(v); location.reload(); }));
     el.querySelector('#licht').onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
-    el.querySelectorAll('#kanaele button').forEach(b => b.onclick = async () => {
-      const k = b.dataset.k, an = !b.classList.contains('an');   // schaltet gegen das, was der Knopf zeigt
-      if (await befehl(() => app.mr.gcode(`LICHT KANAL=${k} WERT=${an ? '0.6' : '0'}`)) !== null) {
-        kanalAn[k] = an; b.classList.toggle('an', an);
-      }
-    });
     el.querySelector('#notaus').onclick = async () => {
       if (!await frage(t('frage.notaus1'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
       if (!await frage(t('frage.notaus2'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
@@ -82,6 +64,5 @@ export default {
     if (!el) return;
     const b = el.querySelector('#licht'), an = lichtAn(st);
     b.className = an ? 'k-or' : 'k-pe'; b.textContent = (an ? '💡 ' : '○ ') + t('knopf.licht') + ' – ' + t(an ? 'licht.an' : 'licht.aus');
-    el.querySelectorAll('#kanaele button').forEach(k => k.classList.toggle('an', !!kanalStand(st, k.dataset.k)));
   },
 };

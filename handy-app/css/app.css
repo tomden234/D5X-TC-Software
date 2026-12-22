@@ -206,3 +206,50 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .ueb .daumen { padding: 6px 0 2px; }
 .ueb .daumen button { min-height: 50px; }
 .liste li button.aus, .vkachel button.aus { opacity: .45; }   /* B2: antippbar, die App sagt beim Tippen warum es nicht geht */
+
+/* ---------- Tom 22.12.: Startseite E, alles ohne Scrollen (S23 Ultra) ---------- */
+.altband { margin: 0 12px 8px; padding: 8px 12px; border-radius: 12px; background: #F08C3A22; color: var(--orange-2); font-weight: 600; font-size: 14px; }
+.ueb.alt > *:not(#naechste) { opacity: .65; }
+.ueb > * { margin: 0 0 7px; }
+.ueb > .karte { padding: 9px 12px; }
+.ueb .modell { display: flex; align-items: center; gap: 12px; }
+.ueb .modell img { width: 46px; height: 46px; border-radius: 10px; background: var(--balken); object-fit: contain; flex: none; }
+.ueb .modell div { min-width: 0; }
+.ueb .modell b, .ueb .modell small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ueb .modell small { color: var(--leise); font-size: 13px; }
+.ueb .kam { aspect-ratio: 2 / 1; background-size: cover; background-position: center; }
+.ueb .kamk .kamwahl { display: none; }
+.ueb .fort { justify-content: space-between; align-items: center; }
+.ueb .fort .rest { text-align: right; line-height: 1.3; }
+.ueb .balken { margin: 6px 0 1px; height: 8px; }
+.ueb .kacheln { gap: 7px; }
+.ueb .kachel { padding: 5px 10px; line-height: 1.25; white-space: nowrap; overflow: hidden; }
+.ueb .kachel em { font-size: 11.5px; }
+.wzr { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.wzk { background: var(--balken); border-radius: 12px; padding: 4px 0 3px; min-height: 46px; display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 5px; line-height: 1.15; }
+.wzk .farbe { width: 15px; height: 15px; }
+.wzk b { font-size: 13px; font-weight: 600; }
+.wzk small { grid-column: 1 / -1; font-size: 11.5px; color: var(--leise); }
+.wzk.an { box-shadow: inset 0 0 0 2px var(--petrol-2); }
+.wzk.spuleleer { box-shadow: inset 0 0 0 2px var(--orange); }
+#kamreihe .kamwahl { margin: 0; gap: 6px; }
+#kamreihe .kamwahl button { flex-direction: row; gap: 4px; min-height: 44px; }
+#kamreihe .kamwahl button small { display: none; }
+#kamreihe .kamwahl button.licht small { display: inline; font-size: 13px; opacity: 1; }
+#kamreihe .kamwahl button.licht { flex: 1.5; }
+#kamreihe .kamwahl button.licht.an { background: #F6C343; color: #1D2223; }
+.ueb .daumen { padding: 4px 0 2px; margin: 0 0 7px; }
+.ueb .daumen button { min-height: 48px; }
+.ueb .kopfz { font-size: 19px; margin: 2px 2px 7px; }
+.ueb .dzeile { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin-bottom: 7px; }
+.dzeile img { width: 48px; height: 48px; border-radius: 10px; background: var(--balken); object-fit: contain; flex: none; }
+.dzeile .info { flex: 1; min-width: 0; }
+.dzeile .info b, .dzeile .info small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dzeile .info small { color: var(--leise); font-size: 13px; }
+.dzeile button { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; font-weight: 650; }
+.schlange ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.schlange li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; min-height: 52px; border: 1px solid var(--linie); border-left: 5px solid #6B7676; border-radius: 12px; margin-bottom: 6px; }
+.schlange li.laeuft { border-left-color: #2E9E5B; } .schlange li.naechste { border-left-color: var(--orange); }
+.schlange li b { flex: none; width: 104px; font-size: 14px; }
+.schlange li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schlange li button { min-height: 44px; min-width: 44px; border-radius: 10px; }

@@ -75,22 +75,18 @@ def test_temperatur_grenzen_und_rueckfrage_ueber_260(page, phantom):
     page.click(".wz[data-t='6']"); page.fill("dialog input", "0"); page.click("dialog button[value=ja]")
 
 
-# ------------------------------------------------------------------ Licht-Kanäle
-def test_licht_kanaele_senden_licht_kanal(page):
-    # Kanalnamen wie im Klipper-Satz (d5x_lights.cfg, Makro LICHT KANAL=station|k1|k2|kammer), Tom 21.12. Issue 43
+# ------------------------------------------------------------------ Ein Licht-Knopf (Tom 22.12.)
+def test_ein_licht_knopf(page):
     gesendet = []
     page.on("request", lambda r: gesendet.append(urllib.parse.unquote(r.url)) if "/printer/gcode/script" in r.url else None)
     gehe(page, "mehr")
-    page.wait_for_selector("#kanaele button[data-k=station]")
-    assert page.locator("#kanaele button").all_inner_texts() == ["Station", "Kamera K1", "Kamera K2", "Kammer"]
-    erwartet = []
-    for k in ("station", "k2", "station"):
-        an = page.evaluate(f"document.querySelector('#kanaele button[data-k={k}]').classList.contains('an')")
-        erwartet.append(f"LICHT KANAL={k} WERT={'0' if an else '0.6'}")      # Knopf schaltet gegen den gemeldeten Stand
-        page.click(f"#kanaele button[data-k={k}]")
-        page.wait_for_function(f"document.querySelector('#kanaele button[data-k={k}]').classList.contains('an') === {'false' if an else 'true'}", timeout=5000)
-    s = [g.split("script=")[1] for g in gesendet if "script=LICHT" in g]
-    assert s[:3] == erwartet
+    assert page.locator("#kanaele").count() == 0
+    gehe(page, "uebersicht")
+    page.wait_for_selector("#kamreihe .licht")
+    assert page.locator("button.licht").count() == 1
+    page.click("#kamreihe .licht")
+    page.wait_for_timeout(500)
+    assert any("script=LICHT_UMSCHALTEN" in g for g in gesendet)
 
 
 # ------------------------------------------------------------------ Dateien: 200 Stück, Suche, wenige Anfragen
@@ -120,7 +116,7 @@ def test_dateisuche_mit_200_dateien(page, phantom):
 def kamera_gross(page):
     # B4 (Tom 22.12.): Tippen im Kamera-Raster öffnet sofort das Vollbild; Kamerabild mit Umschalter bleibt auf der Übersicht
     gehe(page, "uebersicht")
-    page.wait_for_selector("#kambox .kamwahl button", timeout=20000)
+    page.wait_for_selector("#kamreihe .kamwahl button", timeout=20000)
 
 
 def test_kamera_offline_markiert_und_verbindet_selbst_neu(page):
@@ -234,7 +230,7 @@ def test_englisch_vollstaendig(page):
     benutzt = set()                                                # jeder t('…')-Schlüssel im Code steht in beiden Dateien
     for f in list((APP / "js").rglob("*.js")):
         code = "\n".join(z for z in f.read_text(encoding="utf-8").splitlines() if not z.strip().startswith("//"))
-        benutzt |= set(re.findall(r"\bt\('([a-z_]+\.[a-z_0-9]+)'", code))
+        benutzt |= {k for k in re.findall(r"\bt\('([a-z_]+\.[a-z_0-9]+)'", code) if not k.endswith("_")}   # zusammengesetzte Schlüssel
     assert not benutzt - schluessel(en), benutzt - schluessel(en)
     page.evaluate("localStorage.setItem('dtc_control_sprache', 'en')")
     page.reload(); page.wait_for_selector("#verb.an", timeout=30000)

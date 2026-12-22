@@ -2,7 +2,8 @@
 // Neue Funktion = neue Datei in js/modules/ + Eintrag in MODULE (nichts sonst anfassen).
 import {Moonraker, loadConn, saveConn} from './api.js';
 import {loadLang, setLang} from './i18n.js';
-import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden, standbild, frage} from './core.js';
+import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden, standbild, frage, ladeQueue, uhr} from './core.js';
+import {standLesen, standSchreiben} from './stand.js';
 import uebersicht from './modules/uebersicht.js';
 import kamera from './modules/kamera.js';
 import werkzeuge from './modules/werkzeuge.js';
@@ -72,7 +73,8 @@ window.addEventListener('dtc-gehe', e => zeige(e.detail));
 
 function rahmen() {
   document.body.replaceChildren(
-    h(`<header class="kopf"><img src="icons/logo.svg" alt=""><button class="druckerwahl" id="dwahl"><h1>${esc(druckerName())}</h1><span>▾</span></button><span class="punkt" id="verb">${t('zustand.offline')}</span></header>`),
+    h(`<header class="kopf"><img src="icons/logo.svg" alt=""><button class="druckerwahl" id="dwahl"><h1>${esc(druckerName())}</h1><span>▾</span></button><span class="punkt" id="verb">${t('kopf.verbinde')}</span></header>`),
+    h('<div id="altband" class="altband" hidden></div>'),
     app.el.main = h('<main id="seite"></main>'),
     h(`<nav class="unten">${MODULE.filter(m => m.nav !== false).map(m => `<button data-id="${m.id}">${m.icon}<span>${t('nav.' + m.id)}</span></button>`).join('')}</nav>`));
   document.querySelectorAll('nav.unten button').forEach(b => b.onclick = () => zeige(b.dataset.id));
@@ -153,26 +155,75 @@ function twinFolgen() {
   holen();
 }
 
+const basisVon = c => (c.base || location.origin).replace(/\/+$/, '');
+let letztLive = 0, gemerktUm = 0;
+
+// Kopfzeile: Zustand in einem Wort, dazu das Band „Stand von vor …“, solange keine Verbindung steht
+function kopfZeigen() {
+  const v = $('#verb'), band = $('#altband');
+  if (!v) return;
+  const on = !!(app.mr && app.mr.online && !app.alt);
+  v.classList.toggle('an', on);
+  v.textContent = on ? t('kopf.' + lage().zustand) : t(app.alt && app.alt.verbindet ? 'kopf.verbinde' : 'zustand.offline');
+  const um = app.alt ? app.alt.t : letztLive;
+  band.hidden = on || !um;
+  if (!band.hidden) {
+    const min = Math.round((Date.now() - um) / 60000);
+    band.textContent = app.alt && app.alt.verbindet ? t('alt.vor', {zeit: min < 1 ? t('alt.gerade') : min < 90 ? `${min} min` : uhr(new Date(um))})
+      : t('alt.weg', {uhr: uhr(new Date(um))});
+  }
+}
+function merken() {                    // letzten Stand sichern, höchstens alle 2 s
+  if (Date.now() - gemerktUm < 2000) return;
+  gemerktUm = Date.now();
+  standSchreiben(app.mr.base, {t: Date.now(), status: app.status, cams: app.cams, meta: app.meta || null});
+}
+async function standbildMerken() {
+  if (document.hidden || !app.mr || !app.mr.online) return;
+  const k1 = app.cams.find(c => /^K1/.test(c.name));
+  const bild = await standbild(k1 ? k1.name : app.cam, 480);
+  if (bild) standSchreiben(app.mr.base, {bild});
+}
+function verbinden() {
+  app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
+  app.mr.addEventListener('online', e => {
+    if (!e.detail && app.alt) app.alt.verbindet = false;
+    kopfZeigen();
+    offlineWache(e.detail);
+    if (e.detail) { ladeKameras(); ladeQueue(); wartungPruefen(); setTimeout(standbildMerken, 3000); }   // Wartung meldet nur einmal je Start
+  });
+  app.mr.addEventListener('queue', () => ladeQueue());
+  app.mr.addEventListener('status', e => {
+    const warAlt = !!app.alt;
+    app.status = e.detail; app.alt = null; letztLive = Date.now();
+    kopfZeigen(); pruefeMeldungen(e.detail); ladeMeta(); merken();
+    if (app.aktiv && app.aktiv.status) app.aktiv.status(e.detail, warAlt);
+  });
+  app.mr.connect();
+}
+
 async function start() {
+  // Tom 22.12. (h3 A): den letzten Stand sofort zeigen, erst danach den Drucker fragen
+  let conn = loadConn();
+  const alt = conn.gemerkt ? standLesen(basisVon(conn)) : null;
+  if (alt && alt.status) {
+    app.mr = new Moonraker(conn);
+    Object.assign(app, {status: alt.status, cams: alt.cams || [], meta: alt.meta || null, alt: Object.assign(alt, {verbindet: true})});
+    if (app.cams.length && !app.cams.some(c => c.name === app.cam)) app.cam = app.cams[0].name;
+    rahmen(); zeige('uebersicht'); kopfZeigen();
+  }
   await vorgabe();
-  const conn = loadConn();
+  conn = loadConn();
   if (!conn.gemerkt && !(await erreichbar(conn))) return loginSeite();
   if (!conn.gemerkt) saveConn(Object.assign(conn, {base: conn.base || location.origin, gemerkt: true}));
-  app.mr = new Moonraker(loadConn());
-  app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
-  rahmen();
-  app.mr.addEventListener('online', e => {
-    const v = $('#verb'); v.classList.toggle('an', e.detail); v.textContent = t(e.detail ? 'zustand.online' : 'zustand.offline');
-    offlineWache(e.detail);
-    if (e.detail) ladeKameras();
-  });
-  app.mr.addEventListener('status', e => {
-    app.status = e.detail; pruefeMeldungen(e.detail); ladeMeta();
-    if (app.aktiv && app.aktiv.status) app.aktiv.status(e.detail);
-  });
-  zeige(localStorage.getItem('dtc_control_seite') || 'uebersicht');
-  app.mr.connect();
-  app.mr.addEventListener('online', e => { if (e.detail) wartungPruefen(); });          // meldet nur einmal je Start
+  conn = loadConn();
+  if (!app.mr || app.mr.base !== basisVon(conn)) {                 // anderer Drucker als gemerkt: neu anfangen
+    Object.assign(app, {mr: new Moonraker(conn), status: {}, cams: [], meta: null, alt: null});
+    rahmen(); zeige(localStorage.getItem('dtc_control_seite') || 'uebersicht');
+  }
+  verbinden();
+  setInterval(kopfZeigen, 15000);
+  setInterval(standbildMerken, 20000);
 }
 async function erreichbar(conn) {        // läuft die App vom Drucker selbst (nginx /dtc/ oder Phantom), geht es ohne Eingabe
   try { const r = await fetch((conn.base || location.origin) + '/server/info'); return r.ok; } catch (e) { return false; }
@@ -188,6 +239,7 @@ async function ladeMeta() {                 // geschätzte Druckzeit der laufend
   if (!f || (app.meta && app.meta.datei === f) || app.metaLaedt === f) return;
   app.metaLaedt = f;
   try { const m = await app.mr.metadata(f); app.meta = Object.assign({datei: f}, m); } catch (e) { app.meta = {datei: f}; }
+  if (app.aktiv && app.aktiv.status) app.aktiv.status(app.status);
 }
 
 // ------------------------------------------------------------------ los

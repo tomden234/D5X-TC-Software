@@ -3,8 +3,12 @@ let T = {};
 export let lang = localStorage.getItem('dtc_control_sprache') || 'de';
 export async function loadLang(l) {
   lang = l || lang;
-  const r = await fetch(`lang/${lang}.json`);
-  T = await r.json();
+  // B6: die Texte der gleichen App-Version liegen im Handy, so wartet der Start nicht auf den Drucker
+  const merk = 'dtc_control_texte:1.3.0:' + lang;
+  let t0 = null;
+  try { t0 = JSON.parse(localStorage.getItem(merk) || 'null'); } catch (e) { /* */ }
+  const laden = fetch(`lang/${lang}.json`).then(r => r.json()).then(j => { T = j; localStorage.setItem(merk, JSON.stringify(j)); });
+  if (t0) { T = t0; laden.catch(() => null); } else await laden;
   document.documentElement.lang = lang;
 }
 export function setLang(l) { localStorage.setItem('dtc_control_sprache', l); }
