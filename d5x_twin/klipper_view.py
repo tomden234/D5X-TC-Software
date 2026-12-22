@@ -1233,16 +1233,23 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         return {"ok": True}
 
     @app.get("/webcam/{cid}/snapshot")
-    async def snapshot(cid: str, wait: float = 5.0):
+    async def snapshot(cid: str, wait: float = 5.0, neu: int = 0):
+        """neu=1 (C1, Tom 22.12.): only a picture rendered after this request, so a sheet just laid down is in it."""
         if cid not in ids:
             raise HTTPException(404, "unbekannte Kamera")
         feeds.want()
         feeds.want_full()
-        end = time.time() + min(max(wait, 0.0), 20.0)
-        while not feeds.fresh(cid) and time.time() < end:
+        now = time.time()
+        end = now + min(max(wait, 0.0), 20.0)
+        after = now + 0.6 if neu else 0.0     # the renderer page reads the twin state about twice a second
+
+        def ok():
+            f = feeds.fresh(cid)
+            return f if f and f[1] >= after else None
+        while not ok() and time.time() < end:
             await asyncio.sleep(0.05)
             feeds.want()
-        f = feeds.fresh(cid)
+        f = ok()
         if not f:
             raise HTTPException(503, "noch kein Bild: " + (renderer.error or "der Kamera-Renderer startet"))
         return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-D5X-Simulation": "1"})
