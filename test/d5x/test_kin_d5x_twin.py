@@ -18,9 +18,9 @@ import pytest
 np = pytest.importorskip("numpy")
 d5x_twin = pytest.importorskip("d5x_twin")
 
-from d5x_testlib import make_geometry
-from d5x_twin import Kinematics, load_machine, reach
-from d5x_twin.transforms import EZ, rot_tilt
+from d5x_testlib import make_geometry  # noqa: E402
+from d5x_twin import Kinematics, load_machine, reach  # noqa: E402
+from d5x_twin.transforms import EZ, rot_tilt  # noqa: E402
 
 TOL = 0.01  # mm, requirement AP9
 

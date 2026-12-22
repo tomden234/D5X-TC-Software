@@ -23,7 +23,7 @@ def replace(path, old, new):
     if new in s:
         return
     if s.count(old) != 1:
-        sys.exit("patch_heizen: %s changed, text not found" % path)
+        sys.exit("patch_heizen: text not found in " + str(path))
     with open(path, "w", encoding="utf-8") as f:
         f.write(s.replace(old, new))
 

@@ -26,7 +26,7 @@ RIG = ROOT / "deploy/d5x/sim/rig_octopus.txt"
 def model_block():
     s = GPIO.read_text()
     m = re.search(
-        r"// heat-model-begin[^\n]*\n(.*?)\n\s*// heat-model-end", s, re.DOTALL
+        r"// heat-model-begin[^\n]*\n(.*?)\n\s*// heat-model-end", s, re.S
     )
     assert m, "Marker heat-model-begin/-end fehlen in gpio.c"
     consts = dict(re.findall(r"#define (HEAT_\w+) ([0-9.]+)", s))
