@@ -41,7 +41,8 @@ class Monitor(threading.Thread):
         self._job = job
         self.outlines, self.scene = sb.PartMonitor(), None
         self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
-        self.seen, self.last_jpeg, self.why = -1, None, "kein Kamerabild"
+        self.seen, self.last_jpeg, self.last_head, self.why = -1, None, None, "kein Kamerabild"
+        self.halted, self.accepted = False, set()
         self.beat = self.clock()
         self.guard.stopped = self.guard.out = False
         self.guard.last = self.guard.last_layer = None
@@ -87,6 +88,20 @@ class Monitor(threading.Thread):
         if self.clock() - self.beat > 5.0 or not self.is_alive():
             self._blind("Erkennung antwortet nicht")
 
+    def _head(self):
+        """Where the printer itself says the head is (the position sent with the picture stands still with a hanging camera)."""
+        player = getattr(self.hub.pr, "player", None)
+        return None if player is None else [float(v) for v in player.tl.at(player.now())["p"][:3]]
+
+    def _resumed(self):
+        """The user looked and went on: what was found counts as accepted, and the check works on for the rest of the print."""
+        self.halted = False
+        self.guard.stopped = self.guard.out = False
+        self.guard.last = self.guard.last_layer = None
+        if self.scene is not None:
+            self.accepted |= self.scene.accept()
+        self.accepted |= self.outlines.failed
+
     def step(self):
         self.beat = self.clock()
         job = self.hub.ph.current
@@ -96,6 +111,10 @@ class Monitor(threading.Thread):
             return
         printing, layer = self._printing()
         self.info["layer"] = layer
+        if self.hub.paused():
+            self.halted = True
+        elif self.halted and printing:
+            self._resumed()
         want = getattr(self.feeds, "want_cam", None)       # only this camera: the renderer then draws it every slot
         want(self.cid) if want else self.feeds.want()
         judged = False
@@ -103,10 +122,13 @@ class Monitor(threading.Thread):
         tcp = [float(v) for v in (self.feeds.tcp.get(self.cid) or "").split(",") if v]
         if frame and tcp and frame[2] != self.seen and (printing or self.scene is None):
             self.seen = frame[2]
-            if frame[0] == self.last_jpeg:                 # a camera never delivers the same bytes twice while the head moves
+            head = self._head()
+            if frame[0] == self.last_jpeg:                 # the same bytes twice: normal while the head waits (heating), else the camera hangs
+                still = head is not None and self.last_head is not None and max(abs(p - q) for p, q in zip(head, self.last_head)) < 1.0
+                judged = still and self.scene is not None and self.scene.usable
                 self.why = "Kamerabild steht"
             else:
-                self.last_jpeg = frame[0]
+                self.last_jpeg, self.last_head = frame[0], head
                 judged = self._picture(frame[0], tcp, layer, printing)
             if judged:
                 self.why = "kein Kamerabild"
@@ -133,11 +155,15 @@ class Monitor(threading.Thread):
         if done != self.soll_layer:
             self.soll, self.soll_layer = sb.expected(cam, self.parts, max(done, 1)), done
             self.beside = sb.part_mask(cam, self.loose, max(done, 1))
-        gone, px = self.scene.add(rgb, self.soll, hidden, self.beside, begun=done >= 6)       # an open infill without a bottom lets the plate show through at first
+        # begun: an open infill without a bottom lets the plate show through at first
+        gone, px = self.scene.add(rgb, self.soll, hidden, self.beside, begun=done >= 6)
         self.info["pictures"] += 1
         if not self.scene.usable:
             self.why = self.scene.why
             return False
         self.outlines.add(rgb, self.soll, hidden, done)
-        self.guard.found([n for n in self.outlines.failed if n in self.soll and not self.scene.stands(n)], px, gone)
+        # skipped parts stop growing, their expected picture does not: they are not judged any more
+        skip = self.accepted | {e["name"] for e in getattr(self.hub, "excluded", ())}
+        lost = {n for n in self.outlines.failed if n in self.soll and not self.scene.stands(n)}
+        self.guard.found(lost - skip, px, gone - skip)
         return True

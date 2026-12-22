@@ -6,13 +6,16 @@ from d5x_soak import sollbild as sb
 CAM = {"pos": [350.0, -153.0, 880.0], "target": [0.0, 0.0, 60.0], "hfov": 75.0, "k": 0.04}
 
 
-def gcode(layers=20):
+def gcode(layers=20, fill=False):
     out, e = ["M82"], 0.0
     for k in range(1, layers + 1):
         out += [f"G1 Z{k * 0.2:.1f}", "EXCLUDE_OBJECT_START NAME=a", "G0 X-20 Y-20"]
         for x, y in ((20, -20), (20, 20), (-20, 20), (-20, -20)):
             e += 1
             out.append(f"G1 X{x} Y{y} E{e}")
+        for y in range(-18, 20, 2) if fill else ():
+            e += 1
+            out += [f"G0 X-20 Y{y}", f"G1 X20 Y{y} E{e}"]
         out.append("EXCLUDE_OBJECT_END NAME=a")
     return "\n".join(out)
 
@@ -104,6 +107,21 @@ def test_scene_foreign_needs_four_looks_and_ignores_shadow_and_light():
         assert hits[:3] == [0] * 3 and hits[3] > 2000, colour
 
 
+def test_scene_sees_threads_that_look_like_a_shadow():
+    """Brown filament has the hue of the plate, only darker: by colour it is a shadow. A shadow has no threads."""
+    mon, soll, none = scene()
+    good, threads = with_part(plate(), soll["A"][0]), none.copy()
+    for k in range(12):
+        threads[500 + 5 * k:502 + 5 * k, 560 + 3 * k:700 + 2 * k] = True
+    brown = good.copy()
+    brown[threads] = (brown[threads] * 0.75).astype(np.uint8)
+    assert [mon.add(brown, soll, none)[1] for _ in range(4)][3] > 500
+    mon, soll, none = scene()
+    soft = good.copy()
+    soft[480:600, 540:740] = (soft[480:600, 540:740] * 0.97).astype(np.uint8)
+    assert not any(mon.add(soft, soll, none)[1] for _ in range(6))
+
+
 def test_scene_hidden_pixels_keep_their_memory():
     mon, soll, none = scene()
     blob = none.copy()
@@ -190,8 +208,9 @@ class FakeHub:
         self.pauses.append(self.ph.current["layer"])
 
 
-def live(tmp_path, broken, layers=20, per_layer=3):
-    """Runs the live check over a print; from layer 12 on `broken(monitor, picture number)` says what the camera delivers."""
+def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fill=False):
+    """Runs the live check over a print; from layer 12 on `broken(monitor, picture)` says what the camera delivers.
+    head(layer): where the printer says the head is; on_pause(hub, monitor): the user reacts and the print goes on."""
     import io
 
     from PIL import Image
@@ -200,7 +219,7 @@ def live(tmp_path, broken, layers=20, per_layer=3):
     from d5x_soak.sollbild_live import Monitor
     from d5x_twin import Kinematics, load_machine
 
-    (tmp_path / "a.gcode").write_text(gcode())
+    (tmp_path / "a.gcode").write_text(gcode(fill=fill))
     hub, feeds, clock = FakeHub(0), CameraFeeds(), [0.0]
     mon = Monitor(hub, feeds, {**CAM, "id": "K2"}, Kinematics(load_machine()), tmp_path, clock=lambda: clock[0])
     rng = np.random.default_rng(2)
@@ -210,9 +229,12 @@ def live(tmp_path, broken, layers=20, per_layer=3):
         Image.fromarray(np.clip(img + rng.normal(0, 2, img.shape), 0, 255).astype(np.uint8)).save(out, "JPEG", quality=90)
         return out.getvalue()
 
-    parts, n = sb.parse_gcode(gcode()), 0
+    parts, n = sb.parse_gcode(gcode(fill=fill)), 0
     for layer in range(0, layers):
         hub.ph.current["layer"] = layer
+        if head:
+            place = {"p": head(layer)}
+            hub.pr.player = type("Player", (), {"now": lambda self: 0.0, "tl": type("Line", (), {"at": lambda self, t: place})()})()
         mask = sb.expected(mon.cam, parts, layer)["A"][0] if layer else np.zeros((720, 1280), bool)
         for _ in range(per_layer):
             n += 1
@@ -228,7 +250,11 @@ def live(tmp_path, broken, layers=20, per_layer=3):
             except ZeroDivisionError as err:
                 mon._blind(str(err))                       # what run() does with an error
             if hub.stopped:
-                return hub, mon
+                if not on_pause:
+                    return hub, mon
+                mon.step()                                  # the check sees the pause
+                on_pause(hub, mon)
+                hub.stopped = False
     return hub, mon
 
 
@@ -342,3 +368,61 @@ def test_only_the_monitored_camera_is_rendered():
     assert f.wanted_ids() is None
     page = (Path(sb.__file__).parent / "phantom_view.html").read_text(encoding="utf-8")
     assert "last.cams_ids" in page and "pool[camSlot % pool.length]" in page
+
+
+def test_live_same_picture_is_normal_while_the_head_waits(tmp_path):
+    first = []
+
+    def hang(mon, data):
+        first.append(data)
+        return first[0]
+
+    hub, mon = live(tmp_path, hang, layers=30, head=lambda layer: (min(layer, 12), 0.0, 5.0))      # heating: nothing moves
+    assert not hub.pauses and not mon.info["warnings"]
+    first.clear()
+    hub, mon = live(tmp_path, hang, layers=30, head=lambda layer: (5.0 * layer, 0.0, 5.0))
+    assert hub.pauses and hub.pauses[0] <= 15 and "steht" in hub.fault_msg
+
+
+def test_live_goes_on_checking_after_a_pause(tmp_path):
+    """The user looks, leaves the first thing where it is and resumes: no second alarm for it, but one for the next thing."""
+    import io
+
+    from PIL import Image
+
+    def add(data, *boxes):
+        img = np.array(Image.open(io.BytesIO(data)))
+        for y, x in boxes:
+            img[y:y + 40, x:x + 60] = (51, 140, 230)
+        out = io.BytesIO()
+        Image.fromarray(img).save(out, "JPEG", quality=90)
+        return out.getvalue()
+
+    one, two = (480, 560), (300, 500)
+    hub, mon = live(tmp_path, lambda m, d: add(d, one, two) if hub_layer(m) >= 22 else add(d, one), layers=28, on_pause=lambda h, m: None)
+    assert len(hub.pauses) == 2 and hub.pauses[0] <= 14 and 22 <= hub.pauses[1] <= 25, hub.pauses
+
+
+def hub_layer(mon):
+    return mon.hub.ph.current["layer"]
+
+
+def test_live_skipped_part_is_not_missed(tmp_path):
+    empty = lambda m, d: jpeg_of(plate())
+    hub, _ = live(tmp_path, empty, fill=True)
+    assert hub.pauses and "Teil A" in hub.fault_msg
+    FakeHub.excluded = [{"name": "A"}]
+    try:
+        hub, _ = live(tmp_path, empty, fill=True)
+        assert not [t for t in [hub.fault_msg] if t and "Teil" in t]
+    finally:
+        del FakeHub.excluded
+
+
+def jpeg_of(img):
+    import io
+
+    from PIL import Image
+    out = io.BytesIO()
+    Image.fromarray(np.clip(img + np.random.default_rng().normal(0, 2, img.shape), 0, 255).astype(np.uint8)).save(out, "JPEG", quality=90)
+    return out.getvalue()

@@ -276,6 +276,17 @@ class PartMonitor:
 
 
 # ------------------------------------------------------------------ plate and parts against the empty plate
+def ndmin(a: np.ndarray) -> np.ndarray:
+    """Smallest value among every pixel and its eight neighbours."""
+    for axis in (0, 1):
+        b = np.moveaxis(a, axis, 0)
+        c = b.copy()
+        c[1:] = np.minimum(c[1:], b[:-1])
+        c[:-1] = np.minimum(c[:-1], b[1:])
+        a = np.moveaxis(c, 0, axis)
+    return a
+
+
 class SceneMonitor:
     """Compares every picture with the picture of the empty plate and remembers per pixel what was seen there.
 
@@ -289,7 +300,11 @@ class SceneMonitor:
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
-    GRID, GRID_LOOKS = 0.7, 6                             # the grid of the plate shows where a part should stand (good prints with noise and shadow: up to 0.44)
+    # the grid of the plate shows where a part should stand (1 = the bare plate; good prints with noise and shadow: up to 0.44),
+    # or it shows less clearly but had not shown before (the loose part still lies half on its place)
+    PATTERN, NOISE, DENSE = 4.0, 8.0, 0.4                            # fine pattern: brightness steps away from that of the plate, and share of such
+                                                          # pixels among 5 x 5 around
+    GRID, GRID_LOOKS, GRID_AGAIN, GRID_RISE = 0.7, 6, 0.5, 0.4
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
@@ -297,17 +312,20 @@ class SceneMonitor:
         ys, xs = np.flatnonzero(bed.any(1)), np.flatnonzero(bed.any(0))
         self.box = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1))
         self.bed = bed[self.box]
+        self.inner = self.bed & ~grow(~self.bed, 9)       # away from the rim of the plate and of the picture
+        self.inner[:9] = self.inner[-9:] = self.inner[:, :9] = self.inner[:, -9:] = False
         self.empty = [empty[self.box][..., i].astype(np.float32) for i in range(3)]
         # darkest and brightest neighbour of every pixel: a camera that shakes by one pixel must not see the grid lines as new
         soft = [Image.fromarray(empty[self.box][..., i]) for i in range(3)]
         self.low = [np.array(c.filter(ImageFilter.MinFilter(3)), np.float32) for c in soft]
         self.high = [np.array(c.filter(ImageFilter.MaxFilter(3)), np.float32) for c in soft]
         self.empty_fine = self._fine(empty[self.box])
+        self.fine_low, self.fine_high = ndmin(ndmin(self.empty_fine)), -ndmin(ndmin(-self.empty_fine))      # two pixels of shaking
         self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
         self.usable, self.why = False, "noch kein Bild"
-        self.foreign_px, self.missing = 0, {}
-        self.grid: dict[str, deque] = {}                  # per part: how much its place looks like the bare grid
+        self.foreign_px, self.missing, self.gone = 0, {}, set()
+        self.grid: dict[str, list[float]] = {}                  # per part: how much its place looks like the bare grid
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
 
     @staticmethod
@@ -370,7 +388,14 @@ class SceneMonitor:
         if not self.usable:
             return set(), 0
         other, step = self._differs(now, gain)
-        hit = free & grow(shrink(other, 1), 1)            # single pixels are noise
+        hit = grow(shrink(other, 1), 1)                   # single pixels are noise
+        # threads in a darker tone of the plate pass as shadow by colour, but a shadow has no fine pattern
+        fine, g = self._fine(rgb[self.box]), sum(gain) / 3
+        odd = np.maximum(g * self.fine_low - fine, fine - g * self.fine_high)
+        sure = free & self.inner                          # a noisy or shaking camera shows itself all over the plate and raises the limit
+        odd = odd > max(self.PATTERN, self.NOISE * float(np.percentile(odd[sure], 90))) if sure.any() else sure
+        dense = np.array(Image.fromarray((odd & self.inner).astype(np.uint8) * 200).filter(ImageFilter.BoxBlur(2)))
+        hit = free & (hit | (dense > 200 * self.DENSE) & self.inner)
         self.foreign[visible & ~hit] = 0
         self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
         inside = shrink(union, 2) & visible
@@ -382,7 +407,7 @@ class SceneMonitor:
         self.bare[bare] = np.minimum(self.bare[bare], 250) + 1
         self.foreign_px = int((self.foreign >= self.need).sum())
         self.missing, front = {}, np.zeros(shape, bool)
-        fine, core = self._fine(rgb[self.box]), shrink(union, 3) & visible
+        core = shrink(union, 3) & visible
         for name, m in masks.items():
             mine = m & ~front
             front |= m
@@ -390,7 +415,7 @@ class SceneMonitor:
             at = mine & core
             if begun and at.sum() >= 150:
                 x, y = fine[at], self.empty_fine[at]
-                self.grid.setdefault(name, deque(maxlen=self.GRID_LOOKS)).append(float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6)))
+                self.grid.setdefault(name, []).append(float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-6)))
             n = int(here.sum())
             if n >= 60:
                 looks, now_, best = self.contrast.get(name, (0, 0.0, 0.0))
@@ -402,8 +427,22 @@ class SceneMonitor:
             if n >= 60 and self.contrast.get(name, (0, 0.0, 0.0))[2] >= self.CLEAR:
                 self.missing[name] = float((own & (self.bare >= self.need)).sum()) / n
         # a part that never came (first layer not sticking) or has the colour of the plate gives itself away by the grid
-        gone = {n for n, q in self.grid.items() if n in masks and len(q) == self.GRID_LOOKS and np.median(q) >= self.GRID}
-        return gone | {n for n, v in self.missing.items() if v >= self.share}, self.foreign_px if self.foreign_px >= self.area else 0
+        gone = {n for n in masks if self._grid_shows(n)}
+        self.gone = gone | {n for n, v in self.missing.items() if v >= self.share}
+        return self.gone, self.foreign_px if self.foreign_px >= self.area else 0
+
+    def _grid_shows(self, name: str) -> bool:
+        q = self.grid.get(name, [])
+        if len(q) < self.GRID_LOOKS:
+            return False
+        now, before = float(np.median(q[-self.GRID_LOOKS:])), q[:-self.GRID_LOOKS]
+        return now >= self.GRID or (now >= self.GRID_AGAIN and len(before) >= 2 * self.GRID_LOOKS and now - float(np.median(before)) >= self.GRID_RISE)
+
+    def accept(self) -> set[str]:
+        """After a pause the user went on: what lies there now is known and no longer judged. Returns the parts that are gone."""
+        self.known &= ~grow(self.foreign > 0, 6)
+        self.foreign[:] = 0
+        return set(self.gone)
 
     def stands(self, name: str) -> bool:
         """The part is plainly there: it stood out from the plate and still does. The outline score alone also drops when

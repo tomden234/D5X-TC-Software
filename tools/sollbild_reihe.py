@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,6 +191,7 @@ class Bench:
             if layer >= info.get("licht_ab", 1e9):
                 self.hub.lights["light_chamber"] = info["licht_dann"]
             if kind != "gut" and begun is None and layer >= at:
+                faults.n = zlib.crc32(name.encode()) % 100000      # the shape of the fault hangs on this number: same print, same fault
                 faults.inject(kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else None, force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
             elif faults.items:
@@ -382,6 +384,7 @@ def main():
     ap.add_argument("ordner")
     ap.add_argument("--arten", default="gut,part_detach,spaghetti")
     ap.add_argument("--formen", default="drei", help="drei = drei Würfel wie im alten Prüfstand, breit = wechselnde Teile, Farben und Licht")
+    ap.add_argument("--farben", help="nur Drucke in diesen Farben, z. B. #D8B98A,#8D6E63 (fast wie die Platte)")
     ap.add_argument("--start", type=int, default=1000)
     ap.add_argument("--n", type=int, default=10, help="Drucke je Art und Form")
     ap.add_argument("--parallel", type=int, default=3)
@@ -397,6 +400,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     done = {(r["seed"], r["art"], r["form"]) for r in read(out)}       # a series that was stopped goes on where it was
     jobs = [j for s in range(a.start, a.start + a.n) for f in a.formen.split(",") for k in a.arten.split(",") if (j := (s, k, f)) not in done]
+    if a.farben:
+        jobs = [j for j in jobs if job_of(*j)[2]["farbe"] in a.farben.split(",")]
     if a.teil:
         i, n = map(int, a.teil.split("/"))
         worker(a, a.port + i, jobs[i::n], out, threading.Lock())
