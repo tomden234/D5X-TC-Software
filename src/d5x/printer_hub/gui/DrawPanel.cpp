@@ -344,13 +344,21 @@ nlohmann::json camera_answer_from(std::string host, const std::string &api_key)
 nlohmann::json camera_answer(const std::string &host, const std::string &api_key, const std::string &twin)
 {
     nlohmann::json out = camera_answer_from(host, api_key);
-    if (!out["bilder"].empty() || twin.empty() || twin == host)
+    if (!out["bilder"].empty())
         return out;
-    nlohmann::json from_twin = camera_answer_from(twin, "");
-    if (!from_twin["bilder"].empty())
-        return from_twin;
-    if (from_twin.value("quelle", "") == "phantom")
-        return from_twin;              // the twin answers, its renderer is still starting: say that
+    std::vector<std::string> twins{twin};
+    // The cameras belong to the twin view (8766), the configured twin is the collision service (8765). Only for a
+    // simulated printer on this PC: a real printer must never get a picture of the twin's bed.
+    if (host.find("127.0.0.1") != std::string::npos || host.find("localhost") != std::string::npos)
+        twins.push_back("http://127.0.0.1:8766");
+    for (const std::string &t : twins) {
+        if (t.empty() || t == host)
+            continue;
+        nlohmann::json from_twin = camera_answer_from(t, "");
+        // no pictures but "phantom": the twin answers, its renderer is still starting: say that
+        if (!from_twin["bilder"].empty() || from_twin.value("quelle", "") == "phantom")
+            return from_twin;
+    }
     return out;
 }
 
