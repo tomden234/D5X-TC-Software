@@ -4,6 +4,7 @@
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: nozzle and layer height before slicing
 #include "d5x/color/gui/ImportColoursDialog.hpp" // D5X: more colours than 0.5 mm heads
 #include "d5x/toolheads/ImportFit.hpp" // D5X: does an imported object fit the round plate
+#include "d5x/speed/FastSlice.hpp" // D5X A18: "Slice ... fast"
 #ifdef D5X_ENABLE
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
@@ -11714,11 +11715,17 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         if (f_volume_maps.empty()) {
             f_volume_maps = preset_bundle->get_default_nozzle_volume_types_for_filaments(f_maps);
         }
-        invalidated = background_process.apply(this->model, preset_bundle->full_config(false, f_maps, f_volume_maps));
+        DynamicPrintConfig cfg = preset_bundle->full_config(false, f_maps, f_volume_maps);
+        Slic3r::D5X::speed::apply_fast_slice(cfg); // D5X A18: fast = coarser contour, normal unchanged
+        invalidated = background_process.apply(this->model, cfg);
         background_process.fff_print()->set_extruder_filament_info(get_extruder_filament_info());
     }
     else
-        invalidated = background_process.apply(this->model, preset_bundle->full_config(false));
+    {
+        DynamicPrintConfig cfg = preset_bundle->full_config(false);
+        Slic3r::D5X::speed::apply_fast_slice(cfg); // D5X A18
+        invalidated = background_process.apply(this->model, cfg);
+    }
 
     if ((invalidated == Print::APPLY_STATUS_CHANGED) || (invalidated == Print::APPLY_STATUS_INVALIDATED))
         // BBS: add only gcode mode

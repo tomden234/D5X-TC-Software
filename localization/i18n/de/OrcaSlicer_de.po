@@ -7042,6 +7042,12 @@ msgstr "Slicen"
 msgid "Slice all"
 msgstr "Alle Platten slicen"
 
+msgid "Slice all fast"
+msgstr "Alle Platten schnell"
+
+msgid "Slice plate fast"
+msgstr "Aktuelle Platte schnell"
+
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 

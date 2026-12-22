@@ -175,6 +175,7 @@
 #include "d5x/MachineFeatures.hpp" // D5X: tilt functions only when I1 allows them
 #include "d5x/toolheads/gui/ToolheadsPanel.hpp" // D5X: tab "Toolheads" (8 heads, nozzles, spools)
 #include "d5x/toolheads/gui/NozzleFitCheck.hpp" // D5X: "Slice plate" stays usable for the nozzle question
+#include "d5x/speed/FastSlice.hpp" // D5X A18: "Slice ... fast"
 #endif
 #include <wx/defs.h>
 #include <cassert>
@@ -2631,6 +2632,7 @@ wxBoxSizer* MainFrame::create_side_tools()
             slice_all_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
                 m_slice_btn->SetLabel(_L("Slice all"));
                 m_slice_select = eSliceAll;
+                Slic3r::D5X::speed::fast_slice() = false; // D5X A18: normal slicing stays exact
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2642,6 +2644,7 @@ wxBoxSizer* MainFrame::create_side_tools()
             slice_plate_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
                 m_slice_btn->SetLabel(_L("Slice plate"));
                 m_slice_select = eSlicePlate;
+                Slic3r::D5X::speed::fast_slice() = false;
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2651,6 +2654,27 @@ wxBoxSizer* MainFrame::create_side_tools()
                 });
             m_slice_option_pop_up->append_button(slice_all_btn);
             m_slice_option_pop_up->append_button(slice_plate_btn);
+#ifdef D5X_ENABLE
+            // A18 (Tom 22.12.): two more entries; "fast" merges tiny details (resolution at least 0.05 mm), no message
+            auto add_fast = [this](const wxString& label, int select) {
+                SideButton* btn = new SideButton(m_slice_option_pop_up, label, "");
+                btn->SetCornerRadius(0);
+                btn->Bind(wxEVT_BUTTON, [this, label, select](wxCommandEvent&) {
+                    m_slice_btn->SetLabel(label);
+                    m_slice_select = select;
+                    Slic3r::D5X::speed::fast_slice() = true;
+                    m_slice_enable = get_enable_slice_status();
+                    m_slice_btn->Enable(m_slice_enable);
+                    this->Layout();
+                    fit_tab_labels();
+                    if (m_slice_option_pop_up)
+                        m_slice_option_pop_up->Dismiss();
+                });
+                m_slice_option_pop_up->append_button(btn);
+            };
+            add_fast(_L("Slice all fast"), eSliceAll);
+            add_fast(_L("Slice plate fast"), eSlicePlate);
+#endif
             m_slice_option_pop_up->Popup(m_slice_btn);
         }
     );
