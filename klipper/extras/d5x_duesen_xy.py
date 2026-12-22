@@ -46,7 +46,7 @@ class D5xDuesenXY(object):
         self.gcode = self.printer.lookup_object('gcode')
         self.ok_limit = config.getfloat('ok_limit', 0.05, above=0.0)
         self.fix_limit = config.getfloat('fix_limit', 0.15, above=0.0)
-        self.check_every = config.getint('check_every', 10, minval=1)
+        self.check_every = config.getint('check_every', 0, minval=0)   # 0 = keine Pruefung mitten im Druck
         self.reference_tool = config.getint('reference_tool', 0, minval=0, maxval=N_TOOLS - 1)
         self.pause_macro = config.get('pause_macro', 'D5X_PAUSE_PARK')
         self.notify_macro = config.get('notify_macro', '_D5X_NOTIFY')
