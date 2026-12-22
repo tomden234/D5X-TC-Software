@@ -3,7 +3,7 @@
 # The slicer's time assumes a fixed 14 s per tool change and the machine limits of the profile. This component reads
 # the G-code once at the print start and splits it into
 #   - moves:   planned with the same rules as Klipper (acceleration, corners) = "plan seconds"
-#   - changes: every T<n> that really changes the tool, with everything up to the next move (station, heating)
+#   - changes: every T<n> that really changes the tool, with everything up to the next extrusion (station, heating, way back)
 # While printing it measures both separately: real seconds per plan second, and real seconds per change. The rest is
 #   rest = plan seconds left * measured speed + changes left * measured change time + print end
 # The values of the last print are kept, so the forecast is good from the start and gets exact while printing.
@@ -11,8 +11,8 @@
 #   GET /server/d5x/restzeit
 #
 # moonraker.conf:  [d5x_restzeit]
-#                  change_time: 37      # s, only used until the first changes were measured
-#                  end_time: 25         # s, PRINT_END, only used until one print was finished
+#                  change_time: 42      # s, only used until the first changes were measured
+#                  end_time: 30         # s, PRINT_END, only used until one print was finished
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -29,6 +29,8 @@ import sys
 
 NAMESPACE = "d5x_restzeit"
 SAMPLE_S = 1.0  # one table entry per plan second is enough
+BLOCK_MOVES = 8  # a block ends with the first extrusion, or after this many moves (pen: no extrusion at all)
+JITTER_S = 5.0
 FLUSH_MOVES = 2000  # plan at most this many moves at once
 INSTANT_CORNER_V = 1.0  # mm/s, extruder default of Klipper
 WORD = re.compile(rb"([A-Z])([-+]?[0-9]*\.?[0-9]+)")
@@ -62,7 +64,9 @@ def plan_moves(moves, scv, ratio):
             if 1.0 - sin2 > 1e-9 and cos2 > 1e-9:
                 r_jd = sin2 / (1.0 - sin2)
                 q = 0.25 * sin2 / cos2  # tan(theta/2) / 4: centripetal limit
-                limit = min(limit, r_jd * corner, d * a * 2.0 * q, pd * pa * 2.0 * q)
+                limit = min(
+                    limit, r_jd * corner, d * a * 2.0 * q, pd * pa * 2.0 * q
+                )
             start_v2[i] = limit
             smooth_v2[i] = min(limit, smooth_v2[i - 1] + 2.0 * pd * pa * ratio)
         prev = m
@@ -82,7 +86,9 @@ def plan_moves(moves, scv, ratio):
         cruise2 = max(min(0.5 * (s_v2 + reach), v * v, peak), s_v2, next_v2)
         vs, vc, ve = math.sqrt(s_v2), math.sqrt(cruise2), math.sqrt(next_v2)
         ramp = max(0.0, d - (2.0 * cruise2 - s_v2 - next_v2) / (2.0 * a))
-        times[i] = (vc - vs) / a + (vc - ve) / a + (ramp / vc if vc > 0.0 else 0.0)
+        times[i] = (
+            (vc - vs) / a + (vc - ve) / a + (ramp / vc if vc > 0.0 else 0.0)
+        )
         next_v2, next_smooth = s_v2, sm
     return times
 
@@ -99,7 +105,7 @@ def read_gcode(path, limits):
     done = last = 0.0
     x = y = z = e = 0.0
     speed, absolute, e_absolute = 25.0, True, True
-    tool, block = None, None
+    tool, block, block_moves = None, None, 0
     offset = 0
 
     def flush():
@@ -124,11 +130,12 @@ def read_gcode(path, limits):
             last = done
 
     def begin(kind, start, t=-1):
-        nonlocal block
+        nonlocal block, block_moves
         mark(start)
         if block is not None:
             block[1] = start
         block = [start, start, kind, t, round(z, 2)]
+        block_moves = 0
         blocks.append(block)
 
     with open(path, "rb") as f:
@@ -142,10 +149,6 @@ def read_gcode(path, limits):
                 continue
             cmd = line.split(None, 1)[0]
             if cmd in (b"G1", b"G0", b"G2", b"G3"):
-                if block is not None:
-                    mark(start)
-                    block[1] = start
-                    block = None
                 nx, ny, nz, ne, i, j = x, y, z, e, 0.0, 0.0
                 for k, val in WORD.findall(line, len(cmd)):
                     val = float(val)
@@ -168,16 +171,38 @@ def read_gcode(path, limits):
                 xyz = d > 1e-9
                 if cmd in (b"G2", b"G3") and (i or j):
                     r = math.hypot(i, j)
-                    ang = math.atan2(ny - y - j, nx - x - i) - math.atan2(-j, -i)
+                    ang = math.atan2(ny - y - j, nx - x - i) - math.atan2(
+                        -j, -i
+                    )
                     if cmd == b"G2":
                         ang = -ang
                     d = max(d, r * (ang % (2.0 * math.pi) or 2.0 * math.pi))
                 x, y, z, e = nx, ny, nz, ne
+                if block is not None:
+                    # the way back to the part and the unretract belong to the block: their start is not in the file
+                    block_moves += 1
+                    if (
+                        block[2] == "end"
+                        or not (de > 0.0 and dx * dx + dy * dy > 1e-9)
+                        and block_moves <= BLOCK_MOVES
+                    ):
+                        continue
+                    mark(start)
+                    block[1] = start
+                    block = None
                 if not xyz:
                     d = abs(de)
                     if d < 1e-9:
                         continue
-                    queue.append((d, max(speed, 0.01), accel, (0.0, 0.0, 0.0, 0.0), False))
+                    queue.append(
+                        (
+                            d,
+                            max(speed, 0.01),
+                            accel,
+                            (0.0, 0.0, 0.0, 0.0),
+                            False,
+                        )
+                    )
                 else:
                     inv = 1.0 / d
                     queue.append((d, max(min(speed, vmax), 0.01), min(accel, amax), (dx * inv, dy * inv, dz * inv, de * inv), True))  # fmt: skip
@@ -238,7 +263,11 @@ def read_gcode(path, limits):
                 begin("start", start)
                 p = dict(PARAM.findall(line))
                 try:
-                    tool = int(p.get(b"TOOL", b"5" if cmd == b"DX_PLOT_START" else b"0"))
+                    tool = int(
+                        p.get(
+                            b"TOOL", b"5" if cmd == b"DX_PLOT_START" else b"0"
+                        )
+                    )
                 except ValueError:
                     tool = None
             elif cmd in END_CMDS:
@@ -259,19 +288,36 @@ class Estimator:
     # the values of the last print count like this much of the new print
     PRIOR_PLAN = 60.0
     PRIOR_CHANGES = 0.5
+    PRIOR_SLOPE = 2000.0  # mm2, spread of the heights that is needed before the measured slope counts
 
-    def __init__(self, table, speed=1.0, change=37.0, end=25.0):
+    def __init__(self, table, speed=1.0, change=42.0, end=30.0, slope=-0.024):
         self.pos, self.plan = table["pos"], table["plan"]
         self.blocks = table["blocks"]
         self.starts = [b[0] for b in self.blocks]
         self.change_starts = [b[0] for b in self.blocks if b[2] == "change"]
-        self.finish = max((b[1] for b in self.blocks if b[2] == "end"), default=0)
-        self.prior_speed, self.prior_change, self.end = speed, change, end
+        self.height_left = [
+            0.0
+        ]  # sum of the print heights of the last n changes
+        for b in reversed(self.blocks):
+            if b[2] == "change":
+                self.height_left.append(self.height_left[-1] + b[4])
+        self.finish = max(
+            (b[1] for b in self.blocks if b[2] == "end"), default=0
+        )
+        self.prior_speed, self.prior_change, self.prior_slope, self.end = (
+            speed,
+            change,
+            slope,
+            end,
+        )
         self.plan_done = self.plan_time = 0.0
-        self.changes = []  # measured seconds
+        self.changes = []  # measured (print height, seconds)
         self.end_time = 0.0
-        self.running = None  # [block index, seconds so far, seen from its start]
+        self.running = (
+            None  # [block index, seconds so far, seen from its start]
+        )
         self.last = None
+        self.fit = self.change()
 
     def plan_at(self, p):
         i = bisect.bisect_right(self.pos, p) - 1
@@ -280,7 +326,9 @@ class Estimator:
         if i + 1 >= len(self.pos):
             return self.plan[-1]
         a, b = self.pos[i], self.pos[i + 1]
-        return self.plan[i] + (self.plan[i + 1] - self.plan[i]) * (p - a) / max(b - a, 1)
+        return self.plan[i] + (self.plan[i + 1] - self.plan[i]) * (p - a) / max(
+            b - a, 1
+        )
 
     def block_at(self, p):
         i = bisect.bisect_right(self.starts, p) - 1
@@ -289,11 +337,24 @@ class Estimator:
     @property
     def speed(self):
         """real seconds per plan second"""
-        return (self.prior_speed * self.PRIOR_PLAN + self.plan_time) / (self.PRIOR_PLAN + self.plan_done)
+        return (self.prior_speed * self.PRIOR_PLAN + self.plan_time) / (
+            self.PRIOR_PLAN + self.plan_done
+        )
 
-    @property
     def change(self):
-        return (self.prior_change * self.PRIOR_CHANGES + sum(self.changes)) / (self.PRIOR_CHANGES + len(self.changes))
+        """(seconds per change at print height 0, seconds per mm of height). The docks are at the top, the station is
+        at the bottom: the way of a change depends on the height, so the time measured low down is not the time later."""
+        n, w, slope = len(self.changes), self.PRIOR_CHANGES, self.prior_slope
+        if n:
+            mz = sum(z for z, _ in self.changes) / n
+            mt = sum(t for _, t in self.changes) / n
+            szz = sum((z - mz) ** 2 for z, _ in self.changes)
+            szt = sum((z - mz) * (t - mt) for z, t in self.changes)
+            slope = (slope * self.PRIOR_SLOPE + szt) / (self.PRIOR_SLOPE + szz)
+            return (self.prior_change * w + (mt - slope * mz) * n) / (
+                w + n
+            ), slope
+        return self.prior_change, slope
 
     def update(self, p, t, factor=1.0):
         """p: file position, t: print duration at which everything before p is finished, factor: M220"""
@@ -301,7 +362,8 @@ class Estimator:
         if self.last is not None:
             p0, t0, before = self.last
             dt = t - t0
-            if p < p0 or dt < 0.0:
+            # the two clocks of Klipper are read at slightly different moments: dt can be a little below zero
+            if p < p0 or dt < -JITTER_S:
                 self.running = None
             elif before is None:
                 self.plan_done += self.plan_at(p) - self.plan_at(p0)
@@ -314,30 +376,48 @@ class Estimator:
                     self.running[1] += dt
             if now != before:
                 run = self.running
-                if run is not None and run[2] and self.blocks[run[0]][2] == "change" and p >= p0:
-                    self.changes.append(run[1])
+                if (
+                    run is not None
+                    and run[2]
+                    and self.blocks[run[0]][2] == "change"
+                    and p >= p0
+                ):
+                    self.changes.append((self.blocks[run[0]][4], run[1]))
+                    self.fit = self.change()
                 self.running = None if now is None else [now, 0.0, True]
-        elif now is not None:  # Moonraker started in the middle of a block: this one cannot be measured
+        elif (
+            now is not None
+        ):  # Moonraker started in the middle of a block: this one cannot be measured
             self.running = [now, 0.0, False]
         self.last = (p, t, now)
 
     def rest(self, p, factor=1.0):
-        left = (self.plan[-1] - self.plan_at(p)) * self.speed / max(factor, 0.01)
+        left = (
+            (self.plan[-1] - self.plan_at(p)) * self.speed / max(factor, 0.01)
+        )
         n = self.changes_left(p)
         i = self.block_at(p)
         spent = self.running[1] if self.running is not None else 0.0
-        left += n * self.change + (self.end if p < self.finish else 0.0)
+        left += (
+            n * self.fit[0]
+            + self.height_left[n] * self.fit[1]
+            + (self.end if p < self.finish else 0.0)
+        )
         if i is not None:
             kind = self.blocks[i][2]
             if kind == "change":
-                left += max(self.change - spent, 0.0)
+                left += max(
+                    self.fit[0] + self.fit[1] * self.blocks[i][4] - spent, 0.0
+                )
             elif kind == "end":
                 left -= min(self.end_time, self.end)
         return max(left, 0.0)
 
     def changes_left(self, p):
         """changes that have not begun yet"""
-        return len(self.change_starts) - bisect.bisect_right(self.change_starts, p)
+        return len(self.change_starts) - bisect.bisect_right(
+            self.change_starts, p
+        )
 
 
 class D5XRestzeit:
@@ -346,8 +426,9 @@ class D5XRestzeit:
         self.eventloop = self.server.get_event_loop()
         self.default = {
             "speed": 1.0,
-            "change": config.getfloat("change_time", 37.0, above=0.0),
-            "end": config.getfloat("end_time", 25.0, minval=0.0),
+            "change": config.getfloat("change_time", 42.0, above=0.0),
+            "end": config.getfloat("end_time", 30.0, minval=0.0),
+            "slope": -0.024,  # s per mm print height, simulation 22.12.2026
         }
         self.known = dict(self.default)
         self.db = self.server.lookup_component("database")
@@ -358,14 +439,20 @@ class D5XRestzeit:
         self.error = None
         from ..common import RequestType
 
-        self.server.register_endpoint("/server/d5x/restzeit", RequestType.GET, self._handle)
+        self.server.register_endpoint(
+            "/server/d5x/restzeit", RequestType.GET, self._handle
+        )
         self.server.register_event_handler("server:klippy_ready", self._ready)
-        self.server.register_event_handler("server:klippy_disconnect", self._reset)
+        self.server.register_event_handler(
+            "server:klippy_disconnect", self._reset
+        )
 
     async def component_init(self):
         stored = await self.db.get_item(NAMESPACE, "values", {})
         for k in self.default:
-            if isinstance(stored.get(k), (int, float)) and stored[k] > 0:
+            if isinstance(stored.get(k), (int, float)) and (
+                k == "slope" or stored[k] > 0
+            ):
                 self.known[k] = float(stored[k])
 
     def _reset(self):
@@ -380,8 +467,14 @@ class D5XRestzeit:
         sub = {
             "print_stats": ["state", "print_duration", "filename"],
             "virtual_sdcard": ["file_position", "file_path"],
-            "toolhead": ["print_time", "estimated_print_time", "max_velocity", "max_accel", "square_corner_velocity",
-                         "minimum_cruise_ratio"],  # fmt: skip
+            "toolhead": [
+                "print_time",
+                "estimated_print_time",
+                "max_velocity",
+                "max_accel",
+                "square_corner_velocity",
+                "minimum_cruise_ratio",
+            ],  # fmt: skip
             "gcode_move": ["speed_factor"],
         }
         try:
@@ -394,7 +487,10 @@ class D5XRestzeit:
     def _status(self, status, eventtime):
         for name, values in status.items():
             self.state.setdefault(name, {}).update(values)
-        ps, sd = self.state.get("print_stats", {}), self.state.get("virtual_sdcard", {})
+        ps, sd = (
+            self.state.get("print_stats", {}),
+            self.state.get("virtual_sdcard", {}),
+        )
         state = ps.get("state")
         if state not in ("printing", "paused"):
             if self.file is not None:
@@ -408,7 +504,9 @@ class D5XRestzeit:
             self.file = path
             self.task = self.eventloop.create_task(self._read(path))
         if self.est is not None and state == "printing":
-            self.est.update(sd.get("file_position") or 0, self._time(), self._factor())
+            self.est.update(
+                sd.get("file_position") or 0, self._time(), self._factor()
+            )
 
     def _stop(self):
         if self.task is not None:
@@ -421,10 +519,16 @@ class D5XRestzeit:
     def _buffered(self):
         """seconds of moves that Klipper has read but not executed yet"""
         th = self.state.get("toolhead", {})
-        return max((th.get("print_time") or 0.0) - (th.get("estimated_print_time") or 0.0), 0.0)
+        return max(
+            (th.get("print_time") or 0.0)
+            - (th.get("estimated_print_time") or 0.0),
+            0.0,
+        )
 
     def _time(self):
-        return (self.state["print_stats"].get("print_duration") or 0.0) + self._buffered()
+        return (
+            self.state["print_stats"].get("print_duration") or 0.0
+        ) + self._buffered()
 
     async def _read(self, path):
         """Reading 200 MB takes a minute or two: own process, lowest priority, Klipper first."""
@@ -436,7 +540,9 @@ class D5XRestzeit:
                 preexec_fn=lambda: os.nice(19))  # fmt: skip
             out, err = await proc.communicate()
             if proc.returncode:
-                raise RuntimeError(err.decode(errors="replace").strip().split("\n")[-1])
+                raise RuntimeError(
+                    err.decode(errors="replace").strip().split("\n")[-1]
+                )
             table = await self.eventloop.run_in_thread(json.loads, out)
             if self.file == path:
                 self.est = Estimator(table, **self.known)
@@ -455,7 +561,7 @@ class D5XRestzeit:
         if est.plan_done > 300.0:
             self.known["speed"] = est.speed
         if len(est.changes) >= 5:
-            self.known["change"] = est.change
+            self.known["change"], self.known["slope"] = est.fit
         if est.end_time > 1.0:
             self.known["end"] = est.end_time
         self.db.insert_item(NAMESPACE, "values", dict(self.known))
@@ -470,6 +576,7 @@ class D5XRestzeit:
         p = self.state["virtual_sdcard"].get("file_position") or 0
         i = est.block_at(p)
         rest = est.rest(p, self._factor()) + self._buffered()
+        z = est.changes[-1][0] if est.changes else 0.0
         used = ps.get("print_duration") or 0.0
         out.update({
             "reading": False,
@@ -477,7 +584,7 @@ class D5XRestzeit:
             "progress": round(used / max(used + rest, 0.1), 4),
             "phase": "move" if i is None else est.blocks[i][2],
             "speed": round(est.speed, 4),
-            "change_time": round(est.change, 2),
+            "change_time": round(est.fit[0] + est.fit[1] * z, 2),
             "changes_total": len(est.change_starts),
             "changes_left": est.changes_left(p),
             "changes_measured": len(est.changes),
@@ -490,4 +597,9 @@ def load_component(config):
 
 
 if __name__ == "__main__":
-    json.dump(read_gcode(sys.argv[1], json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}), sys.stdout)
+    json.dump(
+        read_gcode(
+            sys.argv[1], json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+        ),
+        sys.stdout,
+    )

@@ -65,7 +65,7 @@ const matList = v => { if (Array.isArray(v)) return v.map(String); let t = Strin
 const matText = v => { const l = matList(v); return l.length ? [...new Set(l.filter(Boolean))].join(' / ') : '–'; };
 const OBJECTS = ['webhooks', 'print_stats', 'idle_timeout', 'virtual_sdcard', 'display_status', 'motion_report', 'toolhead', 'extruder', 'heater_bed', 'heater_generic chamber',
   'd5x_kinematics', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
-let P = {}, meta = {}, metaName = '', lastState = null;
+let P = {}, meta = {}, metaName = '', lastState = null, measuredRest = null;
 const printing = () => ['printing', 'paused'].includes(P.print_stats?.state);
 const activeTool = () => P.d5x_kinematics?.tool_known === false || Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);
 
@@ -77,6 +77,8 @@ async function poll() {
       metaName = ps.filename; meta = {};
       api('server/files/metadata?filename=' + encodeURIComponent(metaName)).then(m => meta = m).catch(() => {});
     }
+    if (!printing()) measuredRest = null;
+    else api('server/d5x/restzeit').then(r => measuredRest = r.rest ?? null).catch(() => measuredRest = null);
     watchState(ps);
     const ready = P.webhooks?.state === 'ready';
     if (!ready) abortMotion();
@@ -296,7 +298,8 @@ function restTime(pr, used) {
 }
 function jobHtml() {
   const ps = P.print_stats || {}, pr = P.display_status?.progress || 0, used = ps.print_duration || 0;
-  const rest = restTime(pr, used);
+  // measured speed and tool changes (moonraker/components/d5x_restzeit.py); the slicer's percent only until the G-code is read
+  const rest = printing() && measuredRest != null ? measuredRest : restTime(pr, used);
   // the slicer's time leaves out heating and the start macro: show the real total next to it
   const total = rest ? ` · gesamt ca. ${dur((ps.total_duration || 0) + rest)}${meta.estimated_time ? ' (Slicer ' + dur(meta.estimated_time) + ' ohne Aufheizen)' : ''}` : '';
   const layer = ps.info?.current_layer != null ? ` · Lage ${ps.info.current_layer}/${ps.info.total_layer || '?'}` : '';

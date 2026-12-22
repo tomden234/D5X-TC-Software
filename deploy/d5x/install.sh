@@ -47,6 +47,10 @@ if ! grep -q "^\[job_queue\]" "$C"; then
     printf '\n# never start the next job by itself: the finished part is still on the plate\n[job_queue]\nautomatic_transition: False\nload_on_startup: False\n' >> "$C"
 fi
 # job-queue-end
+# restzeit-begin (test/d5x/test_restzeit.py): remaining time from the measured speed and tool changes
+cp "$HOME/klipper/moonraker/components/d5x_restzeit.py" "$HOME/moonraker/moonraker/components/"
+grep -q "^\[d5x_restzeit\]" "$C" || printf '\n[d5x_restzeit]\n' >> "$C"
+# restzeit-end
 if [ ! -e "$HOME/mainsail/index.html" ]; then
     mkdir -p "$HOME/mainsail"
     curl -sSL -o /tmp/mainsail.zip https://github.com/mainsail-crew/mainsail/releases/latest/download/mainsail.zip
