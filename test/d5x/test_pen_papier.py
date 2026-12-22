@@ -154,3 +154,29 @@ def test_touch_by_hand_takes_the_tip_into_account():
     assert "VARIABLE=paper_offset VALUE=0.100" in out[0]
     out = lines(tpl.render(params={"SPITZE": "2"}, printer=printer))
     assert "VARIABLE=paper_offset VALUE=-0.400" in out[0]
+
+
+def test_plot_start_fetches_the_pen_after_the_calibrations():
+    # a macro is rendered as a whole before it runs: with T5 still on the head from the last drawing, a check inside
+    # DX_PLOT_START would skip T5 although the calibrations switch to T0 first
+    tpl, _ = macros()["DX_PLOT_START"]
+    printer = {
+        "configfile": {"settings": {"bed_mesh": {}}},
+        "toolhead": {"homed_axes": "xyz"},
+        "save_variables": {"variables": {}},
+        "d5x_kinematics": {"tool": 5},
+        "probe": {},
+        "gcode_macro _D5X_PEN_VARS": {"plot_accel": 1500, "paper_offset": 0.0},
+    }
+    out = lines(tpl.render(params={}, printer=printer, action_raise_error=fail))
+    assert out.index("_DX_PEN_HOLEN") > max(
+        i for i, l in enumerate(out) if l.startswith("DX_PAPIER_MESSEN")
+    )
+    assert out.index("_DX_PEN_HOLEN") < out.index("PEN_UP")
+    fetch, _ = macros()["_DX_PEN_HOLEN"]
+    assert "T5" in lines(
+        fetch.render(
+            params={}, printer=dict(printer, d5x_kinematics={"tool": 0})
+        )
+    )
+    assert "T5" not in lines(fetch.render(params={}, printer=printer))
