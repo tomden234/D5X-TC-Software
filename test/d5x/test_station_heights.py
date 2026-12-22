@@ -30,7 +30,7 @@ def macro():
     return env.from_string(gcode), variables
 
 
-def render(head_z, gcode_z, service=0):
+def render(head_z, gcode_z, service=0, kept=None):
     tpl, variables = macro()
 
     def fail(msg):
@@ -44,6 +44,8 @@ def render(head_z, gcode_z, service=0):
         "print_stats": {"state": "printing" if not service else "standby"},
         "extruder": {"can_extrude": True},
     }
+    if kept is not None:  # what _TOOLCHANGE keeps of the print height
+        printer["gcode_macro _TOOLCHANGE"] = {"print_z": kept, "dock_z": 520.0}
     text = tpl.render(
         params={
             "TOOL": "3",
@@ -93,3 +95,14 @@ def test_tall_part_clearance_and_normal_start():
         render(head_z=0.3, gcode_z=0.3)
     )  # print start: up to the approach height first
     assert zs[0] == 80.0 and zs[-1] == 80.0
+
+
+def test_real_klipper_reports_dock_height_after_the_change():
+    # RESTORE_GCODE_STATE MOVE=0 leaves the G-code position at the dock height, too
+    zs = z_moves(render(head_z=520.0, gcode_z=520.0, kept=1.2))
+    assert 520.0 not in zs and zs[-1] == 80.0
+    zs = z_moves(render(head_z=520.0, gcode_z=520.0, kept=150.0))
+    assert zs[-1] == 160.0
+    # away from the docks a kept height is old and not used
+    zs = z_moves(render(head_z=200.0, gcode_z=200.0, kept=1.2))
+    assert zs[0] == 210.0 and zs[-1] == 210.0
