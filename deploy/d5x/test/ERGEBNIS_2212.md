@@ -13,6 +13,7 @@ Alles in Docker-Containern mit frischem Ubuntu getestet, nicht an einem echten M
 | Selbst geänderte Werte in `printer_v15.cfg` und `d5x_*.cfg` | beim zweiten Lauf überschrieben | bleiben, neue Fassung liegt in `config/neu/` |
 | Rechte für die USB-Platinen | Benutzer nicht in der Gruppe `dialout` | in der Gruppe |
 | `printer_drucker.cfg` ausgefüllt | Fehler „Pin 'DX_BREMSE_PIN' is not a valid pin name“ | Zeile für Bremse und DC-OK ist da |
+| `printer_drucker.cfg`, Startwerte | Klipper startet nie: `max_z_accel` 3000 über `max_accel` 2000 | `max_z_accel` 2000 für die Inbetriebnahme |
 | Moonraker beim zweiten Lauf | hing einmal rund 90 s beim Neustart | nur noch ein Neustart, höchstens 15 s |
 | Ubuntu ohne IPv6 | nginx-Paket bricht die Installation ab | läuft durch |
 | Start während eines Drucks | startet die Dienste neu, Druck weg | bricht mit Hinweis ab |
