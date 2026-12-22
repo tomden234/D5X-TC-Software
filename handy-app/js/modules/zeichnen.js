@@ -95,8 +95,8 @@ export default {
       if (name) drucken(name);                  // Startdialog mit Kamerabild: liegt das Blatt?
     };
     // A: fertige Zeichnungen aus dem Slicer (Dateien mit „Plot“ im G-Code-Kopf landen meist unter zeichnen/ oder heißen *plot*)
-    const r = await befehl(() => app.mr.files());
-    if (!el) return;
+    const mein = el, r = await befehl(() => app.mr.files());
+    if (!el || el !== mein) return;
     const fs = (r || []).filter(f => /(^zeichnen\/|plot|zeichn)/i.test(f.path) && /\.g(code)?$/i.test(f.path)).sort((a, b) => b.modified - a.modified);
     el.querySelector('#plots').replaceChildren(...(fs.length ? fs.map(f => { const z = h(`<li><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div><button class="k-pe">${t('knopf.starten')}</button></li>`);
       z.querySelector('button').onclick = () => drucken(f.path); return z; }) : [h(`<li>${t('zeichnen.keine')}</li>`)]));

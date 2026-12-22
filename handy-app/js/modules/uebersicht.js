@@ -158,13 +158,14 @@ export default {
     el.querySelectorAll('#tempo button').forEach(b => b.onclick = () => befehl(() => app.mr.speed(Number(b.dataset.v))));
     this.queueNeu = () => { if (el) { dateienFuer = ''; this.status(app.status); } };
     window.addEventListener('dtc-queue', this.queueNeu);
+    window.addEventListener('dtc-files', this.queueNeu);
     kurve(); kurveT = setInterval(kurve, 30000);
     if (!app.alt) this.wartung();
   },
   wartung() {
     faellig().then(f => { if (!el) return; const w = el.querySelector('#wartung'); w.hidden = !f.length; w.textContent = '🔧 ' + t('wartung.faellig', {was: f.map(x => x.name).join(', ')}); });
   },
-  verlassen() { bild && bild.ende(); bild = null; el = null; clearInterval(kurveT); window.removeEventListener('dtc-queue', this.queueNeu); },
+  verlassen() { bild && bild.ende(); bild = null; el = null; clearInterval(kurveT); window.removeEventListener('dtc-queue', this.queueNeu); window.removeEventListener('dtc-files', this.queueNeu); },
   sichtbar(v) { bild && (v ? bild.weiter() : bild.stopp()); },
   status(st, warAlt) {
     if (!el) return;

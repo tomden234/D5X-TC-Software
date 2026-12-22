@@ -2,7 +2,7 @@
 // auf; fehlt es, das Vorschaubild aus dem Slicer), Ergebnis, Dauer und „Nochmal drucken“.
 // Zeitraffer (Vorschlag 15 A): liegt zum Druck ein fertiger Zeitraffer (moonraker-timelapse, Ordner „timelapse“), steht
 // in der Kachel „Zeitraffer“ zum Ansehen und Teilen.
-import {app, h, esc, t, dauer, befehl, lage} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, zurueckFuer} from '../core.js';
 import {drucken, umschalter, umschalterAn} from './dateien.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -33,9 +33,11 @@ export default {
   id: 'verlauf', icon: ICON, nav: false,
   async zeigen(main) {
     el = h(`<section class="karte">${umschalter('verlauf')}<h2>${t('verlauf.titel')}</h2><div class="verlauf" id="li"></div></section>`); main.append(el); umschalterAn(el);
-    const [r, tl] = await Promise.all([befehl(() => app.mr.history(50)), zeitraffer()]);
-    if (!el) return;
+    const mein = el;
+    const [r, tl] = await Promise.all([app.mr.history(50).catch(() => null), zeitraffer()]);
+    if (el !== mein) return;                   // Seite schon gewechselt: sonst stünde alles doppelt da
     const li = el.querySelector('#li'), jobs = (r && r.jobs) || [];
+    if (!r) { li.append(h(`<p>${t('dateien.offline')}</p>`)); return; }
     if (!jobs.length) { li.append(h(`<p>${t('verlauf.leer')}</p>`)); return; }
     for (const j of jobs) {
       const basis = j.filename.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
@@ -66,7 +68,8 @@ function filmZeigen(pfad) {
   const url = app.mr.timelapseUrl(pfad);
   const v = h(`<div class="vollbild"><video controls autoplay playsinline></video><button class="zu">✕</button><button class="teilen">${t('verlauf.teilen')}</button></div>`);
   v.querySelector('video').src = url;
-  v.querySelector('.zu').onclick = () => v.remove();
+  const fertig = zurueckFuer(() => v.remove());
+  v.querySelector('.zu').onclick = () => { v.remove(); fertig(); };
   v.querySelector('.teilen').onclick = async () => {
     try {                                     // Datei teilen (WhatsApp usw.), sonst den Link
       const b = await (await fetch(url, {headers: app.mr.headers(false)})).blob(), f = new File([b], pfad.replace(/^.*\//, ''), {type: b.type || 'video/mp4'});

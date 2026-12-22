@@ -17,7 +17,13 @@ async function anstellen(datei) {
   await ladeQueue();
   toast(t('queue.dazu', {datei: dateiName(datei), n: app.queue.jobs.length}));
 }
-export async function drucken(datei, {jobId = null} = {}) {
+let beschaeftigt = false;          // Doppeltipp: nicht zwei Dialoge und nicht zweimal anstellen
+export async function drucken(datei, opt) {
+  if (beschaeftigt) return;
+  beschaeftigt = true;
+  try { await starten(datei, opt); } finally { beschaeftigt = false; }
+}
+async function starten(datei, {jobId = null} = {}) {
   // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
   const l = lage(), wh = (app.status && app.status.webhooks) || {};
   if (l.drucken || l.pause) return jobId ? toast(t('start.laeuft', {datei: l.datei || '?'})) : anstellen(datei);
@@ -115,6 +121,46 @@ function beschriften(st = app.status) {
   el.querySelectorAll('li[data-name] button').forEach(b => { b.textContent = t(busy ? 'knopf.anstellen' : 'knopf.starten'); });
 }
 
+let anzahl = 0, lauf = 0;
+function filtern() {
+  if (!el || !anzahl) return;
+  const such = el.querySelector('#such'), anz = el.querySelector('#anz');
+  let n = 0;
+  el.querySelectorAll('li[data-name]').forEach(z => { const ok = passt(z.dataset.name, such.value); z.hidden = !ok; n += ok; });
+  anz.textContent = such.value.trim() ? t('dateien.treffer', {n, gesamt: anzahl}) : t('dateien.anzahl', {n: anzahl});
+}
+// Liste (neu) füllen: beim Öffnen und wenn sich am Drucker eine Datei ändert
+async function laden() {
+  const mein = el, nr = ++lauf;
+  let r = null;
+  try { r = await app.mr.files(); } catch (e) { /* offline */ }
+  if (!el || el !== mein || nr !== lauf) return;        // Seite gewechselt oder neuerer Abruf unterwegs
+  const li = el.querySelector('#li');
+  if (!r) { if (!li.querySelector('li[data-name]')) li.replaceChildren(h(`<li>${t('dateien.offline')}</li>`)); return; }
+  const fs = r.filter(f => /\.(gcode|g|gco|3mf)$/i.test(f.path)).sort((a, b) => b.modified - a.modified);
+  anzahl = fs.length;
+  beobachter && beobachter.disconnect(); schlange.length = 0;
+  li.replaceChildren();
+  if (!fs.length) { el.querySelector('#anz').textContent = ''; li.append(h(`<li>${t('dateien.leer')}</li>`)); return; }
+  beobachter = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting && e.target._meta) { const m = e.target._meta; e.target._meta = null; beobachter.unobserve(e.target); holeMeta(m); }
+  }), {rootMargin: '300px'}) : null;
+  for (const f of fs) {
+    const z = h(`<li data-name="${esc(f.path)}"><img alt=""><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div>
+      <button class="k-pe">${t('knopf.starten')}</button></li>`);
+    z.querySelector('button').onclick = () => drucken(f.path);
+    li.append(z);
+    z._meta = {z, run: () => app.mr.metadata(f.path).then(m => {           // Vorschaubild und Dauer, wenn der Slicer sie mitgeschickt hat
+      const th = (m.thumbnails || []).sort((a, b) => b.width - a.width)[0];
+      if (th) z.querySelector('img').src = app.mr.fileUrl((f.path.includes('/') ? f.path.replace(/[^/]+$/, '') : '') + th.relative_path);
+      const s = [m.estimated_time ? t('dateien.dauer', {zeit: dauer(m.estimated_time)}) : '', m.filament_total ? t('dateien.filament', {m: (m.filament_total / 1000).toFixed(1)}) : ''].filter(Boolean).join(' · ');
+      if (s) z.querySelector('small').textContent += ' · ' + s;
+    }).catch(() => null)};
+    if (beobachter) beobachter.observe(z); else { holeMeta(z._meta); z._meta = null; }
+  }
+  filtern(); beschriften();
+}
+
 export default {
   id: 'dateien', icon: ICON,
   async zeigen(main) {
@@ -123,36 +169,10 @@ export default {
       <div id="schlange" class="schlange" hidden></div><p class="anzahl" id="anz"></p><ul class="liste" id="li"></ul></section>`);
     main.append(el); umschalterAn(el);
     window.addEventListener('dtc-queue', queueKarte); ladeQueue();
-    const r = await befehl(() => app.mr.files());
-    if (!el) return;
-    const li = el.querySelector('#li'), fs = (r || []).filter(f => /\.(gcode|g|gco|3mf)$/i.test(f.path)).sort((a, b) => b.modified - a.modified);
-    if (!fs.length) { li.append(h(`<li>${t('dateien.leer')}</li>`)); return; }
-    beobachter && beobachter.disconnect();
-    beobachter = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && e.target._meta) { const m = e.target._meta; e.target._meta = null; beobachter.unobserve(e.target); holeMeta(m); }
-    }), {rootMargin: '300px'}) : null;
-    for (const f of fs) {
-      const z = h(`<li data-name="${esc(f.path)}"><img alt=""><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div>
-        <button class="k-pe">${t('knopf.starten')}</button></li>`);
-      z.querySelector('button').onclick = () => drucken(f.path);
-      li.append(z);
-      z._meta = {z, run: () => app.mr.metadata(f.path).then(m => {           // Vorschaubild und Dauer, wenn der Slicer sie mitgeschickt hat
-        const th = (m.thumbnails || []).sort((a, b) => b.width - a.width)[0];
-        if (th) z.querySelector('img').src = app.mr.fileUrl((f.path.includes('/') ? f.path.replace(/[^/]+$/, '') : '') + th.relative_path);
-        const s = [m.estimated_time ? t('dateien.dauer', {zeit: dauer(m.estimated_time)}) : '', m.filament_total ? t('dateien.filament', {m: (m.filament_total / 1000).toFixed(1)}) : ''].filter(Boolean).join(' · ');
-        if (s) z.querySelector('small').textContent += ' · ' + s;
-      }).catch(() => null)};
-      if (beobachter) beobachter.observe(z); else { holeMeta(z._meta); z._meta = null; }
-    }
-    const such = el.querySelector('#such'), anz = el.querySelector('#anz');
-    const filtern = () => {
-      let n = 0;
-      li.querySelectorAll('li[data-name]').forEach(z => { const ok = passt(z.dataset.name, such.value); z.hidden = !ok; n += ok; });
-      anz.textContent = such.value.trim() ? t('dateien.treffer', {n, gesamt: fs.length}) : t('dateien.anzahl', {n: fs.length});
-    };
-    such.oninput = filtern;
-    filtern(); beschriften();
+    window.addEventListener('dtc-files', laden);
+    el.querySelector('#such').oninput = filtern;
+    await laden();
   },
-  verlassen() { window.removeEventListener('dtc-queue', queueKarte); el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
+  verlassen() { window.removeEventListener('dtc-queue', queueKarte); window.removeEventListener('dtc-files', laden); el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
   status(st) { beschriften(st); queueKarte(); },
 };

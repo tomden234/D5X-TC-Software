@@ -38,3 +38,12 @@ Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal
 - Ohne Druck: Warteschlange und letzte Dateien zum direkten Drucken.
 - Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
 - Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.
+
+## Nachgebessert am 22.12. (Version 1.3.1)
+
+- Neue Dateien vom Slicer erscheinen sofort auf der Startseite und unter „Dateien“.
+- Die Zurück-Taste schließt das Vollbild bzw. führt zum Drucker zurück, statt die App zu verlassen.
+- Verliert Moonraker die Verbindung zu Klipper, steht oben „getrennt“ statt des letzten Zustands.
+- Doppeltipp startet keinen zweiten Dialog und stellt eine Datei nur einmal an.
+- Ohne Verbindung steht in „Dateien“ und „Verlauf“ „Keine Verbindung zum Drucker“ statt „leer“.
+- Tests dazu: `test/test_app_sim.py` (braucht `D5X_MOONRAKER`, `D5X_SIM_PYTHON`).

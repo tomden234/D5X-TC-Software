@@ -2,7 +2,7 @@
 // Der Stream läuft nur, solange die Seite sichtbar ist (Last am Drucker gering halten).
 // Aufgabe 1 (JETZT2): bricht ein Stream ab, zeigt die App „Kamera offline“ und verbindet selbst neu
 // (nach 1, 2, 4, 8, 16, dann alle 30 s); eine ausgefallene Kamera wird im Umschalter markiert, die anderen laufen weiter.
-import {app, h, esc, t, lage, befehl, halten, lichtAn} from '../core.js';
+import {app, h, esc, t, lage, befehl, halten, lichtAn, zurueckFuer} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>';
 export const offline = new Set();            // Kameras, deren letzter Versuch fehlschlug (für den Umschalter)
@@ -97,14 +97,16 @@ export function vollbild(src) {
   v.onclick = e => { if (e.target === v || e.target.tagName === 'IMG') zeigen(); };      // irgendwo ins Bild tippen
   v.querySelector('.vb-pause').onclick = () => { zeigen(); const l = lage(); befehl(() => (l.pause ? app.mr.resume() : app.mr.pause())); };
   halten(v.querySelector('.vb-stopp'), () => befehl(() => app.mr.cancel()));
-  v.querySelector('.zu').onclick = () => { clearInterval(tk); clearTimeout(weg); try { screen.orientation.unlock(); } catch (e) { /* */ } if (document.fullscreenElement) document.exitFullscreen().catch(() => null); v.remove(); };
+  const zu = () => { clearInterval(tk); clearTimeout(weg); try { screen.orientation.unlock(); } catch (e) { /* */ } if (document.fullscreenElement) document.exitFullscreen().catch(() => null); v.remove(); };
+  const fertig = zurueckFuer(zu);
+  v.querySelector('.zu').onclick = () => { zu(); fertig(); };
   document.body.append(v);
   if (v.requestFullscreen) v.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => null);
 }
 
 // Kamera-Seite (Tom 21.12., Vorschlag 03 C): Raster aller Kameras als Standbilder (je 3 s neu, schont den Drucker),
 // Tippen öffnet sofort das Vollbild mit Livebild (B4, Tom 22.12.).
-let bild = null, raster = null, rasterT = null;   // bild: frühere Einzelansicht, B4 öffnet direkt das Vollbild
+let bild = null, raster = null, rasterT = null, rasterNeu = null;   // bild: frühere Einzelansicht, B4 öffnet direkt das Vollbild
 function rasterZeigen(box) {
   raster = h(`<div class="kamraster"></div>`);
   box.replaceChildren(h(`<h2>${t('kamera.alle')}</h2>`), raster);
@@ -126,7 +128,7 @@ function rasterZeigen(box) {
     if (!app.cams.length) raster.replaceChildren(h(`<p>${t('kamera.keine')}</p>`));
   };
   neu(); clearInterval(rasterT); rasterT = setInterval(neu, 3000);
-  window.addEventListener('dtc-kameras', neu);
+  window.removeEventListener('dtc-kameras', rasterNeu); window.addEventListener('dtc-kameras', rasterNeu = neu);
 }
 
 export default {
@@ -135,6 +137,6 @@ export default {
     const box = h('<section class="karte"></section>'); main.append(box);
     rasterZeigen(box);
   },
-  verlassen() { bild && bild.ende(); bild = null; clearInterval(rasterT); raster = null; },
+  verlassen() { bild && bild.ende(); bild = null; clearInterval(rasterT); raster = null; window.removeEventListener('dtc-kameras', rasterNeu); },
   sichtbar(v) { if (bild) v ? bild.weiter() : bild.stopp(); else if (raster) { clearInterval(rasterT); if (v) rasterZeigen(raster.parentElement); } },
 };

@@ -2,7 +2,7 @@
 // Neue Funktion = neue Datei in js/modules/ + Eintrag in MODULE (nichts sonst anfassen).
 import {Moonraker, loadConn, saveConn} from './api.js';
 import {loadLang, setLang} from './i18n.js';
-import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden, standbild, frage, ladeQueue, uhr} from './core.js';
+import {app, $, h, esc, t, toast, befehl, lage, setTheme, melden, standbild, frage, ladeQueue, uhr, zurueckFuer} from './core.js';
 import {standLesen, standSchreiben} from './stand.js';
 import uebersicht from './modules/uebersicht.js';
 import kamera from './modules/kamera.js';
@@ -60,10 +60,14 @@ function offlineWache(on) {
 }
 
 // ------------------------------------------------------------------ Seiten
+let abmelden = null, dateienT = null;
+function dateienNeu() { clearTimeout(dateienT); dateienT = setTimeout(() => window.dispatchEvent(new Event('dtc-files')), 500); }
 function zeige(id) {
   const m = MODULE.find(x => x.id === id) || MODULE[0];
   if (app.aktiv && app.aktiv.verlassen) app.aktiv.verlassen();
   app.aktiv = m; localStorage.setItem('dtc_control_seite', m.id);
+  if (m.id !== 'uebersicht' && !abmelden) abmelden = zurueckFuer(() => { abmelden = null; zeige('uebersicht'); });
+  else if (m.id === 'uebersicht' && abmelden) { abmelden(); abmelden = null; }
   app.el.main.replaceChildren(); m.zeigen(app.el.main);
   if (m.status) m.status(app.status);
   document.querySelectorAll('nav.unten button').forEach(b => b.classList.toggle('an', b.dataset.id === (TAB[m.id] || m.id)));
@@ -190,9 +194,11 @@ function verbinden() {
     if (!e.detail && app.alt) app.alt.verbindet = false;
     kopfZeigen();
     offlineWache(e.detail);
-    if (e.detail) { ladeKameras(); ladeQueue(); wartungPruefen(); setTimeout(standbildMerken, 3000); }   // Wartung meldet nur einmal je Start
+    if (e.detail) { dateienNeu(); ladeKameras(); ladeQueue(); wartungPruefen(); setTimeout(standbildMerken, 3000); }   // Wartung meldet nur einmal je Start
   });
   app.mr.addEventListener('queue', () => ladeQueue());
+  app.mr.addEventListener('files', dateienNeu);            // neue Datei vom Slicer: Listen sofort aktualisieren
+  app.mr.addEventListener('history', dateienNeu);
   app.mr.addEventListener('status', e => {
     const warAlt = !!app.alt;
     app.status = e.detail; app.alt = null; letztLive = Date.now();
