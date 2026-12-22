@@ -253,7 +253,7 @@ class D5XAce:
             self.gcode.register_command(
                 "DX_ACE_MOCK",
                 self.cmd_MOCK,
-                desc="Simulated ACE: HEAD= REMAIN=mm | ERROR=name | REFILL=1",
+                desc="Simulated ACE: HEAD= REMAIN=mm | ERROR=name | REFILL=1 | SILENT=0/1",
             )
         self.gcode.register_command(
             "DX_HEAD_SET",
@@ -442,8 +442,10 @@ class D5XAce:
                 return
             try:
                 spare = self._spare_for(h) if reason == "runout" else None
-                if spare is None or not self._swap(h, spare):
+                if spare is None:
                     self._pause(reason, h)
+                else:
+                    self._swap(h, spare)
             except self.printer.command_error as e:
                 logging.exception("d5x_ace: pause failed")
                 self.gcode.respond_raw("!! ACE: %s" % e)
@@ -457,16 +459,36 @@ class D5XAce:
             % (self._name(h), spare),
             spare=spare,
         )
+        self.gcode.run_script_from_command("SAVE_GCODE_STATE NAME=dx_ace_spot")
+        spot = self.printer.lookup_object("gcode_move").saved_states[
+            "dx_ace_spot"
+        ]
         try:
             self.gcode.run_script_from_command(
                 "%s FROM=%d TO=%d" % (self.swap_macro, h, spare)
             )
         except self.printer.command_error as e:
             logging.exception("d5x_ace: change to the spare head failed")
-            self.gcode.respond_raw("!! ACE: Wechsel auf T%d: %s" % (spare, e))
-            return False
+            self._swap_failed(h, spare, spot, str(e))
         self._sync_tool()
-        return True
+
+    def _swap_failed(self, h, spare, spot, error):
+        """The head may be anywhere now: pause, and RESUME finishes the change and goes back to the spot of the print."""
+        self._set_alert(
+            "swap_failed",
+            h,
+            "%s: Filament zu Ende. Der Wechsel auf T%d hat nicht geklappt, "
+            "Druck pausiert. Kopf und Docks prüfen, dann Weiter drücken. (%s)"
+            % (self._name(h), spare, error),
+            pause=True,
+            spare=spare,
+        )
+        self.pending_tool = self.remap.index(spare)
+        states = self.printer.lookup_object("gcode_move").saved_states
+        self.gcode.run_script_from_command(
+            "RESTORE_GCODE_STATE NAME=dx_ace_spot\nPAUSE"
+        )
+        states["PAUSE_STATE"] = spot
 
     def _move_remap(self, h, spare):
         self.remap = [spare if p == h else p for p in self.remap]
@@ -837,6 +859,9 @@ class D5XAce:
             dev.set_error(s, None if error == "none" else error)
         if gcmd.get_int("REFILL", 0):
             dev.refill(s)
+        silent = gcmd.get_int("SILENT", None)
+        if silent is not None:
+            dev.silent = bool(silent)
 
     def cmd_STATUS(self, gcmd):
         lines = [

@@ -97,6 +97,7 @@ class VirtualAce2(object):
         self.temp = 24
         self.humidity = 38
         self.assist_count = 0
+        self.silent = False  # Testhilfe: Geraet antwortet nicht
         self.log = []  # (Zeit, Befehl, Parameter) fuer Tests
 
     # ------------------------------------------------ Physik
@@ -229,7 +230,6 @@ class MockSerial(object):
         self.rx = bytearray()  # Host -> Geraet
         self.tx = bytearray()  # Geraet -> Host
         self.is_open = True
-        self.drop_replies = False  # Testhilfe: Geraet antwortet nicht
 
     def write(self, data):
         if not self.is_open:
@@ -256,7 +256,7 @@ class MockSerial(object):
             payload = bytes(self.rx[P.HEADER_LEN : P.HEADER_LEN + plen])
             del self.rx[:total]
             reply = self.device.handle(cmd, payload)
-            if not self.drop_replies:
+            if not self.device.silent:
                 self.tx.extend(frame(P.FLAG_RESPONSE, seq, cmd, reply))
 
     @property
