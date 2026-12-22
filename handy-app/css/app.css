@@ -267,3 +267,11 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .ff .zeile { display: flex; gap: 10px; }
 .ff .knopf { font-size: 15.5px; padding: 0 6px; }
 .koppeln .meldung { margin-bottom: 12px; }
+/* 2B: Schalter wie im Bild, Text links */
+.ereignisse .schalter { justify-content: space-between; flex-direction: row-reverse; border-top: 1px solid var(--linie); }
+.ereignisse .schalter:first-child { border-top: 0; }
+.ereignisse .schalter input { appearance: none; width: 46px; height: 27px; margin: 0; border-radius: 14px; background: var(--balken); position: relative; flex: none; transition: background .15s; }
+.ereignisse .schalter input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0005; transition: transform .15s; }
+.ereignisse .schalter input:checked { background: var(--petrol); }
+.ereignisse .schalter input:checked::after { transform: translateX(19px); }
+.ereignisse .schalter input:focus-visible { outline: 3px solid var(--petrol-2); outline-offset: 2px; }
