@@ -317,6 +317,7 @@ class SceneMonitor:
         # the grid of the plate, as steps between neighbouring squares: a soft shadow or a lamp hardly changes them
         x, y = sum(a), sum(b)
         x, y = (np.concatenate([np.diff(q, axis=1)[f[:, 1:] & f[:, :-1]], np.diff(q, axis=0)[f[1:] & f[:-1]]]) for q in (x, y))
+        x = np.clip(x, -4 * y.std(), 4 * y.std())         # one big dark thing on the plate must not outweigh the whole grid
         self.like = like = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-6))
         if not self.LIGHT[0] < sum(gain) / 3 < self.LIGHT[1]:
             self.why = "Bild zu dunkel oder zu hell"

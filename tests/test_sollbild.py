@@ -183,7 +183,7 @@ def live(tmp_path, broken, layers=20, per_layer=3):
         for _ in range(per_layer):
             n += 1
             clock[0] += 5.0
-            data = jpeg(with_part(plate(), solid(mask)))
+            data = jpeg(with_part(plate(), mask))
             if layer >= 12:
                 data = broken(mon, data)
             if data:
