@@ -5,6 +5,7 @@
 # Core without wxWidgets: HTTP/WebSocket client, status model, twin client, anteach data, safety rules.
 add_library(d5x_printer_hub STATIC
     HubCore.hpp
+    DrawJob.hpp
     HubBridge.hpp
     HubBridge.cpp
     HttpTransport.hpp

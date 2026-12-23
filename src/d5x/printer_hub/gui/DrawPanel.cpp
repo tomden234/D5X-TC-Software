@@ -2,6 +2,7 @@
 #include "DrawPanel.hpp"
 #include "HubConnection.hpp"
 #include "HubText.hpp"
+#include "d5x/printer_hub/DrawJob.hpp"
 #include "d5x/printer_hub/HttpTransport.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -60,7 +61,7 @@ DrawPanel::DrawPanel(wxWindow *parent) : wxPanel(parent, wxID_ANY)
 
 DrawPanel::~DrawPanel()
 {
-    for (std::thread *job : {&m_job, &m_send_job, &m_status_job})
+    for (std::thread *job : {&m_job, &m_send_job, &m_stop_job, &m_status_job})
         if (job->joinable())
             job->join();
 }
@@ -268,9 +269,18 @@ void DrawPanel::send(const std::string &name, const std::string &gcode, bool con
         GUI::wxGetApp().CallAfter([self, this, status, body, file] {
             if (!self)
                 return;
-            if (status >= 200 && status < 300)
-                sent(true, tr("Sent and started") + ": " + wxString::FromUTF8(file));
-            else
+            if (status >= 200 && status < 300) {
+                const auto reply = Slic3r::D5X::hub::draw_upload(body, file);
+                using Result     = Slic3r::D5X::hub::DrawUpload::Result;
+                if (reply.result == Result::queued)
+                    sent(false, tr("The printer is busy: the drawing waits in the queue and does not start by itself."));
+                else if (reply.result == Result::not_started)
+                    sent(false, tr("The printer did not start the drawing."));
+                else {
+                    m_drawing = reply.path;
+                    sent(true, tr("Sent and started") + ": " + wxString::FromUTF8(file));
+                }
+            } else
                 sent(false, tr("The printer did not accept the drawing") + (status ? " (" + wxString::Format("%u", status) + ")" : wxString()) +
                                 (body.empty() ? wxString() : ": " + wxString::FromUTF8(body.substr(0, 160))));
             m_sending = false;
@@ -387,28 +397,14 @@ std::pair<std::string, std::string> printer_address()
 }
 
 // state of the running drawing for the page (runs off the UI thread)
-nlohmann::json plot_status(const std::string &base, const std::string &api_key)
+nlohmann::json plot_status(const std::string &base, const std::string &api_key, const std::string &drawing)
 {
     if (base.empty())
         return {{"fehler", "Keine Druckeradresse eingetragen."}};
     const auto res = http_get(base + "/printer/objects/query?print_stats&virtual_sdcard&display_status", api_key, 3);
     if (res.second != 200)
         return {{"fehler", "Der Drucker antwortet nicht."}};
-    try {
-        const nlohmann::json st    = nlohmann::json::parse(res.first).at("result").at("status");
-        const nlohmann::json stats = st.value("print_stats", nlohmann::json::object());
-        const nlohmann::json card  = st.value("virtual_sdcard", nlohmann::json::object());
-        const nlohmann::json shown = st.value("display_status", nlohmann::json::object());
-        const std::string    state = stats.value("state", "");
-        // the message of the display names the pen to put in (M117), after an error the printer's message counts
-        const auto &msg = state == "error" || !shown.contains("message") || !shown["message"].is_string() ? stats : shown;
-        return {{"state", state},
-                {"progress", card.value("progress", 0.0)},
-                {"position", card.value("file_position", 0.0)},
-                {"message", msg.value("message", "")}};
-    } catch (const std::exception &) {
-        return {{"fehler", "Die Antwort des Druckers ist nicht lesbar."}};
-    }
+    return Slic3r::D5X::hub::draw_status(res.first, drawing);
 }
 
 } // namespace
@@ -421,9 +417,9 @@ void DrawPanel::fetch_status()
         m_status_job.join();
     const auto [base, key] = printer_address();
     wxWeakRef<wxWindow> self(this);
-    m_status_job = std::thread([self, this, base = base, key = key]() {
+    m_status_job = std::thread([self, this, base = base, key = key, drawing = m_drawing]() {
         const std::string script = "window.D5XDraw && D5XDraw.status(" +
-                                   plot_status(base, key).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + ");";
+                                   plot_status(base, key, drawing).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + ");";
         GUI::wxGetApp().CallAfter([self, this, script] {
             if (!self)
                 return;
@@ -433,7 +429,8 @@ void DrawPanel::fetch_status()
     });
 }
 
-// pause, resume or cancel of the running drawing (Moonraker)
+// pause, resume or cancel of the running drawing (Moonraker). Only the drawing this tab started is touched. Stop has
+// its own worker: it must not wait for a pause or resume that the printer has not answered yet.
 void DrawPanel::control(const std::string &what)
 {
     if (what != "pause" && what != "resume" && what != "cancel")
@@ -443,34 +440,42 @@ void DrawPanel::control(const std::string &what)
         toast(tr("No printer address is set."));
         return;
     }
-    if (m_sending.exchange(true)) {
+    const bool         stop = what == "cancel";
+    std::atomic<bool> *busy = stop ? &m_stopping : &m_sending;
+    std::thread       &job  = stop ? m_stop_job : m_send_job;
+    if (busy->exchange(true)) {
         toast(tr("Please wait, the printer is still busy."));
         return;
     }
-    if (m_send_job.joinable())
-        m_send_job.join();
+    if (job.joinable())
+        job.join();
     wxWeakRef<wxWindow> self(this);
-    m_send_job = std::thread([self, this, base = base, key = key, what]() {
-        unsigned status = 0;
-        try {
-            auto http = Slic3r::Http::post(base + "/printer/print/" + what);
-            if (!key.empty())
-                http.header("X-Api-Key", key);
-            // Klipper answers after the macro: resume heats and moves, this takes a while
-            http.timeout_connect(3)
-                .timeout_max(60)
-                .on_complete([&status](std::string, unsigned s) { status = s; })
-                .on_error([&status](std::string, std::string, unsigned s) { status = s; })
-                .perform_sync();
-        } catch (const std::exception &e) {
-            BOOST_LOG_TRIVIAL(warning) << "D5X draw tab: " << what << " failed: " << e.what();
+    job = std::thread([self, this, busy, base = base, key = key, what, drawing = m_drawing]() {
+        unsigned   status = 0;
+        const bool other  = plot_status(base, key, drawing).value("fremd", false);
+        if (!other) {
+            try {
+                auto http = Slic3r::Http::post(base + "/printer/print/" + what);
+                if (!key.empty())
+                    http.header("X-Api-Key", key);
+                // Klipper answers after the macro: resume heats and moves, this takes a while
+                http.timeout_connect(3)
+                    .timeout_max(60)
+                    .on_complete([&status](std::string, unsigned s) { status = s; })
+                    .on_error([&status](std::string, std::string, unsigned s) { status = s; })
+                    .perform_sync();
+            } catch (const std::exception &e) {
+                BOOST_LOG_TRIVIAL(warning) << "D5X draw tab: " << what << " failed: " << e.what();
+            }
         }
-        GUI::wxGetApp().CallAfter([self, this, status] {
+        GUI::wxGetApp().CallAfter([self, this, busy, status, other] {
             if (!self)
                 return;
-            if (status < 200 || status >= 300)
+            if (other)
+                toast(tr("The printer is busy with something else, it was left alone."));
+            else if (status < 200 || status >= 300)
                 toast(tr("The printer did not answer the command."));
-            m_sending = false;
+            *busy = false;
         });
     });
 }

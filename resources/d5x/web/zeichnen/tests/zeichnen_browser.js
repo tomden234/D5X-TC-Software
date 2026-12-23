@@ -130,6 +130,9 @@ function kameraBilder([cx, cy, grad]) {
   await pg.evaluate(n => window.D5XDraw.status({ state: "paused", progress: 0.5, position: Math.round(n * 0.5), message: "Stift wechseln: Schwarz" }), g.length);
   pruefe("Stiftwechsel-Hinweis", await pg.isVisible("#lv-banner"));
   await bild("12_stiftwechsel");
+  await pg.evaluate(() => window.D5XDraw.status({ state: "", fremd: true }));
+  pruefe("anderer Druck: nichts zu pausieren oder stoppen",
+    await pg.isDisabled("#lv-pause") && await pg.isDisabled("#lv-stopp") && /etwas anderes/.test(await pg.textContent("#lv-rest")));
   await pg.evaluate(n => window.D5XDraw.status({ state: "complete", progress: 1, position: n }), g.length);
   pruefe("Fertig mit Knopf", await pg.isVisible("#lv-fertig"), await pg.textContent("#lv-rest"));
   await pg.click("#lv-fertig"); await warte(400);
