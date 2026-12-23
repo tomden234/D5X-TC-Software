@@ -1,6 +1,6 @@
 // Fehlerfenster (Tom 22.12., Paket S, 3C): von unten über der abgedunkelten Startseite, oranger Rand oben.
 // Titel, Grund, was zu tun ist, Kamerabild, Weiter / Kamera / Stopp. Schließen lässt die Pause, wie sie ist.
-import {app, h, esc, t, lage, befehl, halten, standbild, zurueckFuer, kurz} from './core.js';
+import {app, h, esc, t, lage, befehl, halten, standbild, zurueckFuer, kurz, toast} from './core.js';
 import {vollbild} from './modules/kamera.js';
 import {fortsetzen} from './modules/uebersicht.js';
 
@@ -60,7 +60,8 @@ function zeigen(art, m, laeuft = false) {
     if (c) vollbild(app.mr.abs(c.stream_url) + (c.stream_url.includes('?') ? '&' : '?') + 'dtc=' + Date.now());
   };
   if (weiter) {
-    q('weiter').onclick = () => { schliessen(); if (laeuft) befehl(() => app.mr.pause()); else fortsetzen(); };
+    q('weiter').onclick = () => { if (app.alt) return toast(t('zustand.offline'));  // keine Verbindung: nichts fortsetzen
+      schliessen(); if (laeuft) befehl(() => app.mr.pause()); else fortsetzen(); };
     halten(q('stopp'), () => { schliessen(); befehl(() => app.mr.cancel()); });
   }
   const setzen = src => { if (src) { bild.onload = () => { bild.hidden = false; }; bild.src = src; } };

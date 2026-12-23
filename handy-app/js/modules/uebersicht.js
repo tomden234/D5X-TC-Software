@@ -5,7 +5,7 @@
 // Pause und Stopp (Stopp nur durch 1 s Halten, 05 B), Tempo in vier Stufen (13 A), Temperaturen als Kacheln mit
 // Kurve der letzten 10 Minuten (06 B+C), Werkzeug, Wartungshinweis (19 B), Fehler mit Kamerabild vom Moment (10 B).
 import {app, h, esc, t, dauer, uhr, lage, heizer, befehl, setTemp, gehe, halten, dateiName, istZeichnung, zahl, lichtAn,
-  nachfuehren, einmalTippen} from '../core.js';
+  nachfuehren, einmalTippen, pauseGesperrt} from '../core.js';
 import {standLesen, standSchreiben, bildLaden, vorschauPfad} from '../stand.js';
 import {drucken} from './dateien.js';
 import {N_WERKZEUGE, STIFT, LEER, DUESEN_MM} from './werkzeuge.js';
@@ -152,7 +152,7 @@ export default {
       <button class="karte hinweis" id="wartung" hidden></button>
     </div>`);
     main.append(el);
-    einmalTippen(el.querySelector('#pause'));
+    einmalTippen(el.querySelector('#pause'), () => el && this.status(app.status));      // Seite verlassen: nichts zu tun
     const s = standLesen(app.mr.base) || {};
     bild = kameraBild(el.querySelector('#kambox'), el.querySelector('#kamreihe'), s.bild || null);
     dateien = dateien || s.dateien || null; dateienFuer = '';
@@ -229,6 +229,6 @@ export default {
       p.className = l.pause ? 'k-pe' : 'k-or';
       p.style.removeProperty('--anteil');
     }
-    p.disabled = !laeuft || alt; q('#stopp').disabled = !laeuft || (alt && !app.alt.live);   // nach Abbruch: Stopp bleibt
+    p.disabled = !laeuft || alt || pauseGesperrt(); q('#stopp').disabled = !laeuft || (alt && !app.alt.live);   // nach Abbruch: Stopp bleibt
   },
 };

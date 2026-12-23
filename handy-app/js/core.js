@@ -107,13 +107,17 @@ function angleichen(a, n) {
   a.onclick = n.onclick;
   nachfuehren(a, [...n.childNodes]);
 }
-// Pause und Fortsetzen sind derselbe Knopf: ein Doppeltipp darf den angehaltenen Druck nicht gleich weiterlaufen lassen
+// Pause und Fortsetzen sind derselbe Knopf: ein Doppeltipp darf den angehaltenen Druck nicht gleich weiterlaufen lassen.
+// Solange gesperrt, ist der Knopf sichtbar aus (kein Tipp verschwindet stillschweigend).
 let pauseGedrueckt = 0;
-export function einmalTippen(btn) {
-  btn.addEventListener('click', e => {
-    if (Date.now() - pauseGedrueckt < 2500) return e.stopImmediatePropagation();
+const SPERRE_MS = 1500;
+export const pauseGesperrt = () => Date.now() - pauseGedrueckt < SPERRE_MS;
+export function einmalTippen(btn, neu) {
+  btn.addEventListener('click', () => {
     pauseGedrueckt = Date.now();
-  }, true);
+    btn.disabled = true;
+    setTimeout(neu, SPERRE_MS + 20);      // danach neu zeichnen: der Knopf geht nur an, wenn er dann auch darf
+  });
 }
 export async function setTemp(hz) {
   const v = await frage(t('frage.temp', {name: hz.name}), {eingabe: Math.round(hz.soll || 0), ja: t('knopf.speichern')});
