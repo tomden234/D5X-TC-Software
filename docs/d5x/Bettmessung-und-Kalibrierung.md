@@ -56,6 +56,7 @@ Einzelner Turm: Klipper kennt keine Referenzfahrt für einen einzelnen Wagen. Da
 5. Warten, bis Bett (innen und außen) und Platte warm sind. Bei Material mit warmer Kammer vorher auf die Kammer und danach auf eine ruhige Höhe warten ([Warmstart](Warmstart.md)).
 6. Erst dann das Werkzeug aufheizen (`M109`).
 7. Werkzeug säubern: `_PRIME_STATION` (ausdrücken, über den Abstreifer fahren).
-8. Bed Leveling: einmal in der Mitte aufsetzen, dann das Netz.
+8. [Turm-Check](Turm-Check.md): Bett in der Mitte und vor jedem Turm antippen, ein verrutschter Endschalter wird genannt.
+9. Bed Leveling: einmal in der Mitte aufsetzen, dann das Netz.
 
 Geändert gegenüber vorher: Die Düse wird beim Aufsetzen nicht mehr kalt gemacht (`_DX_CAL.cold_probe: 0`), weil das Werkzeug vorher aufgeheizt und gesäubert wird. Das INDX-Wiki rät zum Messen mit kalter Düse, weil die Induktionsheizung die Wägezelle stört. Wenn die Messung am Aufbau streut, `cold_probe: 1` setzen; dann kühlt die Düse vor dem Aufsetzen ab. Nicht am echten Drucker getestet, der Twin spielt die Folge nach.

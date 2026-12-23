@@ -95,6 +95,7 @@ nav:
     - d5x/README.md
     - d5x/Bettmessung-und-Kalibrierung.md
     - d5x/Warmstart.md
+    - d5x/Turm-Check.md
     - d5x/Werkzeugwechsel-Tempo.md
   - Features.md
   - FAQ.md

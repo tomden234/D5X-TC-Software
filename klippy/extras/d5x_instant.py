@@ -494,6 +494,7 @@ class D5XInstant:
     SKIP_OUT = {
         "DX_WARM_KAMMER",
         "DX_WARM_HOEHE",
+        "DX_TURM_CHECK",
         "DX_CAL_RIM",
         "DX_SELFTEST",
         "DX_CAL_TOOLS",
@@ -1173,9 +1174,10 @@ class D5XInstant:
                 f.write("1" if v else "0")
 
     def _bed_now(self, x, y):
-        """The simulated bed as the nozzle finds it: a warm printer lifts the nozzle ([d5x_sim] waermeweg)."""
+        """The simulated bed as the nozzle finds it: a warm printer and a slipped tower end stop
+        move the nozzle (d5x_sim.py)."""
         sim = self.printer.lookup_object("d5x_sim", None)
-        shift = sim.bed_shift() if hasattr(sim, "bed_shift") else 0.0
+        shift = sim.bed_shift(x, y) if hasattr(sim, "bed_shift") else 0.0
         return self.bed_surface(x, y) + shift
 
     @staticmethod
