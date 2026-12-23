@@ -211,9 +211,7 @@ def setup():
     cfg = (KLIPPER / "deploy/d5x/config/printer_sim.cfg").read_text(
         encoding="utf-8"
     )
-    (DATA / "config/printer.cfg").write_text(
-        cfg + "\n[include d5x_wartung.cfg]\n", encoding="utf-8"
-    )
+    (DATA / "config/printer.cfg").write_text(cfg, encoding="utf-8")
     # taught station points as in install.sh --sim; head empty, last tool T0
     station = "station_limit=100000 prime_x=-125.0 prime_y=-285.0 prime_z=23.0 wipe_start_x=-46.0 wipe_start_y=-285.0"
     station += (

@@ -320,3 +320,9 @@ def test_cfg_uses_known_options_only():
     assert set(cp.options("d5x_wartung")) <= known
     text = (ROOT / "config/d5x/printer.cfg").read_text(encoding="utf-8")
     assert len(re.findall(r"^\[include d5x_wartung\.cfg\]", text, re.M)) == 1
+
+
+def test_real_printer_loads_the_counters():
+    """printer_v15.cfg is what the printer and the simulation load"""
+    text = (ROOT / "config/d5x/printer_v15.cfg").read_text(encoding="utf-8")
+    assert len(re.findall(r"^\[include d5x_wartung\*\.cfg\]", text, re.M)) == 1
