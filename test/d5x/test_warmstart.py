@@ -192,7 +192,7 @@ class Nachsicht(jinja2.ChainableUndefined):
         return 0.0
 
 
-def start(modul=True, **params):
+def start(modul=True, turmcheck=False, **params):
     c = configparser.RawConfigParser(strict=False)
     c.read(ROOT / "config/d5x/d5x_macros.cfg", encoding="utf-8")
     text = "\n".join(
@@ -213,6 +213,10 @@ def start(modul=True, **params):
     }
     if modul:
         printer["d5x_warmstart"] = {"kammer_ab": 40.0}
+    if turmcheck:  # test_turmcheck.py
+        printer.update(d5x_turmcheck={}, probe={})
+        printer["bed_mesh"] = {"profiles": {"default": {}}}
+        printer["configfile"] = {"settings": {"bed_mesh": {}}}
     env = jinja2.Environment(
         "{%", "%}", "{", "}", extensions=["jinja2.ext.do"], undefined=Nachsicht
     )

@@ -1,0 +1,718 @@
+{
+ "turm_a": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.6
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0.2,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "A",
+    "endschalter_mm": 0.2,
+    "hoehen": [
+     0.6099,
+     0.957,
+     0.7933,
+     0.6518
+    ],
+    "aenderung": [
+     -0.174,
+     -0.022,
+     -0.013,
+     -0.034
+    ],
+    "grenze": 0.12,
+    "sekunden": 12.0
+   },
+   "bettnetz_neu": true,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an",
+    "!! D5X Turm-Check: Turm A (vorn links): Endschalter ist etwa 0,2 mm nach oben verrutscht. Schraube am Endschalter A prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1. Der Druck geht weiter, das Bettnetz wird neu gemessen."
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 13.4
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "turm_b": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.7
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0.2,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "B",
+    "endschalter_mm": 0.21,
+    "hoehen": [
+     0.7838,
+     0.7831,
+     0.7933,
+     0.6518
+    ],
+    "aenderung": [
+     -0.01,
+     -0.185,
+     -0.013,
+     -0.048
+    ],
+    "grenze": 0.12,
+    "sekunden": 12.3
+   },
+   "bettnetz_neu": true,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an",
+    "!! D5X Turm-Check: Turm B (vorn rechts): Endschalter ist etwa 0,2 mm nach oben verrutscht. Schraube am Endschalter B prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1. Der Druck geht weiter, das Bettnetz wird neu gemessen."
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 12.9
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "turm_c": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.6
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0.2
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "C",
+    "endschalter_mm": 0.2,
+    "hoehen": [
+     0.7379,
+     0.9111,
+     0.5798,
+     0.596
+    ],
+    "aenderung": [
+     -0.057,
+     -0.069,
+     -0.219,
+     -0.097
+    ],
+    "grenze": 0.12,
+    "sekunden": 13.7
+   },
+   "bettnetz_neu": true,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an",
+    "!! D5X Turm-Check: Turm C (hinten): Endschalter ist etwa 0,2 mm nach oben verrutscht. Schraube am Endschalter C prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1. Der Druck geht weiter, das Bettnetz wird neu gemessen."
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.7
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "turm_a_nach_unten": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.2
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    -0.2,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "A",
+    "endschalter_mm": -0.2,
+    "hoehen": [
+     0.9444,
+     0.9438,
+     0.7843,
+     0.7479
+    ],
+    "aenderung": [
+     0.146,
+     -0.029,
+     -0.017,
+     0.048
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.2
+   },
+   "bettnetz_neu": true,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an",
+    "!! D5X Turm-Check: Turm A (vorn links): Endschalter ist etwa 0,2 mm nach unten verrutscht. Schraube am Endschalter A prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1. Der Druck geht weiter, das Bettnetz wird neu gemessen."
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "gut": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.4
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.8
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 50,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.5969,
+     0.7701,
+     0.6084,
+     0.5197
+    ],
+    "aenderung": [
+     -0.18,
+     -0.18,
+     -0.18,
+     -0.18
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.6
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "warm_turm_b": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 12.6
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0.2,
+    0
+   ],
+   "kammer": 50,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "B",
+    "endschalter_mm": 0.21,
+    "hoehen": [
+     0.6034,
+     0.6027,
+     0.6128,
+     0.4715
+    ],
+    "aenderung": [
+     -0.191,
+     -0.367,
+     -0.194,
+     -0.229
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.7
+   },
+   "bettnetz_neu": true,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an",
+    "!! D5X Turm-Check: Turm B (vorn rechts): Endschalter ist etwa 0,2 mm nach oben verrutscht. Schraube am Endschalter B prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1. Der Druck geht weiter, das Bettnetz wird neu gemessen."
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ],
+ "zu_viel": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.4
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0.6
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "turm",
+    "turm": "C",
+    "endschalter_mm": 0.6,
+    "hoehen": [
+     0.6583,
+     0.8315,
+     0.1614,
+     0.3871
+    ],
+    "aenderung": [
+     -0.145,
+     -0.157,
+     -0.627,
+     -0.305
+    ],
+    "grenze": 0.12,
+    "sekunden": 12.1
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: auffällig, fährt neu nach oben und tippt 10 mm daneben noch einmal an"
+   ],
+   "ende": "error",
+   "fehler": "Druck abgebrochen: Turm C (hinten): Endschalter ist etwa 0,6 mm nach oben verrutscht. Schraube am Endschalter C prüfen. Sitzt sie fest, liegt die Druckplatte schief. Danach DX_TURM_CHECK NEU=1."
+  }
+ ],
+ "neu_eingestellt": [
+  {
+   "endschalter_a_b_c": [
+    0,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "neu",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.7773,
+     0.9505,
+     0.7889,
+     0.7
+    ],
+    "aenderung": null,
+    "grenze": 0.12,
+    "sekunden": 11.5
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: Höhen gespeichert, ab jetzt wird damit verglichen"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0.2,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "G28\nDX_TURM_CHECK NEU=1",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.6099,
+     0.957,
+     0.7933,
+     0.6518
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.4
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  },
+  {
+   "endschalter_a_b_c": [
+    0.2,
+    0,
+    0
+   ],
+   "kammer": 0,
+   "davor": "",
+   "fehler_davor": [],
+   "check": {
+    "ergebnis": "gut",
+    "turm": "",
+    "endschalter_mm": 0.0,
+    "hoehen": [
+     0.6099,
+     0.957,
+     0.7933,
+     0.6518
+    ],
+    "aenderung": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grenze": 0.12,
+    "sekunden": 11.4
+   },
+   "bettnetz_neu": false,
+   "meldungen": [
+    "// D5X Turm-Check: gut (Türme höchstens 0,00 mm anders als beim Vergleich, Grenze 0,12 mm)"
+   ],
+   "ende": "complete",
+   "fehler": ""
+  }
+ ]
+}

@@ -1,0 +1,142 @@
+{
+ "v24 Form B": {
+  "Endschalter A 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    0.172,
+    -0.012,
+    -0.0,
+    0.05
+   ],
+   "gegen_die_mitte": [
+    0.122,
+    -0.062,
+    -0.05
+   ]
+  },
+  "Endschalter B 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    -0.012,
+    0.172,
+    -0.0,
+    0.05
+   ],
+   "gegen_die_mitte": [
+    -0.062,
+    0.122,
+    -0.05
+   ]
+  },
+  "Endschalter C 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    0.04,
+    0.04,
+    0.201,
+    0.1
+   ],
+   "gegen_die_mitte": [
+    -0.061,
+    -0.061,
+    0.101
+   ]
+  },
+  "Kammer 55 statt 20 °C": {
+   "gegen_die_mitte": [
+    -0.039,
+    -0.049,
+    -0.083
+   ],
+   "sieht_aus_wie_mm_am_endschalter": 0.049,
+   "mitte_gegen_rand": -0.057
+  },
+  "Fehler 0.00 mm": {
+   "alarm_prozent": 0.92,
+   "davon_richtiger_turm_prozent": null
+  },
+  "Fehler 0.10 mm": {
+   "alarm_prozent": 28.24,
+   "davon_richtiger_turm_prozent": 80.7
+  },
+  "Fehler 0.15 mm": {
+   "alarm_prozent": 66.91,
+   "davon_richtiger_turm_prozent": 90.5
+  },
+  "Fehler 0.20 mm": {
+   "alarm_prozent": 92.64,
+   "davon_richtiger_turm_prozent": 96.7
+  },
+  "Fehler 0.30 mm": {
+   "alarm_prozent": 100.0,
+   "davon_richtiger_turm_prozent": 99.9
+  }
+ },
+ "v24 Form A": {
+  "Endschalter A 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    0.173,
+    -0.006,
+    -0.0,
+    0.053
+   ],
+   "gegen_die_mitte": [
+    0.12,
+    -0.058,
+    -0.053
+   ]
+  },
+  "Endschalter B 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    -0.006,
+    0.173,
+    -0.0,
+    0.053
+   ],
+   "gegen_die_mitte": [
+    -0.058,
+    0.12,
+    -0.053
+   ]
+  },
+  "Endschalter C 0,2 mm": {
+   "duese_steigt_a_b_c_mitte": [
+    0.033,
+    0.033,
+    0.201,
+    0.095
+   ],
+   "gegen_die_mitte": [
+    -0.062,
+    -0.062,
+    0.106
+   ]
+  },
+  "Kammer 55 statt 20 °C": {
+   "gegen_die_mitte": [
+    -0.047,
+    -0.055,
+    -0.085
+   ],
+   "sieht_aus_wie_mm_am_endschalter": 0.041,
+   "mitte_gegen_rand": -0.062
+  },
+  "Fehler 0.00 mm": {
+   "alarm_prozent": 0.62,
+   "davon_richtiger_turm_prozent": null
+  },
+  "Fehler 0.10 mm": {
+   "alarm_prozent": 28.48,
+   "davon_richtiger_turm_prozent": 81.5
+  },
+  "Fehler 0.15 mm": {
+   "alarm_prozent": 68.88,
+   "davon_richtiger_turm_prozent": 91.0
+  },
+  "Fehler 0.20 mm": {
+   "alarm_prozent": 93.6,
+   "davon_richtiger_turm_prozent": 96.7
+  },
+  "Fehler 0.30 mm": {
+   "alarm_prozent": 100.0,
+   "davon_richtiger_turm_prozent": 99.9
+  }
+ }
+}

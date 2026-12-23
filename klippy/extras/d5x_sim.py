@@ -144,8 +144,16 @@ class D5XSim:
         self.bed_higher = config.getfloat("bett_hoeher", 0.0)
         # a chamber heater that is too weak (test of the time limit in d5x_warmstart.py)
         self.chamber_max = config.getfloat("kammer_max", None)
+        self.switches = [0.0] * 3  # mm each tower switch sits too high
+        self.homed_at = [0.0] * 3  # ... at the last homing
+        self.printer.lookup_object("gcode").register_command(
+            "DX_SIM_ENDSCHALTER",
+            self.cmd_SWITCHES,
+            desc="Nur Simulation: Endschalter verrutschen lassen, A=0.2 B=0 C=0 (mm, zählt ab der nächsten Referenzfahrt)",
+        )
         reg = self.printer.register_event_handler
         reg("klippy:connect", self._connect)
+        reg("homing:home_rails_end", self._switches_homed)
         reg("homing:homing_move_begin", self._slow)
         reg("homing:homing_move_end", self._fast)
         reg("gcode:command_error", self._fast)
@@ -175,9 +183,31 @@ class D5XSim:
             for n, h in heaters.items()
         ]
 
-    def bed_shift(self):
-        """How far the simulated bed stands higher than in d5x_instant.py, seen from the nozzle."""
-        return self.bed_higher - self.frame.rise()
+    def cmd_SWITCHES(self, gcmd):
+        """Slipped tower end stops: as on the printer this counts from the next homing on. Klipper does not know about
+        it, the nozzle is just not where it should be."""
+        self.switches = [
+            gcmd.get_float(k, 0.0, minval=-3.0, maxval=3.0) for k in "ABC"
+        ]
+        gcmd.respond_info(
+            "Simulation: Endschalter A %.2f, B %.2f, C %.2f mm zu hoch, ab der"
+            " nächsten Referenzfahrt" % tuple(self.switches)
+        )
+
+    def _switches_homed(self, homing_state, rails):
+        if homing_state.homing_successful and len(rails) == 3:
+            self.homed_at = list(self.switches)
+
+    def bed_shift(self, x=0.0, y=0.0):
+        """How far the simulated bed stands higher than in d5x_instant.py at (x, y), seen from the nozzle."""
+        shift = self.bed_higher - self.frame.rise()
+        if any(self.homed_at):
+            geo = self.printer.lookup_object("toolhead").get_kinematics().geo
+            arms = geo.head_ik(geo.pose7(x, y, 0.0))
+            arms = [h + self.homed_at[k // 2] for k, h in enumerate(arms)]
+            pose, _ = geo.head_fk(arms, (x, y, 0.0, 0.0, 0.0, 0.0))
+            shift -= pose[2]
+        return shift
 
     def _slow(self, *args):
         cap = self.max_factor
