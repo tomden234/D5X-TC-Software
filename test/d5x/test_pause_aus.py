@@ -7,13 +7,14 @@ import configparser
 from pathlib import Path
 
 import jinja2
+import pytest
 
 BASE = Path(__file__).resolve().parents[2] / "config/d5x"
 
 
-def run(name, printer):
+def run(name, printer, cfg="d5x_macros.cfg"):
     c = configparser.RawConfigParser()
-    c.read([str(BASE / "d5x_macros.cfg")], encoding="utf-8")
+    c.read([str(BASE / cfg)], encoding="utf-8")
     env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
     var = {
         k[9:]: ast.literal_eval(v.split("#")[0].strip())
@@ -36,6 +37,7 @@ def test_pause_parks_nozzle_standby_bed_stays():
         {
             "pause_resume": {"is_paused": False},
             "extruder": {"target": 215.0},
+            "heater_bed": {"target": 60.0},
             "gcode_move": {"gcode_position": {"x": 10.0, "y": 20.0}},
         },
     )
@@ -64,9 +66,11 @@ def test_resume_and_stop_clear_the_timer():
         "gcode_macro RESUME",
         {
             "pause_resume": {"is_paused": True},
-            "gcode_macro PAUSE": {"hot_c": 215.0},
+            "gcode_macro PAUSE": {"hot_c": 215.0, "bed_c": 60.0},
+            "heater_bed": {"target": 0.0},
         },
     )
+    assert resume.index("M190 S60.0") < resume.index("M109 S215.0")
     assert (
         resume[0] == "UPDATE_DELAYED_GCODE ID=_PAUSE_NOZZLE_OFF DURATION=0"
         and "M109 S215.0" in resume
@@ -75,6 +79,16 @@ def test_resume_and_stop_clear_the_timer():
         "gcode_macro CANCEL_PRINT", {"pause_resume": {"is_paused": True}}
     )
     assert "UPDATE_DELAYED_GCODE ID=_PAUSE_NOZZLE_OFF DURATION=0" in stop
+
+
+@pytest.mark.parametrize(
+    "cfg", ["printer.cfg", "printer_v15.cfg", "printer_delta_fest.cfg"]
+)
+def test_idle_timeout_keeps_the_bed_warm_in_a_pause(cfg):
+    paused = run("idle_timeout", {"pause_resume": {"is_paused": True}}, cfg)
+    assert paused == ["M104 S0"]
+    idle = run("idle_timeout", {"pause_resume": {"is_paused": False}}, cfg)
+    assert idle == ["TURN_OFF_HEATERS"]
 
 
 def test_exclude_object_everywhere():
