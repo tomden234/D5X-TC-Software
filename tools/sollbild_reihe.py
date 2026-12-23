@@ -108,6 +108,17 @@ def shapes(visual):
     return shape
 
 
+def shifted(text: str, layer: int, dx: float, dy: float) -> str:
+    """The file as a printer prints it that lost steps at the beginning of `layer`: everything from there on lies beside."""
+    out, on = [], False
+    for line in text.splitlines():
+        on = on or line == f"SET_PRINT_STATS_INFO CURRENT_LAYER={layer}"
+        if on and line[:3] in ("G0 ", "G1 "):
+            line = re.sub(r"([XY])(-?[\d.]+)", lambda m: f"{m[1]}{float(m[2]) + (dx if m[1] == 'X' else dy):.2f}", line)
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
 class Bench:
     """Phantom printer and browser of one worker; prints one job after the other."""
 
@@ -143,14 +154,15 @@ class Bench:
         self.server.should_exit = True
         self.app.state.shutdown()
 
-    def load(self, name: str, text: str):
-        """Like Phantom._play up to the first motion, but the clock stands still: the bench moves it."""
+    def load(self, name: str, text: str, printed: str | None = None):
+        """Like Phantom._play up to the first motion, but the clock stands still: the bench moves it.
+        printed: what the printer really does, when that is not what the file says."""
         from d5x_soak import timeline
 
         ph, pr, hub = self.ph, self.pr, self.hub
         ph.store(name, text.encode())
         hub.clear_faults()
-        tl = timeline.build(text, pr.kin, None, -1)
+        tl = timeline.build(printed or text, pr.kin, None, -1)
         job = {"name": name, "state": "druckt", "findings": [], "progress": 0.0, "key": f"{name}@{time.time():.3f}", "layer": 0}
         colors, types = timeline.filament_info(text)
         extra = {"colors": colors, "types": types, "notes": []}
@@ -185,7 +197,12 @@ class Bench:
         from d5x_soak.sollbild_live import Monitor
 
         wall = time.time()
-        tl, job = self.load(name, text)
+        way = (0.0, 0.0)
+        if kind == "versatz":                                  # lost steps: the head believes to be where the file wants it
+            rg = random.Random(name)
+            size, turn = rg.uniform(3.0, 8.0), rg.uniform(0, 2 * math.pi)
+            way = (round(size * math.cos(turn), 2), round(size * math.sin(turn), 2))
+        tl, job = self.load(name, text, shifted(text, at, *way) if kind == "versatz" else None)
         player, faults, cam = self.pr.player, self.hub.faults, CAMS[0]
         self.hub.lights["light_chamber"] = info["licht"]
         now = [0.0]
@@ -206,7 +223,9 @@ class Bench:
             job["layer"] = layer
             if layer >= info.get("licht_ab", 1e9):
                 self.hub.lights["light_chamber"] = info["licht_dann"]
-            if kind != "gut" and begun is None and layer >= at:
+            if kind == "versatz" and begun is None and layer >= at:
+                begun, res["fehler_schicht"], res["versatz_mm"] = t, layer, round(math.hypot(*way), 1)
+            elif kind not in ("gut", "versatz") and begun is None and layer >= at:
                 faults.n = zlib.crc32(name.encode()) % 100000      # the shape of the fault hangs on this number: same print, same fault
                 faults.inject("filament_snap" if kind == "kein_material" else kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else {"nichts_kommt": True} if kind == "kein_material" else None, force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
@@ -218,6 +237,8 @@ class Bench:
                 if pic is None:
                     raise OSError("kein Bild")
                 shot[c] = base64.b64decode(pic["jpg"])
+                if kind == "versatz" and begun is not None:
+                    pic["tcp"] = [pic["tcp"][0] - way[0], pic["tcp"][1] - way[1], pic["tcp"][2]]
                 self.feeds.tcp[c] = ",".join(f"{v:.2f}" for v in pic["tcp"])
                 self.feeds.put(c, shot[c])
             w = time.time()

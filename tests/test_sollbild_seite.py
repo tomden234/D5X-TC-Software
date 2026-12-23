@@ -123,3 +123,23 @@ def test_nozzle_behind_a_tall_part_is_not_judged():
     front = np.array([(-30.0, 60.0, 30.0, 60.0, 25.0)])
     assert mon.hidden_by((0.0, 0.0, 25.0), front).any() and not mon.hidden_by((0.0, 100.0, 25.0), front).any()
     assert not mon.hidden_by((0.0, 0.0, 6.0), front).any()        # from above the top nothing is in the way
+
+
+def test_bench_faults_that_the_twin_does_not_draw():
+    """Lost steps: every line from that layer on lies beside, the layers below stay. No material: nothing is drawn any more."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import sollbild_reihe as bench
+
+    text, at, _ = bench.job_of(5, "versatz", "breit")
+    moved = bench.shifted(text, at, 4.0, 0.0)
+    a, b = sb.parse_file(text)[0], sb.parse_file(moved)[0]
+    assert a.keys() == b.keys()
+    for name in a:
+        for p, q in zip(a[name].segments, b[name].segments):
+            assert q[0] - p[0] == pytest.approx(4.0 if p[5] >= at else 0.0, abs=0.011) and q[1] == p[1]
+    shape = bench.shapes(lambda kind, inst, running: ["wie immer"])
+    assert shape("strand", {"params": {}, "anchor": {"seg": 7}}, True) == ["wie immer"]
+    assert shape("strand", {"params": {"nichts_kommt": True}, "anchor": {"seg": 7}}, True) == [{"k": "cut", "seg": 7}]
