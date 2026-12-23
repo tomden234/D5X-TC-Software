@@ -81,6 +81,9 @@ def read_geometry_params(cfg):
     p = {}
     p["tower_angles"] = _floatlist(cfg, "tower_angles", D["tower_angles"], 3)
     p["towers_center"] = _floatlist(cfg, "towers_center", D["towers_center"], 2)
+    p["tower_radius_extra"] = _floatlist(
+        cfg, "tower_radius_extra", D["tower_radius_extra"], 3
+    )
     for name in ("effector_joints",):
         p[name] = _floatlist(cfg, name, D[name], 12)
     for name in ("effector_cone_axes", "carriage_cone_axes"):
