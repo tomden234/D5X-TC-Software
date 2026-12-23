@@ -223,6 +223,7 @@
     var rest = p ? Math.max(0, p.dauer - zeit) : 0, text;
     if (!s) text = "Warte auf den Drucker …";
     else if (s.fehler) text = s.fehler;
+    else if (s.fremd) text = "Der Drucker macht gerade etwas anderes.";
     else if (fertig) text = "Fertig.";
     else if (state === "cancelled") text = "Abgebrochen.";
     else if (state === "error") text = "Fehler: " + (s.message || "siehe Drucker");

@@ -2,6 +2,7 @@
 // a fake transport answers like Moonraker and the twin; local sockets test offline/timeout.
 // Run: ctest -R "^d5x_" or d5x_printer_hub_test.exe
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "d5x/printer_hub/DrawJob.hpp"
 #include "d5x/printer_hub/Station.hpp"
 #include "d5x/printer_hub/Anteach.hpp"
 #include "d5x/printer_hub/HubBridge.hpp"
@@ -823,6 +824,29 @@ static void test_station()
     CHECK(check_bin(3, -1, 10000) == BinState::unknown);
 }
 
+// tab "Zeichnen": a drawing sent while something else runs is only queued, and pause or stop must not hit that job
+static void test_draw_job()
+{
+    using Result = DrawUpload::Result;
+    const DrawUpload ok = draw_upload(R"({"item":{"path":"a.gcode","root":"gcodes"},"print_started":true,"print_queued":false})", "x.gcode");
+    CHECK(ok.result == Result::started && ok.path == "a.gcode");
+    CHECK(draw_upload(R"({"item":{"path":"b.gcode"},"print_started":false,"print_queued":true})", "b.gcode").result == Result::queued);
+    CHECK(draw_upload(R"({"print_started":false,"print_queued":false})", "b.gcode").result == Result::not_started);
+    CHECK(draw_upload("OK", "c.gcode").result == Result::started);
+
+    auto reply = [](const char *file, const char *state) {
+        return json{{"result", {{"status", {{"print_stats", {{"filename", file}, {"state", state}, {"message", ""}}},
+                                             {"virtual_sdcard", {{"progress", 0.5}, {"file_position", 100}}},
+                                             {"display_status", {{"message", "Stift wechseln: Schwarz"}}}}}}}}
+            .dump();
+    };
+    const json mine = draw_status(reply("a.gcode", "paused"), "a.gcode");
+    CHECK(mine["state"] == "paused" && mine["message"] == "Stift wechseln: Schwarz" && !mine.contains("fremd"));
+    for (const json &other : {draw_status(reply("benchy.gcode", "printing"), "a.gcode"), draw_status(reply("a.gcode", "printing"), "")})
+        CHECK(other["fremd"] == true && other["state"] == "");
+    CHECK(draw_status("nonsense", "a.gcode").contains("fehler"));
+}
+
 int main()
 {
     test_urls();
@@ -835,6 +859,7 @@ int main()
     test_scripts();
     test_safe_motion();
     test_station();
+    test_draw_job();
     test_bridge_paths();
     test_bridge_messages();
     test_bridge_json();
