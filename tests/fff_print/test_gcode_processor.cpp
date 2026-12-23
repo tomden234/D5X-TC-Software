@@ -29,11 +29,17 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
     config.gcode_flavor.value = gcfKlipper;
     config.single_extruder_multi_material.value = false;
     config.filament_diameter.values.resize(8, 1.75);
+    // One entry per filament. With the default single entry the processor reads behind the end of the map
+    // at the second tool change (SIGSEGV).
+    config.filament_map.values.assign(8, 1);
 
     GCodeWriter writer;
     writer.apply_print_config(config);
     writer.set_extruders({0, 1, 2, 3, 4, 5, 6, 7});
     GCodeProcessor processor;
+    // The same start as in GCode.cpp before an export: without the first (empty) move the time estimate
+    // reads the move before the first one (SIGSEGV).
+    processor.initialize_result_moves();
     processor.apply_config(config);
     processor.process_buffer("G90\nM83\nG1 X0 Y0 Z0.2 F3000\n");
 
@@ -47,7 +53,7 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
     }
     std::vector<int> slots;
     for (const auto& move : processor.get_result().moves)
-        if (move.type == EMoveType::Extrude)
+        if (move.type == EMoveType::Extrude && !move.internal_only) // not the speed steps the preview adds in between
             slots.push_back(move.extruder_id);
     CHECK(slots == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7});
 
