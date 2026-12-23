@@ -80,7 +80,9 @@ class Printer:
     def __init__(self, path):
         self.args = {"config_file": str(path / "config/printer.cfg")}
         self.events, self.duration = {}, 0.0
-        macro = Obj(variables={"dock_xs": [-189.0 + 42.0 * i for i in range(10)]})
+        macro = Obj(
+            variables={"dock_xs": [-189.0 + 42.0 * i for i in range(10)]}
+        )
         self.objs = {
             "gcode": Gcode(),
             "toolhead": Toolhead(),
