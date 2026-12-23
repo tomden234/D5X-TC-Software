@@ -17,7 +17,7 @@
 	"layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]\nSET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}\n",
 	"machine_pause_gcode": "PAUSE\n",
 	"purge_in_prime_tower": "0",
-	"machine_tool_change_time": "14",
+	"machine_tool_change_time": "35",
 	"machine_load_filament_time": "0",
 	"machine_unload_filament_time": "0",
 	"extruder_clearance_height_to_rod": "3",

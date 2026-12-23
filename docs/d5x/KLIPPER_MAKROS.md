@@ -81,8 +81,8 @@ Was das Makro tun soll (Soll für AP9/AP2):
 6. Zur Position vor dem Wechsel zurückkehren (mindestens gleiche Z-Höhe); Orca fährt danach
    selbst zum nächsten Punkt und stellt Z wieder her. Zustand `G90`/`M83` erhalten.
 
-Zeit je Wechsel im Profil: `machine_tool_change_time` = 14 s (nur für die Zeitschätzung;
-Annahme aus R1: 12–14 s inkl. Aufheizen, plus Wege beim Delta).
+Zeit je Wechsel im Profil: `machine_tool_change_time` = 35 s (nur für die Zeitschätzung;
+in der Simulation gemessen: `T<n>`, `D5X_PRIME_STATION` und Rückfahrt; am echten Drucker nachmessen).
 
 ## 3a. `D5X_PRIME_STATION` (AP13)
 

@@ -52,7 +52,7 @@ aus dem G-Code der Tests erzeugt.
 5. Slicen. Warnungen der Form „T7 (0.20 mm nozzle) prints the outer wall with 0.200 mm layers, above
    its maximum layer height …“ beachten.
 
-Werkzeugwechsel kosten auf dem DTC je ca. 14 s (Profil `machine_tool_change_time`) plus Abfall an der
+Werkzeugwechsel kosten auf dem DTC je ca. 35 s (Profil `machine_tool_change_time`) plus Abfall an der
 Prime-Station. Mehrdüse lohnt sich deshalb nur bei viel Füllvolumen (Abschnitt 6).
 
 ## 4. Code

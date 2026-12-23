@@ -45,7 +45,7 @@ python src/d5x/tools/make_profile_assets.py --check  # nur prüfen
 | Kammer | `PRINT_START CHAMBER_TEMP={min(…, 55)}`; ABS/ASA/PA-CF 50 °C, PLA/PETG 0 | I1 `chamber.temperature_max` = 55 (INDX 60 °C Umgebung, R1-F7); 50 °C = Untergrenze in Orcas Materialtabelle (`MaterialType.cpp`) |
 | Bett | `PRINT_START BED_TEMP={min(…, 120)}`; Filamentwerte aus Orca-Generic (55–105 °C) | KONTEXT (Bett bis 120 °C) |
 | Prime-Tower | aus (`enable_prime_tower = 0`, `purge_in_prime_tower = 0`) | R1 Abschnitt 6 |
-| `machine_tool_change_time` | 14 s | R1 (12–14 s inkl. Aufheizen), nur Zeitschätzung |
+| `machine_tool_change_time` | 35 s | gemessen in der Klipper-Simulation (35,8 s je warmem Wechsel mit `D5X_PRIME_STATION` und Rückfahrt), nur Zeitschätzung; am echten Drucker nachmessen (Druckereinstellung „Werkzeugwechselzeit“) |
 | `extruder_clearance_height_to_rod/lid` | 3 mm | DT1: INDX-Körper 3,2–3,8 mm über der Düse → „Nacheinander drucken“ nur für sehr flache Teile (streng = sicher) |
 | `nozzle_type` | `brass` (alle 8) | AP1-F4: Messing (ANTWORTEN.md §10); Orca warnt damit bei abrasiven Filamenten wie PA-CF |
 | Rückzug | 0,8 mm, 30 mm/s, Z-Hub 0,4 (Slope), beim Wechsel 0 | Orca-Klipper-Standard; Wechsel-Rückzug 0 wie Prusa INDX |
