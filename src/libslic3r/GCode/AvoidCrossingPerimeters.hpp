@@ -6,6 +6,7 @@
 #include "libslic3r/Polyline.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/BoundingBox.hpp"
+#include <utility>
 #include <vector>
 #include "libslic3r/MultiMaterialSegmentation.hpp"
 
@@ -29,6 +30,22 @@ public:
     void        reset_once_modifiers()  { m_use_external_mp_once = false; m_disabled_once = false; }
 
     void        init_layer(const Layer &layer);
+
+    // Polygons for detecting crossed perimeters, each with the distances of its points along the polygon.
+    struct BoundaryPolygons {
+        Polygons                        polygons;
+        std::vector<std::vector<float>> distances;
+    };
+    // What travel_to() needs of a layer. It depends on the layer only, so it may be computed ahead on another thread.
+    struct LayerBoundaries {
+        explicit LayerBoundaries(const Layer &layer);
+
+        const Layer      *layer;
+        BoundaryPolygons  internal;
+        BoundaryPolygons  external;
+    };
+    // The boundaries of a layer that is not among these are computed when a travel needs them.
+    void        set_precomputed_layers(std::vector<LayerBoundaries> &&layers) { m_precomputed_layers = std::move(layers); }
 
     Polyline    travel_to(const GCode& gcodegen, const Point& point)
     {
@@ -72,6 +89,7 @@ private:
     Boundary m_internal;
     // Store all needed data for travels outside object
     Boundary m_external;
+    std::vector<LayerBoundaries> m_precomputed_layers;
 };
 
 } // namespace Slic3r
