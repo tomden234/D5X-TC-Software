@@ -212,7 +212,7 @@ def start(modul=True, **params):
         "heater_bed": {"temperature": 20},
     }
     if modul:
-        printer["d5x_warmstart"] = {"kammer_ab": 35.0}
+        printer["d5x_warmstart"] = {"kammer_ab": 40.0}
     env = jinja2.Environment(
         "{%", "%}", "{", "}", extensions=["jinja2.ext.do"], undefined=Nachsicht
     )

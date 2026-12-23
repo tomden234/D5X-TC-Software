@@ -1,12 +1,12 @@
 # Warmstart: erst warm werden, dann messen
 
-Eine warme Kammer dehnt die Türme. Die Düse steigt dadurch in ein bis zwei Stunden um 0,3 bis 0,4 mm (gerechnet für v24). Wer sofort nach dem Aufheizen druckt, dem löst sich die erste Schicht. `PRINT_START` wartet deshalb bei Material mit warmer Kammer (ab 35 °C, also ASA, ABS, PC und PA-CF):
+Eine warme Kammer dehnt die Türme. Die Düse steigt dadurch in ein bis zwei Stunden um 0,3 bis 0,4 mm (gerechnet für v24). Wer sofort nach dem Aufheizen druckt, dem löst sich die erste Schicht. `PRINT_START` wartet deshalb bei Material mit warmer Kammer (ab 40 °C, also ASA, ABS, PC und PA-CF):
 
 1. auf die Kammer (`DX_WARM_KAMMER`),
 2. auf das Bett wie bisher,
 3. auf eine ruhige Höhe (`DX_WARM_HOEHE`): Die Düse wird gewischt, steht auf 150 °C und tippt alle 3 Minuten in der Bettmitte an. Ruhig heißt: Alle Höhen der letzten 15 Minuten liegen weniger als 0,02 mm auseinander.
 
-Erst danach heizt die Düse auf, und Bett-Höhe und Bettnetz werden gemessen wie bisher. PLA und PETG warten nicht.
+Erst danach heizt die Düse auf, und Bett-Höhe und Bettnetz werden gemessen wie bisher. PLA und PETG warten nicht (Prusament PETG hat 35 °C).
 
 ## Warum 15 Minuten und nicht zwei Messungen hintereinander
 

@@ -42,7 +42,7 @@ class D5XWarmstart:
         self.reactor = self.printer.get_reactor()
         self.gcode = self.printer.lookup_object("gcode")
         getfloat = config.getfloat
-        self.chamber_from = getfloat("kammer_ab", 35.0, above=0.0)
+        self.chamber_from = getfloat("kammer_ab", 40.0, above=0.0)
         self.chamber_gap = getfloat("kammer_toleranz", 2.0, minval=0.0)
         self.chamber_gap_max = getfloat(
             "kammer_fehlt_hoechstens", 5.0, minval=self.chamber_gap
