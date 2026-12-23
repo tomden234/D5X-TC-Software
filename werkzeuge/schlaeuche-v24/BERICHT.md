@@ -77,11 +77,11 @@ Ich habe mit der strengsten Grenze gerechnet, also 32 mm. Führung B bleibt übe
 ![Kabel](bilder/bild_kabel.png)
 
 - **Heute:** Anker bei (−76; 62), Federzug bei (150; 78). In 23 von 83 Lagen Berührung mit Armen oder Wagen, bis 18,6 mm tief. In 14 Lagen kann das Bündel außerdem in zwei verschiedene Formen fallen. Eine grobe Suche nach anderen Anker- und Hakenplätzen in der Kammer ergab höchstens 3 mm Luft und wieder mehrere Ruhelagen, deshalb habe ich diesen Weg verworfen.
-- **Lösung:** Luftschlauch durch das Dach bei (−70; −60), Kabel bei (+70; −60). Beide werden mit rund 2 bis 3 N straff gehalten. Die Schlaufe liegt hinter den ACE oberhalb der Filamentschläuche, das Gerät wird nicht höher.
-- **Geprüft** in 935 Drucklagen und 80 Punkten der Dockfahrten: Luft zu den Armen 7,7 mm (Luftschlauch) und 10,3 mm (Kabel), alles andere über 11 mm. Direkt am Kopf laufen beide zusammen und werden dort geklemmt.
+- **Lösung:** Luftschlauch durch das Dach bei (−94; −54), Kabel bei (+94; −54), so wie es im CAD steht. Beide werden mit rund 2 bis 3 N straff gehalten. Die Schlaufe liegt hinter den ACE oberhalb der Filamentschläuche, das Gerät wird nicht höher.
+- **Geprüft** in 935 Drucklagen und 80 Punkten der Dockfahrten: Luft zu den Armen 7,5 mm (Luftschlauch) und 9,6 mm (Kabel), alles andere über 11 mm. Direkt am Kopf laufen beide zusammen und werden dort geklemmt.
 - **Radius:** Luftschlauch 54 mm, Kabel 66 mm. Bondtech nennt für das Kabel keinen Wert.
-- **Länge:** Das Kabel gibt es mit 100 und 178 cm. Mit dem Platz des Link Boards heute (hinten rechts) braucht es rund 2,1 m, das reicht nicht. Mit dem Board vorn rechts auf dem Dach, direkt hinter dem ACE (etwa x 250, y −40), sind es rund 1,68 m. Dann passt das 178er mit 10 cm Reserve.
-- **USB, noch offen:** [Bondtech](https://github.com/BondtechAB/INDX) erlaubt für USB-Kabel und Link-Kabel zusammen höchstens 2 m. Mit 1,78 m Link-Kabel bleiben 22 cm USB. Der Rechner im Schrank hinten unten ist weiter weg. Das muss die Elektrik klären.
+- **Länge:** Das Kabel gibt es mit 100 und 178 cm. Mit dem Platz des Link Boards heute (hinten rechts) braucht es rund 2,1 m, das reicht nicht. Mit dem Board vorn rechts auf dem Dach, direkt hinter dem ACE (Kabelausgang x 246, y −26), sind es rund 1,65 m. Dann passt das 178er mit rund 13 cm Reserve.
+- **USB, noch offen:** [Bondtech](https://github.com/BondtechAB/INDX) erlaubt für USB-Kabel und Link-Kabel zusammen höchstens 2 m. Die Elektrik setzt deshalb einen USB-Hub direkt neben das Board. Ob Bondtech einen Hub zulässt, ist noch nicht bestätigt. Ausweg ist der Mini-PC neben dem Board auf dem Dach.
 - **Neu nötig:** 2 Seilaufroller mit etwa 590 g Zug (zum Beispiel KEY-BAK 20 oz, 71 cm Seil), 2 gedruckte Dachdurchführungen, Luftschlauch rund 0,5 m länger.
 
 ## TPU
@@ -99,6 +99,6 @@ Zieht man den Schlauch nach oben ab, zieht der Aufroller ihn nur rund 50 mm hoch
 - Geprüft gegen Arme, Wagen, Kopf, alle Teile der Kammer und die anderen Schläuche.
 - B bleibt auch bei 0,3 bis 3 N Zug und 20 % weicherem oder 40 % steiferem Schlauch frei (Arme mindestens 6,8 mm).
 
-**Nicht enthalten:** Schwingen des Schlauchs bei schnellen Fahrten, die fertige Hülle von Form B (sie wird gerade gezeichnet, ich habe die Teile aus dem ersten v24-Modell verschoben) und die genaue Lage der neuen Schlaufen auf dem Dach. Steifigkeit, Gewicht und Reibung von Schlauch und Kabel sind Annahmen. Die Schlussprüfung im fertigen CAD steht noch aus.
+**Nicht enthalten:** Schwingen des Schlauchs bei schnellen Fahrten und die Lage der Schlaufen auf dem Dach gegen die Teile dort (das prüft das CAD). Steifigkeit, Gewicht und Reibung von Schlauch und Kabel sind Annahmen. Führung B, Kabel und Luftschlauch sind am 23.12. gegen das CAD-Modell der geraden Form (Arbeitsstand 22:09) nachgeprüft, mit denselben Ergebnissen. Arme und Wagen kommen dabei aus der eigenen Kinematikrechnung.
 
 Die Rechenskripte liegen nicht bei. Sie brauchen das CAD-Modell von v24, das noch in Arbeit ist.
