@@ -3,6 +3,7 @@
 //  autoVerfahren(img)      picture -> "xdog" (line art, few mid tones) or "wellen" (photo)
 //  blattFinden(rgba, n, mmpx)  camera top view (n x n, centre = bed 0/0, row 0 = +y) -> the paper sheet on the bed
 //  aufBlatt(blatt, w, h, rand) largest placement of a w x h picture on that sheet
+//  daneben(blatt, linien, spiel) points that would be drawn beside the sheet, schraege(blatt) its tilt
 (function (wurzel) {
   "use strict";
 
@@ -106,6 +107,17 @@
     return { x0: Math.round(blatt.x * 10) / 10, y0: Math.round(blatt.y * 10) / 10, breite: Math.max(5, Math.floor(best.breite)), dreh: Math.round(d * 10) / 10 };
   }
 
-  var api = { format: format, autoVerfahren: autoVerfahren, mitteltonAnteil: mitteltonAnteil, blattFinden: blattFinden, aufBlatt: aufBlatt, MITTE_GRENZE: MITTE_GRENZE };
+  // how many points of the lines lie beside the sheet (spiel mm: what the cameras cannot tell apart)
+  function daneben(blatt, linien, spiel) {
+    var g = blatt.grad * Math.PI / 180, c = Math.cos(g), s = Math.sin(g), u = blatt.lang / 2 + spiel, v = blatt.kurz / 2 + spiel, n = 0;
+    linien.forEach(function (l) {
+      l.forEach(function (p) { var x = p[0] - blatt.x, y = p[1] - blatt.y; if (Math.abs(x * c + y * s) > u || Math.abs(y * c - x * s) > v) n++; });
+    });
+    return n;
+  }
+  // tilt of the sheet against the bed, -45..45 degrees: writing on it stays upright for the viewer
+  function schraege(blatt) { var g = blatt.grad % 90; return g > 45 ? g - 90 : g <= -45 ? g + 90 : g; }
+
+  var api = { daneben: daneben, schraege: schraege, format: format, autoVerfahren: autoVerfahren, mitteltonAnteil: mitteltonAnteil, blattFinden: blattFinden, aufBlatt: aufBlatt, MITTE_GRENZE: MITTE_GRENZE };
   if (typeof module === "object" && module.exports) module.exports = api; else wurzel.ZeichnenAssistent = api;
 })(this);

@@ -183,7 +183,9 @@ void PrintDialog::init()
         m_lapse = add_switch(tr("Time-lapse"), m_now.lapse, {});
     m_calibrate = add_switch(tr("Calibrate for this print"), false, tr("otherwise automatically every 7 days"));
     if (m_now.busy) {
-        auto *note = new wxStaticText(this, wxID_ANY, tr("The printer is printing. This print is queued and waits until you start it."));
+        auto *note = new wxStaticText(this, wxID_ANY,
+                                      m_now.unknown ? tr("The printer does not answer. This print is queued and waits until you start it.") :
+                                                      tr("The printer is printing. This print is queued and waits until you start it."));
         note->Wrap(FromDIP(400));
         right->Add(note, 0, wxTOP, FromDIP(12));
     }

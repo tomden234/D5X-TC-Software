@@ -33,6 +33,17 @@ assert.strictEqual((g.text.match(/^PAUSE$/gm) || []).length, 1);
 assert(g.text.indexOf("PEN_UP\nM117 Stift wechseln: Schwarz") > 0 && /D5X_PLOT_START[\s\S]*D5X_PLOT_ENDE/.test(g.text), "pen change and frame");
 assert.throws(() => P.gcodeStifte([], {}));
 
+// travel height: the highest pen of the file, set before D5X_PLOT_START lifts the pen and kept at every pen change
+const lang = F.pruefen({ id: "l", name: "Lang", spitze: 8 });
+for (const folge of [[stifte[0], lang], [lang, stifte[0]]]) {
+  const t = P.gcodeStifte(folge.map((s, i) => ({ lines: [[[0, i], [10, i]]], stift: s, titel: "s" + i })), {}).text;
+  const hoch = t.match(/VARIABLE=z_up VALUE=[\d.]+/g);
+  assert(hoch.length === 3 && hoch.every(h => h.endsWith("=9.5")), "z_up " + hoch);
+  assert(t.indexOf("VARIABLE=z_up VALUE=9.5") < t.indexOf("D5X_PLOT_START"), "before the start");
+  // the spitze of each pen reaches the macros (PEN_TOUCH)
+  assert.deepStrictEqual(t.match(/VARIABLE=spitze VALUE=[\d.]+/g).map(x => +x.split("=")[2]), folge.map(s => s.spitze));
+}
+
 // time plan of that G-code
 const z = L.zeitplan(g.text);
 assert(Math.abs(z.dauer - g.minuten * 60) < 0.2 && z.stifte.length === 2 && z.pausen.length === 1, "plan " + z.dauer);

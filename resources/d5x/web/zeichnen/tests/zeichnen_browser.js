@@ -130,6 +130,9 @@ function kameraBilder([cx, cy, grad]) {
   await pg.evaluate(n => window.D5XDraw.status({ state: "paused", progress: 0.5, position: Math.round(n * 0.5), message: "Stift wechseln: Schwarz" }), g.length);
   pruefe("Stiftwechsel-Hinweis", await pg.isVisible("#lv-banner"));
   await bild("12_stiftwechsel");
+  await pg.evaluate(() => window.D5XDraw.status({ state: "", fremd: true }));
+  pruefe("anderer Druck: nichts zu pausieren oder stoppen",
+    await pg.isDisabled("#lv-pause") && await pg.isDisabled("#lv-stopp") && /etwas anderes/.test(await pg.textContent("#lv-rest")));
   await pg.evaluate(n => window.D5XDraw.status({ state: "complete", progress: 1, position: n }), g.length);
   pruefe("Fertig mit Knopf", await pg.isVisible("#lv-fertig"), await pg.textContent("#lv-rest"));
   await pg.click("#lv-fertig"); await warte(400);
@@ -159,6 +162,13 @@ function kameraBilder([cx, cy, grad]) {
   const dl = frei.waitForEvent("download", { timeout: 15000 }).then(d => d.suggestedFilename(), () => null);
   await frei.click("#speichern");
   pruefe("ohne Slicer: G-Code-Datei", /\.gcode$/.test(await dl || ""));
+
+  // three pens: the start window names the colour that is drawn first, not the chosen pen
+  await frei.click('#schritte button[data-tab="linien"]'); await frei.click("#farbart button[data-f=drei]"); await frei.waitForTimeout(2500);
+  await frei.click("#weiter"); await frei.waitForTimeout(800); await frei.click("#weiter"); await frei.waitForTimeout(800);
+  await frei.click("#senden"); await frei.waitForTimeout(400);
+  const liste = await frei.textContent("#sf-liste");
+  pruefe("Startfenster nennt die erste Farbe", /Stift in T5: (Cyan|Magenta|Schwarz)/.test(liste), liste);
 
   await browser.close();
   pruefe("keine JS-Fehler", !fehler.length, fehler.slice(0, 5));
