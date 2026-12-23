@@ -103,6 +103,7 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
     page.click("#pause")
     page.wait_for_selector("#zst.paused", state="attached", timeout=30000)
     assert page.locator("#pause").inner_text() == "Fortsetzen"
+    page.wait_for_timeout(2600)          # Schutz vor Doppeltipp: Der Knopf nimmt 2,5 s lang keinen zweiten Tipp an
     page.click("#pause")
     page.wait_for_selector("#zst.printing", state="attached", timeout=30000)
 
