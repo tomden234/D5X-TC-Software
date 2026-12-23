@@ -341,7 +341,7 @@ def test_start_gcode_parameters_and_limits(machine, i1):
     assert f"CHAMBER={{min(overall_chamber_temperature, {chamber_max})}}" in start
     assert f"BED={{min(bed_temperature_initial_layer_single, {BED_MAX_TEMP})}}" in start
     # issue #147, 14: warm prints wait for the chamber and let the plate even out; PLA and PETG do not wait
-    warm = "{{if overall_chamber_temperature >= 35}}{}{{else}}0{{endif}}"
+    warm = "{{if overall_chamber_temperature >= 40}}{}{{else}}0{{endif}}"
     assert f" CHAMBER_WAIT={warm.format(1)} BED_SOAK={warm.format(3)} " in start
     assert f"TOOL={DOCK_EXPR.format('initial_tool')} " in start
     for i, dock in enumerate(DOCKS):
