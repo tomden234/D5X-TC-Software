@@ -838,6 +838,24 @@ TEST_CASE("Print::validate checks skin and skeleton line widths only for Locked 
         CHECK(err.string.empty());
 }
 
+TEST_CASE("Print::validate limits the first layer to 76 % of the nozzle on the DTC only", "[Print][validate][D5X]")
+{
+    const auto [model, rejected] = GENERATE(table<std::string, bool>({ { "DTC (5X)", true }, { "Generic", false } }));
+
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_deserialize_strict({
+        { "printer_model",              model },
+        { "nozzle_diameter",            "0.25" },
+        { "layer_height",               "0.2" },
+        { "initial_layer_print_height", "0.2" },
+    });
+
+    std::vector<StringObjectException> warnings;
+    const StringObjectException err = validate_cubes(config, warnings);
+
+    CHECK((err.opt_key == "initial_layer_print_height") == rejected);
+}
+
 TEST_CASE("Print::validate accepts a thin bridge as wide as the layer is tall", "[Print][validate][Regression]")
 {
     const auto [bridge_line_width, rejected] = GENERATE(table<std::string, bool>({ { "100%", false }, { "0.15", true } }));
