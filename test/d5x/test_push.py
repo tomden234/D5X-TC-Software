@@ -239,7 +239,7 @@ def test_impact_is_told_once_and_the_print_goes_on(push, monkeypatch):
     alert = {
         "zeit": "2026-12-23 22:00:00",
         "nummer": 1,
-        "message": "Stoß gespürt: T1, 889 g. Der Druck läuft weiter.",
+        "message": "T1, 889 g. Der Druck läuft weiter.",
     }
     before = dict(printer("printing"), d5x_anstoss={"alert": None})
     after = dict(printer("printing"), d5x_anstoss={"alert": alert})

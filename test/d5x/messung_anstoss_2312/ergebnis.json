@@ -67,56 +67,56 @@
    "anzahl": 1,
    "alert": {
     "art": "stoss",
-    "zeit": "2026-12-23 22:00:03",
+    "zeit": "2026-12-23 22:13:32",
     "datei": "k.gcode",
     "schicht": 2,
     "werkzeug": "T1",
-    "kraft_g": 902,
+    "kraft_g": 839,
     "richtung": "mehr",
     "dauer_ms": 37,
     "ort": [
-     36.4,
-     30.0,
+     29.8,
+     -10.0,
      0.7
     ],
     "tempo": 80,
-    "druckzeit": 181.483,
+    "druckzeit": 180.12,
     "grenze_g": 400.0,
     "gemessen": false,
     "gemeldet": true,
     "nummer": 1,
-    "message": "Stoß gespürt: T1, 902 g, Schicht 2. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen."
+    "message": "T1, 839 g, Schicht 2. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen."
    }
   },
   "protokoll": [
    {
     "art": "stoss",
-    "zeit": "2026-12-23 22:00:03",
+    "zeit": "2026-12-23 22:13:32",
     "datei": "k.gcode",
     "schicht": 2,
     "werkzeug": "T1",
-    "kraft_g": 902,
+    "kraft_g": 839,
     "richtung": "mehr",
     "dauer_ms": 37,
     "ort": [
-     36.4,
-     30.0,
+     29.8,
+     -10.0,
      0.7
     ],
     "tempo": 80,
-    "druckzeit": 181.483,
+    "druckzeit": 180.12,
     "grenze_g": 400.0,
     "gemessen": false,
     "gemeldet": true
    },
    {
     "art": "druck",
-    "zeit": "2026-12-23 22:00:12",
+    "zeit": "2026-12-23 22:13:41",
     "datei": "k.gcode",
     "ende": "fertig",
     "spitze_g": {
-     "T1": 901.6,
-     "T3": 126.2
+     "T1": 838.5,
+     "T3": 69.1
     },
     "stoesse": 1,
     "ueber_grenze": 1,
@@ -136,56 +136,56 @@
    "anzahl": 1,
    "alert": {
     "art": "stoss",
-    "zeit": "2026-12-23 22:00:27",
+    "zeit": "2026-12-23 22:13:56",
     "datei": "k.gcode",
     "schicht": 2,
     "werkzeug": "T1",
-    "kraft_g": 829,
+    "kraft_g": 814,
     "richtung": "weniger",
-    "dauer_ms": 37,
+    "dauer_ms": 47,
     "ort": [
-     29.5,
-     30.0,
-     0.6
+     40.0,
+     22.0,
+     0.7
     ],
     "tempo": 80,
-    "druckzeit": 180.986,
+    "druckzeit": 180.793,
     "grenze_g": 400.0,
     "gemessen": false,
     "gemeldet": true,
     "nummer": 1,
-    "message": "Stoß gespürt: T1, 829 g, Schicht 2. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen."
+    "message": "T1, 814 g, Schicht 2. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen."
    }
   },
   "protokoll": [
    {
     "art": "stoss",
-    "zeit": "2026-12-23 22:00:27",
+    "zeit": "2026-12-23 22:13:56",
     "datei": "k.gcode",
     "schicht": 2,
     "werkzeug": "T1",
-    "kraft_g": 829,
+    "kraft_g": 814,
     "richtung": "weniger",
-    "dauer_ms": 37,
+    "dauer_ms": 47,
     "ort": [
-     29.5,
-     30.0,
-     0.6
+     40.0,
+     22.0,
+     0.7
     ],
     "tempo": 80,
-    "druckzeit": 180.986,
+    "druckzeit": 180.793,
     "grenze_g": 400.0,
     "gemessen": false,
     "gemeldet": true
    },
    {
     "art": "druck",
-    "zeit": "2026-12-23 22:00:36",
+    "zeit": "2026-12-23 22:14:05",
     "datei": "k.gcode",
     "ende": "fertig",
     "spitze_g": {
-     "T1": 829.4,
-     "T3": 97.0
+     "T1": 814.3,
+     "T3": 94.7
     },
     "stoesse": 1,
     "ueber_grenze": 1,
@@ -208,32 +208,32 @@
   "protokoll": [
    {
     "art": "stoss",
-    "zeit": "2026-12-23 22:00:29",
+    "zeit": "2026-12-23 22:14:21",
     "datei": "k.gcode",
     "schicht": 2,
     "werkzeug": "T1",
-    "kraft_g": 819,
+    "kraft_g": 832,
     "richtung": "mehr",
-    "dauer_ms": 36,
+    "dauer_ms": 48,
     "ort": [
-     26.1,
-     -10.0,
+     40.0,
+     25.3,
      0.7
     ],
     "tempo": 80,
-    "druckzeit": 180.013,
+    "druckzeit": 181.739,
     "grenze_g": 400.0,
     "gemessen": false,
     "gemeldet": false
    },
    {
     "art": "druck",
-    "zeit": "2026-12-23 22:00:38",
+    "zeit": "2026-12-23 22:14:30",
     "datei": "k.gcode",
     "ende": "fertig",
     "spitze_g": {
-     "T1": 818.8,
-     "T3": 88.8
+     "T1": 831.6,
+     "T3": 75.4
     },
     "stoesse": 1,
     "ueber_grenze": 1,

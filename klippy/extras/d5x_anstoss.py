@@ -333,7 +333,7 @@ class D5XAnstoss:
     def _report(self, entry, hit):
         self.count += 1
         layer = entry["schicht"]
-        text = "Stoß gespürt: %s, %d g%s. Der Druck läuft weiter." % (
+        text = "%s, %d g%s. Der Druck läuft weiter." % (
             entry["werkzeug"],
             entry["kraft_g"],
             "" if layer is None else ", Schicht %s" % layer,
@@ -341,14 +341,14 @@ class D5XAnstoss:
         if not self.measured:
             text += " Die Grenze (%d g) ist noch nicht gemessen." % self.limit
         self.alert = dict(entry, nummer=self.count, message=text)
-        self.gcode.respond_info("Anstoß-Wächter: " + text)
+        self.gcode.respond_info("Anstoß-Wächter: Stoß gespürt: " + text)
         mcu = self.printer.lookup_object("mcu")
         ago = mcu.estimated_print_time(self.reactor.monotonic()) - hit["t"]
         try:
             # flight recorder (Moonraker component d5x_flug): keeps the pictures and values around the impact
             self.printer.lookup_object("webhooks").call_remote_method(
                 "d5x_flug_stoss",
-                grund=text,
+                grund="Stoß gespürt: " + text,
                 vor_s=round(max(0.0, ago), 2),
                 kraft_g=entry["kraft_g"],
             )

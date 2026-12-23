@@ -43,9 +43,12 @@ Ort, Tempo) und eine je Druck. Höchstens 200 Stöße je Druck und eine Warnung 
 | Fall | Ergebnis |
 | --- | --- |
 | guter Druck, 6 und 12 Schichten | kein Stoß, größte Kraft 84 bis 102 g |
-| Stoß 900 g, 40 ms, in Schicht 2 | im Protokoll mit 902 g, eine Warnung, Druck läuft weiter und wird fertig |
-| Stoß in die andere Richtung | im Protokoll mit 829 g, eine Warnung, Druck wird fertig |
-| dasselbe mit `WARNEN=0` | im Protokoll mit 819 g, keine Warnung, Druck wird fertig |
+| Stoß 900 g, 40 ms, in Schicht 2 | im Protokoll mit 839 g, eine Warnung, Druck läuft weiter und wird fertig |
+| Stoß in die andere Richtung | im Protokoll mit 814 g, eine Warnung, Druck wird fertig |
+| dasselbe mit `WARNEN=0` | im Protokoll mit 832 g, keine Warnung, Druck wird fertig |
+
+Bis zum Bild: `mit_bild.py` hängt echtes Moonraker mit dem Flugschreiber der App dahinter. Die Warnung kam 0,5 s nach
+dem Stoß, die Aufnahme nach 1,5 s, mit Bildern von vor und nach dem Stoß. Der Druck lief weiter und wurde fertig.
 
 Stoß von Hand: `DX_SIM_STOSS GRAMM=900 [MS=40] [NACH=<s>]`.
 
