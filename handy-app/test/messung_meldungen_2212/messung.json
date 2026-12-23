@@ -1,0 +1,101 @@
+{
+ "Druck gestartet": {
+  "sekunden": 0.33,
+  "titel": "Druck gestartet",
+  "text": "Halter",
+  "bild": true,
+  "knopf": "pause",
+  "groesse": 344
+ },
+ "Erste Schicht fertig": {
+  "sekunden": 0.48,
+  "titel": "Erste Schicht fertig",
+  "text": "Halter · 0 %",
+  "bild": true,
+  "knopf": "pause",
+  "groesse": 364
+ },
+ "Druck fertig": {
+  "sekunden": 0.98,
+  "titel": "Druck fertig",
+  "text": "Halter",
+  "bild": true,
+  "knopf": "",
+  "groesse": 312
+ },
+ "Wartung fällig": {
+  "sekunden": 0.99,
+  "titel": "Wartung fällig",
+  "text": "Riemen prüfen",
+  "bild": true,
+  "knopf": "",
+  "groesse": 321
+ },
+ "Abgebrochen": {
+  "sekunden": 0.8,
+  "titel": "Druck abgebrochen",
+  "text": "Halter · 0 %",
+  "bild": true,
+  "knopf": "",
+  "groesse": 326
+ },
+ "Fehler": {
+  "sekunden": 0.81,
+  "titel": "Druckfehler",
+  "text": "Move out of range",
+  "bild": true,
+  "knopf": "",
+  "groesse": 360
+ },
+ "Not-Aus": {
+  "sekunden": 0.77,
+  "titel": "Not-Aus / Drucker gestoppt",
+  "text": "Shutdown due to webhooks request",
+  "bild": true,
+  "knopf": "",
+  "groesse": 389
+ },
+ "Fehlererkennung (nur melden)": {
+  "sekunden": 0.78,
+  "titel": "Fehler erkannt",
+  "text": "K2: Fadensalat · 0 %",
+  "bild": true,
+  "knopf": "pause",
+  "groesse": 389
+ },
+ "Drucker nicht erreichbar (nach 30 s Wartezeit)": {
+  "sekunden": 30.88,
+  "titel": "Drucker nicht erreichbar",
+  "text": "Klipper antwortet nicht, ein Druck lief gerade.",
+  "bild": true,
+  "knopf": "",
+  "groesse": 363
+ },
+ "Druck pausiert": {
+  "sekunden": 0.74,
+  "titel": "Druck pausiert",
+  "text": "Werkzeug T1 nicht gegriffen · 62 %",
+  "bild": true,
+  "knopf": "weiter",
+  "groesse": 399
+ },
+ "Filament leer": {
+  "sekunden": 0.8,
+  "titel": "Filament leer",
+  "text": "T1: Spule leer, kein Ersatz · 0 %",
+  "bild": true,
+  "knopf": "weiter",
+  "groesse": 402
+ },
+ "Hinweis eines Makros": {
+  "sekunden": 2.83,
+  "titel": "Bitte nachsehen",
+  "text": "Tuer offen waehrend Druck",
+  "bild": true,
+  "knopf": "pause",
+  "groesse": 355
+ },
+ "Fehlerfenster in der offenen App": {
+  "sekunden": 1.6
+ }
+}

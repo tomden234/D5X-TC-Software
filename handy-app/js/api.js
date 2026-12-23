@@ -15,7 +15,7 @@ export class Moonraker extends EventTarget {
     this.base = (conn.base || location.origin).replace(/\/+$/, '');
     this.token = null;                      // JWT (nur wenn Moonraker Anmeldung verlangt)
     this.ws = null; this.id = 0; this.wait = new Map();
-    this.status = {}; this.online = false; this.retry = 1000; this.subs = null;
+    this.status = {}; this.online = false; this.retry = 1000; this.subs = null; this.pausiertUm = 0;
   }
 
   stop() { this.stopped = true; if (this.ws) this.ws.close(); }    // vor neuer Anmeldung: diese Verbindung endgültig beenden
@@ -52,9 +52,15 @@ export class Moonraker extends EventTarget {
     try {
       const r = await fetch(this.url('/access/refresh_jwt'), {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({refresh_token: this.conn.refresh})});
-      if (!r.ok) return false;
+      if (!r.ok) return await this.neuAnmelden();
       this.token = (await r.json()).result.token; return true;
     } catch (e) { return false; }
+  }
+  // Per QR-Code verbundenes Handy: eigenes Konto, meldet sich nach Ablauf (90 Tage) von selbst neu an
+  async neuAnmelden() {
+    if (!this.conn.geraet) return false;
+    await this.login(this.conn.user, this.conn.geraet.pass);
+    return true;
   }
 
   // WebSocket: Status-Abo, automatisch neu verbinden
@@ -109,6 +115,8 @@ export class Moonraker extends EventTarget {
         ws.close();                 // nach FIRMWARE_RESTART (z. B. nach NOT-AUS) neu abonnieren, sonst bleibt der Status stehen
       } else if (m.method === 'notify_job_queue_changed') {
         this.emit('queue', m.params[0]);
+      } else if (m.method === 'notify_d5x_alert') {
+        this.emit('alert', m.params[0] || {});            // Meldung eines Makros (d5x_komfort)
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
       } else if (m.method === 'notify_filelist_changed') {
@@ -162,11 +170,11 @@ export class Moonraker extends EventTarget {
   // Ohne Sofort-Weg (älterer Drucker, Phantom) wie bisher über Moonraker.
   async instant(path) {
     try {
-      const r = await fetch(this.url('/instant/' + path), {method: 'POST'});
+      const r = await fetch(this.url('/instant/' + path), {method: 'POST', headers: this.headers()});
       return r.ok ? await r.json().catch(() => null) : null;
     } catch (e) { return null; }
   }
-  async pause() { const j = await this.instant('hold?on=1'); return j && j.hold ? j : this.post('/printer/print/pause'); }
+  async pause() { this.pausiertUm = Date.now(); const j = await this.instant('hold?on=1'); return j && j.hold ? j : this.post('/printer/print/pause'); }
   async resume() { await this.instant('hold?on=0'); return this.post('/printer/print/resume').catch(e => { if (!/not paused/i.test(e.message)) throw e; return {}; }); }
   async cancel() { const j = await this.instant('stop'); return j && j.stop ? j : this.post('/printer/print/cancel'); }
   emergencyStop() { return this.post('/printer/emergency_stop'); }

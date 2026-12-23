@@ -1,11 +1,12 @@
 // DTC Control – gemeinsame Helfer für Kern und Module.
 import {t, lang} from './i18n.js';
+import {loadConn} from './api.js';
 export {t};
 
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.3.1';
+export const VERSION = '1.4.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -166,10 +167,22 @@ export async function standbild(name = app.cam, breite = 480) {
 }
 
 // Tom 21.12. (Vorschlag 09 A+B+C): Meldungen je Ereignis einstellbar, mit Nachtruhe; mit Kamerabild und Knöpfen in der Meldung.
-export const EREIGNISSE = ['complete', 'error', 'erste_schicht', 'paused', 'cancelled', 'runout', 'fehlererkennung', 'offline', 'wartung'];
+// Reihenfolge und „ab Werk“ nach Toms Wahl 2B (22.12.); dieselbe Liste steht im Sendedienst (dtc_push.py, EVENTS).
+const AB_WERK = {complete: true, error: true, paused: true, erste_schicht: true, runout: true, fehlererkennung: true,
+  gestartet: false, cancelled: false, offline: false, wartung: false};
+export const EREIGNISSE = Object.keys(AB_WERK);
 export function meldeEinst() {
-  const d = {an: Object.fromEntries(EREIGNISSE.map(e => [e, e !== 'paused'])), ruhe: false, von: '22:00', bis: '07:00'};
-  try { return Object.assign(d, JSON.parse(localStorage.getItem('dtc_control_meldeeinst') || '{}')); } catch (e) { return d; }
+  const d = {an: Object.assign({}, AB_WERK), ruhe: false, von: '22:00', bis: '07:00'};
+  let e = {};
+  try { e = JSON.parse(localStorage.getItem('dtc_control_meldeeinst') || '{}'); } catch (x) { /* */ }
+  // Schalter von vor 1.4 stammen von den alten Vorgaben (Pause aus): einmal auf Toms Wahl setzen
+  const an = e.an && 'gestartet' in e.an ? e.an : {};
+  return Object.assign(d, e, {an: Object.assign(d.an, an)});
+}
+// Schickt der Drucker die Meldungen selbst (Web-Push)? Dann meldet die offene App nichts doppelt.
+export function pushAktiv() {
+  const g = loadConn().geraet;
+  return !!g && !!g.push && 'Notification' in window && Notification.permission === 'granted';
 }
 export function nachtruhe(e = meldeEinst(), jetzt = new Date()) {
   if (!e.ruhe) return false;
@@ -185,7 +198,8 @@ export async function melden(titel, text, tag, {bild = null, knoepfe = false} = 
   const ruhe = tag !== 'test' && tag !== 'error' && nachtruhe(e);                  // Fehler kommen auch in der Nachtruhe
   window.dispatchEvent(new CustomEvent('dtc-meldung', {detail: {titel, text, tag, ruhe, bild: !!bild}}));   // für Tests und die APK-Brücke
   if (ruhe) return;
-  if (!('Notification' in window) || Notification.permission !== 'granted') { toast(`${titel}: ${text}`); return; }
+  const vomDrucker = tag !== 'offline' && pushAktiv();        // „nicht erreichbar“ kann ein ausgeschalteter Drucker nicht schicken
+  if (vomDrucker || !('Notification' in window) || Notification.permission !== 'granted') { toast(`${titel}: ${text}`); return; }
   const reg = await navigator.serviceWorker?.getRegistration();
   const opt = {body: text, tag: tag || titel, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', renotify: true,
     data: {base: app.mr ? app.mr.base : ''}};

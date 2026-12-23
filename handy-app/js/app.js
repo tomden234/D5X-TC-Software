@@ -11,6 +11,8 @@ import dateien from './modules/dateien.js';
 import verlauf from './modules/verlauf.js';
 import mehr from './modules/mehr.js';
 import zeichnen from './modules/zeichnen.js';
+import * as fenster from './fehlerfenster.js';
+import {koppelSeite, abgleichen} from './push.js';
 import {endbildMerken} from './modules/verlauf.js';
 import {pruefen as wartungPruefen} from './modules/wartung.js';
 
@@ -35,6 +37,7 @@ function pruefeMeldungen(st) {
   if (l.drucken && melde.schicht === 1 && l.schicht >= 2) {           // erste Schicht fertig (09 A), mit Bild und Knopf „Pause“ (09 C)
     standbild().then(bild => melden(`${name}: ${t('melde.erste_schicht')}`, l.datei, 'erste_schicht', {bild, knoepfe: true}));
   }
+  if (l.drucken && melde.letzt && !['printing', 'paused'].includes(melde.letzt)) melden(`${name}: ${t('melde.gestartet')}`, l.datei, 'gestartet');
   if (l.drucken && melde.letzt !== 'printing') app.fehlerbild = null;
   melde.schicht = l.drucken ? l.schicht : null;
   melde.letzt = l.zustand;
@@ -46,8 +49,14 @@ function pruefeMeldungen(st) {
   const fe = st.d5x_fehlererkennung;                              // Fehlererkennung K1/K2 (2.4)
   if (fe && fe.last_event && fe.last_event !== melde.fe) {
     if (melde.fe !== null) standbild().then(bild => melden(`${name}: ${t('melde.fehlererkennung', {m: fe.last_event})}`, '', 'fehlererkennung', {bild, knoepfe: true}));
+    if (melde.fe !== null) fenster.fund(fe.last_event);
     melde.fe = fe.last_event;
   } else if (fe && melde.fe === null) melde.fe = '';
+}
+// Text eines Makros („Tür offen“, „Spule reicht nicht“): d5x_komfort schickt ihn an alle offenen Apps
+function makroMeldung(a) {
+  if (!['warn', 'error'].includes(a.level) || !a.message) return;
+  melden(`${t('app.drucker')}: ${t('melde.nachsehen')}`, a.message, /spule|filament/i.test(a.message) ? 'runout' : a.level === 'error' ? 'error' : 'paused');
 }
 function offlineWache(on) {
   if (on) { melde.offlineSeit = 0; melde.offlineGemeldet = false; return; }
@@ -200,18 +209,20 @@ function verbinden() {
     if (e.detail) { dateienNeu(); ladeKameras(); ladeQueue(); wartungPruefen(); setTimeout(standbildMerken, 3000); }   // Wartung meldet nur einmal je Start
   });
   app.mr.addEventListener('queue', () => ladeQueue());
+  app.mr.addEventListener('alert', e => makroMeldung(e.detail));
   app.mr.addEventListener('files', dateienNeu);            // neue Datei vom Slicer: Listen sofort aktualisieren
   app.mr.addEventListener('history', dateienNeu);
   app.mr.addEventListener('status', e => {
     const warAlt = !!app.alt;
     app.status = e.detail; app.alt = null; letztLive = Date.now();
-    kopfZeigen(); pruefeMeldungen(e.detail); ladeMeta(); merken();
+    kopfZeigen(); pruefeMeldungen(e.detail); fenster.pruefen(); ladeMeta(); merken();
     if (app.aktiv && app.aktiv.status) app.aktiv.status(e.detail, warAlt);
   });
   app.mr.connect();
 }
 
 async function start() {
+  if (koppelSeite(start)) return;                       // geöffnet über den QR-Code „Handy verbinden“
   // Tom 22.12. (h3 A): den letzten Stand sofort zeigen, erst danach den Drucker fragen
   let conn = loadConn();
   const alt = conn.gemerkt ? standLesen(basisVon(conn)) : null;
@@ -231,6 +242,7 @@ async function start() {
     rahmen(); zeige(localStorage.getItem('dtc_control_seite') || 'uebersicht');
   }
   verbinden();
+  abgleichen().catch(() => null);
   setInterval(kopfZeigen, 15000);
   setInterval(standbildMerken, 20000);
 }
@@ -256,4 +268,5 @@ setTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTheme());
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => null);
 document.addEventListener('visibilitychange', () => { if (app.aktiv && app.aktiv.sichtbar) app.aktiv.sichtbar(!document.hidden); });
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#koppeln=')) location.reload(); });   // QR-Code gescannt, App war schon offen
 loadLang().then(start);

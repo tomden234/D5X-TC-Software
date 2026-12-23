@@ -3,6 +3,7 @@ import asyncio
 import datetime as dt
 import enum
 import importlib
+import json
 import os
 import shutil
 import sys
@@ -35,12 +36,6 @@ G1 X0 Y0
 ; filament used [g] = 0.00,0.00,12.50,180.20,0.00,3.10,0.00,0.00
 ; chamber_temperature = 0,0,0,0,0,0,0,0
 """
-
-
-def test_ntfy_request(K):
-    url, h, body = K.ntfy_request('https://ntfy.sh/', 'dtc5x-test', 'error', 'Spule leer', token='tk')
-    assert url == 'https://ntfy.sh/dtc5x-test'
-    assert h['Priority'] == '5' and h['Authorization'] == 'Bearer tk' and body == 'Spule leer'.encode()
 
 
 def test_parse_header_and_preheat(K):
@@ -86,6 +81,9 @@ class Resp:
     def json(self):
         return self.d
 
+    def raise_for_status(self):
+        pass
+
 
 class FakeServer:
     def __init__(self, tmp, gcode_name='teil.gcode'):
@@ -98,6 +96,7 @@ class FakeServer:
         class Http:
             async def request(self, method, url, body=None, headers=None, attempts=1):
                 srv.posts.append((url, headers, body))
+                return Resp({})
 
             async def get(self, url):
                 sid = int(url.rsplit('/', 1)[1])
@@ -205,15 +204,16 @@ def run(c):
 def comp(K, tmp_path):
     asyncio.set_event_loop(asyncio.new_event_loop())
     srv = FakeServer(tmp_path)
-    c = K.D5xKomfort(Cfg(srv, ntfy_topic='dtc5x-test', spoolman_url='http://spoolman:7912'))
+    c = K.D5xKomfort(Cfg(srv, spoolman_url='http://spoolman:7912'))
     return c, srv
 
 
-def test_notify_goes_to_ntfy_and_slicer(comp):
+def test_notify_goes_to_phone_and_slicer(comp):
     c, srv = comp
     run(c.notify('error', 'T3: Spule leer'))
     run(c.notify('info', 'nur Info'))
-    assert [p[0] for p in srv.posts] == ['https://ntfy.sh/dtc5x-test']     # info nicht aufs Handy
+    assert [p[0] for p in srv.posts] == ['http://127.0.0.1:7126/push/senden']     # info nicht aufs Handy
+    assert json.loads(srv.posts[0][2])['message'] == 'T3: Spule leer'
     assert [e[0] for e in srv.sent] == ['d5x:alert', 'd5x:alert']
     assert len(c.alerts) == 2
 
@@ -223,7 +223,7 @@ def test_spoolcheck_on_print_start(comp):
     run(srv.events['job_state:started']({}, {'filename': 'teil.gcode'}))
     warn = [e for e in srv.sent if e[0] == 'd5x:spool_warning']
     assert warn and warn[0][1]['rows'][1]['tool'] == 3 and warn[0][1]['rows'][1]['spare'] == 6
-    assert any('T3 braucht 180 g' in (p[2] or b'').decode() for p in srv.posts)
+    assert any('T3 braucht 180 g' in (p[2] or '') for p in srv.posts)
     assert c.last_file == 'teil.gcode'
 
 

@@ -3,6 +3,7 @@
 import {app, h, esc, t, frage, befehl, lichtAn, melden, toast, VERSION, EREIGNISSE, meldeEinst} from '../core.js';
 import {liste as wartungsListe} from './wartung.js';
 import {setLang, lang} from '../i18n.js';
+import {abgleichen, abmelden, verbunden, zustandText} from '../push.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
 let el = null;
@@ -25,7 +26,7 @@ export default {
         <button class="k-pe" id="licht">💡 ${t('knopf.licht')}</button></div></section>
       <section class="karte"><button class="notaus" id="notaus">${t('knopf.notaus')}</button></section>
       <section class="karte"><h2>${t('wartung.titel')}</h2><ul class="liste" id="wart"></ul></section>
-      <section class="karte"><h2>${t('mehr.meldungen')}</h2><p id="mz">${mel ? '✓' : t('mehr.meldungen_aus')}</p>
+      <section class="karte"><h2>${t('mehr.meldungen')}</h2><p id="mz">${esc(verbunden() || !mel ? zustandText() : '✓')}</p>
         <div class="ereignisse" id="ereig"></div>
         <label class="schalter"><input type="checkbox" id="ruhe"> ${t('mehr.nachtruhe')}</label>
         <div class="zeile ruhezeit"><label>${t('mehr.von')} <input type="time" id="von"></label><label>${t('mehr.bis')} <input type="time" id="bis"></label></div>
@@ -36,7 +37,10 @@ export default {
         <p style="color:var(--leise);font-size:13px">${t('app.name')} ${VERSION} · ${t('mehr.module')}: ${app.module.map(m => t('nav.' + m.id)).join(', ')}</p></section></div>`);
     main.append(el);
     wartungsListe(el.querySelector('#wart'));
-    const e = meldeEinst(), sichern = () => localStorage.setItem('dtc_control_meldeeinst', JSON.stringify(e));
+    const e = meldeEinst(), sichern = () => {
+      localStorage.setItem('dtc_control_meldeeinst', JSON.stringify(e));
+      if (verbunden()) befehl(() => abgleichen());         // der Drucker muss die Schalter kennen, die App ist meist zu
+    };
     el.querySelector('#ereig').replaceChildren(...EREIGNISSE.map(k => { const l = h(`<label class="schalter"><input type="checkbox" ${e.an[k] !== false ? 'checked' : ''}> ${t('ereignis.' + k)}</label>`);
       l.querySelector('input').onchange = ev => { e.an[k] = ev.target.checked; sichern(); }; return l; }));
     const ruhe = el.querySelector('#ruhe'), von = el.querySelector('#von'), bis = el.querySelector('#bis');
@@ -51,12 +55,13 @@ export default {
     };
     el.querySelector('#erlaube').onclick = async () => {
       localStorage.removeItem('dtc_control_meldungen');
-      if ('Notification' in window) await Notification.requestPermission();
-      el.querySelector('#mz').textContent = 'Notification' in window && Notification.permission === 'granted' ? '✓' : t('mehr.meldungen_aus');
+      if (verbunden()) await befehl(() => abgleichen(true));
+      else if ('Notification' in window) await Notification.requestPermission();
+      if (el) el.querySelector('#mz').textContent = verbunden() || !('Notification' in window) || Notification.permission !== 'granted' ? zustandText() : '✓';
     };
     el.querySelector('#test').onclick = () => melden(t('app.drucker'), t('melde.test'), 'test');
     el.querySelector('#vergessen').onclick = async () => {
-      if (await frage(t('knopf.abmelden') + '?')) { localStorage.removeItem('dtc_control_verbindung'); location.reload(); }
+      if (await frage(t('knopf.abmelden') + '?')) { await abmelden(); localStorage.removeItem('dtc_control_verbindung'); location.reload(); }
     };
   },
   verlassen() { el = null; },

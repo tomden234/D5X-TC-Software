@@ -118,6 +118,13 @@ function werkzeugeZeigen(box, st, l) {
   }));
 }
 
+// Fortsetzen mit Fortschritt im Knopf; auch vom Fehlerfenster aus
+export function fortsetzen() {
+  const l = lage(), e = app.status[l.kopf] || app.status.extruder || {};
+  weiter = {t0: Date.now(), start: e.temperature || 0, heiss: 0};
+  return befehl(() => app.mr.resume());
+}
+
 export default {
   id: 'uebersicht', icon: ICON,
   zeigen(main) {
@@ -150,11 +157,7 @@ export default {
     bild = kameraBild(el.querySelector('#kambox'), el.querySelector('#kamreihe'), s.bild || null);
     dateien = dateien || s.dateien || null; dateienFuer = '';
     el.querySelector('#fbild img').onclick = e => { if (e.target.src) vollbild(e.target.src); };   // B4: auch das Fehlerbild
-    el.querySelector('#pause').onclick = async () => {
-      const l = lage();
-      if (l.pause) { const e = app.status[l.kopf] || app.status.extruder || {}; weiter = {t0: Date.now(), start: e.temperature || 0, heiss: 0}; }
-      await befehl(() => (l.pause ? app.mr.resume() : app.mr.pause()));
-    };
+    el.querySelector('#pause').onclick = () => (lage().pause ? fortsetzen() : befehl(() => app.mr.pause()));
     halten(el.querySelector('#stopp'), () => befehl(() => app.mr.cancel()));
     el.querySelector('#wartung').onclick = () => gehe('mehr');
     el.querySelectorAll('#tempo button').forEach(b => b.onclick = () => befehl(() => app.mr.speed(Number(b.dataset.v))));

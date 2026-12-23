@@ -253,3 +253,25 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .schlange li b { flex: none; width: 104px; font-size: 14px; }
 .schlange li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schlange li button { min-height: 44px; min-width: 44px; border-radius: 10px; }
+/* ---------- Paket S (Tom 22.12., 3C): Fehlerfenster von unten, orange Kante ---------- */
+.ff-grund { position: fixed; inset: 0; z-index: 25; background: #000a; display: flex; align-items: flex-end; justify-content: center; }
+.ff { position: relative; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; background: var(--karte); border-top: 4px solid var(--orange); border-radius: 26px 26px 0 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px #0006; animation: ff-auf .22s ease-out; }
+@keyframes ff-auf { from { transform: translateY(40%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ff { animation: none; } }
+.ff h2 { margin: 0 44px 4px 0; font-size: 20px; }
+.ff p { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.ff .ff-tun { color: var(--leise); margin: 4px 0 12px; }
+.ff-bild { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; margin-bottom: 14px; background: #0d1213; }
+.ff-zu { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 12px; background: none; color: var(--leise); font-size: 18px; }
+.ff .zeile { display: flex; gap: 10px; }
+.ff .knopf { font-size: 15.5px; padding: 0 6px; }
+.koppeln .meldung { margin-bottom: 12px; }
+/* 2B: Schalter wie im Bild, Text links */
+.ereignisse .schalter { justify-content: space-between; flex-direction: row-reverse; border-top: 1px solid var(--linie); }
+.ereignisse .schalter:first-child { border-top: 0; }
+.ereignisse .schalter input { appearance: none; width: 46px; height: 27px; margin: 0; border-radius: 14px; background: var(--balken); position: relative; flex: none; transition: background .15s; }
+.ereignisse .schalter input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0005; transition: transform .15s; }
+.ereignisse .schalter input:checked { background: var(--petrol); }
+.ereignisse .schalter input:checked::after { transform: translateX(19px); }
+.ereignisse .schalter input:focus-visible { outline: 3px solid var(--petrol-2); outline-offset: 2px; }
