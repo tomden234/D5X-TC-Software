@@ -47,6 +47,7 @@ EVENTS = {
     "erste_schicht": True,
     "runout": True,
     "fehlererkennung": True,
+    "stoss": True,
     "gestartet": False,
     "cancelled": False,
     "offline": False,
@@ -59,6 +60,7 @@ TITLES = {
     "erste_schicht": "Erste Schicht fertig",
     "runout": "Filament leer",
     "fehlererkennung": "Fehler erkannt",
+    "stoss": "Stoß gespürt",
     "gestartet": "Druck gestartet",
     "cancelled": "Druck abgebrochen",
     "offline": "Drucker nicht erreichbar",
@@ -284,7 +286,7 @@ class Push:
         self.epoch = 0  # counts up whenever a pause or a print is over: older buttons do nothing any more
         self.state, self.job, self.layer = None, "", None
         self.gone_since, self.gone_told = None, False
-        self.ace_seen = self.detect_seen = None
+        self.ace_seen = self.detect_seen = self.knock_seen = None
         self.hints = []  # [time, level, text] handed over by d5x_komfort (macros)
         self.issue = None  # what the app shows in its window
         self.told = {}  # event -> (time, epoch, phones): a pause caused by a told event is not told twice
@@ -462,7 +464,7 @@ class Push:
         """State of the printer, None while Moonraker or Klipper is away."""
         try:
             return self.call(
-                "/printer/objects/query?print_stats&webhooks&virtual_sdcard&display_status&d5x_ace&d5x_fehlererkennung",
+                "/printer/objects/query?print_stats&webhooks&virtual_sdcard&display_status&d5x_ace&d5x_fehlererkennung&d5x_anstoss",
                 timeout=5,
             )["status"]
         except (OSError, ValueError, KeyError):
@@ -496,6 +498,7 @@ class Push:
             self.detect_seen = (st.get("d5x_fehlererkennung") or {}).get(
                 "last_event"
             )
+            self.knock_seen = self.knock(st)[0]
             return
         if state != old and (old == "paused" or state != "paused"):
             with self.lock:
@@ -560,6 +563,11 @@ class Push:
                     running,
                     todo="Bild ansehen, dann entscheiden.",
                 )
+        seen, text = self.knock(st)
+        if seen != self.knock_seen:
+            self.knock_seen = seen
+            if seen:  # the print goes on, so no window in the app: send() instead of tell()
+                self.send("stoss", text + at, running, todo="Bild ansehen.")
         if state != old:
             text = next((h[2] for h in reversed(hints)), "") or reason
             if state == "paused":
@@ -612,6 +620,16 @@ class Push:
                 else "paused"
             )
             self.send(event, h[2], running, title="Bitte nachsehen")
+
+    @staticmethod
+    def knock(st):
+        """(which one, text) of the last warning of the impact watch d5x_anstoss, (None, "") without one"""
+        alert = (st.get("d5x_anstoss") or {}).get("alert") or {}
+        if not alert:
+            return None, ""
+        return (alert.get("zeit"), alert.get("nummer")), alert.get(
+            "message", ""
+        )
 
     def tell(
         self,
