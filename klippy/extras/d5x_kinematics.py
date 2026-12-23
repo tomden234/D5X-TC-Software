@@ -208,6 +208,17 @@ class D5XKinematicsModule:
         saved = sv.allVariables if sv is not None else {}
         return str(saved.get("dx_tool_docked", 0)) != "1"
 
+    def _ignore_for_pen(self, gcmd):
+        """The slicer writes M104 before PRINT_START, also when the pen is still on the head from the last plot: in a
+        print file it is skipped (nothing is heated), PRINT_START then fetches a nozzle and heats it with M109."""
+        if gcmd.get_float("S", 0.0) <= 0.0 or not self._pen_on_head():
+            return False
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        if sd is None or not sd.is_cmd_from_sd():
+            return False  # by hand, web page, phone: refused by the heater
+        gcmd.respond_info("DTC: Stift T5 am Kopf, M104 aus der Datei ignoriert")
+        return True
+
     def _heaters_off(self):
         pheaters = self.printer.lookup_object("heaters", None)
         if pheaters is not None:
@@ -219,6 +230,8 @@ class D5XKinematicsModule:
                 "D5X dry run: '%s' ignored (no heating)"
                 % (gcmd.get_commandline(),)
             )
+            return
+        if cmd == "M104" and self._ignore_for_pen(gcmd):
             return
         if cmd == "SET_HEATER_TEMPERATURE" and self.chamber_heater_name:
             if gcmd.get("HEATER", "") == self.chamber_heater_name:
