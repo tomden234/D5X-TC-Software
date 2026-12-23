@@ -250,7 +250,7 @@
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------
   W.dock = function (i) {
-    var vars = D.val("save_variables", "variables"), nominal = [-189 + 42 * i, -281.5, 520], keys = ["x", "y", "z"];
+    var vars = D.val("save_variables", "variables"), nominal = [[-147, -105, -63, -21, -189, 189, 21, 63, 105, 147][i], -271, 510], keys = ["x", "y", "z"];
     var taught = vars ? keys.map(function (k) { return H.num(vars["d5x_dock_t" + i + "_" + k]); }) : [null, null, null];
     var arr = vars && Array.isArray(vars["d5x_dock_t" + i]) ? vars["d5x_dock_t" + i].map(H.num) : null;
     if (arr && arr.length === 3) taught = arr;

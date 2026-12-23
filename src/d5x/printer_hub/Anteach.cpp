@@ -67,7 +67,8 @@ MachineNominal MachineNominal::builtin()
     m.cad_revision   = "v21 Bau 7";
     m.source         = "built-in copy of I1 (CAD v21 Bau 7)";
     for (int t = 0; t < dock_count; ++t) {
-        m.docks[t].tip    = {-189.0 + 42.0 * t, -281.5, 520.0};   // CAD v21: 10 docks, pitch 42
+        constexpr double x[dock_count] = {-147, -105, -63, -21, -189, 189, 21, 63, 105, 147}; // CAD v23: T4 and T5 at the ends
+        m.docks[t].tip    = {x[t], -271.0, 510.0};
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
     return m;

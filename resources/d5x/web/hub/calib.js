@@ -435,13 +435,13 @@
   }
   function dockOf(t) {
     var sv = obj("save_variables"), v = sv && sv.variables || null;
-    var cad = [-189 + 42 * t, -281.5, 520], taught = 0;
+    var cad = [[-147, -105, -63, -21, -189, 189, 21, 63, 105, 147][t], -271, 510], taught = 0;   // CAD v23
     var p = ["x", "y", "z"].map(function (axis, i) {
       var s = v && v["d5x_dock_t" + t + "_" + axis];
       if (s !== undefined && s !== null && isFinite(Number(s))) { taught++; return Number(s); }
       return cad[i];
     });
-    var source = !v ? "CAD v20, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v20";
+    var source = !v ? "CAD v23, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v23";
     return { text: p.map(function (n) { return String(Math.round(n * 100) / 100).replace(".", ","); }).join(" / "), source: source, taught: taught === 3, known: !!v };
   }
   function teach(t) {
