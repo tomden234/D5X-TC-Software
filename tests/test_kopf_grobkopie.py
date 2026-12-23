@@ -15,7 +15,7 @@ from d5x_soak import camrender, phantom
 
 def source(name):
     html = phantom.VIEW.read_text(encoding="utf-8")
-    m = re.search(r"^function %s\(S\) \{.*?^\}" % name, html, re.S | re.M)
+    m = re.search(r"^function\*? %s\(S.*?\) \{.*?^\}" % name, html, re.S | re.M)
     assert m, name + " fehlt in phantom_view.html"
     return m.group(0)
 
@@ -32,10 +32,10 @@ def rings(n_rings=20, per=360, r0=5.0, dr=0.45):
     return S, pts
 
 
-RUN = """([src, S]) => {
+RUN = """([src, steps, S]) => {
   const LOD_TOL = 0.05; let lodInfo = null;
   const lineVao = L => ({vao: null, buf: null, L});
-  const build = eval('(' + src + ')');
+  const build = eval(steps + ';(' + src + ')');          // buildShape runs shapeSteps to its end
   const r = build(new Float32Array(S));
   return {n: r.n, rows: Array.from(r.L || []), ends: Array.from(r.ends)};
 }"""
@@ -66,7 +66,7 @@ def test_formtreue_grobkopie_bleibt_am_weg():
     with sync.sync_playwright() as p:
         b = p.chromium.launch(executable_path=str(exe))
         pg = b.new_page()
-        res = pg.evaluate(RUN, [source("buildShape"), S])
+        res = pg.evaluate(RUN, [source("buildShape"), source("shapeSteps"), S])
         b.close()
     assert res["ends"][-1] == len(S) // 8          # jede Bahn genau einmal abgedeckt
     assert res["n"] < len(S) // 8 / 2               # trotzdem deutlich weniger Zeilen

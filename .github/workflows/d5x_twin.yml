@@ -1,0 +1,57 @@
+# D5X: alle Tests des Twin. Alles simuliert, ohne Drucker.
+name: D5X Twin
+
+on:
+  pull_request:
+    branches: [twin]
+  push:
+    branches: [twin]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d5x-twin-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    # Windows wie auf dem Laptop, auf dem der Twin läuft: klipper_view.process_mb() misst den Speicher
+    # nur unter Windows, und der Browser (Edge) zeichnet dort mit Direct3D.
+    name: Tests
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Pakete
+        run: pip install -e ".[test,soak,cameras,preview]" playwright pytest-xdist pytest-timeout
+      # Erst alle Tests nebeneinander. Einige warten mit fester Frist auf den simulierten Druck und schaffen
+      # das unter Last nicht immer. Darum laufen rote Tests danach einzeln noch einmal: Wer auch einzeln rot
+      # ist, macht den PR rot. Wer nur unter Last rot war, steht als Warnung am Lauf.
+      - name: Tests
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          pt() { python -m pytest -q -o addopts= --timeout 400 -rsf --tb=short "$@"; }
+          rc=0
+          pt -n 4 --dist loadfile --durations=10 2>&1 | tee lauf1.txt || rc=$?
+          [ "$rc" -eq 0 ] && exit 0
+          [ "$rc" -eq 1 ] || exit "$rc"
+          echo "::group::Rote Tests einzeln wiederholen"
+          rc=0
+          pt --last-failed --last-failed-no-failures none 2>&1 | tee lauf2.txt || rc=$?
+          echo "::endgroup::"
+          grep '^FAILED' lauf1.txt | tr '\\' '/' | sed 's/ - .*//' | sort > rot1.txt
+          grep '^FAILED' lauf2.txt | tr '\\' '/' | sed 's/ - .*//' | sort > rot2.txt || true
+          comm -23 rot1.txt rot2.txt | while read -r _ t; do echo "::warning::Nur unter Last rot, einzeln grün: $t"; done
+          while read -r _ t; do echo "::error::Rot, auch einzeln: $t"; done < rot2.txt
+          exit $rc
