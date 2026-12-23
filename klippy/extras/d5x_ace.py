@@ -463,6 +463,7 @@ class D5XAce:
         spot = self.printer.lookup_object("gcode_move").saved_states[
             "dx_ace_spot"
         ]
+        hot = self._nozzle_target()
         try:
             self.gcode.run_script_from_command(
                 "%s FROM=%d TO=%d" % (self.swap_macro, h, spare)
@@ -471,10 +472,14 @@ class D5XAce:
             logging.exception("d5x_ace: change to the spare head failed")
             # without the "Error evaluating ..." the macros put in front
             error = str(e).split("CommandError: ")[-1].strip()
-            self._swap_failed(h, spare, spot, error)
+            self._swap_failed(h, spare, spot, error, hot)
         self._sync_tool()
 
-    def _swap_failed(self, h, spare, spot, error):
+    def _nozzle_target(self):
+        extruder = self.printer.lookup_object("extruder", None)
+        return extruder.get_heater().target_temp if extruder else 0.0
+
+    def _swap_failed(self, h, spare, spot, error, hot=0.0):
         """The head may be anywhere now: pause, and RESUME finishes the change and goes back to the spot of the print."""
         self._set_alert(
             "swap_failed",
@@ -487,9 +492,17 @@ class D5XAce:
         )
         self.pending_tool = self.remap.index(spare)
         states = self.printer.lookup_object("gcode_move").saved_states
+        kin = self.printer.lookup_object("d5x_kinematics")
+        # a tool that may hang half on the head (d5x_sitz.cfg): stop where it is, PAUSE would park over the part
+        pause = "PAUSE" if kin.tool_known else "BASE_PAUSE"
         self.gcode.run_script_from_command(
-            "RESTORE_GCODE_STATE NAME=dx_ace_spot\nPAUSE"
+            "RESTORE_GCODE_STATE NAME=dx_ace_spot\n%s" % pause
         )
+        if hot > 0.0:
+            # the seat check has switched the nozzle off before PAUSE could note it: RESUME would print cold
+            self.gcode.run_script_from_command(
+                "SET_GCODE_VARIABLE MACRO=PAUSE VARIABLE=hot_c VALUE=%.1f" % hot
+            )
         states["PAUSE_STATE"] = spot
 
     def _move_remap(self, h, spare):
