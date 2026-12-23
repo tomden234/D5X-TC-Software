@@ -44,6 +44,7 @@ def write(path, layers):
         z = n * H
         add(";LAYER_CHANGE")
         add(";Z:%.2f" % z)
+        add(";HEIGHT:%.2f" % H)
         add("G92 E0")
         add("SET_PRINT_STATS_INFO CURRENT_LAYER=%d" % n)
         want = 1 if ((n - 1) // 3) % 2 == 0 else 3

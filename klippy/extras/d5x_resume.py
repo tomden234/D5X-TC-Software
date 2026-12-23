@@ -401,6 +401,10 @@ class SdGCode:
         owner.line_end()
 
 
+# record states of a print that ended without being done
+ENDED = ("fehler", "abbruch")
+
+
 class D5XResume:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -440,6 +444,11 @@ class D5XResume:
         self.measure = False
         self.offers = 0
         self.last_result = None
+        # rescue: what the file looked like where each layer began
+        self.marks, self.marks_id = {}, None
+        self.last_rec = self.stop_found = None
+        self.rescue = self.rest_file = None
+        self.stage_before = "frage"
         reg = self.printer.register_event_handler
         reg("klippy:connect", self._connect)
         reg("klippy:ready", self._ready)
@@ -448,7 +457,7 @@ class D5XResume:
         reg("homing:homing_move_begin", self._homing_begin)
         reg("homing:homing_move_end", self._homing_end)
         reg("print_stats:complete_printing", self._job_over)
-        reg("print_stats:cancelled_printing", self._job_over)
+        reg("print_stats:cancelled_printing", self._job_cancel)
         reg("print_stats:error_printing", self._job_error)
         reg("gcode:command_error", self._command_error)
         for name in (
@@ -457,6 +466,7 @@ class D5XResume:
             "_DX_RESUME_GO",
             "DX_WEITERDRUCKEN_NEIN",
             "DX_WEITERDRUCKEN_STATUS",
+            "DX_REST_DATEI",
         ):
             func = "cmd_" + name.lstrip("_")
             self.gcode.register_command(
@@ -479,6 +489,7 @@ class D5XResume:
         self.retracted = 0.0
         self.last_key = None
         self.temps = {}
+        self.layer_seen = None
 
     # -------------------------------------------------------------- start, end
     def _connect(self):
@@ -543,14 +554,18 @@ class D5XResume:
         self.writer = JournalWriter(slots, job)
         # after all others: d5x_instant sets its observer at klippy:ready too
         self.reactor.register_callback(self._hook_moves)
-        if self.found is not None and self.found.get("st") not in (
-            None,
-            "leer",
-        ):
-            self._judge()
-            self.reactor.register_callback(
-                self._offer, self.reactor.monotonic() + 3.0
-            )
+        if self.found is None or self.found.get("st") in (None, "leer"):
+            return
+        self._load_marks((self.found_job or {}).get("id"))
+        self._judge()
+        if self.found["st"] in ENDED:
+            self.stage = "rettung"
+            self._offer_rescue()
+            return
+        self._offer_rescue()
+        self.reactor.register_callback(
+            self._offer, self.reactor.monotonic() + 3.0
+        )
 
     def _hook_moves(self, eventtime):
         first = self.toolhead.deposition_observer
@@ -579,17 +594,20 @@ class D5XResume:
             return
         self._stop_timer()
         self._clear_run()
+        self.last_rec = self.rescue = None
+        self._new_marks(None)
         self._write_empty()
 
     def _job_error(self):
         # an error of a line in the file (not a shutdown): this print is over
-        self._job_over()
+        self._job_end("fehler")
 
     def _command_error(self):
         # going on failed (heater, homing, ...): nothing is lost, ask again
         if self.stage == "laeuft" and self.pending is not None:
-            self.stage = "frage"
+            self.stage = self.stage_before
             self.measure = False
+            self._restore_stop()
 
     def _write_empty(self):
         if self.writer is None:
@@ -651,6 +669,11 @@ class D5XResume:
             self._job_changes()
         cur.done = True
         self.after = (self.sd.next_file_position, end, gm.speed)
+        layer = self.print_stats.info_current_layer
+        if layer != self.layer_seen:
+            self.layer_seen = layer
+            if layer is not None:
+                self._mark_layer(layer)
 
     def _note_move(self, line, move):
         if line.t0 is None and not line.open:
@@ -710,6 +733,8 @@ class D5XResume:
         }
         # a new print: the interrupted one is over
         self.pending = self.found = self.found_job = None
+        self.rescue = self.rest_file = self.last_rec = None
+        self._new_marks(self.job["id"])
         self.stage = "idle"
         self._start_timer()
 
@@ -892,6 +917,209 @@ class D5XResume:
             self.job_new = False
             job = dict(self.job)
         self.writer.put(rec, job)
+        self.last_rec = rec
+
+    # ----------------------------------------------------------------- layers
+    def _marks_path(self):
+        return os.path.join(self.path, "schichten.jsonl")
+
+    def _new_marks(self, job_id):
+        self.marks, self.marks_id = {}, job_id
+        try:
+            with open(self._marks_path(), "w") as f:
+                f.write(json.dumps({"id": job_id}) + "\n")
+        except OSError:
+            logging.exception("d5x_resume: %s", self._marks_path())
+
+    def _load_marks(self, job_id):
+        self.marks, self.marks_id = {}, job_id
+        try:
+            with open(self._marks_path(), "r") as f:
+                if json.loads(f.readline()).get("id") != job_id:
+                    return
+                for line in f:
+                    rec = json.loads(line)  # a cut last line ends the list
+                    self.marks[rec["m"]["lay"][0]] = rec
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+
+    def _mark_layer(self, layer):
+        """The file has just begun a layer: everything needed to go on, or to
+        print the rest, from exactly here."""
+        gm = self.gcode_move
+        tool, known = None, True
+        if self.tools is not None:
+            tool, known = self.tools.active_tool, self.tools.tool_known
+        st = self.print_stats.get_status(self.reactor.monotonic())
+        docked = 0
+        if self.variables is not None:
+            docked = self.variables.allVariables.get("dx_tool_docked", 0)
+        rec = {
+            "q": 0,
+            "st": "schicht",
+            "id": self.job["id"],
+            "rev": self.rev,
+            "wall": round(time.time(), 2),
+            "off": self.sd.next_file_position,
+            "f": 0.0,
+            "pos": [round(v, 5) for v in gm.last_position],
+            "live": [round(v, 3) for v in gm.last_position[:3]],
+            "v": gm.speed,
+            "word": "",
+            "r": round(self.retracted, 5),
+            "zmax": self.zmax or 0.0,
+            "tool": tool if known else None,
+            "docked": int(bool(docked)),
+            "temps": {
+                n: round(t, 1) for n, t in self._temperatures(False).items()
+            },
+            "fan": self.fan.fan.last_req_value if self.fan else 0.0,
+            "tilt": bool(getattr(self.tools, "tilt_enabled", False)),
+            "m": self.modal,
+            "dur": [
+                round(st["total_duration"], 1),
+                round(st["total_duration"] - st["print_duration"], 1),
+                round(st["filament_used"], 2),
+            ],
+        }
+        self.marks[layer] = rec
+        try:
+            with open(self._marks_path(), "a") as f:
+                f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+        except OSError:
+            logging.exception("d5x_resume: %s", self._marks_path())
+
+    def _offer_rescue(self):
+        """What the person can choose from: the last good layer."""
+        p, rec = self.pending, self.found
+        self.rescue = None
+        if p is None or rec is None or not self.marks or rec.get("tilt"):
+            return
+        now = rec["m"]["lay"][0] or 0
+        # layer n of a mark is the first one to print: n-1 layers are good
+        good = [n - 1 for n in self.marks if 2 <= n <= now]
+        if not good:
+            return
+        times = []
+        for n in range(2, max(good) + 2):
+            mark = self.marks.get(n)
+            times.append(round(mark["dur"][0]) if mark else None)
+        self.rescue = {
+            "datei": p["datei"],
+            "art": rec["st"] if rec["st"] in ENDED else "strom",
+            "gut_min": min(good),
+            "gut_max": max(good),
+            "schichten": rec["m"]["lay"][1],
+            "zeit_s": times,  # zeit_s[g - 1]: print time of g good layers
+        }
+
+    def _job_cancel(self):
+        self._job_end("abbruch")
+
+    def _job_end(self, art):
+        """Stopped by an error or by the person: keep it, so that the print
+        can be rescued from a layer the person picks."""
+        if self.dead or self.stage == "laeuft":
+            return
+        rec, job = self.last_rec, dict(self.job or {})
+        fresh = self.job_new
+        self._stop_timer()
+        self._clear_run()
+        self.last_rec = None
+        if rec is None or (rec["m"]["lay"][0] or 0) < 2 or not self.marks:
+            self._write_empty()
+            return
+        self.seq += 1
+        rec = dict(rec, st=art, q=self.seq, wall=round(time.time(), 2))
+        where = self.toolhead.get_status(self.reactor.monotonic())
+        if where.get("homed_axes"):
+            rec["live"] = [
+                round(v, 3) for v in self.toolhead.get_position()[:3]
+            ]
+        self.writer.put(rec, job if fresh else None)
+        self.found, self.found_job = rec, job
+        self._judge()
+        self.stage = "rettung"
+        self._offer_rescue()
+        if self.rescue is not None and art == "fehler":
+            self.gcode.respond_raw(
+                "echo: DTC: Rettung möglich: in der App die letzte gute"
+                " Schicht wählen (höchstens %d)." % (self.rescue["gut_max"],)
+            )
+
+    def _restore_stop(self):
+        if self.stop_found is not None:
+            self.found, self.stop_found = self.stop_found, None
+
+    def _use_mark(self, gut):
+        """Go on as if the print had stopped where layer gut+1 began."""
+        mark = self.marks.get(gut + 1)
+        if mark is None:
+            raise self.gcode.error(
+                "DTC: Für Schicht %d ist nichts gespeichert." % (gut + 1,)
+            )
+        stop = self.found
+        # the head still keeps clear of everything that was ever printed
+        rec = dict(
+            mark,
+            zmax=max(stop["zmax"] or 0.0, mark["zmax"]),
+            live=stop["live"],
+            q=stop["q"],
+        )
+        self.stop_found, self.found = stop, rec
+        self.records = [rec]
+        temps = rec["temps"]
+        self.pending.update(
+            werkzeug=rec["tool"],
+            abgelegt=stop["docked"],
+            duese=temps.get("extruder", 0.0),
+            bett=temps.get("heater_bed", 0.0),
+            kammer=temps.get("chamber", 0.0),
+            schicht=gut + 1,
+            eigene_fahrt=False,
+        )
+
+    cmd_DX_REST_DATEI_help = "Rest ab GUT=<Schicht> als eigene Datei schreiben"
+
+    def cmd_DX_REST_DATEI(self, gcmd):
+        """Writes the rest of the print as a file of its own; starts nothing."""
+        if self.pending is None or self.stage not in ("frage", "rettung"):
+            raise gcmd.error("DTC: Es gibt keinen unterbrochenen Druck.")
+        gut = gcmd.get_int("GUT", minval=1)
+        mark = self.marks.get(gut + 1)
+        if mark is None:
+            raise gcmd.error(
+                "DTC: Für Schicht %d ist nichts gespeichert." % (gut + 1,)
+            )
+        try:
+            src = self._open_file()
+        except (OSError, ValueError):
+            raise gcmd.error(
+                "DTC: Die G-Code-Datei fehlt oder wurde seitdem geändert."
+            )
+        from .d5x_rest import write_rest  # tests load this module alone
+
+        root, ext = os.path.splitext(self.found_job["file"].lstrip("/"))
+        name = "%s_rest_ab_%d%s" % (root, gut + 1, ext or ".gcode")
+
+        def breathe():
+            self.reactor.pause(self.reactor.monotonic() + 0.001)
+
+        try:
+            info = write_rest(
+                src,
+                os.path.join(self.sd.sdcard_dirname, name),
+                mark,
+                self.found_job.get("excluded", []),
+                breathe,
+            )
+        except (OSError, ValueError) as e:
+            raise gcmd.error("DTC: %s" % (e,))
+        self.rest_file = dict(info, datei=name, gut=gut)
+        gcmd.respond_info(
+            "DTC: „%s“ ist geschrieben (ab Schicht %d). Erst das alte Teil vom"
+            " Bett nehmen, dann die Datei starten." % (name, gut + 1)
+        )
 
     # ----------------------------------------------------- after the restart
     def _open_file(self):
@@ -1252,23 +1480,36 @@ class D5XResume:
     cmd_DX_RESUME_BEGIN_help = "Weiterdrucken: Prüfen und sperren (intern)"
 
     def cmd_DX_RESUME_BEGIN(self, gcmd):
-        p = self.pending
-        if p is None or self.stage != "frage":
+        before = self.stage
+        if self.pending is None or before not in ("frage", "rettung"):
             raise gcmd.error("DTC: Es gibt keinen unterbrochenen Druck.")
         if self.print_stats.state in ("printing", "paused"):
             raise gcmd.error("DTC: Es läuft schon ein Druck.")
+        gut = gcmd.get_int("GUT", None, minval=1)
+        if gut is None and before == "rettung":
+            raise gcmd.error(
+                "DTC: Bitte die letzte gute Schicht angeben:"
+                " DX_WEITERDRUCKEN GUT=<Schicht>"
+            )
         self._judge()
+        self.stage = before
         p = self.pending
         if not p["moeglich"]:
             raise gcmd.error(
                 "DTC: Weiterdrucken geht nicht: %s" % (p["grund"],)
             )
-        if p["werkzeug_fragen"] and gcmd.get("WERKZEUG", None) is None:
+        unknown = self.tools is not None and not self.tools.tool_known
+        if (p["werkzeug_fragen"] or unknown) and gcmd.get(
+            "WERKZEUG", None
+        ) is None:
             raise gcmd.error(
                 "DTC: Der Strom fiel beim Werkzeugwechsel aus. Bitte im Kopf"
                 " nachsehen und DX_WEITERDRUCKEN WERKZEUG=<Nummer> senden"
                 " (Kopf leer: WERKZEUG=-1)."
             )
+        if gut is not None:
+            self._use_mark(gut)
+        self.stage_before = before
         self.stage = "laeuft"
         self.stop_pose = self.plan = None
         self.measure = True
@@ -1396,6 +1637,8 @@ class D5XResume:
             self.print_stats.info_total_layer,
         ) = rec["m"]["lay"]
         self.pending = self.found = self.found_job = None
+        self.rescue = self.stop_found = self.last_rec = None
+        self.layer_seen = rec["m"]["lay"][0]
         self.stage = "idle"
         self.sd.do_resume()
         self._start_timer()
@@ -1448,6 +1691,7 @@ class D5XResume:
             gcmd.respond_info("DTC: Es gibt keinen unterbrochenen Druck.")
             return
         self.pending = self.found = self.found_job = None
+        self.rescue = self.rest_file = None
         self.stage = "idle"
         self.measure = False
         self._close_prompt()
@@ -1468,6 +1712,8 @@ class D5XResume:
             "stand": self.stage,
             "pending": self.pending,
             "letztes": self.last_result,
+            "rettung": self.rescue,
+            "rest": self.rest_file,
             "gesichert": w.written if w is not None else 0,
             "langsamste_ms": round(1000.0 * w.slowest, 1) if w else 0.0,
             "fehler": w.error if w is not None else None,
