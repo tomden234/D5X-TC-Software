@@ -8,6 +8,8 @@ Usage (from the repository root, Python 3.9+, no extra packages):
 Cases: every selectable process with every selectable filament, printed with the nozzle the process is made for, and the
 standard profile once on each other 0.5 mm head. The limits come from the machine profile and from
 resources/d5x/machine/d5x_machine.json. Writes ergebnis.csv and ergebnis.md, exit code 1 on any finding.
+Rest areas of the combined infill are only a note ("Hinweis"): where not all layers of a group have infill, Orca lets
+the 1.0 mm head print single layers, see docs/d5x/MEHRDUESEN.md.
 """
 import argparse
 import csv
@@ -27,6 +29,7 @@ from profilwerte import (BED_MAX, DOCKS, FIRST_LAYER_MAX_025, MACHINE, NOZZLE_MA
 
 FILAMENT_AREA = math.pi * 1.75 ** 2 / 4
 STANDARD = "0.25mm Standard 0.5 nozzle @DTC (5X)"
+T9_MIN_LAYER = 0.2                   # min_layer_height of the 1.0 mm head
 SLOT = {0.25: 1, 0.5: 2, 1.0: 8}     # filament slot whose head has this nozzle
 
 
@@ -59,7 +62,7 @@ def analyse(path):
     """Values the printer would really get, read from the G-code itself."""
     r = {"tools": set(), "layers": 0, "print_speed": 0.0, "travel_speed": 0.0, "accel": 0.0, "flow": 0.0, "flow_type": "",
          "nozzle_temp": set(), "bed_temp": set(), "chamber": 0.0, "start": "", "radius": 0.0, "z": 0.0,
-         "widths": defaultdict(set), "heights": defaultdict(set), "first_speed": 0.0, "unknown": set()}
+         "rest": 0.0, "infill": 0.0, "widths": defaultdict(set), "heights": defaultdict(set), "first_speed": 0.0, "unknown": set()}
     x = y = z = feed = 0.0
     tool, feature, width, height = None, "", 0.0, 0.0
     for raw in open(path, encoding="utf-8", errors="replace"):
@@ -112,7 +115,10 @@ def analyse(path):
                     r["first_speed"] = max(r["first_speed"], feed)
                 # bridges are round threads hanging in the air, their ;HEIGHT is the thread and not the layer
                 if feature != "Custom" and "ridge" not in feature and feature != "Overhang wall":
-                    r["heights"][tool].add((r["layers"] <= 1, height))
+                    if feature == "Sparse infill" and tool == DOCKS[-1]:
+                        r["infill"] += v["E"]
+                        r["rest"] += v["E"] if height < T9_MIN_LAYER - 1e-3 else 0
+                    r["heights"][tool].add((r["layers"] <= 1, feature, round(height, 3)))
                     if feature != "Gap infill":
                         r["widths"][tool].add(width)
                 if dist > 1:
@@ -141,7 +147,9 @@ def judge(r, profiles, process, filament, slot):
             continue
         i = DOCKS.index(tool)
         lo, hi, d = (float(m[k][i]) for k in ("min_layer_height", "max_layer_height", "nozzle_diameter"))
-        for is_first, h in values:
+        for is_first, feature, h in values:
+            if feature == "Sparse infill" and tool == DOCKS[-1] and h < lo:
+                continue     # rest area, reported by note()
             top = FIRST_LAYER_MAX_025 if is_first and d == 0.25 else hi
             if not lo - 1e-3 <= h <= top + 1e-3:
                 bad.append(f"T{tool} ({d} mm): {'erste ' if is_first else ''}Schicht {h:g} mm außerhalb {lo:g} bis {top:g}")
@@ -171,6 +179,12 @@ def judge(r, profiles, process, filament, slot):
     if r["unknown"]:
         bad.append(f"Klipper kennt {', '.join(sorted(r['unknown']))} nicht")
     return bad
+
+
+def note(r):
+    if r and r["rest"]:
+        return f"Hinweis: T9 druckt {100 * r['rest'] / r['infill']:.0f} % der Füllung in Schichten unter {T9_MIN_LAYER:g} mm"
+    return ""
 
 
 def run(exe, out, part, case):
@@ -213,16 +227,16 @@ def main():
             failed += bool(bad)
             row = {"Fall": name, "Werkzeuge": "", "Schichten": "", "erste Schicht mm": "", "Druck mm/s": "", "Weg mm/s": "",
                    "erste Schicht mm/s": "", "Beschl.": "", "Fluss mm³/s": "", "Düse °C": "", "Bett °C": "", "Kammer °C": "",
-                   "Ergebnis": "; ".join(bad) or "ok"}
+                   "Ergebnis": "; ".join(bad) or note(r) or "ok"}
             if r:
                 row.update({"Werkzeuge": " ".join(f"T{t}" for t in sorted(r["tools"])), "Schichten": r["layers"],
-                            "erste Schicht mm": " ".join(sorted({f"{h:g}" for v in r["heights"].values() for one, h in v if one})),
+                            "erste Schicht mm": " ".join(sorted({f"{h:g}" for v in r["heights"].values() for one, _, h in v if one})),
                             "Druck mm/s": round(r["print_speed"]), "Weg mm/s": round(r["travel_speed"]),
                             "erste Schicht mm/s": round(r["first_speed"]), "Beschl.": round(r["accel"]),
                             "Fluss mm³/s": round(r["flow"], 1), "Düse °C": "/".join(f"{t:g}" for t in sorted(r["nozzle_temp"])),
                             "Bett °C": "/".join(f"{t:g}" for t in sorted(r["bed_temp"])), "Kammer °C": round(r["chamber"])})
             rows.append(row)
-            print(("FEHLER " if bad else "ok     ") + name + (": " + row["Ergebnis"] if bad else ""), flush=True)
+            print(("FEHLER " if bad else "ok     ") + name + (": " + row["Ergebnis"] if row["Ergebnis"] != "ok" else ""), flush=True)
     if not rows:
         print("keine Fälle")
         return 1

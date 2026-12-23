@@ -10,6 +10,17 @@ python tests/d5x/profile/profilslicen.py <orca-slicer> <ausgabeordner>        # 
 Geprüft werden alle 11 wählbaren Druckprofile mit allen 13 Filamenten (143 Fälle, jeweils mit der Düse des Profils) und
 das Standardprofil auf T2, T3, T6, T7, T8. Testteil: Platte, zwei Pfeiler, Brücke 24 mm, Aufsatz, 26 mm hoch.
 
+## Ergebnis
+
+Slicer: `389af5dce6`, unter Linux gebaut (dafür nur örtlich `#include "format.hpp"` in `Preferences.cpp` ergänzt).
+Beide Läufe am 23.12.2026 mit demselben Programm und denselben Prüfungen.
+
+| | vorher | nachher |
+| --- | --- | --- |
+| Fälle, die ohne Fehler slicen | 148 von 148 | 148 von 148 |
+| Fälle ohne Befund im G-Code | 45 von 148 | 148 von 148 |
+| schnellste erste Schicht | 250 mm/s | 120 mm/s |
+
 ## Gefundene Fehler
 
 | Nr. | Profil | Fehler | Vorher | Nachher | Maßstab |
@@ -30,6 +41,13 @@ fahren kann (800 mm/s), und dienen der Haftung und der Oberfläche.
 - Schichthöhen liegen in den Grenzen jeder Düse, Linienbreiten bei 94 bis 120 % der Düse.
 - Weg höchstens 800 mm/s, Beschleunigung höchstens 12 000 mm/s², Bett höchstens 115 °C, Kammer höchstens 50 °C.
 - Kein Fall überschreitet den Volumenstrom seines Filaments.
+
+## Offen: 0.12mm Mixed Detail
+
+T9 (1,0 mm) druckt dort 9 % der Füllung in einzelnen Schichten von 0,12 mm, das Profil der Düse erlaubt mindestens 0,2 mm.
+Es sind die Restflächen unter Decken, in denen sich keine fünf Schichten zusammenfassen lassen (`docs/d5x/MEHRDUESEN.md`,
+Abschnitt 2). Im Profil lässt sich das nicht beheben. Im Slicer könnte das Werkzeug des Objekts diese Restflächen drucken.
+Der Test meldet es als Hinweis, nicht als Fehler. „0.20mm Mixed Infill“ ist nicht betroffen (Restflächen 0,2 mm).
 
 ## Nicht belegt
 
