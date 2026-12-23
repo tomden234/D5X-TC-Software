@@ -74,7 +74,7 @@ def turm(E, M, A, ziel):
     fig, ax = plt.subplots(figsize=(7, 6.4))
     fig.subplots_adjust(left=0.12, right=0.95, top=0.76, bottom=0.1)
     for (name, kw), c in zip((("ohne Halt am Mittelring", dict(k_ring=0.0)), ("mit Mittelring (Rechenwert)", dict(k_ring=2000.0)),
-                              ("dazu 2 Flachstähle 18 × 6 in den hinteren Nuten", dict(k_ring=2000.0, gegen=W["gegenstaebe"]["nut_hinten"]))), FARBE):
+                              ("dazu Schiene gleitend, nur mittlere Schraube fest", dict(k_ring=2000.0, schrauben=T.gleitend(W, W["schiene_gleitend"]["vorspannung"] * W["schiene_gleitend"]["mu"])))), FARBE):
         lin, _ = T.biegelinie(M.m, W, dT, **kw)
         z, w = lin[0]
         ax.plot(w, z, color=c, lw=2, label=f"{name}: {T.f2(np.abs(w).max())} mm")
@@ -87,7 +87,7 @@ def turm(E, M, A, ziel):
     ax.grid(axis="x", color=LINIE, lw=0.8)
     ax.tick_params(length=0)
     ax.legend(loc="lower left", bbox_to_anchor=(-0.02, 1.0), frameon=False)
-    titel(fig, "Stahlschiene auf Aluprofil biegt den Turm", f"Kammer {max(A['kammer'])} °C, Schiene mit M5 im Abstand 60 geschraubt.")
+    titel(fig, "Stahlschiene auf Aluprofil biegt den Turm", f"Kammer {max(A['kammer'])} °C, Schiene mit M5 im Abstand 60, blau und orange fest angezogen.")
     fig.savefig(ziel, dpi=150)
     plt.close(fig)
 

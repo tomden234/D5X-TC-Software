@@ -249,18 +249,22 @@ class Kalibrierung:
 def verbund(W, seite=1.0, dT=1.0, gegen=(), halt=None):
     """Turm (Alu) mit aufgeschraubter Stahlschiene als Verbundstab.
     Rückgabe: freie Krümmung radial / quer je mm, Biegesteifigkeiten, Kraft in der Schiene.
-    gegen: Stahlstäbe als Gegengewicht, je (Querschnitt mm2, y, x) ab Profilmitte, y zur Schiene hin, x zur Schienenseite hin
+    gegen: Stäbe als Gegengewicht, je (Querschnitt mm2, y, x) ab Profilmitte, y zur Schiene hin, x zur Schienenseite hin,
+           aus Stahl oder mit eigenem (…, E, Ausdehnung in 10^-6/K)
     halt: so viel Kraft (N) halten die Schrauben eines Stabs an dieser Stelle; was mehr zieht, rutscht. None: rutscht nie"""
     a, s = W["turmprofil"], W["schiene"]
-    e_a, e_s = a["alpha"] * 1e-6 * dT, s["alpha"] * 1e-6 * dT
-    staebe = [(s["E"] * s["A"], s["y"], s["x"] * seite)] + [(s["E"] * A_, y, x * seite) for A_, y, x in gegen]
-    v = [np.array([1.0, y, x]) for _, y, x in staebe]
+    e_a = a["alpha"] * 1e-6 * dT
+    staebe = [(s["E"] * s["A"], s["y"], s["x"] * seite, s["alpha"] * 1e-6 * dT)]
+    for A_, y, x, *w in gegen:
+        E_, al = w or (s["E"], s["alpha"])
+        staebe.append((E_ * A_, y, x * seite, al * 1e-6 * dT))
+    v = [np.array([1.0, y, x]) for _, y, x, _ in staebe]
     Er, Eq = a["E"] * a["I_radial"] + s["E"] * s["I"], a["E"] * a["I_quer"] + s["E"] * s["I"]
     rutscht = [False] * len(staebe)
     voll = None
     while True:
         K, F = np.diag([a["E"] * a["A"], Er, Eq]), np.array([a["E"] * a["A"] * e_a, 0.0, 0.0])
-        for (EA, _, _), vi, r in zip(staebe, v, rutscht):
+        for (EA, _, _, e_s), vi, r in zip(staebe, v, rutscht):
             if r:
                 F = F - math.copysign(halt, e_a - e_s) * vi      # gerutschter Stab zieht nur noch mit der Reibkraft
             else:
@@ -268,7 +272,7 @@ def verbund(W, seite=1.0, dT=1.0, gegen=(), halt=None):
                 F = F + EA * e_s * vi
         voll = K if voll is None else voll
         u = np.linalg.solve(K, F)
-        kraft = [math.copysign(halt, e_a - e_s) if r else EA * (vi @ u - e_s) for (EA, _, _), vi, r in zip(staebe, v, rutscht)]
+        kraft = [math.copysign(halt, e_a - e_s) if r else EA * (vi @ u - e_s) for (EA, _, _, e_s), vi, r in zip(staebe, v, rutscht)]
         neu = [r or (halt is not None and abs(f) > halt + 1e-9) for r, f in zip(rutscht, kraft)]
         if neu == rutscht:
             break
@@ -277,9 +281,10 @@ def verbund(W, seite=1.0, dT=1.0, gegen=(), halt=None):
     return u[1], u[2], S[0, 0], S[1, 1], kraft[0]
 
 
-def biegelinie(masse, W, dT, k_ring, schlupf=True, gegen=(), n=120):
+def biegelinie(masse, W, dT, k_ring, schlupf=True, gegen=(), schrauben=None, n=120):
     """Biegelinie des Turms radial und quer (z, w): unten und oben gelenkig, in der Mitte Feder k_ring (N/mm).
-    Mit Schlupf trägt jede Schraube nur ihre Reibkraft, die Kraft baut sich von den Enden her auf."""
+    Mit Schlupf trägt jede Schraube nur ihre Reibkraft, die Kraft baut sich von den Enden her auf.
+    schrauben: Reibkraft jeder Schienenschraube einzeln (N), sonst alle gleich nach Anzugsmoment"""
     z0, z1 = masse["turm_z"]
     s0, s1 = masse["schiene_z"]
     _, _, EIr, EIq, kraft = verbund(W, 1.0, dT, gegen)
@@ -288,11 +293,12 @@ def biegelinie(masse, W, dT, k_ring, schlupf=True, gegen=(), n=120):
     z = np.linspace(z0, z1, n + 1)
     zm = 0.5 * (z[1:] + z[:-1])
     auf = (zm > s0) & (zm < s1)
-    # Zahl der Schrauben zwischen dem näheren Schienenende und der Stelle z
-    nah = np.minimum(zm - s0, s1 - zm)
-    n_schr = np.maximum(0, np.floor((nah - r["rand"]) / r["teilung"]) + 1)
-    je = {k: verbund(W, 1.0, dT, gegen, k * reib if schlupf else None)[:2] for k in set(n_schr[auf])}
-    kap = np.array([je[k] if d else (0.0, 0.0) for k, d in zip(n_schr, auf)])
+    # Haltekraft: Reibung aller Schrauben zwischen der Stelle z und dem Schienenende, die schwächere Seite zählt
+    zs = np.arange(s0 + r["rand"], s1, r["teilung"])
+    rs = np.full(len(zs), reib) if schrauben is None else np.asarray(schrauben, float)
+    halt = np.array([min(rs[zs < q].sum(), rs[zs > q].sum()) for q in zm])
+    je = {k: verbund(W, 1.0, dT, gegen, k if schlupf else None)[:2] for k in set(halt[auf])}
+    kap = np.array([je[k] if d else (0.0, 0.0) for k, d in zip(halt, auf)])
     alu = W["turmprofil"]
     out = []
     for q, EI_v, EI_a in ((0, EIr, alu["E"] * alu["I_radial"]), (1, EIq, alu["E"] * alu["I_quer"])):
@@ -316,7 +322,8 @@ def biegelinie(masse, W, dT, k_ring, schlupf=True, gegen=(), n=120):
     return out, dict(kraft=kraft, reib=reib, noetig=abs(kraft) / reib)
 
 
-def waerme(M, W, T, arm="CFK", k_ring=2000.0, schlupf=True, gegen=(), bogen_an=True, plast=None, quer_schicht=False):
+def waerme(M, W, T, arm="CFK", k_ring=2000.0, schlupf=True, gegen=(), bogen_an=True, plast=None, quer_schicht=False,
+           schrauben=None):
     """Abweichungen der Maschine gegen den Zustand bei 20 Grad.
     T: Temperaturen von arm, turm, rahmen_unten, rahmen_oben, kopf (Grad C)"""
     m, a = M.m, W["alpha"]
@@ -346,12 +353,50 @@ def waerme(M, W, T, arm="CFK", k_ring=2000.0, schlupf=True, gegen=(), bogen_an=T
     d["z_schalter"] = al * d20["turm"] * (M.z_ref - m["bodenring_z"]) - al * d20["rahmen_unten"] * (0 - m["bodenring_z"])
     if bogen_an:
         # gegen: für alle Türme gleich oder als dict je Turm
-        lin = [biegelinie(m, W, d20["turm"], k_ring, schlupf, gegen.get(n, ()) if isinstance(gegen, dict) else gegen)[0] for n in TUERME]
+        lin = [biegelinie(m, W, d20["turm"], k_ring, schlupf, gegen.get(n, ()) if isinstance(gegen, dict) else gegen, schrauben)[0] for n in TUERME]
         sg = [-1, 1, 1]                                                   # Seite der Schiene am Turm (CAD)
         # Biegelinie zählt von der Schiene weg: radial also nach außen, quer zur schienenlosen Seite
         d["bogen_r"] = [l[0] for l in lin]
         d["bogen_t"] = [(l[1][0], -s * l[1][1]) for s, l in zip(sg, lin)]
     return d
+
+
+def gleitend(W, reib):
+    """Reibkraft je Schienenschraube, wenn nur die mittlere fest sitzt und die übrigen gleiten"""
+    q = W["schiene_gleitend"]
+    f = np.full(q["schrauben"], float(reib))
+    r = W["schienenschrauben"]
+    f[q["schrauben"] // 2] = r["mu"] * r["moment_Nmm"] / (r["K"] * r["d"])
+    return f
+
+
+def schienenlast(M, W):
+    """Größte Kräfte (N) und Momente (Nm) der Arme auf einen Wagen bei der angenommenen Kraft an der Düse, beliebige Richtung.
+    Daraus die Vorspannung je Schraube, bei der die Schiene gerade noch überall aufliegt."""
+    q, m = W["schiene_gleitend"], M.m
+    D = np.array([(x, m["dock_y"], m["dock_z"]) for x in m["docks_x"].values()])
+    Q = np.vstack([raum(m)[0], D])
+    P, B = M.wagen(M.soll_hoehen(Q), {}), M.kopf({})
+    seite = [-1, 1, 1]
+    richtung = [(math.sin(a) * math.cos(b), math.sin(a) * math.sin(b), math.cos(a), 0, 0, 0)
+                for a in np.linspace(0, np.pi, 9) for b in np.linspace(0, 2 * np.pi, 16, endpoint=False)]
+    out = []
+    for i, x in enumerate(Q):
+        l = P[i] - x - B
+        l /= np.linalg.norm(l, axis=1)[:, None]                            # vom Kopf zum Wagen
+        S = np.linalg.solve(np.vstack([l.T, np.cross(B, l).T]), -q["kraft_duese"] * np.array(richtung).T)  # Zug positiv
+        for n in range(3):
+            js = [j for j, (k, _) in enumerate(M.idx) if k == n]
+            quer = M.t[n] * seite[n]
+            F = -S[js, :, None] * l[js][:, None, :]                        # Kraft auf den Wagen, Arm x Richtung x xyz
+            zug, seit, z = F @ -M.u[n], F @ quer, F[..., 2]
+            ab = ((P[i][js] - M.turm[n]) @ quer)[:, None] - W["schiene"]["x"]
+            laengs = (seit * (m["gelenk_vor_turm"] - q["schiene_mitte_y"]) - zug * ab).sum(0)
+            nick = z.sum(0) * (m["gelenk_vor_turm"] - q["riemen_y"])
+            out.append([np.abs(S[js]).max(0), zug.sum(0), np.abs(seit.sum(0)), np.abs(laengs) / 1e3, np.abs(nick) / 1e3])
+    o = np.concatenate(out, axis=1).max(axis=1)
+    noetig = o[1] / 2 + o[3] * 1e3 / 2 / q["halbe_auflage"] + o[4] * 1e3 / W["schienenschrauben"]["teilung"]
+    return dict(zip(("arm", "zug", "quer", "laengs_Nm", "nick_Nm"), o.tolist()), noetig=float(noetig))
 
 
 def temperaturen(W, T_kammer, anteil=None, oben=None):
@@ -471,7 +516,9 @@ def main():
     E["zeilen"] = zeilen_rechnen(K, A)
     E["summe"] = {f"{art}/{s}": zufall(K, A, art, s, a.n) for art in ("ueblich", "soll") for s in ("keine", "z", "voll")}
 
-    nut = W["gegenstaebe"]["nut_hinten"]
+    nut, cfk = W["gegenstaebe"]["nut_hinten"], W["gegenstaebe"]["nut_hinten_cfk"]
+    gl = W["schiene_gleitend"]
+    lose = gleitend(W, gl["vorspannung"] * gl["mu"])
     # 3 Wärme: kalt eingestellt, warm benutzt / warm eingestellt
     E["waerme"] = []
     for T in A["kammer"]:
@@ -479,7 +526,7 @@ def main():
         for arm in ("CFK", "Alu", "Stahl"):
             d = waerme(M, W, t, arm)
             e0, _ = M.fehler(np.zeros((1, 3)), d)
-            E["waerme"].append(dict(T=T, arm=arm, arm_mm=d["arm"], duese_z=float(e0[0, 2]), stab=K.kenn(waerme(M, W, t, arm, gegen=nut), "voll"),
+            E["waerme"].append(dict(T=T, arm=arm, arm_mm=d["arm"], duese_z=float(e0[0, 2]), gleitend={s: K.kenn(waerme(M, W, t, arm, schrauben=lose), s) for s in ("keine", "voll")},
                                     **{s: K.kenn(d, s) for s in ("keine", "z", "voll")}))
     # 4 Beitrag jeder Baugruppe bei höchster Temperatur
     T = max(A["kammer"])
@@ -498,15 +545,21 @@ def main():
     for name, kw in (("Turm frei, Schiene rutscht nicht (Obergrenze)", dict(k_ring=0.0, schlupf=False)),
                      ("Turm frei, Schiene rutscht an den Enden", dict(k_ring=0.0)),
                      ("Mittelring hält mit 2.000 N/mm (Rechenwert)", dict(k_ring=2000.0)),
-                     ("dazu Stahlstreifen 20 × 10 auf der Rückseite", dict(k_ring=2000.0, gegen=W["gegenstaebe"]["streifen_hinten"])),
-                     ("dazu 1 Flachstahl 18 × 6 in der hinteren Nut auf der Riemenseite", dict(k_ring=2000.0, gegen=W["gegenstaebe"]["nut_hinten"][:1])),
-                     ("dazu 2 Flachstähle 18 × 6 in den beiden hinteren Nuten", dict(k_ring=2000.0, gegen=nut)),
-                     ("wie davor, Schrauben rutschen nicht", dict(k_ring=2000.0, schlupf=False, gegen=nut))):
+                     *[(f"dazu Schiene gleitend, {gl['vorspannung']:.0f} N je Schraube, Reibwert {f2(mu)}", dict(k_ring=2000.0, schrauben=gleitend(W, gl["vorspannung"] * mu)))
+                       for mu in (gl["mu_von"], gl["mu"], gl["mu_bis"])],
+                     ("Schiene fest, dazu 2 CFK-Flachstäbe 18 × 6 in den hinteren Nuten", dict(k_ring=2000.0, gegen=cfk)),
+                     ("wie davor, eingeklebt und Schiene rutscht nicht", dict(k_ring=2000.0, schlupf=False, gegen=cfk)),
+                     ("Schiene fest, dazu 2 Flachstähle 18 × 6 in den hinteren Nuten", dict(k_ring=2000.0, gegen=nut))):
         lin, info = biegelinie(m, W, T - 20.0, **kw)
         d = waerme(M, W, voll, **kw)
         q = {k: d[k] for k in ("bogen_r", "bogen_t")}
         E["bogen"].append(dict(name=name, radial=float(np.abs(lin[0][1]).max()), quer=float(np.abs(lin[1][1]).max()),
                                ohne=K.kenn(q), voll=K.kenn(q, "voll"), **info))
+    # Firmware rechnet die Biegeform heraus, trifft aber nur 70 % des Betrags
+    q = {k: [(z, 0.3 * w) for z, w in waerme(M, W, voll)[k]] for k in ("bogen_r", "bogen_t")}
+    E["bogen"].append(dict(name="Schiene fest, Firmware rechnet die Biegung heraus (Betrag um 30 % falsch)", radial=float(max(np.abs(w).max() for _, w in q["bogen_r"])),
+                           quer=float(max(np.abs(w).max() for _, w in q["bogen_t"])), ohne=K.kenn(q), voll=K.kenn(q, "voll")))
+    E["schienenlast"] = schienenlast(M, W)
     # 6 Docks: bei 55 Grad eingelernt, bei anderer Temperatur angefahren
     E["docks"] = []
     v = {}
@@ -550,7 +603,7 @@ def main():
 
 
 def bericht(E, M, A, ziel):
-    T = max(A["kammer"])
+    T, W = max(A["kammer"]), A["werkstoffe"]
     L = [f"# Rechenergebnis Toleranzen und Wärme, v24 Form {E['form']}", "",
          "Automatisch geschrieben von toleranz_v24.py. Alles gerechnet, nichts gemessen.", "",
          f"Größter Armwinkel: Druckraum {f2(E['armwinkel']['druckraum'], 1)}°, Docks {f2(E['armwinkel']['docks'], 1)}°.", "",
@@ -576,9 +629,9 @@ def bericht(E, M, A, ziel):
         a, s = k.split("/")
         L.append(f"| {nam[a]} | {sn[s]} | {f2(v['xy'])} | {f2(v['mass'])} | {f2(v['bett'])} | {f2(v['hoehe'])} | {f2(v['kipp'])}° |")
     L += ["", "## Wärme: bei 20 °C eingestellt, warm gedruckt", "",
-          "| Kammer | Arme | Arm länger | Düse in der Mitte | seitlich | Maßfehler auf 100 mm | Welle auf dem Bett | seitlich, warm voll kalibriert | dazu Flachstahl in den hinteren Nuten |", "|---|---|---|---|---|---|---|---|---|"]
+          "| Kammer | Arme | Arm länger | Düse in der Mitte | seitlich | Maßfehler auf 100 mm | Welle auf dem Bett | seitlich, warm voll kalibriert | Schiene gleitend, kalt eingestellt | Schiene gleitend, warm voll kalibriert |", "|---|---|---|---|---|---|---|---|---|---|"]
     for r in E["waerme"]:
-        L.append(f"| {r['T']} °C | {r['arm']} | {f2(r['arm_mm'])} | {f2(r['duese_z'])} | {f2(r['keine']['xy'])} | {f2(r['keine']['mass'])} | {f2(r['keine']['bett'])} | {f2(r['voll']['xy'])} | {f2(r['stab']['xy'])} |")
+        L.append(f"| {r['T']} °C | {r['arm']} | {f2(r['arm_mm'])} | {f2(r['duese_z'])} | {f2(r['keine']['xy'])} | {f2(r['keine']['mass'])} | {f2(r['keine']['bett'])} | {f2(r['voll']['xy'])} | {f2(r['gleitend']['keine']['xy'])} | {f2(r['gleitend']['voll']['xy'])} |")
     L += ["", f"## Woher es kommt (Kammer {T} °C, CFK-Arme)", "", "| Ursache | Düse in der Mitte | seitlich | Welle auf dem Bett |", "|---|---|---|---|"]
     for r in E["anteile"]:
         L.append(f"| {r['name']} | {f2(r['duese_z'])} | {f2(r['xy'])} | {f2(r['bett'])} |")
@@ -588,6 +641,11 @@ def bericht(E, M, A, ziel):
           "| Annahme | Biegung radial | Biegung quer | seitlich ohne Kal. | seitlich nach voller Kal. | Maßfehler auf 100 mm nach voller Kal. |", "|---|---|---|---|---|---|"]
     for r in E["bogen"]:
         L.append(f"| {r['name']} | {f2(r['radial'])} | {f2(r['quer'])} | {f2(r['ohne']['xy'])} | {f2(r['voll']['xy'])} | {f2(r['voll']['mass'])} |")
+    q, w = W["schiene_gleitend"], E["schienenlast"]
+    L += ["", "## Reicht die Vorspannung der gleitenden Schiene?", "",
+          f"Kraft an der Düse {q['kraft_duese']:.0f} N in jede Richtung (Annahme), Druckraum und Docks. Größte Kraft im Arm {f2(w['arm'], 0)} N. Je Wagen höchstens: "
+          f"Zug von der Schiene weg {f2(w['zug'], 0)} N, seitlich {f2(w['quer'], 0)} N, Moment um die Längsachse {f2(w['laengs_Nm'], 1)} Nm, Nickmoment {f2(w['nick_Nm'], 1)} Nm.",
+          f"Verteilt auf 2 Schrauben braucht jede {f2(w['noetig'], 0)} N, damit die Schiene nicht abhebt. Vorgesehen sind {q['vorspannung']:.0f} N, das sind {f2(q['vorspannung'] * W['schienenschrauben']['K'] * W['schienenschrauben']['d'] / 1e3, 1)} Nm."]
     L += ["", "## Docklage: so weit steht der Kopf neben dem Dock, bevor es eingelernt ist", "",
           "Nur die Abweichungen der Kinematik, 95 von 100 Maschinen sind besser. Die Montage des Docks kommt 1 zu 1 dazu.", "",
           "| Teile | seitlich | Tiefe | Höhe | Kippen des Kopfs |", "|---|---|---|---|---|"]

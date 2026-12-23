@@ -43,17 +43,17 @@ Höhe = Höhenfehler oberhalb des Betts nach Abzug des Bettnetzes. Alles in mm, 
 
 ## Wärme: bei 20 °C eingestellt, warm gedruckt
 
-| Kammer | Arme | Arm länger | Düse in der Mitte | seitlich | Maßfehler auf 100 mm | Welle auf dem Bett | seitlich, warm voll kalibriert | dazu Flachstahl in den hinteren Nuten |
-|---|---|---|---|---|---|---|---|---|
-| 35 °C | CFK | 0,09 | 0,21 | 0,18 | 0,11 | 0,09 | 0,14 | 0,06 |
-| 35 °C | Alu | 0,22 | 0,06 | 0,11 | 0,10 | 0,07 | 0,14 | 0,06 |
-| 35 °C | Stahl | 0,15 | 0,14 | 0,15 | 0,09 | 0,08 | 0,14 | 0,06 |
-| 45 °C | CFK | 0,15 | 0,33 | 0,26 | 0,16 | 0,12 | 0,24 | 0,08 |
-| 45 °C | Alu | 0,37 | 0,08 | 0,22 | 0,17 | 0,09 | 0,23 | 0,08 |
-| 45 °C | Stahl | 0,25 | 0,21 | 0,20 | 0,13 | 0,11 | 0,24 | 0,08 |
-| 55 °C | CFK | 0,20 | 0,43 | 0,27 | 0,17 | 0,13 | 0,29 | 0,08 |
-| 55 °C | Alu | 0,52 | 0,09 | 0,32 | 0,23 | 0,08 | 0,29 | 0,08 |
-| 55 °C | Stahl | 0,35 | 0,27 | 0,22 | 0,18 | 0,10 | 0,29 | 0,08 |
+| Kammer | Arme | Arm länger | Düse in der Mitte | seitlich | Maßfehler auf 100 mm | Welle auf dem Bett | seitlich, warm voll kalibriert | Schiene gleitend, kalt eingestellt | Schiene gleitend, warm voll kalibriert |
+|---|---|---|---|---|---|---|---|---|---|
+| 35 °C | CFK | 0,09 | 0,21 | 0,18 | 0,11 | 0,09 | 0,14 | 0,06 | 0,06 |
+| 35 °C | Alu | 0,22 | 0,06 | 0,11 | 0,10 | 0,07 | 0,14 | 0,14 | 0,06 |
+| 35 °C | Stahl | 0,15 | 0,14 | 0,15 | 0,09 | 0,08 | 0,14 | 0,10 | 0,06 |
+| 45 °C | CFK | 0,15 | 0,33 | 0,26 | 0,16 | 0,12 | 0,24 | 0,10 | 0,06 |
+| 45 °C | Alu | 0,37 | 0,08 | 0,22 | 0,17 | 0,09 | 0,23 | 0,24 | 0,06 |
+| 45 °C | Stahl | 0,25 | 0,21 | 0,20 | 0,13 | 0,11 | 0,24 | 0,17 | 0,06 |
+| 55 °C | CFK | 0,20 | 0,43 | 0,27 | 0,17 | 0,13 | 0,29 | 0,15 | 0,06 |
+| 55 °C | Alu | 0,52 | 0,09 | 0,32 | 0,23 | 0,08 | 0,29 | 0,34 | 0,06 |
+| 55 °C | Stahl | 0,35 | 0,27 | 0,22 | 0,18 | 0,10 | 0,29 | 0,24 | 0,06 |
 
 ## Woher es kommt (Kammer 55 °C, CFK-Arme)
 
@@ -76,10 +76,18 @@ Kraft in der Schiene ohne Schlupf 4316 N, Reibkraft je Schraube 600 N.
 | Turm frei, Schiene rutscht nicht (Obergrenze) | 1,35 | 0,28 | 1,66 | 0,63 | 0,52 |
 | Turm frei, Schiene rutscht an den Enden | 0,85 | 0,18 | 1,05 | 0,38 | 0,31 |
 | Mittelring hält mit 2.000 N/mm (Rechenwert) | 0,35 | 0,09 | 0,44 | 0,28 | 0,22 |
-| dazu Stahlstreifen 20 × 10 auf der Rückseite | 0,05 | 0,00 | 0,06 | 0,03 | 0,03 |
-| dazu 1 Flachstahl 18 × 6 in der hinteren Nut auf der Riemenseite | 0,22 | 0,00 | 0,25 | 0,16 | 0,12 |
-| dazu 2 Flachstähle 18 × 6 in den beiden hinteren Nuten | 0,04 | 0,10 | 0,10 | 0,08 | 0,05 |
-| wie davor, Schrauben rutschen nicht | 0,15 | 0,14 | 0,24 | 0,13 | 0,10 |
+| dazu Schiene gleitend, 800 N je Schraube, Reibwert 0,10 | 0,05 | 0,01 | 0,06 | 0,04 | 0,03 |
+| dazu Schiene gleitend, 800 N je Schraube, Reibwert 0,15 | 0,07 | 0,02 | 0,09 | 0,06 | 0,04 |
+| dazu Schiene gleitend, 800 N je Schraube, Reibwert 0,25 | 0,12 | 0,03 | 0,15 | 0,09 | 0,07 |
+| Schiene fest, dazu 2 CFK-Flachstäbe 18 × 6 in den hinteren Nuten | 0,04 | 0,10 | 0,10 | 0,08 | 0,05 |
+| wie davor, eingeklebt und Schiene rutscht nicht | 0,02 | 0,17 | 0,17 | 0,11 | 0,05 |
+| Schiene fest, dazu 2 Flachstähle 18 × 6 in den hinteren Nuten | 0,04 | 0,10 | 0,10 | 0,08 | 0,05 |
+| Schiene fest, Firmware rechnet die Biegung heraus (Betrag um 30 % falsch) | 0,11 | 0,03 | 0,13 | 0,08 | 0,06 |
+
+## Reicht die Vorspannung der gleitenden Schiene?
+
+Kraft an der Düse 40 N in jede Richtung (Annahme), Druckraum und Docks. Größte Kraft im Arm 122 N. Je Wagen höchstens: Zug von der Schiene weg 55 N, seitlich 45 N, Moment um die Längsachse 7,5 Nm, Nickmoment 6,1 Nm.
+Verteilt auf 2 Schrauben braucht jede 545 N, damit die Schiene nicht abhebt. Vorgesehen sind 800 N, das sind 0,8 Nm.
 
 ## Docklage: so weit steht der Kopf neben dem Dock, bevor es eingelernt ist
 
@@ -174,3 +182,4 @@ Eingestellt 100 N je Trum. Turm und Riemen 55 °C: 134 N. Riemen schon warm, Tur
 20. UHU plus endfest 300: −40 bis +80 °C, warm gehärtet deutlich fester (70 °C, 45 min): [UHU, Datenblatt](https://media2.supermagnete.de/docs/uhu_plus_endfest_300.pdf)
 21. Gussplatte über 6 bis 13 mm: Dicke ± 0,1, Ebenheit 0,44 mm/m, 23,5 · 10⁻⁶/K: [Bikar Formodal 030](https://bikar.com/fileadmin/Unterlagen_BIKAR/Unterlagen_BIKAR_deu/Formodal_030_190724.pdf)
 22. Bett antasten gleicht Endschalter, Radius und Winkel ab, die Armlänge erst mit einem vermessenen Druckteil: [Klipper, Delta calibration](https://github.com/Klipper3d/klipper/blob/master/docs/Delta_Calibrate.md)
+23. HGR20: Bohrung 6 mm, Senkung 9,5 × 8,5, Teilung 60: [Maßblatt HGR20R](https://assets.bearingboys.co.uk/uploads/HGR20R1000C.pdf)

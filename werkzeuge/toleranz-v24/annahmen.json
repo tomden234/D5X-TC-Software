@@ -67,13 +67,33 @@
      20.0
     ]
    ],
-   "streifen_hinten": [
+   "nut_hinten_cfk": [
     [
-     200.0,
-     -25.0,
-     -20.0
+     108.0,
+     -12.5,
+     -20.0,
+     130000.0,
+     1.0
+    ],
+    [
+     108.0,
+     -12.5,
+     20.0,
+     130000.0,
+     1.0
     ]
    ]
+  },
+  "schiene_gleitend": {
+   "schrauben": 15,
+   "vorspannung": 800.0,
+   "mu": 0.15,
+   "mu_von": 0.1,
+   "mu_bis": 0.25,
+   "kraft_duese": 40.0,
+   "halbe_auflage": 9.0,
+   "schiene_mitte_y": 26.0,
+   "riemen_y": 31.5
   }
  },
  "masse": [
@@ -425,6 +445,11 @@
    "Bett antasten gleicht Endschalter, Radius und Winkel ab, die Armlänge erst mit einem vermessenen Druckteil",
    "Klipper, Delta calibration",
    "https://github.com/Klipper3d/klipper/blob/master/docs/Delta_Calibrate.md"
+  ],
+  [
+   "HGR20: Bohrung 6 mm, Senkung 9,5 × 8,5, Teilung 60",
+   "Maßblatt HGR20R",
+   "https://assets.bearingboys.co.uk/uploads/HGR20R1000C.pdf"
   ]
  ]
 }

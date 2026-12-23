@@ -23,7 +23,7 @@ python -m unittest test_toleranz
 | `annahmen.json` | übliche und geforderte Toleranz je Maß, Werkstoffwerte, Kammertemperaturen, Quellen |
 | `toleranz_v24.py` | Rechnung |
 | `bilder.py` | Bilder |
-| `test_toleranz.py` | 11 Prüfungen, unter anderem gegen Handrechnungen |
+| `test_toleranz.py` | 12 Prüfungen, unter anderem gegen Handrechnungen |
 
 BERICHT.md ist von Hand geschrieben. Nach geänderten Maßen dort die Zahlen mit `ergebnis/tabellen.md` abgleichen.
 

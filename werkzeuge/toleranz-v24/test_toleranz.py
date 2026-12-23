@@ -99,6 +99,21 @@ class Waerme(unittest.TestCase):
         kr, kq = T.verbund(self.W, dT=35, gegen=[(s["A"], -s["y"], -s["x"])])[:2]
         self.assertLess(abs(kr) + abs(kq), 1e-12)
 
+    def test_gleitende_schiene_gegen_handrechnung(self):
+        """In der Mitte zieht die Schiene nur mit der Reibung von 7 losen Schrauben, Biegung aus dem Momentenverlauf"""
+        s, a = self.W["schiene"], self.W["turmprofil"]
+        f = 60.0
+        lin, _ = T.biegelinie(MASSE, self.W, 35.0, 0.0, schrauben=T.gleitend(self.W, f))
+        z = np.linspace(*MASSE["turm_z"], 20001)
+        zs = MASSE["schiene_z"][0] + 10 + 60.0 * np.arange(15)
+        n = np.minimum(np.searchsorted(zs, z), 15 - np.searchsorted(zs, z))
+        kap = n * f * s["y"] / (a["E"] * a["I_radial"] + s["E"] * s["I"])
+        h = z[1] - z[0]
+        steig = np.cumsum(kap) * h
+        w = np.cumsum(steig) * h
+        w = w - (z - z[0]) / (z[-1] - z[0]) * w[-1]
+        self.assertAlmostEqual(np.abs(lin[0][1]).max() / np.abs(w).max(), 1.0, delta=0.03)
+
     def test_biegelinie_gegen_handrechnung(self):
         """Schiene über die ganze Länge, kein Schlupf, frei: Stich = Krümmung * L^2 / 8"""
         m = dict(MASSE, schiene_z=MASSE["turm_z"])
