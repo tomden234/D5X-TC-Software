@@ -3,11 +3,11 @@
 
 Talks only to Moonraker (settings and status in its database, namespace "dtc") and to the cameras
 listed there. The detection model is the open Obico "spaghetti" model (obico-server, AGPL-3.0);
-it runs here on the CPU, no picture leaves the PC. Phone messages (text only) go through ntfy.sh
-and only if a topic is set.
+it runs here on the CPU, no picture leaves the PC. Phone messages: dtc_push.py (Web Push to the phone app).
 
 Environment: DTC_MOONRAKER (default http://127.0.0.1:7125), DTC_MODEL, DTC_DATA (~/printer_data),
-DTC_CAM_VIA (simulation VM: address of the PC that really serves the cameras).
+DTC_CAM_VIA (simulation VM: address of the PC that really serves the cameras), DTC_APP_URL (HTTPS address of
+the phone app, otherwise set on the web page or taken from Tailscale), DTC_SIMULATION=1 (never reach a real phone).
 """
 
 import io
@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import dtc_push
 import numpy as np
 from PIL import Image
 
@@ -76,11 +77,6 @@ DEFAULTS = {
     "sens": "mittel",
     "interval": 10,
     "cams": ["K1", "K2", "K3"],
-    "ntfy": "",
-    "nDone": True,
-    "nError": True,
-    "nFault": True,
-    "nService": True,
     "lapse": True,
     "lapseCam": "K1",
 }
@@ -92,13 +88,13 @@ KEEP_VIDEOS = 20
 
 
 # --- Moonraker -------------------------------------------------------------
-def call(path, body=None, method=None, timeout=15):
+def call(path, body=None, method=None, timeout=15, headers=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(
         MOONRAKER + path,
         data=data,
         method=method,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **(headers or {})},
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())["result"]
@@ -227,31 +223,6 @@ class Detector:
 
 
 # --- messages --------------------------------------------------------------
-def notify(cfg, title, text, urgent=False):
-    topic = str(cfg.get("ntfy") or "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", topic):
-        return False
-    body = {
-        "topic": topic,
-        "title": title,
-        "message": text,
-        "priority": 5 if urgent else 3,
-    }
-    try:
-        urllib.request.urlopen(
-            urllib.request.Request(
-                "https://ntfy.sh/",
-                json.dumps(body).encode(),
-                {"Content-Type": "application/json"},
-            ),
-            timeout=15,
-        ).read()
-        return True
-    except OSError as e:
-        print("ntfy:", e, flush=True)
-        return False
-
-
 def service_due():
     """Names of maintenance items whose hours are used up."""
     items = (db_get("wartung") or {}).get("items") or []
@@ -343,7 +314,8 @@ class Lapse:
 
 # --- main loop -------------------------------------------------------------
 class Watch:
-    def __init__(self):
+    def __init__(self, push):
+        self.push = push
         os.makedirs(VIDEOS, exist_ok=True)
         self.detector, self.error = None, ""
         try:
@@ -354,12 +326,7 @@ class Watch:
         self.lapse = Lapse()
         self.state, self.sent = None, ("", 0.0)
         self.cams, self.scores, self.alarm = {}, {}, None
-        self.last_check, self.quiet_until, self.checked_at, self.tested_at = (
-            0.0,
-            0.0,
-            None,
-            None,
-        )
+        self.last_check, self.quiet_until, self.checked_at = 0.0, 0.0, None
 
     def judge(self, cfg, urls, acting):
         limit = LIMIT.get(cfg["sens"], 0.4)
@@ -397,62 +364,19 @@ class Watch:
             f.write(jpeg)
         paused = cfg["action"] == "pause"
         self.alarm = {"cam": cid, "t": time.time(), "paused": paused}
+        self.push.alarm(cid, jpeg, paused)  # first: the pause may take a while
         if paused:
             # runs after the current command: a tool change in progress is finished first
             call("/printer/print/pause", method="POST", timeout=900)
-        if cfg["nFault"]:
-            notify(
-                cfg,
-                "DTC (5X): Fehler erkannt",
-                "Kamera %s sieht einen Fehldruck. %s"
-                % (
-                    cid,
-                    "Druck ist pausiert." if paused else "Bitte nachsehen.",
-                ),
-                True,
-            )
 
     def tick(self):
         cfg = dict(DEFAULTS, **(db_get("watch") or {}))
-        objects = call("/printer/objects/query?print_stats&webhooks")["status"]
-        ps, host = objects["print_stats"], objects.get("webhooks") or {}
+        ps = call("/printer/objects/query?print_stats")["status"]["print_stats"]
         state, name = ps.get("state"), ps.get("filename") or ""
-        if host.get("state") == "shutdown" and state in (
-            "printing",
-            "paused",
-        ):  # Klipper stopped hard
-            state, ps = (
-                "error",
-                dict(
-                    ps,
-                    message=(host.get("state_message") or "").partition(
-                        chr(10)
-                    )[0],
-                ),
-            )
         old, self.state = self.state, state
         if state != old and old is not None:
             if state == "printing" and old != "paused":
                 self.scores, self.alarm, self.quiet_until = {}, None, 0.0
-            if state == "complete" and cfg["nDone"]:
-                notify(cfg, "DTC (5X): Druck fertig", name)
-            if state == "error" and cfg["nError"]:
-                notify(
-                    cfg,
-                    "DTC (5X): Druckfehler",
-                    ps.get("message") or name,
-                    True,
-                )
-            if (
-                state == "paused"
-                and cfg["nError"]
-                and time.time() > self.quiet_until
-            ):
-                notify(cfg, "DTC (5X): Druck pausiert", name)
-            if state == "complete" and cfg["nService"]:
-                due = service_due()
-                if due:
-                    notify(cfg, "DTC (5X): Wartung fällig", ", ".join(due))
         urls = cameras()
         if state == "printing" and cfg["lapse"] and cfg["lapseCam"] in urls:
             if not self.lapse.job:
@@ -469,13 +393,10 @@ class Watch:
             and self.lapse.job
         ):
             self.lapse.finish()
-        # "check now" and "test message" buttons of the web page
-        check, test = db_get("watch_check"), db_get("watch_test")
+        # "check now" button of the web page
+        check = db_get("watch_check")
         forced = self.checked_at is not None and (check or 0) != self.checked_at
         self.checked_at = check or 0
-        if self.tested_at is not None and (test or 0) != self.tested_at:
-            notify(cfg, "DTC (5X)", "Testmeldung: Das Handy ist verbunden.")
-        self.tested_at = test or 0
         printing = state == "printing" and ps.get("print_duration", 0) > 20
         due = time.time() - self.last_check >= max(5, float(cfg["interval"]))
         if forced or (cfg["detect"] and printing and due):
@@ -502,7 +423,7 @@ class Watch:
 KLIPPY_SOCK = os.path.expanduser(
     os.environ.get("DTC_KLIPPY_SOCK", "~/printer_data/comms/klippy.sock")
 )
-INSTANT_PORT = 7126
+INSTANT_PORT = int(os.environ.get("DTC_INSTANT_PORT", "7126"))
 
 
 def klippy_request(connection, method, params):
@@ -526,11 +447,37 @@ def klippy_call(method, params, timeout=5):
         return klippy_request(connection, method, params)
 
 
-def instant_server():
+def instant_server(push):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
+        def answered(self):
+            """Messages (/push/...) are answered here; other calls only for the home network or a logged-in app."""
+            path = urllib.parse.urlsplit(self.path).path
+            if path.startswith("/push/"):
+                size = int(self.headers.get("Content-Length") or 0)
+                if size > 20000:
+                    self.send_error(413)
+                    return True
+                body = self.rfile.read(size)
+                code, kind, out = push.http(
+                    self.command, path[6:], self.headers, body
+                )
+            elif push.allowed(self.headers):
+                return False
+            else:
+                code, kind = 401, "application/json"
+                out = json.dumps({"error": "Anmeldung nötig"}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(out)
+            return True
+
         def do_POST(self):
+            if self.answered():
+                return
             if self.path.startswith(("/abort", "/stop")):
                 # /stop ends a running macro and cancels the job (no restart); /abort restarts the host (last resort).
                 try:
@@ -718,6 +665,8 @@ def instant_server():
             }
 
         def do_GET(self):
+            if self.answered():
+                return
             if self.path.startswith("/d5x/cameras"):
                 out = self.camera_stub()
                 self.send_response(200 if out else 404)
@@ -791,8 +740,18 @@ def instant_server():
 
 
 def main():
-    threading.Thread(target=instant_server, daemon=True).start()
-    watch = Watch()
+    push = dtc_push.Push(
+        call,
+        klippy_call,
+        picture,
+        cameras,
+        os.path.join(DATA, "push"),
+        service_due,
+    )
+    threading.Thread(target=instant_server, args=(push,), daemon=True).start()
+    # own thread: detection, video and a pause that waits for a tool change must not delay a message
+    threading.Thread(target=push.run, daemon=True).start()
+    watch = Watch(push)
     while True:
         try:
             watch.tick()

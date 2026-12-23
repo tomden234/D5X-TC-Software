@@ -28,6 +28,20 @@ Am einfachsten mit der Seite **Inbetriebnahme** in DTC (5X): zwölf Schritte zum
 3. `G28` mit der Hand am Not-Aus.
 4. Langsame Fahrten, erst dann `D5X_DRY_RUN ENABLE=0` (Heizen und Extrusion).
 
+## Meldungen aufs Handy (einmal einrichten, etwa 5 Minuten)
+Der Drucker schickt die Meldungen selbst (Web-Push, verschlüsselt, kein ntfy). Handys erlauben das nur auf einer
+HTTPS-Seite; die liefert Tailscale kostenlos und nur für die eigenen Geräte, kein Port am Router wird geöffnet.
+
+1. Tailscale auf dem Drucker-PC und auf dem Handy installieren, beide mit demselben Konto anmelden.
+2. In der Tailscale-Verwaltung unter „DNS“ einmal **MagicDNS** und **HTTPS Certificates** einschalten.
+3. Auf dem Drucker-PC: `sudo tailscale serve --bg 80` (bleibt nach einem Neustart erhalten).
+4. DTC (5X) am PC öffnen, Seite mit den Kameras: Karte **Meldung aufs Handy**, **Handy verbinden**.
+5. QR-Code mit der Handykamera abfotografieren, „Meldungen erlauben“ antippen. iPhone: vorher „Zum Home-Bildschirm“ und die App von dort öffnen.
+6. **Testmeldung** drücken. Welche Ereignisse kommen, stellt jedes Handy selbst ein (Mehr, Meldungen).
+
+„Trennen“ auf der Karte nimmt einem Handy Meldungen und Zugang wieder weg. Zeigt die Karte keine Adresse, dort die
+eigene HTTPS-Adresse eintragen. In der Simulation gehen Ereignisse nie an ein echtes Handy, nur die Testmeldung.
+
 ## Was die Simulation nicht prüft
 Echte Pins, Treiber, Verdrahtung, Mechanik, Temperaturen, Sensoren und den INDX-Werkzeugtausch.
 Die Dateien in `deploy/d5x/sim/` und `printer_sim.cfg` gehören nie auf den Drucker-PC.

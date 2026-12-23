@@ -178,9 +178,9 @@ service moonraker "Moonraker" \
 
 # --- watcher: camera fault detection, phone messages, time-lapse --------------
 [ -d "$HOME/dtc-watch-env" ] || python3 -m venv "$HOME/dtc-watch-env"
-"$HOME/dtc-watch-env/bin/pip" install -q onnxruntime numpy pillow
+"$HOME/dtc-watch-env/bin/pip" install -q onnxruntime numpy pillow cryptography segno
 mkdir -p "$HOME/dtc-watch" "$DATA/zeitraffer"
-cp "$HOME/klipper/deploy/d5x/watch/dtc_watch.py" "$HOME/dtc-watch/"
+cp "$HOME"/klipper/deploy/d5x/watch/*.py "$HOME/dtc-watch/"
 # Obico failure detection model (obico-server, AGPL-3.0), 202 MB
 if [ ! -e "$HOME/dtc-watch/model.onnx" ]; then
     curl -sSfL --retry 3 -o "$HOME/dtc-watch/model.part"         https://github.com/TheSpaghettiDetective/obico-server/releases/download/ml-models-2026-11-23/model-weights-5a6b1be1fa.onnx
