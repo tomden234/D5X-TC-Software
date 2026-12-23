@@ -1,7 +1,7 @@
 // Dateien auf dem Drucker: suchen, auswählen und starten (Rückfrage "Bett frei?").
 // Aufgabe 1 (JETZT2): Suchfeld (Name, ohne Groß/Klein), Anzahl, Vorschau/Dauer nur für sichtbare Zeilen und
 // höchstens 4 Abfragen gleichzeitig (200 Dateien = sonst 200 gleichzeitige Anfragen an den Mini-PC).
-import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast, dateiName, ladeQueue} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast, dateiName, ladeQueue, nachfuehren} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>';
 let el = null, beobachter = null;
@@ -26,6 +26,7 @@ export async function drucken(datei, opt) {
 async function starten(datei, {jobId = null} = {}) {
   // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
   const l = lage(), wh = (app.status && app.status.webhooks) || {};
+  if (app.alt) return toast(t('zustand.offline'), 'warn');       // ohne Verbindung ist der Stand alt: nichts starten
   if (l.drucken || l.pause) return jobId ? toast(t('start.laeuft', {datei: l.datei || '?'})) : anstellen(datei);
   if (wh.state && wh.state !== 'ready') return toast(t('start.nicht_bereit', {m: (wh.state_message || wh.state).split('\n')[0]}), 'warn');
   try { await app.mr.metadata(datei); } catch (e) {
@@ -111,9 +112,10 @@ function queueKarte() {
     if (id) z.querySelector('button').onclick = () => befehl(async () => { await app.mr.queueDelete(id); await ladeQueue(); });
     return z;
   };
-  box.replaceChildren(h(`<h2>${t('queue.titel')}</h2>`), h('<ul></ul>'));
-  box.querySelector('ul').append(...(l.drucken || l.pause ? [zeile('laeuft', t('queue.laeuft'), `${dateiName(l.datei)}, ${Math.floor(l.p * 100)} %`)] : []),
+  const ul = h('<ul></ul>');
+  ul.append(...(l.drucken || l.pause ? [zeile('laeuft', t('queue.laeuft'), `${dateiName(l.datei)}, ${Math.floor(l.p * 100)} %`)] : []),
     ...jobs.map((j, i) => zeile(i ? 'danach' : 'naechste', t(i ? 'queue.danach' : 'queue.naechste'), dateiName(j.filename), j.job_id)));
+  nachfuehren(box, [h(`<h2>${t('queue.titel')}</h2>`), ul]);
 }
 function beschriften(st = app.status) {
   if (!el) return;

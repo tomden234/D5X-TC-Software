@@ -86,6 +86,7 @@ export class Moonraker extends EventTarget {
         this.status = r.status || {};
         this.setOnline(true);
         this.emit('status', this.status);
+        this.wachen();
       } catch (e) { this.setOnline(false); ws.close(); }
     };
     ws.onmessage = (ev) => {
@@ -115,6 +116,7 @@ export class Moonraker extends EventTarget {
       }
     };
     ws.onclose = () => {
+      clearInterval(this.pingT);
       if (this.stopped) return;                 // abgemeldet: kein Neuversuch, sonst löst jeder Versuch die Anmeldeseite erneut aus
       this.setOnline(false);
       for (const w of this.wait.values()) w.rej(new Error(t('fehler.getrennt')));
@@ -133,6 +135,25 @@ export class Moonraker extends EventTarget {
   }
   setOnline(v) { if (this.online !== v) { this.online = v; this.emit('online', v); } }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, {detail})); }
+
+  // Lebenszeichen: eine halb offene Verbindung (Handy im Standby, WLAN gewechselt) meldet sich nicht ab, der letzte
+  // Stand bliebe als „live“ stehen. Darum alle 10 s und beim Zurückkehren in die App nachfragen.
+  wachen() {
+    clearInterval(this.pingT); this.pingT = setInterval(() => this.pruefen(), 10000);
+    this.wach = this.wach || (() => { if (!document.hidden) this.pruefen(); });   // dieselbe Funktion: nur einmal angemeldet
+    document.addEventListener('visibilitychange', this.wach);
+  }
+  pruefen() {
+    const ws = this.ws;
+    if (this.stopped || !this.online || !ws || ws.readyState !== 1 || this.fragt === ws) return;
+    this.fragt = ws;
+    const tot = setTimeout(() => {              // keine Antwort: nicht auf das Schließen warten, das dauert bei totem Netz
+      const zu = ws.onclose;
+      if (ws !== this.ws || !zu) return;
+      ws.onclose = ws.onmessage = null; ws.close(); zu();
+    }, 8000);
+    this.rpc('server.info').catch(() => null).then(() => { clearTimeout(tot); this.fragt = null; });
+  }
 
   // Befehle: HTTP-Endpunkte von Moonraker (gehen auch, wenn das Abo gerade neu verbindet)
   gcode(script) { return this.post('/printer/gcode/script?script=' + encodeURIComponent(script)); }

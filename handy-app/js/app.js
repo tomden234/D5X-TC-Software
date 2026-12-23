@@ -191,7 +191,10 @@ async function standbildMerken() {
 function verbinden() {
   app.mr.addEventListener('login', () => { app.mr.stop(); loginSeite(); });   // alte Verbindung beenden: keine Anmelde-Schleife, keine doppelten Meldungen
   app.mr.addEventListener('online', e => {
-    if (!e.detail && app.alt) app.alt.verbindet = false;
+    if (!e.detail) {                 // Verbindung weg: der Stand ist ab jetzt alt, Bedienung sperren (live: Stopp bleibt)
+      if (app.alt) app.alt.verbindet = false; else if (letztLive) app.alt = {t: letztLive, verbindet: false, live: true};
+      if (app.aktiv && app.aktiv.status) app.aktiv.status(app.status);
+    }
     kopfZeigen();
     offlineWache(e.detail);
     if (e.detail) { dateienNeu(); ladeKameras(); ladeQueue(); wartungPruefen(); setTimeout(standbildMerken, 3000); }   // Wartung meldet nur einmal je Start

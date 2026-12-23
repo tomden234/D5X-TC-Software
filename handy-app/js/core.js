@@ -91,6 +91,29 @@ export function lichtAn(st = app.status) {
 }
 // Grenzen wie printer.cfg (max_temp Bett 120, Kammer-Software 55 °C, Düse 300); über 260 °C Düse: zweite Rückfrage.
 export const GRENZE = {heater_bed: 120, chamber: 55, duese: 300, duese_warn: 260};
+// Liste neu zeichnen, ohne die Knöpfe auszutauschen: ein Status kommt mehrmals je Sekunde, und ein Knopf, der zwischen
+// Antippen und Loslassen ersetzt wird, bekommt keinen Klick.
+export function nachfuehren(box, neu) {
+  const da = [...box.childNodes];
+  neu.forEach((n, i) => (da[i] ? angleichen(da[i], n) : box.append(n)));
+  da.slice(neu.length).forEach(a => a.remove());
+}
+function angleichen(a, n) {
+  if (a.nodeName !== n.nodeName) return a.replaceWith(n);
+  if (a.nodeType !== 1) { if (a.nodeValue !== n.nodeValue) a.nodeValue = n.nodeValue; return; }
+  for (const x of [...a.attributes]) if (!n.hasAttribute(x.name)) a.removeAttribute(x.name);
+  for (const x of n.attributes) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  a.onclick = n.onclick;
+  nachfuehren(a, [...n.childNodes]);
+}
+// Pause und Fortsetzen sind derselbe Knopf: ein Doppeltipp darf den angehaltenen Druck nicht gleich weiterlaufen lassen
+let pauseGedrueckt = 0;
+export function einmalTippen(btn) {
+  btn.addEventListener('click', e => {
+    if (Date.now() - pauseGedrueckt < 2500) return e.stopImmediatePropagation();
+    pauseGedrueckt = Date.now();
+  }, true);
+}
 export async function setTemp(hz) {
   const v = await frage(t('frage.temp', {name: hz.name}), {eingabe: Math.round(hz.soll || 0), ja: t('knopf.speichern')});
   if (v === null || v === '') return;
