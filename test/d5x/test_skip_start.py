@@ -8,6 +8,7 @@ from types import SimpleNamespace
 # d5x_instant imports chelper the way klippy does at run time: from the klippy folder
 sys.path.append(str(Path(__file__).resolve().parents[2] / "klippy"))
 
+from klippy import gcode as gcode_mod  # noqa: E402
 from klippy.extras import d5x_instant as mod  # noqa: E402
 
 
@@ -28,8 +29,28 @@ def lauf(jumped, key, **params):
     obj.reactor = SimpleNamespace(monotonic=lambda: 0.0)
     obj._after_skip = {"ext": 220.0, "jumped": jumped, "active": True}
     gcmd = SimpleNamespace(get_float=lambda n, d=0.0: params.get(n, d))
+    gcode._get_extended_params = lambda g: g
     obj._after_skip_run(key, lambda g: scripts.append(key))(gcmd)
     return scripts
+
+
+def test_gesprungen_liest_die_zeile_wie_klipper():
+    """Die Tabelle übergibt den Befehl unzerlegt: TEMP=215 kam als „=215“ an, der Druck brach ab."""
+    scripts = []
+    gcode = gcode_mod.GCodeDispatch.__new__(gcode_mod.GCodeDispatch)
+    gcode.run_script_from_command = scripts.append
+    obj = mod.D5XInstant.__new__(mod.D5XInstant)
+    obj.printer = SimpleNamespace(lookup_object=lambda name: gcode)
+    obj._after_skip = {"ext": 0.0, "jumped": True, "active": True}
+    line = "DX_PRIME_STATION TOOL=3 TEMP=215 MM3=10.5 TYPE=PLA"
+    parts = gcode.args_r.split(line)
+    raw = {parts[i]: parts[i + 1].strip() for i in range(1, len(parts), 2)}
+    assert raw["TEMP"] == "=215"
+    gcmd = gcode_mod.GCodeCommand(
+        gcode, "DX_PRIME_STATION", line, raw, None, None
+    )
+    obj._after_skip_run("DX_PRIME_STATION", None)(gcmd)
+    assert scripts == ["M109 S215.0"]
 
 
 def test_rueckzug_wartet_auf_die_duese():
