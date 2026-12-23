@@ -56,7 +56,7 @@ _feld(KABEL, "W32", f6=L_["Lichtsch"] + G); _feld(KABEL, "W33", f6=L_["Station"]
 _feld(KABEL, "W34*", f1="-K4:14, 0 V über -X5:11/12*", f7="Relais -K4 auf Schiene B; Steuerung von HE2 (W43*)")
 _feld(KABEL, "W36", f6=L_["CPAP"] + G); _feld(KABEL, "W38", f6=f"Dock {L_['Dock']}, unten {L_['Kammer_u']}" + G)
 _feld(KABEL, "W16", f6=f"K1 {L_['K1']}, K2 {L_['K2']}" + G + "; ACE rund 1,6 m*"); _feld(KABEL, "W41", f6=f"K3 {L_['K3']}, K4 {L_['K4']}" + G)
-_feld(KABEL, "W13", f7="Weg vom Dach bis zur tiefsten Ecke 1,52 m in v23 gerechnet, v24 ist 12 mm niedriger: 178 cm reichen. Vom Schrank reicht es nicht")
+_feld(KABEL, "W13", f7="straff durch das Dach bei (70; −60): Weg 1,68 m (Kabelrechnung v24), 178 cm reichen mit 0,1 m Reserve. Verlängern ist laut Bondtech nicht erlaubt")
 _nach(KABEL, "W45*", [("W46", "-X4:7, -X4:8", "-F7 Thermoschalter am Bett", "24 V, Not-Halt-Kreis", "SiHF 2 × 0,75 mm² (bis 180 °C, 300/500 V)", "BN / BU", L_["Bettrand"] + G, "neben der 230-V-Leitung nur mit eigener Mantelisolierung für 230 V verlegen")])
 
 # ------------------------------------------------------------------ Klemmen
@@ -71,7 +71,7 @@ _ersetze(x1, "PE3", ("PE3", "", "Bettplatte (Alu) über die gelb-grüne Ader von
 _ersetze(X5, "11*", ("11*", "-K4:14 (Bremse +)", "-Y1…-Y3 BK+", "W34", "7", "Annahme"))
 _weg(X5, "20*"); _weg(X5, "21*"); _ersetze(X5, "22…24", ("20…24", "frei", "Reserve (Fühler Zone 2 entfallen)", "–", "10", ""))
 DURCHF[:] = [
-    ("7 × Kabelverschraubung M20 × 1,5", "Schrank: 5 oben (x 84 / 124 / 164 / 209 / 249), 2 unten (x −150 / −110)", "oben: Leitungen aus dem Dach (Motor, Geber, Bremse, Endschalter, 24 V und CAN für -A4, Kameras, Licht, Fühler, ACE, Filterkasten); unten: Bett, -F7, Kammerheizer, Station, Kamera K3"),
+    ("7 × Kabelverschraubung M20 × 1,5", "Schrank: 5 oben (x 84 / 124 / 164 / 209 / 249), 2 unten (x −150 / −110)", "oben: Leitungen aus dem Dach (Motor, Geber, Bremse, Endschalter, 24 V und USB für -A4, Kameras, Licht, Fühler, ACE, Filterkasten); unten: Bett, -F7, Kammerheizer, Station, Kamera K3"),
     ("Einbaubuchse -X10 (Bohrung Ø 16,2)", "Schrankoberseite, x 20", "-W40 mobiles Bedienteil (steckbar, kein Brückenstecker)"),
     ("-X0 Gerätestecker C20", "Schrankboden links", "-W01 Netzzuleitung"),
     ("Kabeldurchführungsrahmen geteilt 36 × 74 mit Tüllen", "Rückwand oben rechts (x 225, z 1132)", "Leitungsstamm Dach → Haube außen → Schrank; Link-Kabel von -A4"),
@@ -147,13 +147,24 @@ _feld(KABEL, "W05", f4="bis -F6 1,5 mm² Einzeladern; Gerät: Netzleitung 3 × 0
 _feld(OFFEN, "E7", f1="L-Verteilung ohne Durchgangsklemmen (Brücken an -F1 / -K1): Leiterzahl je Klemme prüfen, ggf. L-Klemmen ergänzen.")
 
 # --- Umgebungstemperatur der Turmmotoren (Datenblatt files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf)
-OFFEN += [("E23", "Turmmotoren -M1…-M3: Datenblatt erlaubt −10 bis +50 °C Umgebung, Eigenerwärmung höchstens 80 K, Klasse B (130 °C). Die Kammer wird bis 55 °C warm. ENTSCHIEDEN (Tom 23.12.): 4,5 A statt 5 A einstellen, rund 10 % weniger Moment (rechnerisch gingen bei 55 °C 4,8 A). OFFEN: Freigabe des Herstellers für 55 °C, auch für Geber und Bremse, und ob der Treiberwert Spitze oder Effektivwert meint.")]
+OFFEN += [("E23", "Turmmotoren -M1…-M3: Datenblatt erlaubt −10 bis +50 °C Umgebung, Eigenerwärmung höchstens 80 K, Klasse B (130 °C). Die Kammer wird bis 55 °C warm. ENTSCHIEDEN (Tom 23.12.): 4,5 A statt 5 A einstellen, rund 10 % weniger Moment (rechnerisch gingen bei 55 °C 4,8 A). Gesucht wurde ein gleicher Motor mit Zulassung ab 55 °C: keiner gefunden (Motorsuche_55C.md). OFFEN: Motorwahl. Bis dahin keine Motoren kaufen. Beste belegte Ausweichlösung: Festo EMMB-ST-57-L-SB mit getrenntem Geber.")]
 _feld(GERAETE, "-M1…-M3", f1="Schrittmotor NEMA 23 Closed Loop 2,0 Nm, Nennstrom 5 A, eingestellt 4,5 A, Geber 1000 PPR, Haltebremse (Modell unverändert)")
 _feld(GERAETE, "-G1…-G3", f1="Closed-Loop-Treiber Turm A / B / C, 24–48 V, 8 A Spitze, Motorstrom 4,5 A einstellen, je Motor ein eigener Treiber, 30 mm Abstand")
-AENDERUNGEN.append(("14", "Turmmotoren auf 4,5 A statt 5 A eingestellt (Tom 23.12.), weil die Kammer bis 55 °C warm wird. Freigabe des Herstellers offen (E23).", "bl_an"))
+AENDERUNGEN.append(("14", "Turmmotoren auf 4,5 A statt 5 A eingestellt (Tom 23.12.), weil die Kammer bis 55 °C warm wird. Motorwahl bleibt offen (E23).", "bl_an"))
 
 # --- Licht: Stand Toms config/d5x/d5x_lights.cfg (Zweig klipper, 23.12.2026)
 _ersetze(WIDERSPRUECHE, "W11", ("W11", "Licht: Toms d5x_lights.cfg hat vier Kanäle (light_station, light_cam_k1, light_cam_k2, light_chamber), alle Pins sind noch Platzhalter. Der Plan hat drei: Dock, Mittelring, Decke.",
     "Vorschlag: light_station = PD15 (-E3), light_chamber = PB11 (-E6/-E7), Mittelring = PA0 (-E4/-E5). Für k1 und k2 getrennt braucht -E5 einen zweiten Ausgang, z. B. HE1 PA3, falls der Kammerheizer dort wegfällt. Tom entscheidet. Die alten Namen licht_… gelten nicht mehr."))
 _ersetze(CFG_ABGLEICH, "Licht Dock / Ring / Decke", ("Licht Dock / Ring / Decke", "d5x_lights.cfg: 4 Kanäle light_…, Pins offen", "PD15 / HE0 PA0 / HE3 PB11", "Pins eintragen, Aufteilung k1/k2 klären (W11)"))
 _ersetze(WIDERSPRUECHE, "W24", ("W24", "Schranklüfter / Licht (MP W20/W21): -M10 an FAN4 PD14, Licht Dock PD15, Ring HE0 PA0, Decke HE3 PB11.", "E-Plan gilt. Licht in der Software: siehe W11."))
+
+# --- INDX per USB statt CAN (Bondtech README, github.com/BondtechAB/INDX: "CAN is currently only supported on RRF; USB is used for Klipper/Kalico", USB + Link zusammen höchstens 2 m)
+_ersetze(GERAETE, "-A4", ("-A4", "INDX Link Board (Schalter auf USB), int. 4 A, in gedruckter Box außen auf dem Dach vorn rechts hinter dem ACE", "Bondtech INDX Link Board", "Bondtech (Development Kit)", "Dach außen, rund x 250 / y −40", "9", "Kabelrechnung v24: Link-Kabel braucht dort 1,68 m"))
+_nach(GERAETE, "-A2.2", [("-A2.3*", "USB-2.0-Hub 1:4 im Metallgehäuse, −40 bis +85 °C, nur für das INDX Link Board", "Waveshare USB-HUB-4U", "welectron.com", "Dach außen, direkt neben -A4", "9", "Vorschlag: teilt den USB-Weg, damit hinter dem Hub höchstens 2 m liegen (E15)")])
+_ersetze(KABEL, "W12", ("W12", "-X3:6, -X3:10", "-A4 Schraubklemmen (Dach vorn rechts)", "+24V-S, 0 V", "2 × 1,5 mm²", "OG / BU*", L_["Link"] + G, "Abfall rund 0,1 V bei 4 A; Board hat 4-A-Sicherung"))
+_ersetze(KABEL, "W14", ("W14", "-A2.3*", "-A4 USB-C", "USB 2.0, 12 Mbit/s", "USB-A auf USB-C, Datenkabel geschirmt", "–", "0,15 m", "höchstens 0,2 m: mit 1,78 m Link-Kabel zusammen 1,93 m, Bondtech erlaubt 2 m"))
+_nach(KABEL, "W14", [("W47", "-A1 USB 4", "-A2.3*", "USB 2.0", "USB-A auf USB-B, geschirmt", "–", "2 m*", "Weg bis zum Schrank " + L_["Link"] + G + ", Rest im Schrank; USB erlaubt je Abschnitt 5 m")])
+_feld(OFFEN, "E15", f1="INDX-Anbindung: Bondtech lässt mit Klipper / Kalico nur USB zu, CAN nur mit RepRapFirmware. USB-Kabel und Link-Kabel dürfen zusammen höchstens 2 m lang sein. Vorschlag: Hub -A2.3 direkt neben -A4. Ein Hub beginnt nach der USB-Norm einen neuen Abschnitt, Bondtech nennt Hubs aber nicht. OFFEN: vor dem Kauf bei Bondtech nachfragen. Ausweg ohne Hub: Mini-PC neben -A4 auf das Dach setzen.")
+_ersetze(CFG_ABGLEICH, "INDX", ("INDX", "USB", "USB über -A2.3 und -A4 auf dem Dach", "gleich; beide Schalter (Link Board und Kopf) auf USB"))
+AENDERUNGEN.append(("15", "INDX per USB statt CAN: Bondtech unterstützt CAN nur mit RepRapFirmware. Link Board -A4 sitzt vorn rechts auf dem Dach, neuer USB-Hub -A2.3 direkt daneben*. Leitungen W12, W14 geändert, W47 neu.", "bl_usb"))
+_feld(KABEL, "W41", f7="zweiter Hub statt aktivem 7-fach-Hub")

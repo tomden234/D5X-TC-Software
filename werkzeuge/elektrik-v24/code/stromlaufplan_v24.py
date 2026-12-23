@@ -383,9 +383,9 @@ def blatt_block(pdf):
     # Reihe 4
     bk(60, 140, 40, 18, "-A1", ["Mini-PC EQ14", "230 V aus -X2.1"], B_)
     bk(108, 140, 38, 18, "-A2", ["USB-Hub 4-fach", "+ -A2.2"], B_)
-    bk(160, 140, 40, 18, "-A4", ["INDX Link Board", "auf dem Dach, CAN*"], B_)
+    bk(160, 140, 40, 18, "-A4", ["INDX Link Board", "+ -A2.3*, Dach"], B_)
     b.ln([(80, 120), (80, 140)], "USB"); b.ln([(100, 149), (108, 149)], "USB")
-    b.ln([(110, 116), (118, 116), (118, 133), (180, 133), (180, 140)], "SIG"); b.t(120, 135.5, "CAN*", 6, c=COL["SIG"])
+    b.ln([(80, 158), (80, 162), (180, 162), (180, 158)], "USB"); b.t(120, 165, "USB 4", 6, c=COL["USB"])
     b.ln([(127, 140), (127, 130), (288, 130)], "USB"); b.ln([(200, 149), (288, 149)], "USB"); b.t(222, 147, "Link-Kabel 178 cm", 6, c=COL["USB"])
     b.t(60, 180, "Feld (Fühler, Endschalter, Türkontakte, Lüfter, Licht) an -A3 über -X5 / direkt,", 6)
     b.t(60, 184, f"Blatt {REG.get('bl_sen', '?').split('.')[0]}; 4 Kameras über -A2 / -A2.2, Blatt {REG.get('bl_usb', '?').split('.')[0]}.", 6)
@@ -900,7 +900,7 @@ def blatt_steuerung(pdf):
           ("PROBE  PB7", "-X5:13 -S3 Kontakt-Pin Düsen-XY, ^", "SEN"), ("TB  PF3", "-R1 NTC Heizbett (-X5:7*)", "SEN"),
           ("T0  PF4", "frei", "GR"), ("T1  PF5", "-R2 NTC Kammer oben (-X5:9*)", "SEN"),
           ("T2  PF6", "-R3 NTC Dockholm", "SEN"), ("T3  PF7", "-R4 NTC Kammer unten", "SEN"),
-          ("CAN PD0/PD1", "-A4 INDX Link Board auf dem Dach, -W14*", "SIG")]
+          ("CAN PD0/PD1", "frei", "GR")]
     for i, (pin, ziel, k) in enumerate(R2):
         y = 104 + i * 10.4
         b.ln([(bx + bw, y), (300, y)], k, ls=(0, (3, 2)) if k == "GR" else "-")
@@ -916,18 +916,18 @@ def blatt_rechner(pdf):
     b = Blatt(pdf, 10, "Rechner, USB, Kameras, INDX, ACE, Zusatz-MCUs")
     b.reg("bl_usb", 200)
     b.geraet(18, 60, 50, 70, "-A1", ["Mini-PC Beelink EQ14", "Intel N150 / 500 GB", "Klipper (Kalico), Moonraker,", "Crowsnest, Obico", "230 V über -X2.1", f"({rf('bl_230')})", "", "WLAN: Tablet -A9,", "Panda Breath -E2"], fc="#E8F6F3")
-    ports = [("USB 1", 70), ("USB 2", 118), ("USB 3", 102), ("USB 4 frei", 86)]
+    ports = [("USB 1", 70), ("USB 2", 118), ("USB 3", 102), ("USB 4", 86)]
     for n, y in ports:
         b.t(66, y, n, 6.2, ha="right", w="bold"); b.ln([(68, y), (110, y)], "USB")
     # USB1 -> Octopus
     b.xref(110, 70, f"-A3 Octopus USB-C, -W15 1 m ({rf('bl_st')})", k="USB")
-    # USB2 -> INDX
-    b.ln([(124, 90), (150, 90)], "SIG"); b.xref(124, 90, f"-A3 CAN PD0/PD1 ({rf('bl_st')})", ri="l", k="SIG") if False else b.t(123, 93.5, "von -A3 CAN PD0/PD1", 6, c=COL["SIG"]); b.geraet(150, 78, 48, 20, "-A4", ["INDX Link Board, Dach", "CAN-Modus*, int. 4 A"], fc="#E8F6F3")
-    b.t(112, 84, "", 6)
-    b.ln([(174, 78), (174, 62)], "P24S"); b.t(176, 62, f"+24V-S -X3:6 / 0 V -X3:10, 1,5 mm² ({rf('bl_24')})", 6, c=COL["P24S"])
-    b.ln([(198, 88), (240, 88)], "USB"); b.t(200, 86, "-W13 Link-Kabel XT30 2+2, 178 cm", 6, c=COL["USB"])
-    b.geraet(240, 76, 60, 26, "-A5", ["INDX Smart Head (Kopf)", "MCU SAME51, Induktionsheizung,", "Extruder TMC2240, Bauteilkühlung"], fc="#E8F6F3")
-    b.t(150, 121, "-A4 auf dem Dach: Link-Kabel braucht 1,52 m, hat 1,78 m. CAN statt USB mit Tom abstimmen (E15).", 6, c=COL["ROT"])
+    # USB4 -> Hub A2.3 -> INDX
+    b.t(72, 84, "-W47 2 m*", 6, c=COL["USB"]); b.geraet(110, 78, 38, 20, "-A2.3*", ["USB-Hub, Dach", "neben -A4"], fc="#E8F6F3")
+    b.ln([(148, 88), (170, 88)], "USB"); b.t(149, 86, "-W14 0,15 m", 6, c=COL["USB"]); b.geraet(170, 78, 42, 20, "-A4", ["INDX Link Board, Dach", "Schalter USB, int. 4 A"], fc="#E8F6F3")
+    b.ln([(191, 78), (191, 62)], "P24S"); b.t(193, 62, f"+24V-S -X3:6 / 0 V -X3:10, 1,5 mm² ({rf('bl_24')})", 6, c=COL["P24S"])
+    b.ln([(212, 88), (254, 88)], "USB"); b.t(214, 86, "-W13 Link-Kabel, 178 cm", 6, c=COL["USB"])
+    b.geraet(254, 76, 60, 22, "-A5", ["INDX Smart Head (Kopf)", "MCU SAME51, Induktionsheizung,", "Extruder TMC2240, Bauteilkühlung"], fc="#E8F6F3")
+    b.t(130, 121, "Bondtech: -W14 + -W13 zusammen höchstens 2 m (hier 1,93 m), mit Klipper nur USB. Hub noch bei Bondtech anfragen (E15).", 6, c=COL["ROT"])
     # USB4 -> Hub A2
     b.ln([(110, 118), (124, 118), (124, 140)], "USB")
     b.geraet(100, 140, 50, 18, "-A2", ["Hama 200121 USB 2.0 1:4", "passiv, ohne Netzteil"], fc="#E8F6F3")
@@ -949,7 +949,7 @@ def blatt_rechner(pdf):
     b.note(18, 226, 387, [
         "Netzwerk: Mini-PC per WLAN (Tablet -A9 Galaxy Tab A8, lose; Panda Breath -E2 eigene Regelung über WLAN). Kein HDMI-Display gezeichnet (W14).",
         "Kameras K1…K4: USB 2.0 UVC, -20…+70 °C (Stückliste v23); Kammer bis 60 °C. Leitungen: K1, K2 und K4 über den Leitungsstamm im Dach, K3 durch die Tülle in der Rückwand (CAD v24).",
-        "Alle USB-Geräte sind Datenverbindungen ohne eigene Absicherung; Speisung aus dem USB-Port, außer den ACE (230 V) und dem INDX Link Board (24 V)."], fc="#F4F6F7", ec="#9AA5AD")
+        "Alle USB-Geräte sind Datenverbindungen ohne eigene Absicherung; Speisung aus dem USB-Port, außer den ACE (230 V) und dem INDX Link Board (24 V). -A2.3* speist nur die USB-Seite des Link Boards."], fc="#F4F6F7", ec="#9AA5AD")
     b.fertig()
 
 

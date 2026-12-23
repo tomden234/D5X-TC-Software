@@ -24,7 +24,8 @@ def punkte(form):
                 K1=((147, 285, 1178), 1), K4=((-235, -330, 635), 1), K2=((t["xk"] - 90, -240, 190), 1), K3=((-75, 304, 10), 0), Bett=((60, 45, -12), 0), Panda=((154, 330, 20), 0),
                 Bettrand=((0, 212, -12), 0), Station=((-100, -226, 0), 0), Schranke=((-198, -150, -60), 0), Lichtsch=((-198, -150, -60), 0),
                 Tuer_u=((235, -357, 535), 1), Tuer_o=((235, -357, 1168), 1), Dock=((205, -319, 580), 1), Kammer_o=((-120, 315, 1060), 1), Kammer_u=((-196, 250, 25), 0),
-                LD=((168, -333, 535), 1), LR_L=((-ring, 121, 560), 1), LR_R=((ring, 121, 560), 1), LDecke=((-70, -8, 1168), 1), CPAP=((-225, 134, 1193), 1))
+                LD=((168, -333, 535), 1), LR_L=((-ring, 121, 560), 1), LR_R=((ring, 121, 560), 1), LDecke=((-70, -8, 1168), 1), CPAP=((-225, 134, 1193), 1),
+                Link=((250, -40, Z_DACH), 1))                              # INDX Link Board und USB-Hub -A2.3 vorn rechts auf dem Dach hinter dem ACE
 
 
 def weg(*p): return sum(sum(abs(a - b) for a, b in zip(p[i], p[i + 1])) for i in range(len(p) - 1)) / 1000
