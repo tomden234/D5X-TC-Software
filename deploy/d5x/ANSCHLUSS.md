@@ -1,16 +1,32 @@
 # Auf den PC im Drucker übertragen
 
 ## Voraussetzungen
-Mini-PC mit Debian oder Ubuntu (frisch), eigener Benutzer mit sudo, Internet.
+Mini-PC mit frischem Ubuntu (22.04 oder neuer), eigener Benutzer mit sudo, Internet, 10 GB frei.
 
-## Installieren
-1. Ordner `D5X-Klipper` auf den Mini-PC kopieren (USB-Stick oder `scp`). Nicht auf GitHub nötig.
-2. Im Ordner: `bash deploy/d5x/install.sh` (ohne `--sim`).
-3. DTC (5X) im Browser: `http://<IP des Mini-PC>/` (Mainsail als Expertenansicht: Port 81)
+## Installieren: ein Befehl
+Am Mini-PC im Terminal, als normaler Benutzer (nicht root):
+```
+curl -fsSL https://raw.githubusercontent.com/tomden234/D5X-TC-Software/klipper/deploy/d5x/install.sh | bash
+```
+Er richtet Klipper, Moonraker, die Oberfläche DTC (5X), Mainsail, die Handy-App und den Wächter ein und prüft am Ende selbst.
+Fertig ist es erst, wenn `ALLES LÄUFT` dasteht, darunter stehen die Adressen:
+
+| Was | Adresse |
+|---|---|
+| DTC (5X) | `http://<IP des Mini-PC>/` |
+| Handy-App | `http://<IP des Mini-PC>/dtc/` |
+| Mainsail (Expertenansicht) | `http://<IP des Mini-PC>:81/` |
+
+- **Update oder abgebrochen:** denselben Befehl noch einmal starten. Drucke, Einstellungen, `printer.cfg` und `moonraker.conf` bleiben.
+  Selbst geänderte Dateien (Motorstrom, PID …) bleiben ebenfalls; gibt es davon eine neue Fassung, liegt sie in `config/neu/` daneben.
+  Während eines Drucks startet er nicht.
+- **Nur prüfen:** `bash ~/klipper/deploy/d5x/pruefen.sh` (ändert nichts, jeder Punkt „ok“ oder „FEHLER“ mit Grund).
+- **Ohne GitHub-Befehl:** Ordner kopieren und darin `bash deploy/d5x/install.sh`. Internet braucht es trotzdem; die Handy-App kommt
+  aus dem Zweig `arbeitsstand`, oder aus einem Ordner mit `DTC_HANDY_APP=<Ordner>`.
 
 ## Vor dem ersten Start ausfüllen (`~/printer_data/config/printer.cfg`)
 - [ ] USB-Namen beider Boards: `ls /dev/serial/by-id/`
-- [ ] Kraken-Pins S1 bis S3 (STEP, DIR, EN, STOP) aus dem BTT-Pinplan
+- [ ] Kraken-Pins S1 bis S3 (STEP, DIR, EN, STOP), Bremse und DC-OK aus dem BTT-Pinplan
 - [ ] Boards mit diesem Klipper flashen (`make menuconfig`, `make flash`)
 
 ## In printer_v15.cfg prüfen (alles mit "assumed")
@@ -63,3 +79,7 @@ Das erste Starten dauert 1 bis 2 Minuten. Zurück zum alten Phantom-Drucker: die
 Im Browser: http://127.0.0.1:7125 (DTC (5X), Kameras aus dem Zwilling), Mainsail: http://127.0.0.1:8110, 3D-Zwilling: http://127.0.0.1:8766/
 Hängt ein Druck beim Aufheizen mit eingefrorener Temperatur (die VM hat gestockt), in der VM:
 `sudo systemctl restart sim-mcu-kraken sim-mcu-octopus klipper`
+
+## Installation testen (Entwickler, braucht Docker)
+`deploy/d5x/test/container_test.sh real` und `… sim`: frisches Ubuntu, der eine Befehl, eigene Werte, zweiter Lauf, Neustart.
+Danach `deploy/d5x/test/fehler_test.sh real` (oder `sim`): macht einzeln kaputt und schaut, ob die Prüfung es meldet.
