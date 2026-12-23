@@ -61,3 +61,17 @@ def test_shipped_config_has_the_queue_and_stays(tmp_path):
     assert (
         tmp_path / "config/moonraker.conf"
     ).read_text() == shipped.read_text()
+
+
+def test_unsafe_values_are_forced(tmp_path):
+    bad = (
+        "[file_manager]\nqueue_gcode_uploads: False\n\n"
+        "[job_queue]\nautomatic_transition = True  # by hand\n"
+        "load_on_startup: true\njob_transition_delay: 2\n\n[history]\n"
+    )
+    p = upgrade(tmp_path, bad)  # parser is strict: no key may appear twice
+    assert p.getboolean("file_manager", "queue_gcode_uploads")
+    assert not p.getboolean("job_queue", "automatic_transition")
+    assert not p.getboolean("job_queue", "load_on_startup")
+    assert p.get("job_queue", "job_transition_delay") == "2"
+    assert p.has_section("history")

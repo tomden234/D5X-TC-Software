@@ -6,6 +6,8 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from klippy.extras import d5x_sim
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,3 +88,25 @@ def test_range_check_is_off_only_in_the_simulation():
     real = cfg("printer_drucker.cfg")
     assert not real.has_section("d5x_sim")
     assert not real.has_option("danger_options", "temp_ignore_limits")
+
+
+def guard(*kinds):
+    mcus = [
+        ("mcu %d" % i, SimpleNamespace(get_constants=lambda k=k: {"MCU": k}))
+        for i, k in enumerate(kinds)
+    ]
+    sim = d5x_sim.D5XSim.__new__(d5x_sim.D5XSim)
+    sim.printer = SimpleNamespace(
+        lookup_objects=lambda module: mcus,
+        lookup_object=lambda name: SimpleNamespace(heaters={}),
+        config_error=ValueError,
+    )
+    sim.ideal_heating, sim.heating = True, []
+    sim._connect()
+
+
+def test_invented_temperatures_never_on_a_real_board():
+    guard("linux", "linux")
+    for kinds in (("stm32h723xx",), ("linux", "stm32f446xx")):
+        with pytest.raises(ValueError, match="simulation only"):
+            guard(*kinds)
