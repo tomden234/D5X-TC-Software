@@ -102,7 +102,8 @@ class SideMonitor(sb.SceneMonitor):
             m = m[self.box]
             mine = sb.shrink(sb.grow(m, 4), 4) & ~front                  # between the lines of a sparse filling lie gaps
             over = self.other & ~sb.grow(mine, 1)                      # one pixel is blur; along a flat slope it would count many times
-            for turn in (0, 1, 3) if layers >= self.FLAT else ():
+            # from above the edges run at a slant, one pixel of error becomes many sideways: there "foreign" finds what stands out
+            for turn in () if layers < self.FLAT else (0, 1, 3) if self.width == self.WIDTH else (0,):
                 self._profile(name, turn, mine, union, free, over)
             strip = sb.shrink(m, 2) & ~lower[name][0][self.box] & ~sb.grow(front, 2) & free
             front_before = front
@@ -117,7 +118,7 @@ class SideMonitor(sb.SceneMonitor):
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
             (self.lifted.add if up else self.lifted.discard)(name)
-            beside_it = max(self.raised.get((name, 1), 0), self.raised.get((name, 3), 0)) >= max(self.width, self.SIDEWAYS)
+            beside_it = max(self.raised.get((name, 1), 0), self.raised.get((name, 3), 0)) >= self.SIDEWAYS
             (self.shifted.add if beside_it else self.shifted.discard)(name)
             n = int(strip.sum())
             if n < 25:
