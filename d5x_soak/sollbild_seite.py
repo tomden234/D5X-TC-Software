@@ -42,6 +42,7 @@ class SideMonitor(sb.SceneMonitor):
     LOOKS = 4                                             # pictures in a row
     ABOVE, RISE = 14, 2                                   # px looked at above the edge of a part, px that it stands over (after the first one)
     WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
+    FLAT = 3                                              # finished layers from which a part has an edge that can be judged
     SIDEWAYS = 7                                          # the same for the left and right edge
     TORN = 25                                             # px of a part that had shown it and now show what is behind it
 
@@ -84,8 +85,12 @@ class SideMonitor(sb.SceneMonitor):
         over[seen] = rise[seen] - min(float(np.median(rise[seen])), self.RISE) >= self.RISE
         self.raised[name, turn] = int(np.convolve(over, np.ones(self.width + self.width // 2)).max())
 
-    def heights(self, soll: dict, lower: dict, hidden: np.ndarray, beside: np.ndarray | None = None) -> set[str]:
-        """soll, lower: expected() now and with the uppermost HEIGHT pixels left out (without_top). After add() of the same picture."""
+    def _stands_out(self, colour: np.ndarray) -> np.ndarray:
+        """Per pixel: how far this colour is from everything the empty picture shows there and right beside it (brightness steps)."""
+        return np.maximum.reduce([np.abs(t - np.clip(t, lo, hi)) for t, lo, hi in zip(colour, self.low, self.high)])
+
+    def heights(self, soll: dict, lower: dict, hidden: np.ndarray, beside: np.ndarray | None = None, layers: int = 99) -> set[str]:
+        """layers: finished ones. soll, lower: expected() now and with the uppermost HEIGHT pixels left out (without_top). After add() of the same picture."""
         if not self.usable:
             return self.stopped
         free = ~hidden[self.box] & self.known & self.bed
@@ -95,9 +100,9 @@ class SideMonitor(sb.SceneMonitor):
             union = union | beside[self.box]
         for name, (m, _) in soll.items():
             m = m[self.box]
-            mine = m & ~front
+            mine = sb.shrink(sb.grow(m, 4), 4) & ~front                  # between the lines of a sparse filling lie gaps
             over = self.other & ~sb.grow(mine, 1)                      # one pixel is blur; along a flat slope it would count many times
-            for turn in (0, 1, 3):
+            for turn in (0, 1, 3) if layers >= self.FLAT else ():
                 self._profile(name, turn, mine, union, free, over)
             strip = sb.shrink(m, 2) & ~lower[name][0][self.box] & ~sb.grow(front, 2) & free
             front_before = front
@@ -107,7 +112,7 @@ class SideMonitor(sb.SceneMonitor):
             self.wall[wall & free & (self.step > self.APART)] += 1
             open_px = (self.wall >= 3) & (self.bare >= self.need) & wall
             if name in self.tone:                                        # a white wall in front of a white line of the plate tells nothing
-                open_px &= np.maximum.reduce([np.abs(t - e) for t, e in zip(self.tone[name][1], self.empty)]) > 1.5 * self.APART
+                open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
@@ -118,10 +123,11 @@ class SideMonitor(sb.SceneMonitor):
             if n < 25:
                 continue
             bare, shows = float((self.step[strip] < self.SAME).mean()), float((self.step[strip] > self.APART).mean())
-            # would the part stand out here? White in front of the plate does, white in front of the grey wall does not
+            # would the part stand out here? White in front of the plate does, white in front of the grey wall does not,
+            # and at the far edge of the plate, where wall and plate meet, hardly any colour does
             here = np.stack([c[strip] for c in self.now], 1) / self.light
             looks, colour = self.tone.get(name, (0, here.mean(0)))
-            clear = looks >= 3 and float((np.abs(colour - np.stack([c[strip] for c in self.empty], 1)).max(1) > self.APART).mean()) >= self.CLEAR
+            clear = looks >= 3 and float((self._stands_out(colour)[strip] > self.APART).mean()) >= self.CLEAR
             if shows >= self.CLEAR:
                 self.tone[name] = looks + 1, 0.8 * colour + 0.2 * here.mean(0)
             self.short[name] = self.short.get(name, 0) + 1 if clear and bare >= self.BARE else 0
@@ -161,6 +167,7 @@ class NozzleMonitor:
         self.clean: dict[int, np.ndarray] = {}
         self.row: dict[int, int] = {}                     # per tool: pictures in a row that show a clot
         self.score = None
+        self.empty: np.ndarray | None = None              # picture before the print: what stands behind the nozzle
 
     def look(self, rgb: np.ndarray, tcp) -> np.ndarray | None:
         """The surroundings of the tip in fixed scale (rows from above, columns from left), None outside of the picture."""
@@ -222,7 +229,10 @@ class NozzleMonitor:
             return self.clot
         wide = 0.0
         if beside.sum() >= 0.5 * self.next_to.sum():
-            wide = float((np.abs(c[beside] - np.median(c[seen], axis=0)).max(1) < self.APART).mean())
+            alike = np.abs(c[beside] - np.median(c[seen], axis=0)).max(1) < self.APART
+            if self.empty is not None:                    # a dark cupboard far behind the nozzle is no clot
+                alike &= np.abs(c[beside] / max(light, 0.05) - self.look(self.empty, tcp)[beside]).max(1) > self.APART
+            wide = float(alike.mean())
         c = c / max(light, 0.05)
         first = self.first.setdefault(tool, [])
         if len(first) < self.LEARN:
@@ -272,6 +282,8 @@ class Side:
                 self.why = "kein Bild der leeren Platte"
             else:
                 self.scene = SideMonitor(self.cam, rgb, hidden, max(self.z.values(), default=0.0))
+                if self.nozzle:
+                    self.nozzle.empty = rgb
             return []
         if not printing or layer < 1:
             return []
@@ -284,7 +296,7 @@ class Side:
             self.upper = self.lines[(self.lines[:, 5] <= done) & (self.lines[:, 5] > done - 2)][:, :5]
         scene = self.scene
         _, px = scene.add(rgb, self.soll, hidden, self.beside, begun=False)
-        scene.heights(self.soll, self.lower, hidden, self.beside)
+        scene.heights(self.soll, self.lower, hidden, self.beside, layer - 1)
         self.why = scene.why
         if scene.usable or scene.full:
             self.judged = layer
