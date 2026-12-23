@@ -226,3 +226,27 @@ def test_pause_button_goes_through_moonraker(push, monkeypatch):
     push.state = "printing"
     assert push.act(push.button("pause"))[0] == 200
     assert calls == ["/printer/print/pause"]
+
+
+def test_impact_is_told_once_and_the_print_goes_on(push, monkeypatch):
+    push.data["geraete"]["a"] = {
+        "name": "h",
+        "sub": {"endpoint": "x", "keys": {}},
+        "einst": {},
+    }
+    got = []
+    monkeypatch.setattr(push, "deliver", lambda p, s, m: got.append(m))
+    alert = {
+        "zeit": "2026-12-23 22:00:00",
+        "nummer": 1,
+        "message": "T1, 889 g. Der Druck läuft weiter.",
+    }
+    before = dict(printer("printing"), d5x_anstoss={"alert": None})
+    after = dict(printer("printing"), d5x_anstoss={"alert": alert})
+    for s in [before, before, after, after]:
+        monkeypatch.setattr(push, "query", lambda s=s: s)
+        push.step()
+        time.sleep(0.05)
+    assert [m["titel"] for m in got] == ["Stoß gespürt"]
+    assert "läuft weiter" in got[0]["text"]
+    assert push.issue is None  # no window over the app: nobody has to act

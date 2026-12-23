@@ -6,13 +6,140 @@
 # (DX_SIM_RIEGEL), and only what happens inside the dock changes the truth. So a macro that opens the latch in the
 # wrong place loses the tool here too. DX_SIM_WAAGE FEHLER=leer|halb|klebt [ANZAHL=n] makes the next n go wrong.
 #
+# The samples that the real load cell sends 500 times a second come from Kraftmodell below: weight, noise, slow drift,
+# the up and down of the head, and the pressure of the filament in the nozzle. DX_SIM_STOSS GRAMM=900 [MS=40] [NACH=0]
+# is a knock against the head. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
+# (github.com/oliv2776/INDX_auto_PA) shows for an INDX head.
+#
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
+
+import bisect
+import collections
+import math
+import random
 
 SITZT = 1400.0  # g; Bondtech: seated tools show 1100 to 1900 g
 HALB = 450.0  # our guess, between the limits
 NULLPUNKT = 120.0  # a load cell is never exactly at zero
 FEHLER = ("leer", "halb", "klebt")
+
+
+FILAMENT_MM2 = math.pi * 1.75**2 / 4.0
+NACHLAUF = 0.06  # s: samples are sent so long after their moment (smoothing needs the moves around it)
+FEIN = 0.004  # s, step of the pressure calculation
+
+
+class Kraftmodell:
+    """Force at the head from the moves that Klipper queues.
+
+    Filament: the motor pushes v (with pressure advance, smoothed like Klipper does it), the nozzle lets q through, the
+    rest compresses the filament: ds/dt = v - q, q = s / traegheit. The force is DRUCK_G * (q in mm3/s)^DRUCK_EXP,
+    and it lowers the reading of an INDX head."""
+
+    DRUCK_G = 59.0
+    DRUCK_EXP = 0.6
+    MASSE_G = 250.0  # hangs on the load cell and is moved with the head
+    RAUSCHEN_G = 15.0
+    DRIFT_G, DRIFT_S = 60.0, 300.0
+
+    def __init__(self, printer):
+        self.printer = printer
+        self.traegheit = (
+            0.04  # s: the right pressure advance of the simulated nozzle
+        )
+        self.weg = (
+            collections.deque()
+        )  # (time, duration, speed, acceleration, z part)
+        self.vorschub = (
+            collections.deque()
+        )  # (time, duration, speed, acceleration, with pressure advance)
+        self.gestaucht = 0.0  # mm of filament
+        self.stoesse = []
+        self.zufall = random.Random(1)
+        toolhead = printer.lookup_object("toolhead")
+        extruder = printer.lookup_object("extruder")
+        self.stepper = extruder.extruder_stepper
+        kopf_dazu, e_dazu = toolhead._trapq_append_axes, extruder.process_move
+
+        def kopf(print_time, move):
+            self._merken(self.weg, print_time, move, 1.0, move.axes_r[2])
+            kopf_dazu(print_time, move)
+
+        def schieben(print_time, move, ea_index):
+            mit_pa = move.axes_r[ea_index] > 0.0 and any(move.axes_d[:2])
+            self._merken(
+                self.vorschub, print_time, move, move.axes_r[ea_index], mit_pa
+            )
+            e_dazu(print_time, move, ea_index)
+
+        toolhead._trapq_append_axes, extruder.process_move = kopf, schieben
+
+    @staticmethod
+    def _merken(liste, t, move, anteil, zusatz):
+        a = move.accel * anteil
+        for dauer, v, a in (
+            (move.accel_t, move.start_v * anteil, a),
+            (move.cruise_t, move.cruise_v * anteil, 0.0),
+            (move.decel_t, move.cruise_v * anteil, -a),
+        ):
+            if dauer > 0.0:
+                liste.append((t, dauer, v, a, zusatz))
+                t += dauer
+
+    @staticmethod
+    def _bei(liste, zeiten, t):
+        i = bisect.bisect_right(zeiten, t) - 1
+        if i < 0:
+            return None
+        m = liste[i]
+        return m if t < m[0] + m[1] else None
+
+    def _motor(self, zeiten, t, pa):
+        """Speed of the filament that the motor pushes at t, without smoothing."""
+        m = self._bei(self.vorschub, zeiten, t)
+        if m is None:
+            return 0.0, 0.0
+        v = m[2] + m[3] * (t - m[0])
+        return v, pa * v if m[4] else 0.0
+
+    def rechnen(self, von, bis, abstand, gewicht):
+        """[(time, grams)] for von <= time < bis"""
+        for liste in (self.weg, self.vorschub):
+            while len(liste) > 1 and liste[1][0] < von - 1.0:
+                liste.popleft()
+        e_zeiten = [m[0] for m in self.vorschub]
+        w_zeiten = [m[0] for m in self.weg]
+        pa = self.stepper.pressure_advance
+        halb = max(FEIN, self.stepper.pressure_advance_smooth_time / 2.0)
+        self.stoesse = [s for s in self.stoesse if s[0] + s[1] > von - 1.0]
+        proben, t, naechste = [], von, von
+        while t < bis:
+            # the pressure advance part is a position (pa * v): smoothed over 2 * halb, its speed is a difference
+            v = self._motor(e_zeiten, t, pa)[0]
+            v += (
+                self._motor(e_zeiten, t + halb, pa)[1]
+                - self._motor(e_zeiten, t - halb, pa)[1]
+            ) / (2.0 * halb)
+            durch = max(0.0, self.gestaucht) / self.traegheit
+            self.gestaucht = max(-1.0, self.gestaucht + (v - durch) * FEIN)
+            if t >= naechste:
+                naechste += abstand
+                q = durch * FILAMENT_MM2
+                g = NULLPUNKT + gewicht - self.DRUCK_G * q**self.DRUCK_EXP
+                m = self._bei(self.weg, w_zeiten, t)
+                if m is not None:
+                    g += self.MASSE_G * m[3] * m[4] / 9810.0
+                g += self.DRIFT_G * math.sin(2.0 * math.pi * t / self.DRIFT_S)
+                g += self.zufall.gauss(0.0, self.RAUSCHEN_G)
+                g += sum(
+                    gramm * math.sin(math.pi * (t - a) / dauer)
+                    for a, dauer, gramm in self.stoesse
+                    if a <= t < a + dauer
+                )
+                proben.append((t, g))
+            t += FEIN
+        return proben
 
 
 class D5XSimWaage:
@@ -28,6 +155,46 @@ class D5XSimWaage:
         self.gcode = self.printer.lookup_object("gcode")
         self.gcode.register_command("DX_SIM_RIEGEL", self.cmd_riegel)
         self.gcode.register_command("DX_SIM_WAAGE", self.cmd_waage)
+        self.gcode.register_command("DX_SIM_STOSS", self.cmd_stoss)
+        self.abstand = 1.0 / config.getfloat("sample_rate", 250.0, above=0.0)
+        self._load_cell = self  # same place as in the real probe
+        self.kunden = []
+        self.modell = None
+        self.bis = 0.0  # print time of the last sample
+        self.printer.register_event_handler("klippy:ready", self._ready)
+
+    def _ready(self):
+        self.modell = Kraftmodell(self.printer)
+        reactor = self.printer.get_reactor()
+        reactor.register_timer(self._senden, reactor.NOW)
+
+    def add_client(self, callback):
+        self.kunden.append(callback)
+
+    def _senden(self, eventtime):
+        jetzt = self.printer.lookup_object("mcu").estimated_print_time(
+            eventtime
+        )
+        bis = jetzt - NACHLAUF
+        von = max(self.bis, bis - 2.0)
+        if bis > von:
+            kopf = self._kopf()
+            proben = self.modell.rechnen(
+                von, bis, self.abstand, kopf[1] if kopf else 0.0
+            )
+            self.bis = bis
+            msg = {"data": [(t, g, 0, 0) for t, g in proben]}
+            self.kunden = [k for k in self.kunden if k(msg)]
+        return eventtime + 0.1
+
+    def cmd_stoss(self, gcmd):
+        dauer = gcmd.get_float("MS", 40.0, above=0.0, maxval=60000.0) / 1000.0
+        nach = gcmd.get_float("NACH", 0.0, minval=0.0)
+        start = self.bis + NACHLAUF + nach
+        self.modell.stoesse.append(
+            (start, dauer, gcmd.get_float("GRAMM", 900.0))
+        )
+        gcmd.respond_info("d5x_sim_waage: Stoss bei Druckzeit %.2f" % start)
 
     def _kopf(self):
         if not self.bekannt:  # after a start: believe the saved state
