@@ -1,0 +1,245 @@
+[
+ {
+  "fall": "fuellung",
+  "schicht_vor": 2,
+  "schicht_nach": 2,
+  "werkzeug_vor": 1,
+  "werkzeug_nach": 1,
+  "halt": [
+   -3.015,
+   12.251,
+   0.644
+  ],
+  "weiter": [
+   -3.015,
+   12.251,
+   0.891
+  ],
+  "stelle_mm": 0.0,
+  "bahn_vorher_max_mm": 0.039,
+  "bahn_max_mm": 0.028,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 0.2,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "wechsel",
+  "schicht_vor": 7,
+  "schicht_nach": 7,
+  "werkzeug_vor": 3,
+  "werkzeug_nach": 3,
+  "halt": [
+   -62.984,
+   -281.154,
+   520.22
+  ],
+  "weiter": [
+   -19.999,
+   -10.006,
+   1.669
+  ],
+  "stelle_mm": null,
+  "bahn_vorher_max_mm": 0.042,
+  "bahn_max_mm": 0.029,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 1.6,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "rand",
+  "schicht_vor": 11,
+  "schicht_nach": 11,
+  "werkzeug_vor": 3,
+  "werkzeug_nach": 3,
+  "halt": [
+   23.447,
+   -9.999,
+   2.434
+  ],
+  "weiter": [
+   23.447,
+   -10.028,
+   2.671
+  ],
+  "stelle_mm": 0.029,
+  "bahn_vorher_max_mm": 0.065,
+  "bahn_max_mm": 0.027,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 1.8,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "ablegen",
+  "schicht_vor": 7,
+  "schicht_nach": 7,
+  "werkzeug_vor": 3,
+  "werkzeug_nach": 3,
+  "halt": [
+   -147.016,
+   -281.502,
+   520.276
+  ],
+  "weiter": [
+   -19.999,
+   -10.006,
+   1.71
+  ],
+  "stelle_mm": null,
+  "bahn_vorher_max_mm": 0.202,
+  "bahn_max_mm": 0.03,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 1.6,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "station",
+  "schicht_vor": 4,
+  "schicht_nach": 4,
+  "werkzeug_vor": 3,
+  "werkzeug_nach": 3,
+  "halt": [
+   -124.991,
+   -285.004,
+   22.995
+  ],
+  "weiter": [
+   -20.0,
+   -10.035,
+   1.103
+  ],
+  "stelle_mm": null,
+  "bahn_vorher_max_mm": 0.1,
+  "bahn_max_mm": 0.058,
+  "bahn_99_mm": 0.049,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 1.6,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "pause",
+  "schicht_vor": 5,
+  "schicht_nach": 5,
+  "werkzeug_vor": 3,
+  "werkzeug_nach": 3,
+  "halt": [
+   0.0,
+   149.999,
+   150.251
+  ],
+  "weiter": [
+   -19.5,
+   -9.499,
+   1.48
+  ],
+  "stelle_mm": null,
+  "bahn_vorher_max_mm": 0.044,
+  "bahn_max_mm": 0.035,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 0.8,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "doppelt",
+  "schicht_vor": 2,
+  "schicht_nach": 2,
+  "werkzeug_vor": 1,
+  "werkzeug_nach": 1,
+  "halt": [
+   -7.006,
+   11.298,
+   0.645
+  ],
+  "weiter": [
+   -6.982,
+   11.283,
+   0.897
+  ],
+  "stelle_mm": 0.028,
+  "bahn_vorher_max_mm": 0.028,
+  "bahn_max_mm": 0.028,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 0.2,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "nachlauf",
+  "schicht_vor": 2,
+  "schicht_nach": 2,
+  "werkzeug_vor": 1,
+  "werkzeug_nach": 1,
+  "halt": [
+   -8.993,
+   1.853,
+   0.62
+  ],
+  "weiter": [
+   -8.993,
+   1.824,
+   0.858
+  ],
+  "stelle_mm": 0.029,
+  "bahn_vorher_max_mm": 0.028,
+  "bahn_max_mm": 0.036,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 0.2,
+  "druckbahnen": 684,
+  "ende": "complete"
+ },
+ {
+  "fall": "ohne_messung",
+  "schicht_vor": 2,
+  "schicht_nach": 2,
+  "werkzeug_vor": 1,
+  "werkzeug_nach": 1,
+  "halt": [
+   -4.996,
+   9.153,
+   0.651
+  ],
+  "weiter": [
+   -9.0,
+   11.402,
+   0.889
+  ],
+  "stelle_mm": null,
+  "bahn_vorher_max_mm": 0.028,
+  "bahn_max_mm": 0.057,
+  "bahn_99_mm": 0.022,
+  "zug_punkte": 0,
+  "seitlich_beim_abheben_mm": 0.0,
+  "groesste_luecke_mm": 0.0,
+  "doppelt_mm": 82.4,
+  "druckbahnen": 684,
+  "ende": "complete"
+ }
+]
