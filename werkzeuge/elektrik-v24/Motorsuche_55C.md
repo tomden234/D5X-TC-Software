@@ -1,10 +1,47 @@
 Belegung (Tom, dauerhaft): T0 0,25 mm · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer · T5 Stift · T6 0,5 · T7 0,5 · T8 0,5 · T9 1,0 mm
 
-# Turmmotoren für 55 °C Kammer, Stand 23.12.2026
+# Turmmotoren und warme Kammer, Stand 23.12.2026
 
-**Ergebnis:** Einen Motor mit denselben Daten und einer Zulassung ab 55 °C habe ich nicht gefunden. Üblich sind 40 oder 50 °C. Der beste belegte Motor ist der **Festo EMMB-ST-57-L-SB** (bis 80 °C mit weniger Moment). Er passt aber nicht ohne Umbau: Er hat keinen Geber, eine dünnere Welle und weniger Moment. Die Motorwahl bleibt deshalb offen, bis dahin keine Motoren kaufen.
+**Ergebnis:** Einen Motor mit denselben Daten und einer Zulassung ab 55 °C habe ich nicht gefunden. Üblich sind 40 oder 50 °C. Der beste belegte Ersatz ist der **Festo EMMB-ST-57-L-SB** (bis 80 °C mit weniger Moment), er braucht aber einen Umbau.
 
-## Vergleich mit dem heutigen Motor
+**Empfehlung:** Den heutigen Motor behalten und die Kammer auf **höchstens 48 °C** begrenzen, gemessen oben bei den Motoren. Damit bleibt der Motor im Datenblatt, es kostet nichts und es ist kein Umbau nötig. Die geprüften Datenblätter für ASA, ABS-GF, PA6-CF und PAHT-CF nennen 45 bis 60 °C Kammer. PLA und PETG sind gar nicht betroffen. Entschieden ist das noch nicht, bis dahin keine Motoren kaufen.
+
+## Dritter Weg: heutigen Motor unter 50 °C halten
+
+| | Kammer höchstens 48 °C | Außenluft an die Motoren | beides |
+|---|---|---|---|
+| Luft am Motor | bis 48 °C | 33 bis 41 °C (8 m³/h je Motor) | 33 bis 40 °C |
+| Reserve zu 50 °C | 2 K, der Fühler muss oben sitzen | 9 K oder mehr | 10 K oder mehr |
+| Kammer | 48 °C | 55 bis 60 °C bleiben möglich | 48 °C |
+| Heizbedarf bei 22 °C Raum | 265 W (statt 337 bei 55 °C) | 359 W bei 55 °C, 415 W bei 60 °C (vorhanden rund 450) | rund 281 W |
+| Lautstärke | gleich, 40,3 dB(A) | leise Lüfter (19 dB(A)): 40,4; laute (30 dB(A)): 41,4 | wie Außenluft |
+| Umbau | keiner | 3 gedämmte Hauben, 3 Lüfter, 6 Öffnungen im Dach | wie Außenluft |
+| Schwachpunkt | große ABS-Teile können sich eher verziehen als bei 60 °C | fällt ein Lüfter aus, wird es in der Haube heißer als in der Kammer; braucht einen eigenen Fühler | mehr Aufwand ohne Nutzen, solange 48 °C reichen |
+
+**Eigenwärme bei 4,5 A.** Der Treiber nennt den Strom als Spitzenwert. Dann sind es rund 10 W je Motor und die Wicklung wird bei 48 °C Umgebung 78 °C warm. Ist doch der Effektivwert gemeint, sind es 23 W und 115 °C. Erlaubt sind 130 °C (Klasse B). Beide Fälle passen, gerechnet ohne Lüfter. Bei 55 °C wären es im schlechten Fall 123 °C, der Motor hielte also auch das aus. Zugelassen ist er dort trotzdem nicht, und für Geber und Bremse gibt es keine Werte. Mehr als 4,5 A sollten es nicht werden.
+
+**Material und Kammer**
+
+| Material | Kammer laut Hersteller |
+|---|---|
+| [ASA](https://polyalkemi.no/wp-content/uploads/2024/01/Bambu_ASA_Technical_Data_Sheet.pdf) | 45 bis 60 °C |
+| [ABS-GF](https://www.lesimprimantes3d.fr/dl/Bambu_ABS-GF_Technical_Data_Sheet.pdf) | 45 bis 60 °C |
+| [PA6-CF](https://polyalkemi.no/wp-content/uploads/2024/01/Bambu_PA6-CF_Technical_Data_Sheet-v2.pdf) | 45 bis 60 °C |
+| [PAHT-CF](https://uwaterloo.ca/rapid-prototyping-centre/sites/default/files/uploads/documents/bambu_paht-cf_technical_data_sheet_v2.pdf) | 45 bis 60 °C |
+| PLA, PETG | Heizer aus, die Kammer bleibt laut Isolierungsstudie bei 33 bis 39 °C (Abluft offen) |
+
+Bambu Lab stellt am X1E für [PA-CF und PAHT-CF 60 °C ein, für ABS und ASA ist die Heizung normalerweise aus](https://wiki.bambulab.com/en/x1/manual/X1E-chamber-temp-guide). 60 °C empfiehlt der Hersteller dort nur für große Teile, die sich verziehen.
+
+**So wird die Grenze eingehalten (Vorschlag, noch nicht eingebaut)**
+- Der Panda Breath regelt mit seinem eigenen Fühler am Gerät. Oben bei den Motoren kann es wärmer sein, wie viel ist nicht bekannt. Deshalb dort zuerst 45 °C einstellen und am Fühler -R2 (Kammer oben) nachsehen.
+- Klipper warnt ab 49 °C an -R2 und pausiert. Das wäre ein Vorschlag für die Software.
+- Am besten sitzt -R2 direkt neben dem wärmsten Motor.
+
+**Außenluft als spätere Nachrüstung:** Sinnvoll nur, wenn 48 °C für große ABS-Teile nicht reichen. Je Motor genügen rechnerisch 3 bis 6 m³/h, angesetzt sind 8. Ein leiser 60er Lüfter ([Noctua NF-A6x25 FLX](https://www.noctua.at/en/products/nf-a6x25-flx/specifications), 12 V, höchstens 20 m³/h und 19,3 dB(A)) schafft das, braucht aber 12 V. Ob Hauben und Dachöffnungen in das v24-Gehäuse passen, ist im CAD noch nicht geprüft.
+
+Gerechnet mit `code/motor_luft.py`, gemessen ist nichts. Annahmen: Haube mit 10 mm Dämmung und 0,075 m² Fläche, Wärmebrücke am Motorflansch 0,14 W/K, Raum 22 bis 30 °C. Den Heizbedarf der Kammer habe ich aus der Isolierungsstudie (388 W bei 60 °C, noch mit schrägen Seiten). Der Schall durch die Dachöffnungen selbst ist nicht enthalten.
+
+## Ersatzmotor: Vergleich mit dem heutigen Motor
 
 | | heute: StepperOnline 23HS30-5004D-E1000-B280 | Festo EMMB-ST-57-L-SB (8156146) |
 |---|---|---|
