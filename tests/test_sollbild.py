@@ -148,7 +148,7 @@ def test_scene_vouches_for_a_part_that_plainly_stands():
     assert not mon.stands("A")                                              # nothing seen yet
     for _ in range(6):
         mon.add(there, soll, none)
-    assert mon.stands("A")
+    assert mon.stands("A") and mon.vouches("A")
     for _ in range(4):
         mon.add(with_part(plate(), half), soll, none)
     assert not mon.stands("A")
@@ -163,6 +163,7 @@ def test_scene_names_the_part_that_never_came():
     mon, soll, none = scene()
     beige = with_part(plate(), soll["A"][0], (190, 158, 104))                 # filament in the colour of the plate, but no grid
     assert not any(mon.add(beige, soll, none)[0] for _ in range(12))
+    assert mon.vouches("A") and not mon.stands("A")
 
 
 def test_scene_reports_useless_pictures():

@@ -434,6 +434,11 @@ class SceneMonitor:
         self.gone = gone | {n for n, v in self.missing.items() if v >= self.share}
         return self.gone, self.foreign_px if self.foreign_px >= self.area else 0
 
+    def vouches(self, name: str) -> bool:
+        """Against an alarm of the outline alone: the part stands, or its place does not look like the plate at all."""
+        q = self.grid.get(name, [])[-self.GRID_LOOKS:]
+        return self.stands(name) or (len(q) == self.GRID_LOOKS and float(np.median([v[0] for v in q])) < 0.3)
+
     def _grid_shows(self, name: str) -> bool:
         q = self.grid.get(name, [])
         if len(q) < self.GRID_LOOKS or self.stands(name):

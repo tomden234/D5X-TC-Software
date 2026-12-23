@@ -164,6 +164,6 @@ class Monitor(threading.Thread):
         self.outlines.add(rgb, self.soll, hidden, done)
         # skipped parts stop growing, their expected picture does not: they are not judged any more
         skip = self.accepted | {e["name"] for e in getattr(self.hub, "excluded", ())}
-        lost = {n for n in self.outlines.failed if n in self.soll and not self.scene.stands(n)}
+        lost = {n for n in self.outlines.failed if n in self.soll and not self.scene.vouches(n)}
         self.guard.found(lost - skip, px, gone - skip)
         return True
