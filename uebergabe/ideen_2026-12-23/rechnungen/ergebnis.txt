@@ -1,0 +1,19 @@
+== Idee 1: Rahmen wärmer
+5 K -> 0.14 mm; Arm CFK 35 K 0.011
+10 K -> 0.281 mm; Arm CFK 35 K 0.011
+== Idee 3: Endschalter 0,1/0,2 mm, 3 Randpunkte bei 150 mm
+Turm A 0.1 [ 0.06  -0.027 -0.026] Spanne 0.087
+Turm A 0.2 [ 0.119 -0.055 -0.053] Spanne 0.174
+Turm B 0.1 [-0.027  0.06  -0.026] Spanne 0.087
+Turm B 0.2 [-0.055  0.119 -0.053] Spanne 0.174
+Turm C 0.1 [-0.032 -0.032  0.053] Spanne 0.085
+Turm C 0.2 [-0.065 -0.065  0.105] Spanne 0.17
+Zeit: Weg 820 mm bei 100 mm/s 8.2 s + 4 Punkte à 5 mm mit 2 mm/s + 1 s hoch 14.0 s -> 22.2 s
+== Idee 14: zufällige Armfehler ±d in allen 6 Armen, Verzug NACH bester Anpassung (Verschieben, Drehen, Maßstab, Scherung)
+±0.1: Verzug max 0.104, Mittel 0.039 mm; Neigung ändert sich bis 0.163°
+±0.05: Verzug max 0.052, Mittel 0.020 mm; Neigung ändert sich bis 0.082°
+±0.02: Verzug max 0.021, Mittel 0.008 mm; Neigung ändert sich bis 0.033°
+== Idee 7: freier Fall in 150 ms 110 mm (ohne Reibung, obere Grenze)
+== Idee 2: PA 8x400 mm 9.5 g; PA+Tempo 8x750 17.9 g; Zeit 30.0 min + 8 Wechsel 4.5
+== Idee 12: Maske 2581 Wechsel x 9,1 s 6.5 h; je Nacht 8 h leise: 1.2 h länger
+== Idee 5: 330 W x 6 h 1.98 kWh obere Grenze
