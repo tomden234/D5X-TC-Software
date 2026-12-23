@@ -21599,16 +21599,18 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
     }
 
 #ifdef D5X_ENABLE // D5X: book the plate that is printed off the spools once the upload has succeeded
+    std::function<void()> d5x_booked;
     if (d5x_book)
-        upload_job.d5x_on_success = Slic3r::D5X::Toolheads::booking_for_send(
+        d5x_booked = Slic3r::D5X::Toolheads::booking_for_send(
             use_3mf && plate_idx != PLATE_ALL_IDX ? resolved_plate_idx : get_partplate_list().get_curr_plate_index());
+    if (d5x_booked)
+        upload_job.d5x_on_success = [d5x_booked](const std::string &) { d5x_booked(); };
     if (d5x_queue)
         upload_job.d5x_on_success = [booked = std::move(upload_job.d5x_on_success),
                                      host = physical_printer_config->opt_string("print_host"),
-                                     key  = physical_printer_config->opt_string("printhost_apikey"),
-                                     file = upload_job.upload_data.upload_path.generic_string()] {
+                                     key  = physical_printer_config->opt_string("printhost_apikey")](const std::string &file) {
             if (booked)
-                booked();
+                booked(file);
             Slic3r::D5X::hub::gui::queue_print(host, key, file);
         };
 #endif

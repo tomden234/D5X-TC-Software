@@ -879,7 +879,8 @@ PrinterNow query_printer(const std::string &host_name, const std::string &api_ke
     wxBusyCursor wait;
     const auto        stats = get_json(host + "/printer/objects/query?print_stats", api_key);
     const std::string state = stats.get<std::string>("result.status.print_stats.state", "");
-    now.busy                = state == "printing" || state == "paused";
+    now.unknown             = state.empty(); // no answer: never start onto a possibly occupied bed
+    now.busy                = now.unknown || state == "printing" || state == "paused";
     if (now.busy)
         now.file = stats.get<std::string>("result.status.print_stats.filename", "");
     now.lapse = get_json(host + "/server/database/item?namespace=dtc&key=watch", api_key).get<bool>("result.value.lapse", true);
@@ -934,13 +935,14 @@ void prepare_upload(const std::string &host_name, const std::string &api_key, bo
 void queue_print(const std::string &host_name, const std::string &api_key, const std::string &file)
 {
     Http http = Http::post(base_url(host_name) + "/server/job_queue/job");
+    http.timeout_max(30);
     if (!api_key.empty())
         http.header("X-Api-Key", api_key);
     http.header("Content-Type", "application/json")
         .set_post_body(nlohmann::json{{"filenames", {file}}}.dump())
         .on_error([file](std::string, std::string, unsigned) {
             GUI::wxGetApp().CallAfter([file] {
-                wxMessageBox(wxString::Format(tr("%s was uploaded but could not be queued. Start it on the printer."), wxString::FromUTF8(file)),
+                wxMessageBox(wxString::Format(tr("%s was uploaded, but queueing was not confirmed. Check the queue on the printer first."), wxString::FromUTF8(file)),
                              tr("Queue"), wxOK | wxICON_WARNING, GUI::wxGetApp().mainframe);
             });
         })

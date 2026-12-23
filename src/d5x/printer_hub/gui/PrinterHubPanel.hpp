@@ -118,7 +118,8 @@ bool confirm_spools_of_plate(int plate_idx, const std::string &host, const std::
 // What the print dialog needs to know about the printer. No answer: not busy, time-lapse on.
 struct PrinterNow
 {
-    bool busy{false}; // printing or paused
+    bool busy{false}; // printing or paused, or unknown
+    bool unknown{false}; // the printer did not answer the state query
     std::string file; // the running file
     bool lapse{true}; // time-lapse setting of the watcher service
 };

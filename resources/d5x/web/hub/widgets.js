@@ -20,6 +20,7 @@
           return el("div", { style: "display:flex;align-items:center;gap:8px" }, el("div", { "class": "ell", style: "flex:1", text: j.filename }),
             H.button(b, { cls: "sm", key: "unqueue" + j.job_id, icon: "x", label: "Löschen" }, function () { D.unqueue(j); }));
         }),
+        el("div", { "class": "hint", text: "Die Liste geht bei einem Neustart des Druckerdienstes verloren." }),
         el("div", { style: "margin-top:10px" }, H.button(b, { key: "queue_start", icon: "play", label: "Nächsten starten", reason: D.locked }, D.startQueued))))];
     });
   };
