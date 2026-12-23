@@ -218,14 +218,11 @@ def test_ace_problem_and_its_pause_are_one_message(push, monkeypatch):
     assert "klemmt" in got[0]["text"] and got[0]["knopf"] == "weiter"
 
 
-@pytest.mark.parametrize(
-    "reply, held",
-    [
-        ({"id": 1, "result": {"hold": True}}, True),
-        ({"id": 1, "result": {"hold": False}}, False),
-        ({"id": 1, "error": {"message": "x"}}, False),
-    ],
-)
-def test_pause_falls_back_unless_really_held(push, monkeypatch, reply, held):
-    monkeypatch.setattr(push, "klippy_call", lambda *a, **k: reply)
-    assert push.hold() is held
+def test_pause_button_goes_through_moonraker(push, monkeypatch):
+    # Klipper itself holds at once and reads "paused" (d5x_instant); a d5x/hold past it left the job "printing",
+    # and the "Weiter" of the message was then refused
+    calls = []
+    monkeypatch.setattr(push, "call", lambda path, *a, **k: calls.append(path))
+    push.state = "printing"
+    assert push.act(push.button("pause"))[0] == 200
+    assert calls == ["/printer/print/pause"]
