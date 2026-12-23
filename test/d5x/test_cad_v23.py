@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import jinja2
 import pytest
-
 from d5x_testlib import make_geometry_v15
 
 BASE = Path(__file__).resolve().parents[2] / "config/d5x"

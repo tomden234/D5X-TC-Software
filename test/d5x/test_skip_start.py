@@ -1,9 +1,14 @@
 """„Alles überspringen“ (klippy/extras/d5x_instant.py): beim Start wird nichts aus der Datei übersprungen, und nichts
 bewegt E bei kalter Düse (23.12.: „Extrude below minimum temp“ am ersten Rückzug G1 E-.8)."""
 
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
-from klippy.extras import d5x_instant as mod
+# d5x_instant imports chelper the way klippy does at run time: from the klippy folder
+sys.path.append(str(Path(__file__).resolve().parents[2] / "klippy"))
+
+from klippy.extras import d5x_instant as mod  # noqa: E402
 
 
 def lauf(jumped, key, **params):
