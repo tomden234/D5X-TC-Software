@@ -18,7 +18,11 @@ def test_v23_docks():
         strict=False, inline_comment_prefixes=("#",)
     )
     cfg.read(
-        [BASE / "printer_v15.cfg", BASE / "d5x_macros.cfg", BASE / "d5x_cad_v23.cfg"],
+        [
+            BASE / "printer_v15.cfg",
+            BASE / "d5x_macros.cfg",
+            BASE / "d5x_cad_v23.cfg",
+        ],
         encoding="utf-8",
     )
     kin, tc = cfg["d5x_kinematics"], cfg["gcode_macro _TOOLCHANGE"]
@@ -35,21 +39,35 @@ def test_v23_docks():
         v = floats(kin[n])
         params[n] = v[0] if len(v) == 1 else v
     mod, geo = make_geometry_v15(params)
-    xs, y, z = floats(tc["variable_dock_xs"]), float(tc["variable_dock_y"]), 510.0
+    xs, y, z = (
+        floats(tc["variable_dock_xs"]),
+        float(tc["variable_dock_y"]),
+        510.0,
+    )
     ay = y + float(tc["variable_approach"])
     assert floats(tc["variable_locked"]) == [4, 5]
     for t in (0, 1, 2, 3, 6, 7, 8, 9):
         for p in ((xs[t], y, z), (xs[t], ay, z)):
-            bits = geo.check_pose(geo.pose7(*p, 0, 0, 0, 0), mod.CF_AMPLIFICATION)[0]
+            bits = geo.check_pose(
+                geo.pose7(*p, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+            )[0]
             assert not mod.violation_codes(bits), (t, p)
-    bits = geo.check_pose(geo.pose7(xs[5], y, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION)[0]
+    bits = geo.check_pose(
+        geo.pose7(xs[5], y, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+    )[0]
     assert "arm_angle" in mod.violation_codes(bits)  # the 68 deg stop stays
-    assert float(cfg["stepper_a"]["position_endstop"]) < params["carriage_z_max"]
+    assert (
+        float(cfg["stepper_a"]["position_endstop"]) < params["carriage_z_max"]
+    )
 
 
 def test_v23_toolchange_macro():
-    cfg = configparser.RawConfigParser(strict=False, inline_comment_prefixes=("#",))
-    cfg.read([BASE / "d5x_macros.cfg", BASE / "d5x_cad_v23.cfg"], encoding="utf-8")
+    cfg = configparser.RawConfigParser(
+        strict=False, inline_comment_prefixes=("#",)
+    )
+    cfg.read(
+        [BASE / "d5x_macros.cfg", BASE / "d5x_cad_v23.cfg"], encoding="utf-8"
+    )
     tc = cfg["gcode_macro _TOOLCHANGE"]
     variables = {
         k[9:]: ast.literal_eval(v.strip())
@@ -71,11 +89,16 @@ def test_v23_toolchange_macro():
             raise ValueError(msg)
 
         return env.from_string(tc["gcode"]).render(
-            printer=printer, params={"T": t}, action_raise_error=fail, **variables
+            printer=printer,
+            params={"T": t},
+            action_raise_error=fail,
+            **variables,
         )
 
     out = render("9")
-    assert "G1 X-147.0 Y-271.0 F1200" in out and "G1 X147.0 Y-271.0 F1200" in out
+    assert (
+        "G1 X-147.0 Y-271.0 F1200" in out and "G1 X147.0 Y-271.0 F1200" in out
+    )
     for t in ("4", "5"):
         with pytest.raises(ValueError):
             render(t)
