@@ -14,7 +14,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = sys.argv[3] if len(sys.argv) > 3 else "nachher.json"
 sys.path.insert(0, str(HERE.parent / "messung_wartung_2212"))
-import wartung_sim as ws
+import wartung_sim as ws  # noqa: E402
 
 MACRO = """
 [gcode_macro _ZIEL]
