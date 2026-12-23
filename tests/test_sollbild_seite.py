@@ -92,14 +92,14 @@ def test_thread_beside_the_part_is_found(masks):
     assert 25 <= run(shown, masks)[1]["fremd"] <= 27
 
 
-def nozzle_picture(tcp, clot=0.0):
+def nozzle_picture(tcp, clot=0.0, colour=BLUE):
     """Metal cone at the tip in front of the wall; clot: radius in mm of a blob of filament on it."""
     img, u, v = room(), *np.meshgrid(np.arange(1280) + 0.5, np.arange(720) + 0.5)
     (px, py), scale = CAM.project([tcp])[0][0], CAM.w / 2 / CAM.tan / ((np.array(tcp) - CAM.pos) @ CAM.R[2])
     x, z = (u - px) / scale, (py - v) / scale
     img[(z > 0) & (z < 3.5) & (np.abs(x) < 0.6 + 0.7 * z)] = (135, 112, 65)
     img[(z >= 3.5) & (z < 40) & (np.abs(x) < 20)] = 40
-    img[np.hypot(x, z - 0.8) < clot] = BLUE
+    img[np.hypot(x, z - 0.8) < clot] = colour
     return img
 
 
@@ -116,6 +116,14 @@ def test_clot_at_the_nozzle_is_found_per_tool():
     assert looks == 2 * mon.LOOKS - 1
     mon.forget()
     assert not mon.clot
+
+
+def test_clot_in_the_colour_of_the_nozzle_is_found():
+    mon, brown = se.NozzleMonitor(CAM), (138, 114, 72)
+    for k in range(30):
+        tcp = (-40.0 + 3 * k, 10.0, 6.0)
+        mon.add(nozzle_picture(tcp, clot=4.0 if k >= 20 else 0.0, colour=brown), tcp, 0)
+        assert mon.clot == (k >= 20 + mon.LOOKS - 1)
 
 
 def test_nozzle_behind_a_tall_part_is_not_judged():

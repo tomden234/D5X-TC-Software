@@ -161,20 +161,19 @@ class Monitor(threading.Thread):
 
     def _side(self, side: Side, layer: int, printing: bool):
         """The checks close to the parts and at the nozzle. They add findings; the watchdog hangs on the main camera alone."""
+        frame = self.feeds.frames.get(side.cid)
+        tcp = [float(v) for v in (self.feeds.tcp.get(side.cid) or "").split(",") if v]
+        if frame and tcp and frame[2] != side.seen and (printing or side.scene is None):
+            side.seen = frame[2]
+            rgb = np.array(Image.open(io.BytesIO(frame[0])).convert("RGB").resize((side.cam.w, side.cam.h), Image.BILINEAR))
+            player = getattr(self.hub.pr, "player", None)
+            tool = int(player.tl.at(player.now()).get("tool", -1)) if player else int(getattr(self.hub.pr, "carried", 0) or 0)
+            found = side.picture(rgb, tcp, layer, tool, printing, self._skip())
+            if found:
+                self.guard.found(more=found)
         if printing and layer - side.judged >= self.guard.pause_layers and side.cid != self.cid and not side.told:
             side.told = True
             self._warn(f"Kamera {side.cid} fällt aus ({side.why}): Düse und Höhe der Teile werden nicht geprüft")
-        frame = self.feeds.frames.get(side.cid)
-        tcp = [float(v) for v in (self.feeds.tcp.get(side.cid) or "").split(",") if v]
-        if not frame or not tcp or frame[2] == side.seen or not (printing or side.scene is None):
-            return
-        side.seen = frame[2]
-        rgb = np.array(Image.open(io.BytesIO(frame[0])).convert("RGB").resize((side.cam.w, side.cam.h), Image.BILINEAR))
-        player = getattr(self.hub.pr, "player", None)
-        tool = int(player.tl.at(player.now()).get("tool", -1)) if player else int(getattr(self.hub.pr, "carried", 0) or 0)
-        found = side.picture(rgb, tcp, layer, tool, printing, self._skip())
-        if found:
-            self.guard.found(more=found)
 
     def _picture(self, jpeg: bytes, tcp: list, layer: int, printing: bool) -> bool:
         """-> could this picture be judged?"""
