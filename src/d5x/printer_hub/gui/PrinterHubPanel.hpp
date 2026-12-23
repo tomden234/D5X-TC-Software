@@ -128,6 +128,8 @@ void set_print_options(const std::string &host, const std::string &api_key, int 
 // D5X hook (Plater::send_gcode_legacy): the running file cannot be overwritten, so upload_name gets a suffix;
 // asks to delete old G-code files when the printer is nearly full.
 void prepare_upload(const std::string &host, const std::string &api_key, boost::filesystem::path &upload_name);
+// Puts an uploaded file at the end of Moonraker's queue. Blocking; call it off the interface thread.
+void queue_print(const std::string &host, const std::string &api_key, const std::string &file);
 
 } // namespace gui
 } // namespace hub

@@ -22,6 +22,8 @@ public:
 
     // after ShowModal: write the two switches to the printer (only when printing was chosen)
     void apply_options(const std::string &host, const std::string &api_key) const;
+    // "Queue" was chosen: upload without starting, then put the file into Moonraker's queue
+    bool queues() const { return m_now.busy && post_upload_action == Slic3r::PrintHostPostUploadAction::StartPrint; }
 
 private:
     int              m_plate_idx;

@@ -47,7 +47,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iomanip>
+#include <set>
 #include <sstream>
+#include <nlohmann/json.hpp>
 #include <thread>
 
 namespace Slic3r {
@@ -825,6 +827,16 @@ boost::property_tree::ptree get_json(const std::string &url, const std::string &
     return pt;
 }
 
+std::set<std::string> queued_files(const std::string &host, const std::string &api_key)
+{
+    std::set<std::string> files;
+    const auto status = get_json(host + "/server/job_queue/status", api_key);
+    if (const auto jobs = status.get_child_optional("result.queued_jobs"))
+        for (const auto &job : *jobs)
+            files.insert(job.second.get<std::string>("filename", ""));
+    return files;
+}
+
 void tidy_old_gcodes(const std::string &host, const std::string &api_key, const std::string &upload_name, const std::string &running)
 {
     const double free = get_json(host + "/server/files/directory?path=gcodes", api_key).get<double>("result.disk_usage.free", -1.);
@@ -832,11 +844,12 @@ void tidy_old_gcodes(const std::string &host, const std::string &api_key, const 
         return;
     struct File { std::string path; double modified; double size; };
     std::vector<File> files;
+    const auto        queued = queued_files(host, api_key);
     const auto list = get_json(host + "/server/files/list?root=gcodes", api_key);
     if (const auto result = list.get_child_optional("result"))
         for (const auto &it : *result) {
             const std::string path = it.second.get<std::string>("path", "");
-            if (path.empty() || path.find('/') != std::string::npos || path == upload_name || path == running)
+            if (path.empty() || path.find('/') != std::string::npos || path == upload_name || path == running || queued.count(path) != 0)
                 continue;
             files.push_back({path, it.second.get<double>("modified", 0.), it.second.get<double>("size", 0.)});
         }
@@ -888,8 +901,14 @@ void set_print_options(const std::string &host_name, const std::string &api_key,
     if (!calibrate_docks.empty()) {
         // PRINT_START reads these: cal_day 0 = measure the machine, tools_pending = calibrate these tools.
         // shortcut: they count for the next print that starts; with other jobs queued before this one, that is one of those.
+        std::set<int> docks(calibrate_docks.begin(), calibrate_docks.end());
+        std::istringstream pending(get_json(host + "/printer/objects/query?save_variables", api_key)
+                                       .get<std::string>("result.status.save_variables.variables.d5x_cal_tools_pending", ""));
+        for (std::string item; std::getline(pending, item, ',');) // keep tools that still wait for calibration
+            if (!item.empty() && item.find_first_not_of("0123456789") == std::string::npos)
+                docks.insert(std::stoi(item));
         std::string tools;
-        for (int dock : calibrate_docks)
+        for (int dock : docks)
             tools += (tools.empty() ? "" : ",") + std::to_string(dock);
         post("/printer/gcode/script", "{\"script\":\"SAVE_VARIABLE VARIABLE=d5x_cal_day VALUE=0\\nSAVE_VARIABLE VARIABLE=d5x_cal_tools_pending VALUE=\\\"'" +
                                           tools + "'\\\"\"}");
@@ -903,13 +922,29 @@ void prepare_upload(const std::string &host_name, const std::string &api_key, bo
         return;
     const PrinterNow  now     = query_printer(host, api_key);
     const std::string running = boost::filesystem::path(now.file).filename().string();
-    if (now.busy && running == upload_name.filename().string()) {
-        // Moonraker refuses to overwrite the file that is printing: send it under a second name
+    // never overwrite a file that prints or waits in the queue: send it under a second name
+    if (now.busy || queued_files(host, api_key).count(upload_name.generic_string()) != 0) {
         const std::string ext  = upload_name.extension().string();
         const std::string time = wxDateTime::Now().Format("_%H%M%S").ToStdString();
         upload_name            = upload_name.parent_path() / (upload_name.stem().string() + time + ext);
     }
     tidy_old_gcodes(host, api_key, upload_name.filename().string(), running);
+}
+
+void queue_print(const std::string &host_name, const std::string &api_key, const std::string &file)
+{
+    Http http = Http::post(base_url(host_name) + "/server/job_queue/job");
+    if (!api_key.empty())
+        http.header("X-Api-Key", api_key);
+    http.header("Content-Type", "application/json")
+        .set_post_body(nlohmann::json{{"filenames", {file}}}.dump())
+        .on_error([file](std::string, std::string, unsigned) {
+            GUI::wxGetApp().CallAfter([file] {
+                wxMessageBox(wxString::Format(tr("%s was uploaded but could not be queued. Start it on the printer."), wxString::FromUTF8(file)),
+                             tr("Queue"), wxOK | wxICON_WARNING, GUI::wxGetApp().mainframe);
+            });
+        })
+        .perform_sync();
 }
 
 void add_printer_hub_tab(::Notebook *book)
