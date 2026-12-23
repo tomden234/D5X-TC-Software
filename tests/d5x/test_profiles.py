@@ -340,6 +340,9 @@ def test_start_gcode_parameters_and_limits(machine, i1):
     assert chamber_max <= 55
     assert f"CHAMBER={{min(overall_chamber_temperature, {chamber_max})}}" in start
     assert f"BED={{min(bed_temperature_initial_layer_single, {BED_MAX_TEMP})}}" in start
+    # issue #147, 14: warm prints wait for the chamber and let the plate even out; PLA and PETG do not wait
+    warm = "{{if overall_chamber_temperature >= 35}}{}{{else}}0{{endif}}"
+    assert f" CHAMBER_WAIT={warm.format(1)} BED_SOAK={warm.format(3)} " in start
     assert f"TOOL={DOCK_EXPR.format('initial_tool')} " in start
     for i, dock in enumerate(DOCKS):
         assert f"{{if is_extruder_used[{i}] and initial_tool != {i}}},{dock}{{endif}}" in start
@@ -446,7 +449,7 @@ def start_values(**overrides):
     values = {"total_layer_count": 250, "bed_temperature_initial_layer_single": 55,
               "overall_chamber_temperature": 0, "initial_tool": 0, "first_layer_temperature": temps,
               "is_extruder_used": used, "first_layer_print_min": [-40.5, -35.2],
-              "first_layer_print_max": [40.5, 35.2],
+              "first_layer_print_max": [40.5, 35.2], "year": 2026, "month": 12, "day": 3,
               "filament_minimal_purge_on_wipe_tower": [10.5] * 8, "filament_type": ["PLA"] * 8}
     values.update(overrides)
     return values
@@ -460,8 +463,11 @@ def print_start_line(machine, **overrides):
 
 def test_rendered_start_gcode(machine):
     # The example of docs/d5x/KLIPPER_MAKROS.md: PLA on T0, PETG on T3.
-    assert print_start_line(machine) == ("PRINT_START BED=55 CHAMBER=0 EXTRUDER=220 TOOL=0 TOOLS=0,3 "
-                                         "PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2")
+    assert print_start_line(machine) == ("PRINT_START BED=55 CHAMBER=0 CHAMBER_WAIT=0 BED_SOAK=0 "
+                                         "EXTRUDER=220 TOOL=0 TOOLS=0,3 PRINT_MIN=-40.5,-35.2 "
+                                         "PRINT_MAX=40.5,35.2 DATE=20261203")
+    asa = print_start_line(machine, overall_chamber_temperature=50)
+    assert " CHAMBER=50 CHAMBER_WAIT=1 BED_SOAK=3 " in asa
     last = print_start_line(machine, initial_tool=7, is_extruder_used=[False] * 7 + [True])
     assert " TOOL=9 TOOLS=9 " in last
     # AP13: one tool only = primed in the start G-code; with more tools the change G-code does it.

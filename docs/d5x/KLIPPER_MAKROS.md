@@ -43,6 +43,8 @@ PRINT_START BED_TEMP=55 CHAMBER_TEMP=0 TOOL=0 TOOL_TEMP=220 T0_TEMP=220 T3_TEMP=
 | --- | --- | --- | --- | --- |
 | `BED_TEMP` | °C, ganzzahlig | `hot_plate_temp_initial_layer` des ersten Werkzeugs (Orca `bed_temperature_initial_layer_single`, Regel `bed_temperature_formula` = Standard „by_first_filament“) | `min(…, 120)` | Bett heizen und warten. 120 °C = Bettgrenze laut KONTEXT. |
 | `CHAMBER_TEMP` | °C, ganzzahlig | höchste `chamber_temperature` aller benutzten Filamente (Orca `overall_chamber_temperature`) | `min(…, 55)` = I1 `chamber.temperature_max` | Kammer heizen (0 = nicht heizen). 55 °C wegen INDX-Grenze 60 °C Umgebung (R1-F7). Das Makro soll die Grenze **zusätzlich selbst** erzwingen und nicht endlos warten (Zeitlimit). |
+| `CHAMBER_WAIT` | 0 oder 1 | 1, wenn `overall_chamber_temperature` mindestens 35 °C ist (ASA, ABS, PC, PA) | – | 1: vor der ersten Schicht warten, bis die Kammer warm und die Höhe ruhig ist. 0: nicht warten (PLA, PETG). Dieselbe Grenze steht in Klipper als `kammer_ab` in `d5x_warmstart.cfg`. |
+| `BED_SOAK` | Minuten | 3 bei mindestens 35 °C Kammer, sonst 0 | – | So lange nach dem Aufheizen warten, bis die Bettplatte gleichmäßig warm ist. |
 | `TOOL` | 0 … 7 | `initial_tool` | – | erstes Werkzeug. Das Makro darf es schon aufnehmen; das folgende `T<TOOL>` muss dann nichts mehr tun. |
 | `TOOL_TEMP` | °C | `nozzle_temperature_initial_layer` des ersten Werkzeugs | – | Düsentemperatur erste Schicht für `TOOL`. |
 | `T0_TEMP` … `T7_TEMP` | °C | `nozzle_temperature_initial_layer` je Werkzeug | – | **nur für benutzte Werkzeuge vorhanden.** Fehlt `Tn_TEMP`, wird Werkzeug n in diesem Druck nicht benutzt: nicht heizen, nicht kalibrieren, nicht primen. |

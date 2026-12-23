@@ -66,6 +66,7 @@ def make(name, tools, used, bed, chamber, temps, nozzles, d, outdir, layers=3):
         initial_tool=initial, first_layer_temperature=temps, temperature=temps,
         is_extruder_used=[k in used for k in range(8)], total_layer_count=layers,
         first_layer_print_min=[-10.0, -10.0], first_layer_print_max=[10.0, 10.0],
+        year=2026, month=12, day=23,
         filament_minimal_purge_on_wipe_tower=[15.0] * 10, filament_type=['PLA'] * 10)
     lines = ['; DTC (5X) Test-G-Code "%s" (make_testgcode.py, Profil D5X, Messprotokoll 15.12.2026)' % name,
              '; Duesen: ' + ', '.join('T%d %.2f' % (DOCKS[i], n) for i, n in enumerate(nozzles)),

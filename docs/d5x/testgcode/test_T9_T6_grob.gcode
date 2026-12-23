@@ -6,7 +6,7 @@ T9 ; Orca waehlt den ersten Kopf vor dem Start-G-Code
 ; Docks (Tom 2026-12-15, final): T0 0.25, T1-T3 0.5, T4 empty, T5 pen, T6-T8 0.5, T9 1.0. Slicer extruder 1..8 = dock T0-T3, T6-T9. PRINT_START takes BED/CHAMBER/EXTRUDER/TOOL/TOOLS
 ; (names of the Klipper macro, messprotokoll 2026-12-15); a failed tool pick-up aborts the start (no feed).
 SET_PRINT_STATS_INFO TOTAL_LAYER=3
-PRINT_START BED=60 CHAMBER=0 EXTRUDER=215 TOOL=9 TOOLS=9,6 PRINT_MIN=-10,-10 PRINT_MAX=10,10
+PRINT_START BED=60 CHAMBER=0 CHAMBER_WAIT=0 BED_SOAK=0 EXTRUDER=215 TOOL=9 TOOLS=9,6 PRINT_MIN=-10,-10 PRINT_MAX=10,10 DATE=20261223
 G90
 M83
 ;LAYER_CHANGE
