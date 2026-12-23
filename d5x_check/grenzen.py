@@ -11,6 +11,7 @@ import numpy as np
 
 import d5x_soak
 from d5x_twin import Kinematics, Reachability, load_machine
+from d5x_twin.machine import default_machine_path
 
 # Docks (Tom 2026-12-15, final). None = no nozzle.
 DUESEN = {0: 0.25, 1: 0.5, 2: 0.5, 3: 0.5, 4: None, 5: None, 6: 0.5, 7: 0.5, 8: 0.5, 9: 1.0}
@@ -81,7 +82,8 @@ def lies_klipper(pfad) -> Klipper:
 
 class Maschine:
     def __init__(self):
-        self.m = load_machine()
+        # printer and Klipper still use the v21 docks and station, the v23 geometry is so far only in the twin
+        self.m = load_machine(default_machine_path().with_name("d5x_machine_v21.json"))
         self.kin = Kinematics(self.m)
         self.reach = Reachability(self.kin)
         self.r, self.h = self.m.vol_r, self.m.vol_h

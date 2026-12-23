@@ -115,10 +115,10 @@ V18_PARTS_CSV = "DTC-5X_v18_Teileliste_Werkstoffe.csv"
 # CAD v18 and newer (v20, 11.12.2026) come as one STEP per assembly group (same world frame), parts list
 # Listen/DTC-5X_<version>_Teileliste_Werkstoffe.csv. Left out for the twin: the six screw groups
 # (1330 screws, nuts, slot nuts; viewmesh drops them anyway and they add nothing to the collision bodies).
-GROUP_CAD_VERSIONS = ("v21", "v20", "v18")          # newest first
+GROUP_CAD_VERSIONS = ("v23", "v21", "v20", "v18")          # newest first
 V18_SKIP_FILES = re.compile(r"_Schrauben_\d")
 # groups with dense maker models (INDX docks and parked tools, filament spools): tessellated coarser
-V18_COARSE = {"Docks", "Filament", "ACE", "Verbinder"}
+V18_COARSE = {"Docks", "Filament", "Filamentweg", "ACE", "Verbinder"}
 
 
 def find_v18(step_dir: str | Path, version: str | None = None):
@@ -132,6 +132,15 @@ def find_group_cad(step_dir: str | Path, version: str | None = None):
     """(version, files, parts list) of the newest CAD export per group at `step_dir`, else None."""
     d = Path(step_dir)
     for v in ((version,) if version else GROUP_CAD_VERSIONS):
+        if v == "v23":
+            for base in (d, d.parent, d.parent.parent):
+                csv_path = base / "Listen" / "DTC-5X_v23_Teileliste_Werkstoffe.csv"
+                files = sorted((base / "STEP" / "step_teile").glob("DTC-5X_v23_*.step"))
+                if files and csv_path.is_file():
+                    if len(files) != 36:
+                        raise ValueError(f"V23: {len(files)} von 36 STEP-Paketen vorhanden")
+                    return v, files, csv_path
+            continue
         if v == "v21":
             # Use only the complete Bau 7 export, not the older sheets under the v21 parent.
             for base in (d, d.parent, d.parent.parent):
@@ -334,7 +343,7 @@ def convert_v15(step_dir: str | Path, cache: str | Path | None = None, lin: floa
     return report
 
 
-CAD_VERSIONS = ("v21", "v20", "v18", "v15")          # newest first: the twin uses the newest converted CAD
+CAD_VERSIONS = ("v23", "v21", "v20", "v18", "v15")          # newest first: the twin uses the newest converted CAD
 
 
 def default_cache_dir(version: str | None = None) -> Path:
