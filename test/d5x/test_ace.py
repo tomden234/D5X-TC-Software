@@ -154,6 +154,9 @@ class Printer:
     def register_event_handler(self, event, func):
         self.events[event] = func
 
+    def send_event(self, event, *args):
+        pass
+
     def register_command(self, name, func, desc=None):
         old = self.handlers.pop(name, None)
         if func is not None:

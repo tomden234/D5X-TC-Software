@@ -876,6 +876,7 @@ class D5XAce:
         head["color"] = norm_color(gcmd.get("COLOR", head["color"]))
         head["enabled"] = bool(gcmd.get_int("ENABLED", int(head["enabled"])))
         self._save_heads()
+        self.printer.send_event("d5x:heads_changed")
         self._respond("T%d %s" % (h, json.dumps(head)))
 
     def cmd_DRY(self, gcmd):

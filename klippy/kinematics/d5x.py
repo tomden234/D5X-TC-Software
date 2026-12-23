@@ -446,6 +446,8 @@ class D5XKinematics:
         self.volume_check_always = dcfg.getboolean(
             "build_volume_check_always", False
         )
+        # (x, y, reach) while d5x_druckausgleich measures: only there a head move may extrude outside the build volume
+        self.purge_spot = None
         # Head home pose: forward kinematics of the carriage endstops
         ends = [r.get_homing_info().position_endstop for r in self.head_rails]
         guess = [0.0, 0.0, max(ends) - 900.0, 0.0, 0.0, 0.0]
@@ -628,9 +630,20 @@ class D5XKinematics:
         flags = d5xg.CF_AMPLIFICATION | d5xg.CF_BED_COND | d5xg.CF_COLLISION
         extruding = len(move.axes_d) > 3 and move.axes_d[3] > 0.0
         tilted = any(abs(v) > 1e-9 for v in start[3:] + end[3:])
+        if extruding and not tilted and self._at_purge_spot(start, end):
+            extruding = False
         if extruding or tilted or self.volume_check_always:
             flags |= d5xg.CF_VOLUME
         return flags
+
+    def _at_purge_spot(self, start, end):
+        if self.purge_spot is None:
+            return False
+        x, y, reach = self.purge_spot
+        return all(
+            abs(p[0] - x) <= reach and abs(p[1] - y) <= reach
+            for p in (start, end)
+        )
 
     def check_move(self, move):
         if not self.head_homed or not (self.bed_homed or self.homing):
