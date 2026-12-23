@@ -1,0 +1,13 @@
+[
+ {"titel": "Entwicklungsumgebung und Simulation", "aenderungen": [5, 48, 62, 73, 75, 78, 83, 104]},
+ {"titel": "Firmware: Bewegung, Sicherheit und Druckablauf", "aenderungen": [7, 8, 14, 15, 23, 29, 41, 44, 53, 58, 69, 79, 95, 102, 106, 107, 110, 116, 117, 118, 124, 134, 135, 137]},
+ {"titel": "Werkzeugwechsel und Station", "aenderungen": [76, 77, 89, 98, 113, 127, 136]},
+ {"titel": "Digitaler Zwilling", "aenderungen": [6, 16, 18, 24, 30, 37, 40, 42, 45, 46, 49, 50, 51, 54, 57, 60, 63, 64, 68, 105, 131, 133]},
+ {"titel": "Slicer und Druckprofile", "aenderungen": [12, 31, 36, 38, 39, 55, 56, 65, 72, 103, 111, 121, 130]},
+ {"titel": "Handy-App und Meldungen", "aenderungen": [22, 28, 32, 47, 52, 59, 70, 82, 91, 108, 109, 115, 119, 126, 138]},
+ {"titel": "Fehlererkennung und Prüfstand", "aenderungen": [9, 10, 86, 87, 112, 114, 120]},
+ {"titel": "Zeichnen und Stift", "aenderungen": [27, 33, 80, 81, 94, 96, 97]},
+ {"titel": "Konstruktion und Studien", "aenderungen": [19, 25, 26, 34, 35, 132, 139]},
+ {"titel": "Tests und automatische Prüfung", "aenderungen": [99, 100, 101, 122, 123, 125, 128, 129]},
+ {"titel": "Projektorganisation", "aenderungen": [20, 61, 67, 71, 74, 84, 88, 90, 92, 93]}
+]
