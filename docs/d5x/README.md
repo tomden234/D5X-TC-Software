@@ -22,6 +22,7 @@ alles ist gegen den Digital Twin (`d5x_twin`) und im Kalico-Host-Simulator
 | `config/d5x/printer.cfg`, `config/d5x/d5x_macros.cfg`, `config/d5x/head_hull_v12.json` | Beispielkonfiguration, Makros (PRINT_START, T0–T7, Prime-Station), Kopf-Hülle aus CAD |
 | `scripts/d5x/*.py` | Testbahn-Generator (Twin), Simulator-Lauf mit Schrittrekonstruktion, Vergleich mit dem Twin, Hüllen-Generator |
 | `klippy/extras/d5x_sicherheit.py`, `config/d5x/d5x_sicherheit.cfg`, `deploy/d5x/ui/sicherheit.js`, `deploy/d5x/ui/pdf.js` | Sicherheitstest: 7 Tests mit Messwerten, Blatt als PDF (Seite „Sicherheitstest“). Messungen und Grenzen: `test/d5x/messung_sicherheit_2312` |
+| `config/d5x/d5x_abnahme.cfg`, `deploy/d5x/ui/abnahme.js`, `deploy/d5x/messkoerper.py` | Abnahmeprotokoll: Messkörper (STEP, 3MF), Werte eintippen, 50 Wechsel am Stück, Blatt als PDF (Seite „Abnahme“). Prüfung und Grenzen: `test/d5x/messung_abnahme_2312/` |
 | `test/d5x/*` | Tests C-Kinematik gegen Twin (Windows/Linux), I3-Testdateien |
 | `test/klippy/d5x.cfg`, `test/klippy/d5x.test` | Simulator-Test im Kalico-Testformat |
 
