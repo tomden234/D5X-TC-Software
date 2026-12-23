@@ -1,0 +1,139 @@
+{
+ "simuliert": true,
+ "zeitfaktor": 20.0,
+ "druck_1": {
+  "dauer_echt_s": 66.3,
+  "je_werkzeug": {
+   "T0": {
+    "wechsel_gcode": 2,
+    "wechsel_gezaehlt": 2,
+    "gcode_mm": 17.634,
+    "gezaehlt_mm": 17.634,
+    "abweichung_prozent": 0.0,
+    "makro_mm": 13.095,
+    "druck_s": 100.6,
+    "spule_verbraucht_mm": 30.729
+   },
+   "T1": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 44.669,
+    "gezaehlt_mm": 44.669,
+    "abweichung_prozent": -0.0,
+    "makro_mm": 13.095,
+    "druck_s": 140.8,
+    "spule_verbraucht_mm": 57.764
+   },
+   "T2": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 54.073,
+    "gezaehlt_mm": 54.073,
+    "abweichung_prozent": 0.0,
+    "makro_mm": 13.095,
+    "druck_s": 143.9,
+    "spule_verbraucht_mm": 67.168
+   },
+   "T3": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 63.478,
+    "gezaehlt_mm": 63.478,
+    "abweichung_prozent": -0.0,
+    "makro_mm": 13.095,
+    "druck_s": 146.0,
+    "spule_verbraucht_mm": 76.573
+   },
+   "T6": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 91.688,
+    "gezaehlt_mm": 91.688,
+    "abweichung_prozent": -0.0,
+    "makro_mm": 13.095,
+    "druck_s": 157.1,
+    "spule_verbraucht_mm": 104.783
+   },
+   "T7": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 101.092,
+    "gezaehlt_mm": 101.092,
+    "abweichung_prozent": 0.0,
+    "makro_mm": 13.095,
+    "druck_s": 159.2,
+    "spule_verbraucht_mm": 114.187
+   },
+   "T8": {
+    "wechsel_gcode": 3,
+    "wechsel_gezaehlt": 3,
+    "gcode_mm": 110.497,
+    "gezaehlt_mm": 110.497,
+    "abweichung_prozent": -0.0,
+    "makro_mm": 13.095,
+    "druck_s": 164.1,
+    "spule_verbraucht_mm": 123.592
+   },
+   "T9": {
+    "wechsel_gcode": 2,
+    "wechsel_gezaehlt": 2,
+    "gcode_mm": 239.803,
+    "gezaehlt_mm": 239.803,
+    "abweichung_prozent": 0.0,
+    "makro_mm": -1.905,
+    "druck_s": 148.7,
+    "spule_verbraucht_mm": 237.898
+   }
+  },
+  "docks": {
+   "0": {
+    "besuche": 4,
+    "seit": 0
+   },
+   "1": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "2": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "3": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "5": {
+    "besuche": 0,
+    "seit": 0
+   },
+   "6": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "7": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "8": {
+    "besuche": 6,
+    "seit": 0
+   },
+   "9": {
+    "besuche": 4,
+    "seit": 0
+   }
+  },
+  "druckzeit_klipper_s": 1160.4,
+  "druckzeit_summe_s": 1160.4,
+  "filament_klipper_mm": 812.695,
+  "filament_summe_mm": 812.695
+ },
+ "kill_nach_druck_gleich": true,
+ "neustart_nach_druck_gleich": true,
+ "kill_im_druck": {
+  "wechsel_gleich": true,
+  "filament_verlust_mm": 15.913,
+  "druckzeit_verlust_s": 5.1
+ },
+ "bestanden": true
+}

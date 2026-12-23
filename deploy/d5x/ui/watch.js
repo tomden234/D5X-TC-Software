@@ -1,6 +1,6 @@
 // DTC (5X): pages for the watcher service (fault detection, phone, time-lapse) and the maintenance counter.
 "use strict";
-const WDEF = {detect: true, action: 'pause', sens: 'mittel', interval: 10, cams: ['K1', 'K2', 'K3'], ntfy: '', nDone: true, nError: true, nFault: true, nService: true, lapse: true, lapseCam: 'K1'};
+const WDEF = {detect: true, action: 'pause', sens: 'mittel', interval: 10, cams: ['K1', 'K2', 'K3'], lapse: true, lapseCam: 'K1'};
 let W = {...WDEF}, WS = null, wsSeen = 0, wsT = 0, lastAlarm = null;
 const dbGet = (key, fallback) => api('server/database/item?namespace=dtc&key=' + key).then(r => r.value).catch(() => fallback);
 const dbSet = (key, value) => post('server/database/item', {namespace: 'dtc', key, value});
@@ -41,12 +41,50 @@ setInterval(paintCams, 700);
 // ---------------------------------------------------------------- fault detection and phone
 const wsw = (key, label) => `<div class="line"><span>${label}</span><input type="checkbox" class="sw" data-watch="${key}" ${W[key] ? 'checked' : ''}></div>`;
 const wsel = (key, label, opts) => `<div class="line"><span>${label}</span><select data-watch="${key}">${opts.map(([v, t]) => `<option value="${v}" ${String(W[key]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+// Phones: paired by a QR code, messages as Web Push (dtc_push.py). Which events a phone wants is set in the app.
+const push = async (what, body) => {
+  const r = await fetch('instant/push/' + what, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {cache: 'no-store'});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.fehler || 'HTTP ' + r.status);
+  return j;
+};
+let phones = null, pairing = null;
 function phoneHtml() {
-  if (!W.ntfy) return `<p>Kostenlos über die App <b>ntfy</b> (Android und iPhone), ohne Konto. Es wird nur Text verschickt, keine Bilder.</p><button class="primary" id="phone-on">Handy verbinden</button>`;
-  return `<p>1. App <b>ntfy</b> aufs Handy laden.<br>2. In der App auf „+“ und diesen Namen eingeben:</p><p class="big" style="font-size:19px;user-select:all">${esc(W.ntfy)}</p><p class="muted">Den Namen nicht weitergeben: wer ihn kennt, kann mitlesen.</p>
-    <div class="row"><button class="primary" id="phone-test">Testmeldung schicken</button><button id="phone-copy">Namen kopieren</button><button class="danger" id="phone-off">Trennen</button></div>` +
-    wsw('nDone', 'Druck fertig') + wsw('nError', 'Pause oder Druckfehler') + wsw('nFault', 'Kamera erkennt Fehldruck') + wsw('nService', 'Wartung fällig');
+  if (!phones) return '<p class="muted">lädt …</p>';
+  if (phones.error) return `<p class="pill bad">${esc(phones.error)}</p>`;
+  if (pairing) return `<div style="text-align:center"><p class="big" style="font-size:19px">Handy verbinden</p><p>Mit der Kamera scannen</p>
+    <img id="phone-qr" src="${pairing.qr}" alt="QR-Code" style="width:min(100%,260px);border-radius:var(--brad);background:#fff">
+    <p>Öffnet die DTC-App. Dort noch auf „Meldungen erlauben“ tippen.</p><p class="muted">Gilt einmal und 10 Minuten. Tailscale muss auf dem Handy an sein.</p>
+    <div class="row fill"><button id="phone-stop">Fertig</button></div></div>`;
+  const rows = phones.geraete.map(g => `<div class="line"><span><b>${esc(g.name)}</b><br><span class="muted">${!g.meldungen ? 'ohne Meldungen' : g.letzt ? day(g.letzt.t) + ': ' + esc(g.letzt.text) : 'verbunden seit ' + day(g.seit)}</span></span>
+      <span>${g.letzt && !g.letzt.ok ? '<span class="pill warn">nicht geschickt</span> ' : ''}<button class="danger" data-unpair="${esc(g.id)}">Trennen</button></span></div>`).join('');
+  const address = `<details ${phones.adresse ? '' : 'open'}><summary>Adresse der App</summary><p class="muted">Meldungen gehen nur über HTTPS. Am einfachsten mit Tailscale auf diesem PC („tailscale serve“), dann steht die Adresse von selbst hier.</p>
+    <form class="row" id="phone-address"><input type="text" style="flex:1" placeholder="https://drucker.mein-netz.ts.net/dtc/" value="${esc(phones.adresse)}"><button>Speichern</button></form></details>`;
+  return (rows || '<p>Meldungen mit Kamerabild direkt aus der DTC-App, auch wenn sie zu ist.</p>') +
+    `<div class="row" style="margin:8px 0"><button class="primary" id="phone-on" ${phones.adresse ? '' : 'disabled'}>Handy verbinden</button>${rows ? '<button id="phone-test">Testmeldung schicken</button>' : ''}</div>` +
+    (rows ? '<p class="muted">Welche Meldungen kommen und die Nachtruhe stellt jedes Handy in der App unter „Mehr“ ein.</p>' : '') +
+    (phones.simulation ? '<p class="muted">Simulation: Druckmeldungen gehen nicht ans echte Handy, nur die Testmeldung.</p>' : '') + address;
 }
+function drawPhones() {
+  const box = $('#phones'); if (!box) return;
+  html(box, phoneHtml());
+  const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = fn; };
+  on('phone-on', async () => { try { const p = await push('koppeln', {}); p.known = phones.geraete.map(g => g.id); pairing = p; } catch (e) { toast(e.message, true); } drawPhones(); });
+  on('phone-stop', () => { pairing = null; loadPhones(); });
+  on('phone-test', async () => { await run(push('test', {}), 'Testmeldung wird geschickt'); setTimeout(loadPhones, 2500); });
+  $$('[data-unpair]', box).forEach(b => b.onclick = async () => {
+    const g = phones.geraete.find(x => x.id === b.dataset.unpair);
+    if (await ask('Handy trennen?', g.name + ' bekommt keine Meldungen mehr und kann den Drucker nicht mehr steuern.', 'Trennen')) { await run(push('trennen', {id: g.id})); loadPhones(); }
+  });
+  const form = $('#phone-address');
+  if (form) form.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); await run(push('adresse', {url: $('input', form).value})); loadPhones(); };
+}
+async function loadPhones() {
+  try { phones = await push('geraete'); } catch (e) { phones = {error: 'Der Meldungsdienst antwortet nicht: ' + e.message}; }
+  if (pairing && phones.geraete?.some(g => !pairing.known.includes(g.id))) { pairing = null; toast('Handy verbunden'); }
+  drawPhones();
+}
+setInterval(() => { if (pairing && $('#phones')) loadPhones(); }, 2000);
 const watchNow = () => {
   const rows = cameras.map(c => { const [text, cls] = detText(c.id); return `<div class="line"><span>${esc(c.name)}</span><span class="pill ${cls}">${text.replace('Fehlererkennung: ', '')}</span></div>`; }).join('');
   const a = WS?.alarm;
@@ -60,14 +98,11 @@ PAGES['Überwachung'] = {icon: '◎', render() {
       cameras.map(c => `<div class="line"><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-wcam="${esc(c.id)}" ${W.cams.includes(c.id) ? 'checked' : ''}></div>`).join('') +
       '<p class="muted">Erkennt vor allem Fadensalat (Spaghetti) und abgelöste Teile, nicht jeden Fehler. Während eines Werkzeugwechsels wird erst danach pausiert. Die Bilder bleiben auf dem Drucker-PC.</p>')}</div>
     <div class="col">${card('Jetzt', '<div id="wnow"></div><div class="row" style="margin-top:8px"><button id="wcheck">Alle Kameras jetzt prüfen</button></div>')}</div>
-    <div class="col">${card('Meldung aufs Handy', phoneHtml())}</div></div>`;
+    <div class="col">${card('Meldung aufs Handy', '', 'phones')}</div></div>`;
   this.watch();
   const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = fn; };
   on('wcheck', () => run(dbSet('watch_check', Date.now()), 'Prüfung läuft'));
-  on('phone-on', async () => { W.ntfy = 'dtc5x-' + [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join(''); await saveWatch(); this.render(); });
-  on('phone-off', async () => { if (await ask('Handy trennen?', 'Es kommen keine Meldungen mehr.')) { W.ntfy = ''; await saveWatch(); this.render(); } });
-  on('phone-test', () => run(dbSet('watch_test', Date.now()), 'Testmeldung wird geschickt'));
-  on('phone-copy', () => { const r = document.createRange(); r.selectNodeContents($('[style*="user-select"]')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); toast('Kopiert'); });
+  pairing = null; drawPhones(); loadPhones();
 }, watch() { html($('#wnow'), watchNow()); }};
 
 // ---------------------------------------------------------------- time-lapse
