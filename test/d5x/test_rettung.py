@@ -81,7 +81,7 @@ def mark(layer=3, **kw):
 
 def rest(tmp_path, **kw):
     src = tmp_path / "a.gcode"
-    src.write_text(GCODE, newline="\n")
+    src.write_bytes(GCODE.encode())
     dst = tmp_path / "b.gcode"
     info = REST.write_rest(str(src), str(dst), mark(**kw), ["A"])
     return info, dst.read_text().splitlines()
@@ -133,7 +133,7 @@ def test_rest_first_layer_slow_then_normal(tmp_path):
 @pytest.mark.parametrize("bad", [1, None])
 def test_rest_needs_something_below(tmp_path, bad):
     src = tmp_path / "a.gcode"
-    src.write_text(GCODE, newline="\n")
+    src.write_bytes(GCODE.encode())
     m = mark(layer=2)
     m["m"]["lay"] = [bad, 4]
     with pytest.raises(ValueError):
