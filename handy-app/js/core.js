@@ -6,7 +6,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);

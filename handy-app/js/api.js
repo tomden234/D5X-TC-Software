@@ -117,6 +117,8 @@ export class Moonraker extends EventTarget {
         this.emit('queue', m.params[0]);
       } else if (m.method === 'notify_d5x_alert') {
         this.emit('alert', m.params[0] || {});            // Meldung eines Makros (d5x_komfort)
+      } else if (m.method === 'notify_d5x_flug_gespeichert') {
+        this.emit('flug', m.params[0] || {});             // Flugschreiber hat gespeichert (d5x_flug)
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
       } else if (m.method === 'notify_filelist_changed') {

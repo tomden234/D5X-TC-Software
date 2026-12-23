@@ -13,6 +13,7 @@ import {kameraBild, vollbild} from './kamera.js';
 import {erfassen, zeichnen} from './zeitleiste.js';
 import {faellig} from './wartung.js';
 import * as rettung from '../rettung.js';
+import * as flug from '../flug.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
 // Tempo-Stufen wie bei Bambu (Tom 21.12., Vorschlag 13 A)
@@ -133,6 +134,7 @@ export default {
       <section class="karte modell" id="modell" hidden><img id="mbild" alt=""><div><b id="mname"></b><small id="mschicht"></small></div></section>
       <section class="kamk"><div id="kambox"></div></section>
       <button class="knopf k-or rt-karte" id="rettung" hidden>${t('rettung.karte')}</button>
+      <section class="karte fl-karte" id="flug" hidden></section>
       <h2 class="kopfz" id="kopfz" hidden></h2>
       <div id="naechste" hidden></div>
       <section class="karte fortk" id="fortk">
@@ -166,6 +168,9 @@ export default {
     el.querySelectorAll('#tempo button').forEach(b => b.onclick = () => befehl(() => app.mr.speed(Number(b.dataset.v))));
     this.queueNeu = () => { if (el) { dateienFuer = ''; this.status(app.status); } };
     window.addEventListener('dtc-queue', this.queueNeu);
+    this.flugNeu = () => { if (el) flug.karte(el.querySelector('#flug')); };
+    app.mr.addEventListener('flug', this.flugNeu);
+    this.flugNeu();
     window.addEventListener('dtc-files', this.queueNeu);
     kurve(); kurveT = setInterval(kurve, 30000);
     if (!app.alt) this.wartung();

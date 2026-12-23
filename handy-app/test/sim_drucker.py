@@ -9,7 +9,8 @@
 #
 # Steuern über G-Code (POST /printer/gcode/script): SIM P=0.62 (Fortschritt), SIM STATE=complete|standby,
 # SIM AUS (Moonraker meldet Drucker weg), SIM AN. Für die Meldungen: SIM LAYER=1 (feste Schicht), SIM ZEILE <Text> (Ausgabe
-# eines Makros), SIM FEHLER <Text>, SIM NOTAUS <Text>, SIM ACE <Text> (Filament leer), SIM KAMERA <Text> (Fehlererkennung).
+# eines Makros), SIM FEHLER <Text>, SIM NOTAUS <Text>, SIM ACE <Text> (Filament leer), SIM KAMERA <Text> (Fehlererkennung),
+# SIM ALARM <Kamera|AUS> (Alarm der Fehlererkennung, für den Flugschreiber).
 import argparse
 import asyncio
 import base64
@@ -51,6 +52,7 @@ class Klippy:
         self.gsubs = []
         self.aus = False
         self.schicht, self.fehler, self.notaus, self.ace, self.kamera = None, "", "", {}, ""
+        self.alarm = False
 
     # ---------- Zustand ----------
     def p(self):
@@ -93,7 +95,9 @@ class Klippy:
             "d5x_ace": {"active_head": self.werkzeug, "pen_tool": 5, "empty_tools": [4], "empty": [False] * 10,
                         "heads": [{"color": hex6(FARBEN[i]), "material": "" if i in (4, 5) else "PLA",
                                    "nozzle": DUESEN[i], "remaining_g": None} for i in range(10)], "alert": self.ace},
-            "d5x_fehlererkennung": {"last_event": self.kamera},
+            "d5x_fehlererkennung": {"last_event": self.kamera, "alarm": {"K1": self.alarm}},
+            "motion_report": {"live_position": [round(60 * math.cos(time.time()), 2), round(60 * math.sin(time.time()), 2),
+                                                round(10 + p * 100, 2), 0], "live_velocity": 60.0 if an else 0.0},
         }
         return s
 
@@ -159,6 +163,8 @@ class Klippy:
                     self.ace = {"reason": "runout", "head": self.werkzeug, "message": text, "time": time.time()}
                 elif art == "KAMERA":
                     self.kamera = text
+                elif art == "ALARM":
+                    self.alarm = text != "AUS"
                 if teile[1:2] == ["AUS"]:
                     self.aus = True
                 if teile[1:2] == ["AN"]:
@@ -404,6 +410,8 @@ async def los(args):
     for nr, name in enumerate(("Uebersicht", "Docks", "Erste Schicht", "Station"), 1):
         konfig += (f"\n[webcam K{nr} {name}]\nstream_url: http://127.0.0.1:{args.web_port}/cam/K{nr}/stream\n"
                    f"snapshot_url: http://127.0.0.1:{args.web_port}/cam/K{nr}/snapshot\ntarget_fps: 2\n")
+    for zusatz in args.konfig:
+        konfig += "\n" + Path(zusatz).read_text()
     (daten / "config" / "moonraker.conf").write_text(konfig)
 
     k = Klippy(gcodes)
@@ -442,5 +450,6 @@ if __name__ == "__main__":
     ap.add_argument("--mr-port", type=int, default=7125)
     ap.add_argument("--web-port", type=int, default=8766)
     ap.add_argument("--cors", action="append", default=[], help="weitere erlaubte Herkunft der App")
+    ap.add_argument("--konfig", action="append", default=[], help="Datei, die an moonraker.conf angehängt wird")
     ap.add_argument("--schnell", action="store_true", help="Start mit laufendem Druck bei 62 %")
     asyncio.run(los(ap.parse_args()))

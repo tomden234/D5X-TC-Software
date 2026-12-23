@@ -65,3 +65,17 @@ bleibt warm.
 - Doppeltipp startet keinen zweiten Dialog und stellt eine Datei nur einmal an.
 - Ohne Verbindung steht in „Dateien“ und „Verlauf“ „Keine Verbindung zum Drucker“ statt „leer“.
 - Tests dazu: `test/test_app_sim.py` (braucht `D5X_MOONRAKER`, `D5X_SIM_PYTHON`).
+
+## Flugschreiber (ab 1.6.0)
+
+Braucht am Drucker die Moonraker-Komponente `moonraker/d5x_flug.py` (nach `moonraker/components/` kopieren) und in der `moonraker.conf`:
+
+```
+[d5x_flug]
+cameras: K1=http://127.0.0.1/webcam/?action=snapshot, K2=http://127.0.0.1/webcam2/?action=snapshot
+```
+
+Während eines Drucks liegen die letzten 2 Minuten im Speicher (`seconds`, `data_hz` 10, `image_hz` 2). Bei Fehler, Abschaltung, Abbruch oder Pause werden sie gespeichert (`keep` 5, bloße Pausen fallen zuerst raus). Die App zeigt nach einem Fehler einen Kurzbericht und den Film mit Werten und Kurve, unter „Verlauf“ alle Aufnahmen. „Daten für den Twin“ lädt die Aufnahme zum Abspielen in 3D herunter.
+
+Grenzen: Kraft nur, wenn Klipper `load_cell.force_g` meldet, und dann mit 10 Werten je Sekunde. Der Speicherbedarf hängt von der Bildgröße der Kameras ab (2 Bilder je Sekunde und Kamera über 2 Minuten sind 240 Bilder je Kamera). Am echten Drucker noch nicht probiert. Test: `handy-app/test/test_flugschreiber.py`.
+

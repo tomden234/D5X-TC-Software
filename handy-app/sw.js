@@ -1,8 +1,8 @@
 // DTC Control – Service Worker: App-Hülle offline aus dem Speicher, Drucker-Daten immer frisch.
-const CACHE = 'dtc-control-1.5.0';
+const CACHE = 'dtc-control-1.6.0';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/api.js', 'js/i18n.js',
   'js/modules/uebersicht.js', 'js/modules/kamera.js', 'js/modules/werkzeuge.js', 'js/modules/dateien.js',
-  'js/modules/verlauf.js', 'js/modules/mehr.js', 'js/modules/wartung.js', 'js/stand.js', 'js/push.js', 'js/fehlerfenster.js', 'js/rettung.js', 'js/png2plot.js', 'js/modules/zeitleiste.js', 'js/modules/zeichnen.js', 'lang/de.json', 'lang/en.json', 'icons/logo.svg', 'icons/icon-192.png',
+  'js/modules/verlauf.js', 'js/modules/mehr.js', 'js/modules/wartung.js', 'js/stand.js', 'js/push.js', 'js/fehlerfenster.js', 'js/flug.js', 'js/rettung.js', 'js/png2plot.js', 'js/modules/zeitleiste.js', 'js/modules/zeichnen.js', 'lang/de.json', 'lang/en.json', 'icons/logo.svg', 'icons/icon-192.png',
   'icons/icon-512.png', 'manifest.webmanifest'];
 // B6 (Tom 22.12.): die App startet sofort aus dem Speicher, auch wenn der Drucker langsam oder weg ist. Neue Versionen
 // holt sie nebenbei (alle Dateien zusammen oder keine) und zeigt sie beim nächsten Öffnen.
