@@ -8,7 +8,6 @@ from types import SimpleNamespace
 # d5x_instant imports chelper the way klippy does at run time: from the klippy folder
 sys.path.append(str(Path(__file__).resolve().parents[2] / "klippy"))
 
-from klippy import gcode as gcode_mod  # noqa: E402
 from klippy.extras import d5x_instant as mod  # noqa: E402
 
 
@@ -36,6 +35,8 @@ def lauf(jumped, key, **params):
 
 def test_gesprungen_liest_die_zeile_wie_klipper():
     """Die Tabelle übergibt den Befehl unzerlegt: TEMP=215 kam als „=215“ an, der Druck brach ab."""
+    from klippy import gcode as gcode_mod
+
     scripts = []
     gcode = gcode_mod.GCodeDispatch.__new__(gcode_mod.GCodeDispatch)
     gcode.run_script_from_command = scripts.append
