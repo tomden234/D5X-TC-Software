@@ -89,8 +89,10 @@ jobs:
       - name: Tests bauen
         run: |
           bash scripts/d5x/linux_bau.sh konfigurieren
-          # Nur was ctest -R "^d5x_" braucht: src/d5x und jeder Ordner unter tests/d5x
-          mapfile -t ziele < <(find tests/d5x -mindepth 2 -name CMakeLists.txt -printf '%h/all\n')
+          # Nur was ctest -R "^d5x_" braucht: src/d5x und die Ordner unter tests/d5x, die tests/CMakeLists.txt
+          # einbindet. Nur für diese legt cmake eine CTestTestfile.cmake an; eigenständige Messprogramme bleiben weg.
+          mapfile -t ziele < <(cd build && find tests/d5x -name CTestTestfile.cmake -printf '%h/all\n')
+          [ "${#ziele[@]}" -gt 0 ] || { echo "::error::Keine Tests unter tests/d5x gefunden"; exit 1; }
           cmake --build build --config Release --target src/d5x/all "${ziele[@]}"
       - name: ccache sichern
         if: ${{ !cancelled() }}
