@@ -4,11 +4,18 @@ Belegung (Tom, dauerhaft): T0 0,25 mm · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer �
 
 **Ergebnis:** Einen Motor mit denselben Daten und einer Zulassung ab 55 °C habe ich nicht gefunden. Üblich sind 40 oder 50 °C. Der beste belegte Ersatz ist der **Festo EMMB-ST-57-L-SB** (bis 80 °C mit weniger Moment), er braucht aber einen Umbau.
 
-**Empfehlung:** Den heutigen Motor behalten und die Kammer auf **höchstens 48 °C** begrenzen, gemessen oben bei den Motoren. Damit bleibt der Motor im Datenblatt, es kostet nichts und es ist kein Umbau nötig. Die geprüften Datenblätter für ASA, ABS-GF, PA6-CF und PAHT-CF nennen 45 bis 60 °C Kammer. PLA und PETG sind gar nicht betroffen. Entschieden (Auftraggeber, 23.12.): Es bleibt beim heutigen Motor. Offen ist nur noch die Grenze für die Kammer.
+**Entschieden (Auftraggeber, 23.12.):** Es bleibt beim heutigen Motor, und die Kammer darf weiter **bis 55 °C** warm werden. Der Vorschlag, sie auf 48 °C zu begrenzen, ist damit abgelehnt.
+
+**Was das bedeutet:** Der Motor läuft bei warmer Kammer bis zu 5 K über der Grenze im Datenblatt. Die Wicklung bleibt laut Rechnung auch im ungünstigen Fall unter den erlaubten 130 °C (100 °C mit Lüfter, 123 °C ohne). Für Geber und Bremse gibt es keinen Nachweis, und mit Gewährleistung für Schäden durch zu warmen Betrieb ist nicht zu rechnen. PLA und PETG sind nicht betroffen, dort bleibt die Kammer unter 50 °C.
+
+**Deshalb vorgesehen:**
+- Höchstens 4,5 A einstellen.
+- Die drei Motorlüfter laufen immer, wenn die Kammer geheizt wird (Vorschlag für die Software).
+- Bei der Abnahme mit 55 °C warmer Kammer prüfen: Die Bremse hält den Wagen, und der Geber meldet keine Fehler.
 
 **Was mit 50 und 55 °C gemeint ist:** die Luft um den Motor, also die Kammerluft. Das Motorgehäuse darf deutlich wärmer werden, laut Datenblatt bis 80 K über der Umgebung.
 
-## Dritter Weg: heutigen Motor unter 50 °C halten
+## Geprüft: heutigen Motor unter 50 °C halten
 
 | | Kammer höchstens 48 °C | Außenluft an die Motoren (**passt nicht**, siehe unten) | beides |
 |---|---|---|---|
@@ -34,7 +41,7 @@ Belegung (Tom, dauerhaft): T0 0,25 mm · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer �
 
 Bambu Lab stellt am X1E für [PA-CF und PAHT-CF 60 °C ein, für ABS und ASA ist die Heizung normalerweise aus](https://wiki.bambulab.com/en/x1/manual/X1E-chamber-temp-guide). 60 °C empfiehlt der Hersteller dort nur für große Teile, die sich verziehen.
 
-**So wird die Grenze eingehalten (Vorschlag, noch nicht eingebaut)**
+**So ließe sich die Grenze von 48 °C einhalten (nicht gewählt)**
 - Der Panda Breath regelt mit seinem eigenen Fühler am Gerät. Oben bei den Motoren kann es wärmer sein, wie viel ist nicht bekannt. Deshalb dort zuerst 45 °C einstellen und am Fühler -R2 (Kammer oben) nachsehen.
 - Klipper warnt ab 49 °C an -R2 und pausiert. Das wäre ein Vorschlag für die Software.
 - Am besten sitzt -R2 direkt neben dem wärmsten Motor.
@@ -58,7 +65,7 @@ Temperatur Gehäuse / Wicklung im ungünstigen Fall (4,5 A effektiv):
 - **Wasser:** Es kühlt am besten. Nötig wären je Motor ein Kühlblock, dazu Pumpe, Radiator, Lüfter, Ausgleichsbehälter und Schläuche. Ein [Aluminiumblock 40 × 80 × 12 mm](https://botland.store/aluminium-heat-sinks/23491-water-block-for-cooling-40x80mm-aluminum-heatsink-for-peltier-cells.html) kostet 6,90 €, alles zusammen schätze ich auf 150 bis 200 €. Über dem Motor (3,8 mm) und unter ihm (5,0 mm) passt der Block nicht, seitlich ist es nicht geprüft. Es kostet rund 25 bis 30 W Wärme je Motor, und ein Leck läge über dem 230-V-Bett und der Elektronik.
 - **Geber und Bremse:** Sie sitzen hinten am Motor in der Kammerluft. Polster und Wasser kühlen sie nur über das Gehäuse mit. Für beide nennt das Datenblatt keinen eigenen Wert.
 
-**Folge:** Keine dieser Kühlungen ändert die Grenze im Datenblatt, denn sie gilt für die Luft um den Motor. Für den Motor selbst ist die Wärme nach dieser Rechnung kein Problem. Offen bleibt nur, was Geber und Bremse über 50 °C aushalten.
+**Folge:** Keine dieser Kühlungen ändert die Grenze im Datenblatt, denn sie gilt für die Luft um den Motor. Für den Motor selbst ist die Wärme nach dieser Rechnung kein Problem. Nicht belegt ist, was Geber und Bremse über 50 °C aushalten.
 
 Gerechnet mit `code/motor_luft.py`, gemessen ist nichts. Annahmen: Haube mit 10 mm Dämmung und 0,075 m² Fläche, Wärmebrücke am Motorflansch 0,14 W/K, Raum 22 bis 30 °C, Wärmeübergang mit Lüfter 25 W/m²K, Wasser 30 °C, Block mit Wärmeleitpad 0,3 K/W, zwei Drittel des Wärmewiderstands zwischen Gehäuse und Luft. Den Heizbedarf der Kammer habe ich aus der Isolierungsstudie (388 W bei 60 °C, noch mit schrägen Seiten). Der Schall durch die Dachöffnungen selbst ist nicht enthalten.
 

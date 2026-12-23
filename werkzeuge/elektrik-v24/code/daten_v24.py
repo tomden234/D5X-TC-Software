@@ -147,10 +147,10 @@ _feld(KABEL, "W05", f4="bis -F6 1,5 mm² Einzeladern; Gerät: Netzleitung 3 × 0
 _feld(OFFEN, "E7", f1="L-Verteilung ohne Durchgangsklemmen (Brücken an -F1 / -K1): Leiterzahl je Klemme prüfen, ggf. L-Klemmen ergänzen.")
 
 # --- Umgebungstemperatur der Turmmotoren (Datenblatt files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf)
-OFFEN += [("E23", "Turmmotoren -M1…-M3: Datenblatt erlaubt −10 bis +50 °C Umgebung, Eigenerwärmung höchstens 80 K, Klasse B (130 °C). Die Kammer wird bis 55 °C warm. ENTSCHIEDEN (Tom 23.12.): 4,5 A statt 5 A einstellen, rund 10 % weniger Moment. Gesucht wurde ein gleicher Motor mit Zulassung ab 55 °C: keiner gefunden (Motorsuche_55C.md). ENTSCHIEDEN: Es bleibt beim heutigen Motor. OFFEN: Kammer auf höchstens 48 °C begrenzen, gemessen oben (-R2)? Das ist der Vorschlag.")]
+OFFEN += [("E23", "Turmmotoren -M1…-M3: Datenblatt erlaubt −10 bis +50 °C Umgebung, Eigenerwärmung höchstens 80 K, Klasse B (130 °C). Die Kammer wird bis 55 °C warm. ENTSCHIEDEN (Tom 23.12.): 4,5 A statt 5 A einstellen, rund 10 % weniger Moment. Gesucht wurde ein gleicher Motor mit Zulassung ab 55 °C: keiner gefunden (Motorsuche_55C.md). ENTSCHIEDEN: Der heutige Motor bleibt, die Kammer darf bis 55 °C, also bis 5 K über dem Datenblatt. PRÜFEN bei 55 °C warmer Kammer: Bremse hält, Geber ohne Fehler, Motorlüfter laufen.")]
 _feld(GERAETE, "-M1…-M3", f1="Schrittmotor NEMA 23 Closed Loop 2,0 Nm, Nennstrom 5 A, eingestellt 4,5 A, Geber 1000 PPR, Haltebremse (Modell unverändert)")
 _feld(GERAETE, "-G1…-G3", f1="Closed-Loop-Treiber Turm A / B / C, 24–48 V, 8 A Spitze, Motorstrom 4,5 A einstellen, je Motor ein eigener Treiber, 30 mm Abstand")
-AENDERUNGEN.append(("14", "Turmmotoren auf 4,5 A statt 5 A eingestellt (Tom 23.12.), weil die Kammer bis 55 °C warm wird. Der Motor bleibt, die Kammergrenze ist offen (E23).", "bl_an"))
+AENDERUNGEN.append(("14", "Turmmotoren auf 4,5 A statt 5 A eingestellt (Tom 23.12.), weil die Kammer bis 55 °C warm wird. Der Motor bleibt, Prüfung bei warmer Kammer (E23).", "bl_an"))
 
 # --- Licht: Stand Toms config/d5x/d5x_lights.cfg (Zweig klipper, 23.12.2026)
 _ersetze(WIDERSPRUECHE, "W11", ("W11", "Licht: Toms d5x_lights.cfg hat vier Kanäle (light_station, light_cam_k1, light_cam_k2, light_chamber), alle Pins sind noch Platzhalter. Der Plan hat drei: Dock, Mittelring, Decke.",

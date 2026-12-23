@@ -5,7 +5,7 @@ Belegung (Tom, dauerhaft): T0 0,25 mm · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer �
 - DTC5X_v24_Stromlaufplan.pdf: 22 Blätter A3
 - DTC5X_v24_Kabelliste_Klemmenplan.xlsx: Kabel, Klemmen, Geräte, Annahmen, offene Punkte
 - DTC5X_v24_Einkaufsliste_Elektrik.xlsx: Preise und Links, Summe 4.455,60 € brutto
-- Motorsuche_55C.md: Turmmotoren und warme Kammer. Motor bleibt, Vorschlag Kammer höchstens 48 °C, Kühlwege gerechnet, Ersatzmotoren im Vergleich
+- Motorsuche_55C.md: Turmmotoren und warme Kammer. Motor bleibt, Kammer bis 55 °C (entschieden), Kühlwege gerechnet, Ersatzmotoren im Vergleich
 - code/: neu bauen mit `python3 heizmatte_rechnung.py`, `stromlaufplan_v24.py <Ziel>`, `einkauf_v24.py <Ziel>`, `auslegung_pdf.py <Ziel>`
 
 Entwurf. Eine Elektrofachkraft muss den Aufbau vor der ersten Inbetriebnahme prüfen. Bestellt wurde nichts.
