@@ -1,0 +1,151 @@
+== wechselfehler
+{
+ "fall": "wechselfehler",
+ "meldung": "T3 (ACE 1, Fach 4): Filament zu Ende. Der Wechsel auf T6 hat nicht geklappt, Druck pausiert. Kopf und Docks prüfen, dann Weiter drücken. (D5X_PRIME_STATION: MM3=10.5 outside 0..1)",
+ "weiter": true,
+ "ende": "complete",
+ "messpunkte_beim_drucken": 96,
+ "groesste_abweichung_mm": 0.0,
+ "filament_mm": 73.7
+}
+== ersatz
+{
+ "fall": "ersatz",
+ "meldung": "T3 (ACE 1, Fach 4): Filament zu Ende. T6 druckt mit dem gleichen Filament weiter.",
+ "zuordnung": [
+  0,
+  1,
+  2,
+  6,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "ende": "complete",
+ "messpunkte_beim_drucken": 286,
+ "groesste_abweichung_mm": 0.0,
+ "filament_mm": 270.6
+}
+== andere
+{
+ "fall": "andere",
+ "meldung": "T7 (ACE 2, Fach 2): Filament zu Ende. Der Druck läuft weiter, bis T7 gebraucht wird.",
+ "druckt_weiter": true,
+ "pause": "T7 (ACE 2, Fach 2): Filament zu Ende. Druck pausiert. Neue Spule in ACE 2, Fach 2 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+ "kopf_in_der_pause": 1,
+ "weiter": true,
+ "ende": "complete",
+ "messpunkte_beim_drucken": 96,
+ "groesste_abweichung_mm": 0.0,
+ "filament_mm": 103.7
+}
+== start
+{
+ "fall": "start",
+ "zustand": "error",
+ "meldung": "Druck nicht gestartet. T8 (ACE 2, Fach 3): kein Filament.",
+ "heizt": [
+  0.0,
+  0.0
+ ]
+}
+== stoerung
+{
+ "fall": "stoerung",
+ "klemmt": "T2 (ACE 1, Fach 3): Filament klemmt. Druck pausiert. Störung an der ACE beheben, dann Weiter drücken.",
+ "weiter_mit_stoerung": "T2 (ACE 1, Fach 3): Filament klemmt. (RESUME FORCE=1 übergeht das.)",
+ "weiter": true,
+ "stumm": "T8 (ACE 2, Fach 3): ACE antwortet nicht. Druck pausiert. USB-Kabel und Strom der ACE prüfen, dann Weiter drücken.",
+ "weiter_ohne_ace": "T8 (ACE 2, Fach 3): ACE antwortet noch nicht. (RESUME FORCE=1 übergeht das.)",
+ "weiter_mit_ace": true,
+ "ende": "complete",
+ "messpunkte_beim_drucken": 90,
+ "groesste_abweichung_mm": 0.0,
+ "filament_mm": 88.7
+}
+== ende
+{
+ "fall": "ende",
+ "werkzeuge": [
+  {
+   "werkzeug": "T0",
+   "meldung": "T0 (ACE 1, Fach 1): Filament zu Ende. Druck pausiert. Neue Spule in ACE 1, Fach 1 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T0 (ACE 1, Fach 1): noch kein Filament. Neue Spule in ACE 1, Fach 1 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T1",
+   "meldung": "T1 (ACE 1, Fach 2): Filament zu Ende. Druck pausiert. Neue Spule in ACE 1, Fach 2 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T1 (ACE 1, Fach 2): noch kein Filament. Neue Spule in ACE 1, Fach 2 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T2",
+   "meldung": "T2 (ACE 1, Fach 3): Filament zu Ende. Druck pausiert. Neue Spule in ACE 1, Fach 3 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T2 (ACE 1, Fach 3): noch kein Filament. Neue Spule in ACE 1, Fach 3 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T3",
+   "meldung": "T3 (ACE 1, Fach 4): Filament zu Ende. Druck pausiert. Neue Spule in ACE 1, Fach 4 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T3 (ACE 1, Fach 4): noch kein Filament. Neue Spule in ACE 1, Fach 4 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T6",
+   "meldung": "T6 (ACE 2, Fach 1): Filament zu Ende. Druck pausiert. Neue Spule in ACE 2, Fach 1 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T6 (ACE 2, Fach 1): noch kein Filament. Neue Spule in ACE 2, Fach 1 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T7",
+   "meldung": "T7 (ACE 2, Fach 2): Filament zu Ende. Druck pausiert. Neue Spule in ACE 2, Fach 2 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T7 (ACE 2, Fach 2): noch kein Filament. Neue Spule in ACE 2, Fach 2 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T8",
+   "meldung": "T8 (ACE 2, Fach 3): Filament zu Ende. Druck pausiert. Neue Spule in ACE 2, Fach 3 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T8 (ACE 2, Fach 3): noch kein Filament. Neue Spule in ACE 2, Fach 3 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  },
+  {
+   "werkzeug": "T9",
+   "meldung": "T9 (ACE 2, Fach 4): Filament zu Ende. Druck pausiert. Neue Spule in ACE 2, Fach 4 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken.",
+   "grund": "runout",
+   "konsole": true,
+   "weiter_ohne_filament": "T9 (ACE 2, Fach 4): noch kein Filament. Neue Spule in ACE 2, Fach 4 einlegen, Filament bis zum Werkzeug vorschieben, dann Weiter drücken. (RESUME FORCE=1 übergeht das.)",
+   "bleibt_pausiert": true,
+   "weiter": true
+  }
+ ],
+ "ende": "complete",
+ "messpunkte_beim_drucken": 389,
+ "groesste_abweichung_mm": 0.0,
+ "filament_mm": 339.9,
+ "pausen": 8
+}
