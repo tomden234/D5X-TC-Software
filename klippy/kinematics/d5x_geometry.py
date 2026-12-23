@@ -25,6 +25,7 @@ DEFAULTS = {
     # head (delta)
     "tower_angles": [210.0, 330.0, 90.0],
     "towers_center": [0.0, -20.0],
+    "tower_radius_extra": [0.0, 0.0, 0.0],  # v23: tower C stands further back
     "carriage_joint_radius": 280.0,
     "carriage_joint_tangential_offset": 40.0,
     "arm_length": 540.0,
@@ -218,7 +219,8 @@ def carriage_xy(params):
         tx, ty = -uy, ux
         s = -1.0 if k % 2 == 0 else 1.0
         cx, cy = params.get("towers_center", (0.0, 0.0))
-        out += [cx + rc * ux + s * pc * tx, cy + rc * uy + s * pc * ty]
+        r = rc + params.get("tower_radius_extra", (0.0, 0.0, 0.0))[k // 2]
+        out += [cx + r * ux + s * pc * tx, cy + r * uy + s * pc * ty]
     return out
 
 

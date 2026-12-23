@@ -1,5 +1,6 @@
 """Der Stift T5 wird nie geheizt (Issue 66, C): Sperre in klippy/extras/d5x_kinematics.py und Makros."""
 
+import ast
 import configparser
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,7 +163,7 @@ def test_putting_the_pen_away_heats_nothing(file, macro, params):
     cfg = configparser.RawConfigParser(strict=False)
     cfg.read(CFG / file, encoding="utf-8")
     variables = {
-        k[9:]: float(v.split("#")[0])
+        k[9:]: ast.literal_eval(v.split("#")[0].strip())
         for k, v in cfg.items("gcode_macro " + macro)
         if k.startswith("variable_")
     }
