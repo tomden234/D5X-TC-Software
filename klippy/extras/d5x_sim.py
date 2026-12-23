@@ -117,7 +117,19 @@ class D5XSim:
         reg("klippy:disconnect", self._fast)
         reg("homing:home_rails_end", self._true_reference)
 
+    def _require_virtual_boards(self):
+        # this module invents temperatures and positions: on a real board the heaters would run without any check
+        for name, mcu in self.printer.lookup_objects(module="mcu"):
+            kind = mcu.get_constants().get("MCU")
+            if kind != "linux":
+                raise self.printer.config_error(
+                    "[d5x_sim] is for the simulation only, [%s] is a real board (%s)."
+                    " Remove the section: on a real printer it would heat blind."
+                    % (name, kind)
+                )
+
     def _connect(self):
+        self._require_virtual_boards()
         if not self.ideal_heating or self.heating:
             return
         heaters = self.printer.lookup_object("heaters").heaters

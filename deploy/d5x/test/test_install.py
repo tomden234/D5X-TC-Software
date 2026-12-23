@@ -100,7 +100,13 @@ def test_later_sections_and_components_are_added_once(tmp_path):
     conf.write_text("[server]\nport: 9999\n[history]\n")
     for _ in range(2):
         subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", part("sections")],
+            [
+                "bash",
+                "-euo",
+                "pipefail",
+                "-c",
+                part("sections") + part("restzeit"),
+            ],
             env={
                 "HOME": str(tmp_path),
                 "C": str(conf),

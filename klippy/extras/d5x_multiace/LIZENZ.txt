@@ -1,0 +1,4 @@
+ace_protocol.py und ace_protocol_v2.py stammen aus multiACE+ von decay71 und Mitwirkenden
+(https://github.com/decay71/multiACE, Stand 1.99, Commit 5629528d5e85baa49ed3e2dccefe8d08d652e49e).
+Lizenz: GNU General Public License v3.0. Die D5X-Module, die diese Dateien nutzen
+(d5x_ace.py, d5x_ace_mock.py), stehen deshalb ebenfalls unter GPL-3.0.

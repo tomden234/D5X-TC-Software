@@ -1,0 +1,67 @@
+# D5X: Tests der eigenen Klipper-Teile (test/d5x) zusammen mit dem Twin.
+#
+# "Build test" und "Ruff" laufen weiter wie bisher. Dort fehlt aber das Paket d5x_twin, deshalb
+# überspringen sie den Vergleich der Kinematik von Klipper und Twin. Hier läuft er mit.
+# Zusätzlich: Skripte und Oberfläche unter deploy/d5x auf Syntaxfehler prüfen.
+name: D5X Klipper
+
+on:
+  pull_request:
+    branches: [klipper]
+  push:
+    branches: [klipper]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d5x-klipper-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: D5X-Tests mit Twin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: twin
+          path: .d5x-twin
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            scripts/klippy-requirements.txt
+            scripts/requirements_dev.txt
+            .d5x-twin/pyproject.toml
+      - name: Pakete
+        run: |
+          pip install -r scripts/klippy-requirements.txt -r scripts/requirements_dev.txt
+          pip install ./.d5x-twin
+          python -c "import numpy, d5x_twin"
+      - name: Tests
+        run: python -m pytest -n auto -rs test/d5x
+
+  deploy:
+    name: Skripte und Oberfläche
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax (Shell, Python, JavaScript, JSON)
+        run: |
+          rc=0
+          while IFS= read -r f; do
+            case "$f" in
+              *.sh) bash -n "$f" ;;
+              *.py) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' "$f" ;;
+              *.js) node --check "$f" ;;
+              *.json) python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$f" ;;
+              *) continue ;;
+            esac || { echo "::error file=$f::Syntaxfehler in $f"; rc=1; }
+          done < <(git ls-files deploy/d5x config/d5x klippy/extras/d5x* klippy/kinematics/d5x*)
+          exit $rc

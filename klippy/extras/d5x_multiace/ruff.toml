@@ -1,0 +1,2 @@
+# unchanged third-party files (see __init__.py): no lint, no formatting
+exclude = ["*.py"]

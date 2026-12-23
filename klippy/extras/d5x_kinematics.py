@@ -42,6 +42,9 @@ WAIT_COMMANDS = ["TEMPERATURE_WAIT"]
 
 
 class D5XKinematicsModule:
+    # highest z that was printed since PRINT_START; -1 = unknown (after a restart, power loss)
+    print_top = -1.0
+
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
@@ -91,6 +94,7 @@ class D5XKinematicsModule:
             "D5X_POSE_CHECK": self.cmd_D5X_POSE_CHECK,
             "D5X_DRY_RUN": self.cmd_D5X_DRY_RUN,
             "D5X_SET_TOOL": self.cmd_D5X_SET_TOOL,
+            "D5X_PRINT_TOP": self.cmd_D5X_PRINT_TOP,
             "D5X_STATUS": self.cmd_D5X_STATUS,
             "D5X_DUMP_TRAPQ": self.cmd_D5X_DUMP_TRAPQ,
         }
@@ -204,6 +208,17 @@ class D5XKinematicsModule:
         saved = sv.allVariables if sv is not None else {}
         return str(saved.get("dx_tool_docked", 0)) != "1"
 
+    def _ignore_for_pen(self, gcmd):
+        """The slicer writes M104 before PRINT_START, also when the pen is still on the head from the last plot: in a
+        print file it is skipped (nothing is heated), PRINT_START then fetches a nozzle and heats it with M109."""
+        if gcmd.get_float("S", 0.0) <= 0.0 or not self._pen_on_head():
+            return False
+        sd = self.printer.lookup_object("virtual_sdcard", None)
+        if sd is None or not sd.is_cmd_from_sd():
+            return False  # by hand, web page, phone: refused by the heater
+        gcmd.respond_info("DTC: Stift T5 am Kopf, M104 aus der Datei ignoriert")
+        return True
+
     def _heaters_off(self):
         pheaters = self.printer.lookup_object("heaters", None)
         if pheaters is not None:
@@ -215,6 +230,8 @@ class D5XKinematicsModule:
                 "D5X dry run: '%s' ignored (no heating)"
                 % (gcmd.get_commandline(),)
             )
+            return
+        if cmd == "M104" and self._ignore_for_pen(gcmd):
             return
         if cmd == "SET_HEATER_TEMPERATURE" and self.chamber_heater_name:
             if gcmd.get("HEATER", "") == self.chamber_heater_name:
@@ -279,6 +296,8 @@ class D5XKinematicsModule:
                 newpos[idx] = 0.0
         pos = list(newpos)
         cur = self.next_transform.get_position()
+        if self.print_top >= 0.0 and len(pos) > 3 and pos[3] > cur[3]:
+            self.print_top = max(self.print_top, pos[2])
         if self.dry_run and len(pos) > 3:
             pos[3] = cur[3]  # no extrusion
         if k is not None and len(pos) >= k + 4:
@@ -521,6 +540,12 @@ class D5XKinematicsModule:
             % (tool, self.tool_offsets.get(tool))
         )
 
+    def cmd_D5X_PRINT_TOP(self, gcmd, words=()):
+        """PRINT_START sends RESET=1: the bed is empty, remember the highest printed z from now on."""
+        if gcmd.get_int("RESET", 0):
+            self.print_top = 0.0
+        gcmd.respond_info("D5X_PRINT_TOP: %.3f" % (self.print_top,))
+
     cmd_D5X_STATUS_help = "Report the D5X kinematic state"
 
     def cmd_D5X_STATUS(self, gcmd, words=()):
@@ -628,6 +653,7 @@ class D5XKinematicsModule:
             "bed_yaw_parasitic": round(bed["yaw"], 5),
             "bed_centre_world": [round(v, 4) for v in bed["p"]],
             "tool": self.active_tool,
+            "print_top": round(self.print_top, 4),
             "tool_known": self.tool_known,
             "tilt_mode": self.tilt_enabled,
             "dry_run": self.dry_run,
