@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from d5x_soak import config, phantom, timeline
+from d5x_soak import config, laden, phantom, timeline
 from d5x_twin import load_machine
 from d5x_twin.kinematics import Kinematics
 
@@ -49,7 +49,7 @@ def test_build_stops_when_asked():
 
 def test_cancel_while_computing_frees_the_printer_within_two_seconds(tmp_path, monkeypatch):
     app = phantom.create_app(config.load(), tmp_path, time_scale=50.0)
-    slow = timeline.build
+    slow = laden.build
 
     def slower(*a, **k):                                   # a big file: the timeline takes long to compute
         stop = k.get("stop")
@@ -58,7 +58,7 @@ def test_cancel_while_computing_frees_the_printer_within_two_seconds(tmp_path, m
                 raise timeline.Cancelled()
             time.sleep(0.05)
         return slow(*a, **k)
-    monkeypatch.setattr(timeline, "build", slower)
+    monkeypatch.setattr(laden, "build", slower)
     with TestClient(app) as c:
         ph = app.state.phantom
         c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
@@ -92,7 +92,7 @@ def test_build_reports_progress_and_the_check_waits_for_the_timeline():
     timeline.build(big(60, 20), kin, progress=seen.append)
     assert seen and seen[0] == 0.0 and all(0.0 <= f < 1.0 for f in seen)
     src = (Path(__file__).resolve().parents[1] / "d5x_soak" / "phantom.py").read_text(encoding="utf-8")
-    assert "self._play(job, text, start_check)" in src and "if built:\n            built()" in src
+    assert "self._play(job, gcode, start_check)" in src and "if built:\n            built()" in src
     assert '"checked", "calc")' in src
 
 
