@@ -770,7 +770,13 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
                                        << " ctrl=" << wxGetKeyState(WXK_CONTROL) << " q=" << wxGetKeyState(wxKeyCode('Q'))
                                        << " alt=" << wxGetKeyState(WXK_ALT) << " f4=" << wxGetKeyState(WXK_F4)
                                        << " focus=" << (wxWindow::FindFocus() ? wxString(wxWindow::FindFocus()->GetClassInfo()->GetClassName()) : wxString("-")).ToStdString();
-            if (event.CanVeto() && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
+            // Our own title bar fires its X on press, so there the left button is down on purpose.
+#ifdef __APPLE__
+            const bool by_title_bar = false;
+#else
+            const bool by_title_bar = m_topbar != nullptr && m_topbar->closing_by_button();
+#endif
+            if (event.CanVeto() && !by_title_bar && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
                 event.Veto();
                 BOOST_LOG_TRIVIAL(warning) << "D5X close request refused: a mouse button is held (drag or click in progress)";
                 return;
