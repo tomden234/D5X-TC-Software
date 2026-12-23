@@ -747,8 +747,13 @@
     layers = layers.filter(function (l) { return l.lines && l.lines.length; });
     layers.forEach(function (l) { alle = alle.concat(l.lines); });
     if (!alle.length) throw new Error("keine Linien");
+    // Travel height for the whole file: the highest of all pens, set before D5X_PLOT_START (which already lifts the
+    // pen) and kept at every pen change (RESUME returns to the height saved with the pen used before).
+    var oben = Math.max.apply(null, layers.map(function (l) { return stiftHoehen(l.stift || {}).oben; }));
     var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen",
-      "; Linienzüge: " + alle.length + ", Stifte: " + layers.length, "D5X_PLOT_START" + area(alle), "G90", "M204 S1500"];
+      "; Linienzüge: " + alle.length + ", Stifte: " + layers.length,
+      "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
+      "D5X_PLOT_START" + area(alle), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
     layers.forEach(function (lage, n) {
       var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = stiftHoehen(st);
@@ -756,7 +761,8 @@
       if (n > 0) L.push("PEN_UP", "M117 Stift wechseln: " + titel, "RESPOND MSG=\"Stift wechseln: " + titel + ", dann Weiter\"", "PAUSE", "M117");
       L.push("; STIFT " + (n + 1) + "/" + layers.length + " " + titel + " " + sauber(st.farbe || "#141414"),
         "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_down VALUE=" + z.unten,
-        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + z.oben);
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
+        "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=spitze VALUE=" + (st.spitze == null ? 1.5 : st.spitze));      // for PEN_TOUCH
       lage.lines.forEach(function (q) {
         var leer = dist(cur, q[0]);
         sl += leer; zeit += leer / vl + 0.18;

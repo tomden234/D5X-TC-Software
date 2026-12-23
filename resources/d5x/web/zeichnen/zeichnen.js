@@ -534,7 +534,7 @@
     var blatt = st.blatt ? "Blatt erkannt: " + (st.blatt.format || Math.round(st.blatt.lang) + " × " + Math.round(st.blatt.kurz) + " mm") : "Liegt ein Blatt auf dem Bett? (nicht erkannt)";
     var neben = nebenBlatt();
     if (neben) blatt = "Achtung: Teile liegen neben dem Blatt und kämen auf die Platte";
-    L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt && !neben, stiftName: stift().name,
+    L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt && !neben, stiftName: st.ebenen[0].titel,   // first layer: in three-colour mode a colour
       wechsel: st.ebenen.map(function (e) { return e.titel; }), bild: b, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
       function () {
         if (!post({ cmd: "send", name: name, gcode: g.text, confirmed: true })) { toast("Senden geht nur im Slicer. Hier: G-Code speichern."); return; }
