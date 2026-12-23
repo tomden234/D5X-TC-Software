@@ -333,7 +333,7 @@
       run: function () { return D.post("/printer/print/start", { filename: filename }, "Druck gestartet"); } });
   };
   D.unqueue = function (job) {
-    return D.act({ title: "Aus der Warteschlange löschen?", text: job.filename + "\nDie Datei bleibt auf dem Drucker.", ok: "Löschen",
+    return D.act({ title: "Aus der Warteschlange löschen?", text: job.filename + "\nDie Datei bleibt auf dem Drucker.", ok: "Löschen", lock: D.offline,   // removing a waiting job moves nothing, so also while printing
       run: function () {
         return H.request("DELETE", "/server/job_queue/job?job_ids=" + encodeURIComponent(job.job_id)).then(function (r) {
           H.toast(r.ok ? "Aus der Warteschlange gelöscht" : "Nicht ausgeführt: " + r.error, r.ok ? "ok" : "error");
