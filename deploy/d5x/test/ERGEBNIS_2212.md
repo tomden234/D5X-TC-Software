@@ -14,6 +14,7 @@ Alles in Docker-Containern mit frischem Ubuntu getestet, nicht an einem echten M
 | Rechte für die USB-Platinen | Benutzer nicht in der Gruppe `dialout` | in der Gruppe |
 | `printer_drucker.cfg` ausgefüllt | Fehler „Pin 'DX_BREMSE_PIN' is not a valid pin name“ | Zeile für Bremse und DC-OK ist da |
 | `printer_drucker.cfg`, Startwerte | Klipper startet nie: `max_z_accel` 3000 über `max_accel` 2000 | `max_z_accel` 2000 für die Inbetriebnahme |
+| `printer_drucker.cfg`, Motortreiber | `[tmc2160 …]` gibt es in Klipper nicht, startet nie | `[tmc5160 …]` (steuert auch den TMC2160) |
 | Moonraker beim zweiten Lauf | hing einmal rund 90 s beim Neustart | nur noch ein Neustart, höchstens 15 s |
 | Ubuntu ohne IPv6 | nginx-Paket bricht die Installation ab | läuft durch |
 | Start während eines Drucks | startet die Dienste neu, Druck weg | bricht mit Hinweis ab |
@@ -35,3 +36,7 @@ bzw. Platine aus).
 ## Nicht geprüft
 - Echte Platinen, echte Kameras, Installation der App am echten Handy.
 - Ubuntu 26.04 (startet auf dem Testrechner nicht im Container) und Debian (Paketserver hier gesperrt).
+
+## Wiederholt am 23.12. mit dem gemergten Stand von S, P, H, M und Q
+Ubuntu 24.04, echter Drucker und Simulation: beide bestanden, wieder 9 von 9 Fehlern gemeldet, je Betriebsart.
+Auch der Wechsel von der Simulation zum echten Drucker auf demselben PC läuft durch.

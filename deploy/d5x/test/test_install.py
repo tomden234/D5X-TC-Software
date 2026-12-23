@@ -119,3 +119,14 @@ def test_later_sections_and_components_are_added_once(tmp_path):
     assert s.count("[server]") == s.count("[history]") == 1
     assert s.count("[d5x_neu]") == 1 and (components / "d5x_neu.py").exists()
     assert "port: 9999" in s and "7125" not in s
+
+
+def test_every_section_of_the_printer_template_exists():
+    """[tmc2160 ...] is no Klipper section: the filled-in file would never have started."""
+    root = DEPLOY.parents[1]
+    s = (DEPLOY / "config/printer_drucker.cfg").read_text()
+    known = {"include", "mcu", "printer", "stepper_a", "stepper_b", "stepper_c"}
+    known |= {p.stem for p in (root / "klippy/extras").glob("*.py")}
+    known |= {p.stem for p in (root / "klippy/kinematics").glob("*.py")}
+    used = set(re.findall(r"^\[(\w+)", s, re.MULTILINE))
+    assert used - known - {"d5x_kinematics"} == set()
