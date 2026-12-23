@@ -254,10 +254,13 @@ def _fill(poly: list, step: float, along_x: bool) -> list[tuple]:
     return out
 
 
-def wide_print(seed: int, height_layers: int = 75) -> tuple[str, dict]:
+def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[str, dict]:
     """A print that differs in everything the camera sees: number, form, size and place of the parts, filament colour, tool, light."""
-    rg = random.Random(f"breit-{seed}")
+    rg = random.Random(f"{'gross' if big else 'breit'}-{seed}")
     n, parts = rg.choice((1, 2, 3, 3, 4)), []
+    if big:                                               # one large part in the middle, up to nearly the whole plate
+        n, size = 1, rg.uniform(120, 290)
+        parts.append(((0.0, 0.0), size, outline_of(rg, size)))
     while len(parts) < n:
         size, r = rg.uniform(20, 55), 130.0
         x, y = rg.uniform(-r, r), rg.uniform(-r, r)
@@ -315,7 +318,7 @@ def wide_print(seed: int, height_layers: int = 75) -> tuple[str, dict]:
 
 
 def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
-    """(G-code, layer of the fault, what is special). form 'drei': the print of the old series; 'breit': see wide_print."""
+    """(G-code, layer of the fault, what is special). form 'drei': the print of the old series; 'breit', 'gross': see wide_print."""
     import sollbild_pruefstand as old
 
     rg = random.Random(f"{form}-{seed}-{kind}")
@@ -323,7 +326,7 @@ def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
         tool = rg.choice((0, 1, 2, 3))
         text, info = old.gcode(old.trial_parts(seed), tool), {"teile": 3, "farbe": COLOURS[tool], "werkzeug": tool, "licht": 1.0}
     else:
-        text, info = wide_print(seed)
+        text, info = wide_print(seed, big=form == "gross")
     at = rg.randint(16, 30)
     return text, {"gut": None, "first_layer": 1 + at % 2}.get(kind, at), info
 
@@ -383,7 +386,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ordner")
     ap.add_argument("--arten", default="gut,part_detach,spaghetti")
-    ap.add_argument("--formen", default="drei", help="drei = drei Würfel wie im alten Prüfstand, breit = wechselnde Teile, Farben und Licht")
+    ap.add_argument("--formen", default="drei", help="drei = drei Würfel wie im alten Prüfstand, breit = wechselnde Teile, Farben und Licht, gross = ein großes Teil")
     ap.add_argument("--farben", help="nur Drucke in diesen Farben, z. B. #D8B98A,#8D6E63 (fast wie die Platte)")
     ap.add_argument("--start", type=int, default=1000)
     ap.add_argument("--n", type=int, default=10, help="Drucke je Art und Form")

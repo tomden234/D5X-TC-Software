@@ -176,6 +176,18 @@ def test_scene_reports_useless_pictures():
     assert not mon.usable and mon.why == "Platte verdeckt"
 
 
+def test_a_print_that_fills_the_plate_is_no_camera_failure():
+    mon, _, none = scene()
+    bed = sb.bed_mask(sb.Camera(CAM))
+    most = bed.copy()
+    most[:, 760:] = False                                                    # a strip stays free: enough to compare
+    assert mon.add(with_part(plate(), most), {"A": (most, none)}, none) == (set(), 0) and mon.usable
+    mon.add(with_part(plate(), bed), {"A": (bed, none)}, none)
+    assert not mon.usable and mon.full
+    mon.add(plate(), {}, ~none)                                              # head in front of everything: that one is a failure
+    assert not mon.usable and not mon.full
+
+
 def test_skirt_and_tower_are_not_foreign():
     text = "M83\nG1 Z0.2\nG0 X60 Y60\nG1 X90 Y60 E1\nG1 X90 Y90 E1\n" + gcode(3).replace("M82", "M82")
     parts, loose = sb.parse_file(text)

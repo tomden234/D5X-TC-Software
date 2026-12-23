@@ -42,7 +42,7 @@ class Monitor(threading.Thread):
         self.outlines, self.scene = sb.PartMonitor(), None
         self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
         self.seen, self.last_jpeg, self.last_head, self.why = -1, None, None, "kein Kamerabild"
-        self.halted, self.accepted = False, set()
+        self.halted, self.told_full, self.accepted = False, False, set()
         self.beat = self.clock()
         self.guard.stopped = self.guard.out = False
         self.guard.last = self.guard.last_layer = None
@@ -160,7 +160,10 @@ class Monitor(threading.Thread):
         self.info["pictures"] += 1
         if not self.scene.usable:
             self.why = self.scene.why
-            return False
+            if self.scene.full and not self.told_full:     # the camera is fine, but there is nothing to compare: say so, do not stop
+                self.told_full = True
+                self._warn("Der Druck füllt die Platte: die Fehlererkennung kann nichts vergleichen")
+            return self.scene.full
         self.outlines.add(rgb, self.soll, hidden, done)
         # skipped parts stop growing, their expected picture does not: they are not judged any more
         skip = self.accepted | {e["name"] for e in getattr(self.hub, "excluded", ())}

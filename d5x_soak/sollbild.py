@@ -299,6 +299,7 @@ class SceneMonitor:
     CLEAR = 0.7                                           # a part must have stood out from the plate with this share of its pixels
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
+    ENOUGH = 0.05                                         # share of the plate that must be free and in view to compare the picture with it
     LIKE_PLATE = 0.5                                      # correlation of the free plate with the empty plate
     # fine pattern: brightness steps away from that of the plate, at least so many times the camera noise, and the share
     # of such pixels among 5 x 5 around
@@ -325,7 +326,7 @@ class SceneMonitor:
         self.fine_low, self.fine_high = ndmin(ndmin(self.empty_fine)), -ndmin(ndmin(-self.empty_fine))      # two pixels of shaking
         self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
-        self.usable, self.why = False, "noch kein Bild"
+        self.usable, self.why, self.full = False, "noch kein Bild", False
         self.foreign_px, self.missing, self.gone = 0, {}, set()
         self.grid: dict[str, list[tuple]] = {}                  # per part: how much its place looks like the bare grid
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
@@ -346,7 +347,7 @@ class SceneMonitor:
         now = [rgb[self.box][..., i].astype(np.float32) for i in range(3)]
         self.usable, self.why = False, "Platte verdeckt"
         f = self._blocks(free).min(axis=(1, 3))           # squares of 6 px that are free: their mean is free of camera noise
-        if f.sum() < 0.2 * self._blocks(self.bed).min(axis=(1, 3)).sum():
+        if f.sum() < self.ENOUGH * self._blocks(self.bed).min(axis=(1, 3)).sum():
             return now, None
         a, b = ([self._blocks(c).mean(axis=(1, 3)) for c in q] for q in (now, self.empty))
         # the brightest fifth sets the light: the median would follow a shadow and make the lit rest look too bright
@@ -387,6 +388,8 @@ class SceneMonitor:
         visible = ~hidden[self.box] & self.known
         free = visible & self.bed & ~grow(union if beside is None else union | beside[self.box], self.MARGIN)
         now, gain = self._plate(rgb, free)
+        # a print that fills the plate leaves nothing to compare: that is no failure of the camera
+        self.full = not self.usable and gain is None and (self.bed & ~grow(union, self.MARGIN)).sum() < 3 * self.ENOUGH * self.bed.sum()
         if not self.usable:
             return set(), 0
         other, step = self._differs(now, gain)
