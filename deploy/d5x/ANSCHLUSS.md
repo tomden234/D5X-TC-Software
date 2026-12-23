@@ -68,11 +68,13 @@ laut Hersteller nur für ohmsche Last.
 |---|---|---|
 | Drucker ohne ACE (Bett 850, Kammer 330, Netzteil 736, Mini-PC 36 W) | 1952 W, 8,5 A | geht |
 | Drucker und **eine** ACE (330 W) | 2282 W, 9,9 A | geht, mehr nicht |
-| Drucker und beide ACE | 2612 W, 11,4 A | **nein**, die Steckdose schaltet ab |
+| Drucker und beide ACE | 2612 W, 11,4 A | **nicht an diesem Zähler**, er schaltet ab |
 
 - Bei 253 V im Netz nimmt das Bett 1028 statt 850 W. Mit einer ACE sind es dann 2460 W, das ist gerade noch erlaubt.
-- Die zweite ACE braucht eine eigene Wandsteckdose. Im Stromlaufplan v24 hängen beide an -X2.2 und -X2.3 im Schrank.
-  Ihr Strom wird dann nicht mitgezählt.
+- Die Grenze kommt nur vom Zähler. Der Stromlaufplan v24 bleibt, wie er ist: beide ACE im Schrank, ausgelegt für 16 A.
+  Die 2612 W gibt es nur, solange das Bett aufheizt und beide ACE trocknen.
+- Mit beiden ACE im Schrank passt der Plug S also nicht. Vorschlag: Shelly Plug PM Gen3 (16 A, 3680 W laut Hersteller),
+  Entscheidung offen. Die Software hier kann bisher nur den Plug S.
 - Der Zähler gehört an die Wand, nicht an den Drucker: er darf höchstens 40 °C warm werden. Kein Mehrfachstecker.
 - Das Netzteil zieht beim Einschalten kurz 70 A. Den Drucker am Hauptschalter einschalten, nicht am Zähler.
 
