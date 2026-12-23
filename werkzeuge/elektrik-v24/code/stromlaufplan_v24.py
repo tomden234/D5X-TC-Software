@@ -572,7 +572,7 @@ def blatt_leistung(pdf):
     # K1-Hinweis
     b.note(271, 188, 64, [f"-K1 5-6 schaltet +24V-S ({rf('K1_56')}), 7-8 Selbsthaltung* ({rf('K1_78')}), Spule A1-A2 im Sicherheitskreis ({rf('K1A1')}). Ohne Bedienteil an -X10 zieht -K1 nicht an."], titel="Kontakte -K1 (Finder 22.34, 4 S, 25 A)")
     b.note(18, 236, 387, [
-        "Leistungsbilanz (E13): Bett 850 W + Kammerheizer 330 W + -T1 736 W Aufnahme bei Volllast + 2 × ACE 330 W + Mini-PC 36 W ≈ 2,6 kW ≈ 11,4 A an -F1 B16; Zuleitung 3G1,5 mm².",
+        "Leistungsbilanz (E13): Bett 850 W + Kammerheizer 330 W + -T1 736 W Aufnahme bei Volllast + 2 × ACE 330 W + Mini-PC 36 W = 2612 W = 11,4 A an -F1 B16, nur beim Aufheizen, danach höchstens rund 2040 W. Zuleitung 3G1,5 mm².",
         "Querschnitte 230 V: 1,5 mm² (W02–W04, W06), Panda-Leitung 0,75 mm² nur hinter -F6 T 2 A. Übertemperatur Bett: -F7 (130 °C) schaltet -K1 ab, -F5 (152 °C) trennt den Heizkreis, beides ohne Software. Leiterzahl je Klemme an -F1:2 / -K1 prüfen (E7).",
         "-T1 (-W03 3 × 1,5 mm²*) und die Steckdosen -X2.1…2.3 (-W06 1,5 mm²: Mini-PC, ACE 1, ACE 2) hängen NICHT am Not-Halt (Plan 08.12., Prüfliste 1.8): Klipper bleibt erreichbar."],
         fc="#F4F6F7", ec="#9AA5AD")
