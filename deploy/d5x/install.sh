@@ -93,6 +93,10 @@ set_option file_manager queue_gcode_uploads True
 set_option job_queue automatic_transition False
 set_option job_queue load_on_startup False
 # job-queue-end
+# restzeit-begin (test/d5x/test_restzeit.py): remaining time from the measured speed and tool changes
+cp "$HOME/klipper/moonraker/components/d5x_restzeit.py" "$HOME/moonraker/moonraker/components/"
+grep -q "^\[d5x_restzeit\]" "$C" || printf '\n[d5x_restzeit]\n' >> "$C"
+# restzeit-end
 if [ ! -e "$HOME/mainsail/index.html" ]; then
     mkdir -p "$HOME/mainsail"
     curl -sSL -o /tmp/mainsail.zip https://github.com/mainsail-crew/mainsail/releases/latest/download/mainsail.zip
