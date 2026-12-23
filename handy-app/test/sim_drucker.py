@@ -53,6 +53,7 @@ class Klippy:
         self.aus = False
         self.schicht, self.fehler, self.notaus, self.ace, self.kamera = None, "", "", {}, ""
         self.alarm = False
+        self.stoss, self.warnen, self.fern = None, True, {}   # Anstoß-Wächter; fern: Methode -> (writer, Vorlage)
 
     # ---------- Zustand ----------
     def p(self):
@@ -96,6 +97,8 @@ class Klippy:
                         "heads": [{"color": hex6(FARBEN[i]), "material": "" if i in (4, 5) else "PLA",
                                    "nozzle": DUESEN[i], "remaining_g": None} for i in range(10)], "alert": self.ace},
             "d5x_fehlererkennung": {"last_event": self.kamera, "alarm": {"K1": self.alarm}},
+            "d5x_anstoss": {"an": True, "warnen": self.warnen, "grenze_g": 400.0, "gemessen": False,
+                            "anzahl": self.stoss["nummer"] if self.stoss else 0, "alert": self.stoss},
             "motion_report": {"live_position": [round(60 * math.cos(time.time()), 2), round(60 * math.sin(time.time()), 2),
                                                 round(10 + p * 100, 2), 0], "live_velocity": 60.0 if an else 0.0},
         }
@@ -143,6 +146,8 @@ class Klippy:
                 self.licht = not self.licht
             elif cmd == "LICHT":
                 self.licht = float(par.get("WERT", 0.6)) > 0
+            elif cmd == "DX_ANSTOSS" and "WARNEN" in par:
+                self.warnen = par["WARNEN"] == "1"
             elif cmd == "SIM":
                 if "P" in par:
                     self.p0, self.t0, self.pause_p = float(par["P"]), time.time(), float(par["P"])
@@ -163,12 +168,25 @@ class Klippy:
                     self.ace = {"reason": "runout", "head": self.werkzeug, "message": text, "time": time.time()}
                 elif art == "KAMERA":
                     self.kamera = text
+                elif art == "STOSS":
+                    self.anstossen(int(text or 900))
                 elif art == "ALARM":
                     self.alarm = text != "AUS"
                 if teile[1:2] == ["AUS"]:
                     self.aus = True
                 if teile[1:2] == ["AN"]:
                     self.aus, self.notaus = False, ""
+
+    def anstossen(self, gramm):
+        """Wie klippy/extras/d5x_anstoss.py: Meldung im Status und Aufruf des Flugschreibers, der Druck läuft weiter."""
+        if not self.warnen:
+            return
+        nr = self.stoss["nummer"] + 1 if self.stoss else 1
+        text = f"T{self.werkzeug}, {gramm} g. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen."
+        self.stoss = {"nummer": nr, "zeit": time.strftime("%Y-%m-%d %H:%M:%S"), "kraft_g": gramm, "message": text}
+        if "d5x_flug_stoss" in self.fern:
+            w, vorlage = self.fern["d5x_flug_stoss"]
+            w.write(json.dumps(dict(vorlage, params={"grund": "Stoß gespürt: " + text, "vor_s": 0.5, "kraft_g": gramm})).encode() + b"\x03")
 
     def ausgeben(self, text):
         for w, vorlage in list(self.gsubs):
@@ -235,6 +253,9 @@ class Klippy:
             return {}
         if methode == "gcode/subscribe_output":
             self.gsubs.append((writer, par.get("response_template", {})))
+            return {}
+        if methode == "register_remote_method":
+            self.fern[par["remote_method"]] = (writer, par.get("response_template", {}))
             return {}
         if methode == "objects/list":
             return {"objects": list(s)}

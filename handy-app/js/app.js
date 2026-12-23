@@ -22,7 +22,7 @@ const TAB = {werkzeuge: 'uebersicht', verlauf: 'dateien', zeichnen: 'dateien'};
 app.module = MODULE;
 
 // ------------------------------------------------------------------ Meldungen (über die App selbst)
-const melde = {letzt: null, ace: null, fe: null, schicht: null, offlineSeit: 0, offlineGemeldet: false};
+const melde = {letzt: null, ace: null, fe: null, stoss: null, schicht: null, offlineSeit: 0, offlineGemeldet: false};
 function pruefeMeldungen(st) {
   const l = lage(st), name = t('app.drucker');
   if (melde.letzt && melde.letzt !== l.zustand && ['paused', 'cancelled', 'error', 'complete', 'shutdown'].includes(l.zustand)) {
@@ -52,6 +52,12 @@ function pruefeMeldungen(st) {
     if (melde.fe !== null) fenster.fund(fe.last_event);
     melde.fe = fe.last_event;
   } else if (fe && melde.fe === null) melde.fe = '';
+  const st1 = st.d5x_anstoss;                                     // Anstoß-Wächter (Issue 147, 19): der Druck läuft weiter
+  if (st1) {
+    const nr = st1.alert ? `${st1.alert.zeit}#${st1.alert.nummer}` : '';
+    if (melde.stoss !== null && nr && nr !== melde.stoss) standbild().then(bild => melden(`${name}: ${t('melde.stoss')}`, st1.alert.message, 'stoss', {bild, knoepfe: true}));
+    melde.stoss = nr;
+  }
 }
 // Text eines Makros („Tür offen“, „Spule reicht nicht“): d5x_komfort schickt ihn an alle offenen Apps
 function makroMeldung(a) {

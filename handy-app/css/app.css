@@ -176,7 +176,7 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .druckerwahl h1 { flex: none !important; } .druckerwahl span { color: var(--leise); }
 .druckermenue .liste li button { min-width: 44px; }
 /* 09 B: Meldungen je Ereignis und Nachtruhe */
-.schalter { display: flex; align-items: center; gap: 10px; min-height: 44px; } .schalter input { width: 22px; height: 22px; accent-color: var(--petrol); }
+.schalter { display: flex; align-items: center; gap: 10px; min-height: 44px; } .schalter input { flex: none; width: 22px; height: 22px; accent-color: var(--petrol); }
 .ruhezeit { display: flex; gap: 14px; margin: 4px 0 12px; } .ruhezeit input { font: inherit; padding: 6px; min-height: 44px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg); color: var(--text); }
 /* 19 A: Wartung */
 .liste li.faellig b { color: var(--orange-2); }
