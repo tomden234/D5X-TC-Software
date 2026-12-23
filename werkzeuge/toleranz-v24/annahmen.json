@@ -1,0 +1,455 @@
+{
+ "_hinweis": "Toleranzen, Werkstoffe und Quellen. 'ueblich' = was ohne besondere Sorgfalt herauskommt, 'soll' = geforderte Toleranz für die Summenrechnung. Ausdehnung in 10^-6/K, Kräfte in N, Maße in mm.",
+ "kammer": [
+  35,
+  45,
+  55
+ ],
+ "werkstoffe": {
+  "alpha": {
+   "alu_profil": 23.6,
+   "stahl": 11.5,
+   "arm_CFK": 1.0,
+   "arm_Alu": 23.6,
+   "arm_Stahl": 11.5,
+   "schale": 90.0,
+   "kopfplatte": 3.0,
+   "druck_laengs": 46.0,
+   "druck_quer": 180.0
+  },
+  "turmprofil": {
+   "E": 70000.0,
+   "A": 990.0,
+   "I_radial": 173000.0,
+   "I_quer": 634000.0,
+   "alpha": 23.6
+  },
+  "schiene": {
+   "E": 210000.0,
+   "A": 281.0,
+   "I": 6700.0,
+   "alpha": 11.5,
+   "y": 28.0,
+   "x": 20.0
+  },
+  "schienenschrauben": {
+   "d": 5.0,
+   "moment_Nmm": 4000.0,
+   "K": 0.2,
+   "mu": 0.15,
+   "teilung": 60.0,
+   "rand": 10.0
+  },
+  "riemen": {
+   "EA": 80000.0,
+   "alpha": 11.5,
+   "vorspannung": 100.0,
+   "erlaubt": 320.0
+  },
+  "rahmen_anteil": 0.5,
+  "rahmen_oben_mehr": 0.15,
+  "zeitkonstanten_min": {
+   "luft": 10.0,
+   "arm": 3.0,
+   "turm": 27.0,
+   "rahmen": 60.0
+  },
+  "gegenstaebe": {
+   "nut_hinten": [
+    [
+     108.0,
+     -12.5,
+     -20.0
+    ],
+    [
+     108.0,
+     -12.5,
+     20.0
+    ]
+   ],
+   "nut_hinten_cfk": [
+    [
+     108.0,
+     -12.5,
+     -20.0,
+     130000.0,
+     1.0
+    ],
+    [
+     108.0,
+     -12.5,
+     20.0,
+     130000.0,
+     1.0
+    ]
+   ]
+  },
+  "schiene_gleitend": {
+   "schrauben": 15,
+   "vorspannung": 800.0,
+   "mu": 0.15,
+   "mu_von": 0.1,
+   "mu_bis": 0.25,
+   "kraft_duese": 40.0,
+   "halbe_auflage": 9.0,
+   "schiene_mitte_y": 26.0,
+   "riemen_y": 31.5
+  }
+ },
+ "masse": [
+  {
+   "name": "Armlänge, alle 6 gleich falsch",
+   "groesse": "arm",
+   "art": "alle",
+   "ueblich": 0.5,
+   "soll": 0.3,
+   "soll_text": "465",
+   "ueblich_text": "± 0,5",
+   "quelle": "Annahme: Rohr gesägt und in eine Lehre geklebt",
+   "kalibrierbar": "ja, mit Messplatte",
+   "toleranz_text": "± 0,3",
+   "umsetzung": "Klebelehre mit 2 Kugelbolzen, Abstand mit Messschieber 500 mm einstellen"
+  },
+  {
+   "name": "Armpaar eines Turms gegen die anderen",
+   "groesse": "arm",
+   "art": "je",
+   "ueblich": 0.3,
+   "soll": 0.05,
+   "soll_text": "465",
+   "ueblich_text": "± 0,3",
+   "quelle": "Annahme",
+   "kalibrierbar": "ja, mit Messplatte (Firmware braucht Armlänge je Turm)",
+   "toleranz_text": "± 0,05",
+   "umsetzung": "alle 6 Arme in derselben Lehre kleben, ohne sie zu verstellen"
+  },
+  {
+   "name": "die 2 Arme eines Paars untereinander",
+   "groesse": "arm_paar",
+   "art": "je",
+   "ueblich": 0.3,
+   "soll": 0.05,
+   "soll_text": "0",
+   "ueblich_text": "0,3 Unterschied",
+   "quelle": "Annahme",
+   "kalibrierbar": "nein, Kopf kippt",
+   "toleranz_text": "0,05 Unterschied",
+   "umsetzung": "wie oben, Paare nach Länge zusammenstellen"
+  },
+  {
+   "name": "Kugelabstand am Wagen gegen den am Kopf",
+   "groesse": "p_wagen",
+   "art": "je",
+   "ueblich": 0.2,
+   "soll": 0.05,
+   "soll_text": "69 (halb 34,5)",
+   "ueblich_text": "± 0,2 je Seite",
+   "quelle": "Annahme: 2 Bolzen in Abstandsbolzen geschraubt",
+   "kalibrierbar": "nein, Kopf kippt",
+   "toleranz_text": "± 0,05 je Seite",
+   "umsetzung": "Abstand über beide Kugeln messen, mit Passscheiben 0,05 angleichen"
+  },
+  {
+   "name": "Kugelbolzen am Wagen nicht waagrecht",
+   "groesse": "achse",
+   "art": "je",
+   "ueblich": 0.3,
+   "soll": 0.05,
+   "soll_text": "0",
+   "ueblich_text": "0,3 Höhenunterschied der Kugeln",
+   "quelle": "Annahme: Druckteil 28 breit, 69 zwischen den Kugeln",
+   "kalibrierbar": "nein, Kopf kippt",
+   "toleranz_text": "0,05 Höhenunterschied",
+   "umsetzung": "Auflage im gedruckten Wagen nacharbeiten oder mit Folie unterlegen, mit Messuhr prüfen"
+  },
+  {
+   "name": "Gelenkkreis am Kopf",
+   "groesse": "re",
+   "art": "je",
+   "ueblich": 0.1,
+   "soll": 0.05,
+   "soll_text": "45 / 43",
+   "ueblich_text": "± 0,1",
+   "quelle": "CFK-Platte gefräst, ISO 2768-m bis 30 mm ± 0,2, bis 6 mm ± 0,1; hier CNC-Annahme",
+   "kalibrierbar": "ja, wirkt wie Turmabstand",
+   "toleranz_text": "± 0,1",
+   "umsetzung": "CFK-Platte in einer Aufspannung fräsen"
+  },
+  {
+   "name": "Gelenk vor dem Turm (Wagen)",
+   "groesse": "c",
+   "art": "je",
+   "ueblich": 0.3,
+   "soll": 0.2,
+   "soll_text": "117",
+   "ueblich_text": "± 0,3",
+   "quelle": "Annahme: Druckteil, dazu Führungswagen H ± 0,1 (HIWIN Klasse C)",
+   "kalibrierbar": "ja",
+   "toleranz_text": "± 0,3",
+   "umsetzung": "Druckteil; alle 3 Wagen gleich drucken"
+  },
+  {
+   "name": "Turmabstand zur Bettmitte, ein Turm",
+   "groesse": "r_turm",
+   "art": "je",
+   "ueblich": 0.7,
+   "soll": 0.5,
+   "soll_text": "A/B 345,6, C 333",
+   "ueblich_text": "± 0,7",
+   "quelle": "Profilzuschnitt ± 0,5 (Klefinghaus), Stoß und Nutspiel geschätzt",
+   "kalibrierbar": "ja (Firmware: tower_radius_extra)",
+   "toleranz_text": "± 0,5",
+   "umsetzung": "Zuschnitt ± 0,3 bestellen, Diagonalen auf 1 mm ausrichten"
+  },
+  {
+   "name": "Turmabstand, alle 3 Türme gleich falsch",
+   "groesse": "r_turm",
+   "art": "alle",
+   "ueblich": 0.5,
+   "soll": 0.3,
+   "soll_text": "wie oben",
+   "ueblich_text": "± 0,5",
+   "quelle": "wie oben",
+   "kalibrierbar": "ja, schon mit Bett antasten",
+   "toleranz_text": "± 0,5",
+   "umsetzung": "wie oben",
+   "nicht_in_summe": true
+  },
+  {
+   "name": "Turmwinkel (Turm seitlich versetzt)",
+   "groesse": "t_turm",
+   "art": "je",
+   "ueblich": 1.0,
+   "soll": 0.5,
+   "soll_text": "220° / 320° / 90°",
+   "ueblich_text": "± 1,0 mm (rund ± 0,17°)",
+   "quelle": "wie Turmabstand",
+   "kalibrierbar": "ja",
+   "toleranz_text": "± 0,5 mm (rund ± 0,08°)",
+   "umsetzung": "Lage vom Bett aus anreißen, Schablone"
+  },
+  {
+   "name": "Turm um die Hochachse verdreht",
+   "groesse": "dreh",
+   "art": "je",
+   "ueblich": 0.5,
+   "soll": 0.1,
+   "soll_text": "0°",
+   "ueblich_text": "± 0,5°",
+   "quelle": "Verdrehung Profil bis 1,0 mm auf 1 m bei Breite 25 bis 50 (Klefinghaus)",
+   "kalibrierbar": "teilweise, der Kopf kippt dabei",
+   "toleranz_text": "± 0,1° (0,15 mm auf 80 mm Profilbreite)",
+   "umsetzung": "mit Anschlagwinkel gegen die Fußplatte ausrichten"
+  },
+  {
+   "name": "Turm schief zum Bett hin",
+   "groesse": "schief_r",
+   "art": "je",
+   "ueblich": 0.8,
+   "soll": 0.2,
+   "soll_text": "0",
+   "ueblich_text": "0,8 mm auf 1 m",
+   "quelle": "Sägeschnitt ± 0,2 auf 80 mm Profilbreite und Kopfplatte geschätzt",
+   "kalibrierbar": "nein",
+   "toleranz_text": "0,2 mm auf 1 m",
+   "umsetzung": "oben an der Kopfplatte mit Langlöchern einstellen, Maß oben und unten gleich"
+  },
+  {
+   "name": "Turm schief zur Seite",
+   "groesse": "schief_t",
+   "art": "je",
+   "ueblich": 0.8,
+   "soll": 0.2,
+   "soll_text": "0",
+   "ueblich_text": "0,8 mm auf 1 m",
+   "quelle": "wie oben",
+   "kalibrierbar": "nein",
+   "toleranz_text": "0,2 mm auf 1 m",
+   "umsetzung": "wie oben, mit Präzisionswasserwaage 0,02 mm/m oder Lot"
+  },
+  {
+   "name": "Turm krumm, zum Bett hin",
+   "groesse": "bogen_r",
+   "art": "je",
+   "ueblich": 0.7,
+   "soll": 0.2,
+   "soll_text": "0",
+   "ueblich_text": "0,7 mm Stich",
+   "quelle": "Geradheit bis 1.000 mm 0,7 mm, bis 2.000 mm 1,3 mm (Klefinghaus)",
+   "kalibrierbar": "teilweise",
+   "toleranz_text": "0,2 mm Stich",
+   "umsetzung": "Profile beim Kauf aussuchen, Schiene am Haarlineal ausrichten, Mittelring als dritte Stütze"
+  },
+  {
+   "name": "Turm krumm, zur Seite",
+   "groesse": "bogen_t",
+   "art": "je",
+   "ueblich": 0.7,
+   "soll": 0.2,
+   "soll_text": "0",
+   "ueblich_text": "0,7 mm Stich",
+   "quelle": "wie oben",
+   "kalibrierbar": "teilweise",
+   "toleranz_text": "0,2 mm Stich",
+   "umsetzung": "Schiene seitlich an einem Lineal ausrichten, nicht am Profil"
+  },
+  {
+   "name": "Höhe der Endschalter",
+   "groesse": "z_schalter",
+   "art": "je",
+   "ueblich": 1.0,
+   "soll": 0.5,
+   "soll_text": "1.150",
+   "ueblich_text": "± 1,0",
+   "quelle": "Annahme",
+   "kalibrierbar": "ja, schon mit Bett antasten",
+   "toleranz_text": "± 1",
+   "umsetzung": "keine Genauigkeit nötig"
+  },
+  {
+   "name": "Wiederholgenauigkeit Endschalter, Rundlauf der Riemenscheibe",
+   "groesse": "z_schalter",
+   "art": "je",
+   "ueblich": 0.05,
+   "soll": 0.02,
+   "soll_text": "0",
+   "ueblich_text": "0,05",
+   "quelle": "Annahme, Mikroschalter ohne Datenblatt",
+   "kalibrierbar": "nein",
+   "toleranz_text": "0,02",
+   "umsetzung": "Z-Null vor jedem Druck an der Düse nehmen (macht PRINT_START); Schalter mit belegter Wiederholgenauigkeit kaufen",
+   "nicht_in_summe": true,
+   "wechselnd": true
+  },
+  {
+   "name": "Riementeilung",
+   "groesse": "teilung",
+   "art": "alle",
+   "ueblich": 0.5,
+   "soll": 0.5,
+   "soll_text": "3,000 je Zahn",
+   "ueblich_text": "± 0,5 mm auf 1 m",
+   "quelle": "Elatech AT3: Längentoleranz ± 0,5 mm/m",
+   "kalibrierbar": "ja (rotation_distance)",
+   "toleranz_text": "± 0,5 mm auf 1 m, alle 3 Riemen von derselben Rolle",
+   "umsetzung": "einen Riemen kaufen und in 3 Stücke schneiden"
+  }
+ ],
+ "quellen": [
+  [
+   "Aluminiumprofil 23,6 · 10⁻⁶/K, Zuschnitt ± 0,5, Geradheit 0,7 mm bis 1 m, 1,3 mm bis 2 m, Sägeschnitt ± 0,2 bei 80 breit",
+   "Klefinghaus, Technische Daten Profile",
+   "https://www.klefinghaus.de/datasheet/DOK_DATA_profil-tech-daten_SDE_AIN_V5.pdf"
+  ],
+  [
+   "Profil 40 × 80 L: 2,7 kg/m, 9,9 cm², 63,4 und 17,3 cm⁴",
+   "Bosch Rexroth, Katalogauszug",
+   "https://docs.rs-online.com/c962/0900766b816ca077.pdf"
+  ],
+  [
+   "Edelstahl 11,5 · 10⁻⁶/K (für Schiene, Riemenlitze und Stahlarme als Näherung), Geradheit Aluprofil 1,3 mm auf 2 m",
+   "MiniTec, Technische Daten Profile",
+   "https://www.minitec.de/fileadmin/user_upload/downloads/technische-daten-profile-de.pdf"
+  ],
+  [
+   "HGR20: Höhe ± 0,1 in Klasse C, Parallelität 22 µm bis 900 mm, bis 80 °C",
+   "HIWIN, Katalog Linearführungen",
+   "https://www.upload.sorotec.de/doku/manuals/HIWIN-Katalog_Linearfuehrungen.PDF"
+  ],
+  [
+   "AT3, 10 breit, Stahllitze: Federsteifigkeit 80.000 N, Längentoleranz ± 0,5 mm/m, erlaubt 320 N, −10 bis +80 °C",
+   "Elatech, Katalog M und V",
+   "https://elatech.com/wp-content/uploads/polyurethane-belts-m-v-catalogue-elatech.pdf"
+  ],
+  [
+   "Kohlefaser längs −0,1 · 10⁻⁶/K (gerechnet wird vorsichtig mit +1)",
+   "R&G, Wiki Kohlefasern",
+   "https://www.r-g.de/wiki/Kohlefasern_(Carbon)"
+  ],
+  [
+   "CFK-Laminat längs −0,1, quasiisotrop (Polyimid) 1,5 · 10⁻⁶/K (gerechnet wird mit 3)",
+   "NASA CR/TM, zwei Messreihen",
+   "https://ntrs.nasa.gov/api/citations/19850023836/downloads/19850023836.pdf"
+  ],
+  [
+   "CFK-Rohr 10 × 8 pultrudiert: Ø ± 0,25, Harz erweicht ab 80 °C",
+   "Easy Composites",
+   "https://www.easycomposites.co.uk/10mm-pultruded-carbon-fibre-tube"
+  ],
+  [
+   "iglidur I150-PF: dauernd höchstens 65 °C, Nachlassen der Spannung nicht ausgeschlossen",
+   "igus, Werkstoffdatenblatt",
+   "https://www.igus.de/ContentData/Products/Downloads/iglidur_I150-PF_Werkstoffdatenblatt.pdf"
+  ],
+  [
+   "iglidur I180-PF: dauernd 100 °C, 90 · 10⁻⁶/K",
+   "igus, Datenblatt",
+   "https://docs.rs-online.com/a022/A700000015790034.pdf"
+  ],
+  [
+   "iglidur I190-PF: dauernd 120 °C, 130 · 10⁻⁶/K",
+   "igus, Datenblatt",
+   "https://www.tme.com/Document/f5cbc3c74d6943524dc8c880c7033bbd/I190-PF-0175-0750.pdf"
+  ],
+  [
+   "PAHT-CF: formstabil bis 194 °C, Glasübergang trocken 70 °C, Wasseraufnahme 0,88 %",
+   "Bambu Lab, Datenblatt",
+   "https://uwaterloo.ca/rapid-prototyping-centre/sites/default/files/uploads/documents/bambu_paht-cf_technical_data_sheet_v2.pdf"
+  ],
+  [
+   "PA6-CF: Steifigkeit trocken 8.637, nass 2.508 MPa, Glasübergang 74 °C",
+   "Polymaker, Datenblatt",
+   "https://polymaker.com/wp-content/uploads/lana-downloads/PolyMide_PA6_CF_TDS_V5.4.pdf"
+  ],
+  [
+   "PPA-CF: Glasübergang 80 °C, Wasseraufnahme 1,09 %, Düse 280 bis 320 °C (Beispiel anderer Marke, für Bambu nicht abrufbar)",
+   "Siraya Tech Fibreheart PPA-CF Core",
+   "https://siraya.tech/pages/siraya-tech-fibreheart-ppa-cf-core-tds"
+  ],
+  [
+   "PPS-CF: Glasübergang 97,7 °C, Wasseraufnahme 0,225 %, Kammer nicht nötig, Düse 310 bis 350 °C",
+   "Polymaker Fiberon, Datenblatt",
+   "https://fiberon.polymaker.com/wp-content/uploads/TDS_FIBERON-PPS-CF10_V1.1_EN-1.pdf"
+  ],
+  [
+   "PA12-CF gedruckt: 46 und 180 · 10⁻⁶/K je nach Richtung (Ersatzwert für PAHT-CF, dort fehlt die Angabe)",
+   "Stratasys, Nylon 12CF",
+   "https://prod-cms.stratasys.com/contentassets/fd47e7ef3b284c3e8485338bc7fc75b2/mds_fdm_nylon-12cf_0824a.pdf"
+  ],
+  [
+   "formstabil bis (0,45 MPa): PLA 57, PETG 69, ASA 100 °C",
+   "Bambu Lab, Filament Guide",
+   "https://cdn1.bambulab.com/filament/a5e185aed14e6/filament-guide-en-4.pdf"
+  ],
+  [
+   "Schrittmotor 23HS30-5004D-E1000-B280: Umgebung −10 bis +50 °C, Eigenerwärmung bis 80 K, Klasse B (130 °C), nichts zu Geber und Bremse",
+   "StepperOnline, Datenblatt",
+   "https://files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf"
+  ],
+  [
+   "INDX Smart Head: Umgebung höchstens 60 °C, Dockplatz je Werkzeug wird eingelernt",
+   "Bondtech INDX",
+   "https://github.com/BondtechAB/INDX"
+  ],
+  [
+   "UHU plus endfest 300: −40 bis +80 °C, warm gehärtet deutlich fester (70 °C, 45 min)",
+   "UHU, Datenblatt",
+   "https://media2.supermagnete.de/docs/uhu_plus_endfest_300.pdf"
+  ],
+  [
+   "Gussplatte über 6 bis 13 mm: Dicke ± 0,1, Ebenheit 0,44 mm/m, 23,5 · 10⁻⁶/K",
+   "Bikar Formodal 030",
+   "https://bikar.com/fileadmin/Unterlagen_BIKAR/Unterlagen_BIKAR_deu/Formodal_030_190724.pdf"
+  ],
+  [
+   "Bett antasten gleicht Endschalter, Radius und Winkel ab, die Armlänge erst mit einem vermessenen Druckteil",
+   "Klipper, Delta calibration",
+   "https://github.com/Klipper3d/klipper/blob/master/docs/Delta_Calibrate.md"
+  ],
+  [
+   "HGR20: Bohrung 6 mm, Senkung 9,5 × 8,5, Teilung 60",
+   "Maßblatt HGR20R",
+   "https://assets.bearingboys.co.uk/uploads/HGR20R1000C.pdf"
+  ]
+ ]
+}

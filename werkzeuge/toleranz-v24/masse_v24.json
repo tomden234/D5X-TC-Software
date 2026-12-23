@@ -1,0 +1,29 @@
+{
+ "_hinweis": "Maße in mm, Winkel in Grad, Temperaturen in Grad C. Bettmitte = 0, x rechts, y hinten, z oben. Quelle: CAD v24, Tabelle 'Docks und Kinematik' (23.12.2026). Form B gilt vorbehaltlich Hendriks Ja. turmwinkel = Lage der Türme, achswinkel = Lage der Kugelachsen an Wagen und Kopf (Achse steht quer dazu).",
+ "form": "B",
+ "formen": {
+  "A": {"turmwinkel": [210, 330, 90], "achswinkel": [210, 330, 90], "turmradius_ab": 333, "turmmitte_y": -17.5, "turm_c_y": 333, "rahmen_halb": 333},
+  "B": {"turmwinkel": [220, 320, 90], "achswinkel": [210, 330, 90], "turmradius_ab": 354, "turmmitte_y": 13.4, "turm_c_y": 333, "rahmen_halb": 321}
+ },
+ "gelenk_vor_turm": 117,
+ "gelenkkreis_kopf_ab": 45,
+ "gelenkkreis_kopf_c": 43,
+ "gelenkmitte_hinter_duese": 25,
+ "halber_kugelabstand": 34.5,
+ "gelenkebene_ueber_duese": 164,
+ "armlaenge": 465,
+ "druckradius": 210,
+ "druckhoehe": 500,
+ "docks_x": {"T0": -147, "T1": -105, "T2": -63, "T3": -21, "T6": 21, "T7": 63, "T8": 105, "T9": 147},
+ "dock_y": -271,
+ "dock_z": 510,
+ "dockholm_innen_y": -325.5,
+ "dockholm_z": 562,
+ "bodenring_z": -51.5,
+ "turm_z": [-21.5, 1162],
+ "mittelring_z": 562,
+ "schiene_z": [298, 1158],
+ "endschalter_z": 1150,
+ "wagen_kunststoff": 67,
+ "arm_kunststoff_je_ende": {"wie_CAD": 30, "Vorschlag": 14}
+}
