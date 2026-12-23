@@ -40,26 +40,59 @@ class SideMonitor(sb.SceneMonitor):
     HEIGHT = 4.0                                          # px that must be missing at the top of a part (about 2 mm)
     BARE = 0.6                                            # share of that strip that shows what is behind the part
     LOOKS = 4                                             # pictures in a row
+    ABOVE, RISE = 14, 3                                   # px looked at above the top edge of a part, px that it stands too high
+    WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
     TORN = 40                                             # px of a part that had shown it and now show what is behind it
 
     def __init__(self, cam: sb.Camera, empty: np.ndarray, hidden: np.ndarray, top: float, **kw):
         super().__init__(empty, hidden, space_mask(cam, top + 15.0), **{"area": 60, **kw})
         self.cam = cam
-        self.high_part: dict[str, tuple[int, float]] = {}                # per part: looks, best running share of the strip that showed it
+        self.width = self.WIDTH if abs(cam.R[2][2]) < 0.2 else self.WIDTH_STEEP
+        self.tone: dict[str, tuple[int, np.ndarray]] = {}              # per part: looks that showed its top, colour of it
         self.short: dict[str, int] = {}                                  # pictures in a row in which the top is missing
         self.stopped: set[str] = set()                                   # parts that no longer grow
         self.torn: dict[str, int] = {}
         self.wall = np.zeros(self.bed.shape, np.uint16)                  # how often a pixel has shown the wall of a part
+        self.edge: dict[str, np.ndarray] = {}                            # per part and column: how far it stood above its top edge, last pictures
+        self.raised: dict[str, int] = {}                                 # per part: columns next to each other that stand too high
         self.lifted: set[str] = set()                                    # parts that bend up at a corner
 
-    def heights(self, soll: dict, lower: dict, hidden: np.ndarray) -> set[str]:
+    def _profile(self, name: str, m: np.ndarray, union: np.ndarray, free: np.ndarray):
+        """How far the part stands above its expected top edge, column by column. The middle of all columns is the error of
+        the camera position; a bent corner stands out from it."""
+        cols = np.flatnonzero(m.any(0))
+        if len(cols) < 2 * self.width:
+            return
+        top = m[:, cols].argmax(0)
+        rows = top - np.arange(1, self.ABOVE + 1)[:, None]
+        inside = rows >= 0
+        rows = np.maximum(rows, 0)
+        clear = (inside & free[rows, cols] & ~union[rows, cols]).all(0)
+        high = self.other[rows, cols].sum(0).astype(float)
+        last = self.edge.setdefault(name, np.full((self.LOOKS, m.shape[1]), np.nan))
+        at = cols[clear]
+        last[:, at] = np.roll(last[:, at], 1, axis=0)
+        last[0, at] = high[clear]
+        seen = ~np.isnan(last).any(0)
+        if seen.sum() < 2 * self.width:
+            return
+        rise = last.min(0)
+        over = np.zeros(m.shape[1])
+        over[seen] = rise[seen] - min(float(np.median(rise[seen])), self.RISE) >= self.RISE
+        self.raised[name] = int(np.convolve(over, np.ones(self.width + self.width // 2)).max())
+
+    def heights(self, soll: dict, lower: dict, hidden: np.ndarray, beside: np.ndarray | None = None) -> set[str]:
         """soll, lower: expected() now and with the uppermost HEIGHT pixels left out (without_top). After add() of the same picture."""
         if not self.usable:
             return self.stopped
         free = ~hidden[self.box] & self.known & self.bed
         front = np.zeros(self.bed.shape, bool)
+        union = np.logical_or.reduce([m[self.box] for m, _ in soll.values()]) if soll else front
+        if beside is not None:
+            union = union | beside[self.box]
         for name, (m, _) in soll.items():
             m = m[self.box]
+            self._profile(name, m & ~front, union, free)
             strip = sb.shrink(m, 2) & ~lower[name][0][self.box] & ~sb.grow(front, 2) & free
             front_before = front
             front = front | m
@@ -69,15 +102,19 @@ class SideMonitor(sb.SceneMonitor):
             open_px = (self.wall >= 3) & (self.bare >= self.need) & wall
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
-            (self.lifted.add if self.torn[name] >= self.TORN else self.lifted.discard)(name)
+            up = self.torn[name] >= self.TORN or self.raised.get(name, 0) >= self.width
+            (self.lifted.add if up else self.lifted.discard)(name)
             n = int(strip.sum())
             if n < 25:
                 continue
             bare, shows = float((self.step[strip] < self.SAME).mean()), float((self.step[strip] > self.APART).mean())
-            looks, run, best = self.high_part.get(name, (0, 0.0, 0.0))
-            run = shows if not looks else 0.7 * run + 0.3 * shows
-            self.high_part[name] = looks + 1, run, max(best, run) if looks >= 3 else 0.0
-            self.short[name] = self.short.get(name, 0) + 1 if best >= self.CLEAR and bare >= self.BARE else 0
+            # would the part stand out here? White in front of the plate does, white in front of the grey wall does not
+            here = np.stack([c[strip] for c in self.now], 1) / self.light
+            looks, colour = self.tone.get(name, (0, here.mean(0)))
+            clear = looks >= 3 and float((np.abs(colour - np.stack([c[strip] for c in self.empty], 1)).max(1) > self.APART).mean()) >= self.CLEAR
+            if shows >= self.CLEAR:
+                self.tone[name] = looks + 1, 0.8 * colour + 0.2 * here.mean(0)
+            self.short[name] = self.short.get(name, 0) + 1 if clear and bare >= self.BARE else 0
             if self.short[name] >= self.LOOKS:
                 self.stopped.add(name)
             elif not self.short[name]:
@@ -88,6 +125,8 @@ class SideMonitor(sb.SceneMonitor):
         out = super().accept() | self.stopped | self.lifted
         self.stopped, self.lifted = set(), set()
         self.short.clear()
+        self.edge.clear()
+        self.raised.clear()
         self.wall[:] = 0
         return out
 
@@ -98,7 +137,7 @@ class NozzleMonitor:
     STEP = 1 / 3                                          # mm between two samples
     WIDE, LOW, HIGH = 6.0, 0.4, 3.0                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
-    APART, COVERED, LOOKS = 35.0, 0.6, 4                  # brightness steps, share of the metal, pictures in a row
+    APART, COVERED, LOOKS = 25.0, 0.45, 4                 # brightness steps, share of the metal, pictures in a row
 
     def __init__(self, cam: sb.Camera):
         self.cam = cam
@@ -229,7 +268,7 @@ class Side:
             self.upper = self.lines[(self.lines[:, 5] <= done) & (self.lines[:, 5] > done - 2)][:, :5]
         scene = self.scene
         _, px = scene.add(rgb, self.soll, hidden, self.beside, begun=False)
-        scene.heights(self.soll, self.lower, hidden)
+        scene.heights(self.soll, self.lower, hidden, self.beside)
         self.why = scene.why
         if scene.usable or scene.full:
             self.judged = layer

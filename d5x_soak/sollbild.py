@@ -395,7 +395,7 @@ class SceneMonitor:
         if not self.usable:
             return set(), 0
         other, step = self._differs(now, gain)
-        self.step, self.light = step, sum(gain) / 3
+        self.now, self.other, self.step, self.light = now, other, step, sum(gain) / 3
         hit = grow(shrink(other, 1), 1)                   # single pixels are noise
         # threads in a darker tone of the plate pass as shadow by colour, but a shadow has no fine pattern
         fine, g = self._fine(rgb[self.box]), sum(gain) / 3
