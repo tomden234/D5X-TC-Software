@@ -132,3 +132,7 @@ body.busy [data-offsets]{opacity:.45;cursor:not-allowed}
 #ab input[data-abv]{width:96px;text-align:right}
 .abnoz{display:grid;grid-template-columns:1fr 96px 96px;gap:6px 10px;align-items:center;max-width:420px}
 @media(max-width:600px){.abgrid{grid-template-columns:1fr;justify-items:center}}
+.nacht{margin:6px 0}
+.nachtwahl{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nachtwahl button{flex-direction:column;gap:0;padding:12px 6px;white-space:normal}
+.nachtwahl small{opacity:.8;font-weight:400}.nachtwahl b{font-size:22px;font-variant-numeric:tabular-nums}

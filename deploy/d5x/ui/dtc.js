@@ -23,7 +23,7 @@ const EN = {'Hochladen': 'Upload', 'Notaus': 'E-stop', 'Dashboard': 'Dashboard',
   'Stopp': 'Stop', 'Drucken': 'Print', 'Löschen': 'Delete', 'Nochmal drucken': 'Print again', 'Kalibrieren': 'Calibrate', 'Selbsttest': 'Self test', 'Filament rein': 'Load filament',
   'Filament raus': 'Unload filament', 'Licht': 'Light', 'Kopf parken': 'Park head', 'Düse reinigen': 'Clean nozzle', 'Abkühlen': 'Cool down', 'Senden': 'Send', 'Speichern': 'Save',
   'Abbrechen': 'Cancel', 'Ja': 'Yes', 'Foto': 'Photo', 'Schließen': 'Close', 'Neustart': 'Restart', 'Ausschalten': 'Shut down', 'Konfiguration': 'Configuration', 'System': 'System',
-  'Protokolle': 'Logs', 'Aussehen': 'Appearance', 'Startseite': 'Home page', 'Meldungen': 'Notifications', 'Sprache': 'Language', 'Statistik': 'Statistics', 'im Kopf': 'in head', 'im Dock': 'docked',
+  'Protokolle': 'Logs', 'Aussehen': 'Appearance', 'Startseite': 'Home page', 'Meldungen': 'Notifications', 'Nachtmodus': 'Night mode', 'Sprache': 'Language', 'Statistik': 'Statistics', 'im Kopf': 'in head', 'im Dock': 'docked',
   'bereit': 'ready', 'druckt': 'printing', 'pausiert': 'paused', 'fertig': 'done', 'abgebrochen': 'cancelled', 'Fehler': 'error', 'kein Auftrag': 'no job'};
 const T = s => S.lang === 'en' ? EN[s] || s : s;
 
@@ -261,7 +261,7 @@ async function job(what) {
 }
 async function startPrint(file) {
   if (printing()) return toast('Es läuft schon ein Druck', true);
-  if (await ask('Drucken?', file, 'Drucken')) { run(post('printer/print/start?filename=' + encodeURIComponent(file)), 'Druck gestartet'); location.hash = '#Dashboard'; }
+  if (await NACHT.askStart(file)) { run(post('printer/print/start?filename=' + encodeURIComponent(file)), 'Druck gestartet'); location.hash = '#Dashboard'; }
 }
 async function setTemp(heater, now) {
   const m = $('#modal');
@@ -299,7 +299,8 @@ function restTime(pr, used) {
 function jobHtml() {
   const ps = P.print_stats || {}, pr = P.display_status?.progress || 0, used = ps.print_duration || 0;
   // measured speed and tool changes (moonraker/components/d5x_restzeit.py); the slicer's percent only until the G-code is read
-  const rest = printing() && measuredRest != null ? measuredRest : restTime(pr, used);
+  // with the night mode the speed changes on the way: then its own finish time counts (moonraker/components/d5x_nacht.py)
+  const rest = NACHT.rest() ?? (printing() && measuredRest != null ? measuredRest : restTime(pr, used));
   // the slicer's time leaves out heating and the start macro: show the real total next to it
   const total = rest ? ` · gesamt ca. ${dur((ps.total_duration || 0) + rest)}${meta.estimated_time ? ' (Slicer ' + dur(meta.estimated_time) + ' ohne Aufheizen)' : ''}` : '';
   const layer = ps.info?.current_layer != null ? ` · Lage ${ps.info.current_layer}/${ps.info.total_layer || '?'}` : '';
@@ -308,7 +309,7 @@ function jobHtml() {
   const dir = ps.filename.includes('/') ? ps.filename.slice(0, ps.filename.lastIndexOf('/') + 1) : '';
   return `<div class="row">${th ? `<img class="thumb" src="server/files/gcodes/${path(dir + th.relative_path)}" alt="">` : ''}<b style="word-break:break-all;flex:1">${esc(ps.filename)}</b></div>
   <div class="row"><span class="big">${Math.floor(pr * 100)} %</span><span class="muted">${rest ? 'Rest ' + dur(rest) + ' · fertig ' + new Date(Date.now() + rest * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) + total : dur(ps.total_duration)}${layer}</span></div>
-  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>
+  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${NACHT.line()}
   <div class="row fill">${printing() ? `<button class="primary" data-job="${ps.state === 'paused' ? 'resume' : 'pause'}">${T(ps.state === 'paused' ? 'Weiter' : 'Pause')}</button><button class="danger" data-job="cancel">${T('Stopp')}</button>` : `<button class="primary" data-print="${esc(ps.filename)}">${T('Nochmal drucken')}</button>`}</div>`;
 }
 function toolsHtml() {
@@ -569,7 +570,7 @@ const PAGES = {
         sel('form', 'Form', [['rund', 'rund'], ['weich', 'sehr rund'], ['eckig', 'eckig']]) + sel('menu', 'Menü', [['text', 'mit Text'], ['icons', 'nur Symbole']]) + sel('lang', T('Sprache'), [['de', 'Deutsch'], ['en', 'English']]))}
       ${card(T('Kameras'), sw('fps', 'FPS im Bild') + sw('camName', 'Name im Bild') + cameras.map(c => `<div class="line"><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-camera="${esc(c.id)}" ${!S.cams.length || S.cams.includes(c.id) ? 'checked' : ''}></div>`).join('') + sel('mainCam', 'Hauptkamera', cameras.map(c => [c.id, c.name])) + '<div class="line"><span>Fehlererkennung und Handy</span><a class="btn" href="#Überwachung">einstellen</a></div>')}</div>
       <div class="col">${card(T('Startseite'), panelRows)}${card(T('Dateien'), columns)}</div>
-      <div class="col">${card(T('Meldungen'), sw('noteDone', 'Druck fertig') + sw('noteError', 'Fehler oder Pause') + `<div class="line"><span>Windows-Meldungen</span>${!window.Notification ? '<span class="muted">hier nicht möglich</span>' : Notification.permission === 'granted' ? '<span class="pill ok">erlaubt</span>' : '<button id="allow">erlauben</button>'}</div>`)}
+      <div class="col">${card(T('Nachtmodus'), NACHT.settings())}${card(T('Meldungen'), sw('noteDone', 'Druck fertig') + sw('noteError', 'Fehler oder Pause') + `<div class="line"><span>Windows-Meldungen</span>${!window.Notification ? '<span class="muted">hier nicht möglich</span>' : Notification.permission === 'granted' ? '<span class="pill ok">erlaubt</span>' : '<button id="allow">erlauben</button>'}</div>`)}
       ${card('Nachfragen', sw('askStop', 'Vor Stopp') + sw('askMove', 'Vor Bewegen im Druck') + sw('askOff', 'Vor Ausschalten') + sw('askSave', 'Vor Speichern'))}
       ${card('Slicer', sel('window', 'Browserfenster öffnen', [['druck', 'wenn ich drucke'], ['immer', 'bei jedem Slicer-Start'], ['nie', 'nie']]))}
       ${card('Konsole', sw('stamps', 'Uhrzeit') + sw('hideTemps', 'Temperaturmeldungen ausblenden') + sw('newestFirst', 'Neueste oben'))}
