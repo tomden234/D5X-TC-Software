@@ -8,7 +8,8 @@
 #
 # The samples that the real load cell sends 500 times a second come from Kraftmodell below: weight, noise, slow drift,
 # the up and down of the head, and the pressure of the filament in the nozzle. DX_SIM_STOSS GRAMM=900 [MS=40] [NACH=0]
-# is a knock against the head. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
+# is a knock against the head. DX_SIM_DUESE T=3 FAKTOR=50 [FREI_NACH=8] clogs a nozzle: it lets FAKTOR times less through,
+# FREI_NACH mm of pushed filament clear it again. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
 # (github.com/oliv2776/INDX_auto_PA) shows for an INDX head.
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
@@ -35,13 +36,16 @@ class Kraftmodell:
 
     Filament: the motor pushes v (with pressure advance, smoothed like Klipper does it), the nozzle lets q through, the
     rest compresses the filament: ds/dt = v - q, q = s / traegheit. The force is DRUCK_G * (q in mm3/s)^DRUCK_EXP,
-    and it lowers the reading of an INDX head."""
+    and it lowers the reading of an INDX head. A clogged nozzle lets less through at the same pressure."""
 
     DRUCK_G = 59.0
     DRUCK_EXP = 0.6
     MASSE_G = 250.0  # hangs on the load cell and is moved with the head
     RAUSCHEN_G = 15.0
     DRIFT_G, DRIFT_S = 60.0, 300.0
+    RUTSCHT_G = (
+        3000.0  # here the motor grinds the filament instead of pushing it
+    )
 
     def __init__(self, printer):
         self.printer = printer
@@ -55,6 +59,7 @@ class Kraftmodell:
             collections.deque()
         )  # (time, duration, speed, acceleration, with pressure advance)
         self.gestaucht = 0.0  # mm of filament
+        self.zu = {}  # tool -> [how many times less gets through, mm until it is free]
         self.stoesse = []
         self.zufall = random.Random(1)
         toolhead = printer.lookup_object("toolhead")
@@ -103,7 +108,7 @@ class Kraftmodell:
         v = m[2] + m[3] * (t - m[0])
         return v, pa * v if m[4] else 0.0
 
-    def rechnen(self, von, bis, abstand, gewicht):
+    def rechnen(self, von, bis, abstand, gewicht, werkzeug=-1):
         """[(time, grams)] for von <= time < bis"""
         for liste in (self.weg, self.vorschub):
             while len(liste) > 1 and liste[1][0] < von - 1.0:
@@ -121,12 +126,18 @@ class Kraftmodell:
                 self._motor(e_zeiten, t + halb, pa)[1]
                 - self._motor(e_zeiten, t - halb, pa)[1]
             ) / (2.0 * halb)
-            durch = max(0.0, self.gestaucht) / self.traegheit
+            zu = self.zu.get(werkzeug)
+            druck = max(0.0, self.gestaucht) / self.traegheit
+            durch = druck / zu[0] if zu else druck
+            if zu:
+                zu[1] -= max(0.0, v) * FEIN
+                if zu[1] <= 0.0:
+                    del self.zu[werkzeug]
             self.gestaucht = max(-1.0, self.gestaucht + (v - durch) * FEIN)
             if t >= naechste:
                 naechste += abstand
-                q = durch * FILAMENT_MM2
-                g = NULLPUNKT + gewicht - self.DRUCK_G * q**self.DRUCK_EXP
+                kraft = self.DRUCK_G * (druck * FILAMENT_MM2) ** self.DRUCK_EXP
+                g = NULLPUNKT + gewicht - min(kraft, self.RUTSCHT_G)
                 m = self._bei(self.weg, w_zeiten, t)
                 if m is not None:
                     g += self.MASSE_G * m[3] * m[4] / 9810.0
@@ -156,6 +167,7 @@ class D5XSimWaage:
         self.gcode.register_command("DX_SIM_RIEGEL", self.cmd_riegel)
         self.gcode.register_command("DX_SIM_WAAGE", self.cmd_waage)
         self.gcode.register_command("DX_SIM_STOSS", self.cmd_stoss)
+        self.gcode.register_command("DX_SIM_DUESE", self.cmd_duese)
         self.abstand = 1.0 / config.getfloat("sample_rate", 250.0, above=0.0)
         self._load_cell = self  # same place as in the real probe
         self.kunden = []
@@ -180,7 +192,11 @@ class D5XSimWaage:
         if bis > von:
             kopf = self._kopf()
             proben = self.modell.rechnen(
-                von, bis, self.abstand, kopf[1] if kopf else 0.0
+                von,
+                bis,
+                self.abstand,
+                kopf[1] if kopf else 0.0,
+                kopf[0] if kopf else -1,
             )
             self.bis = bis
             msg = {"data": [(t, g, 0, 0) for t, g in proben]}
@@ -195,6 +211,15 @@ class D5XSimWaage:
             (start, dauer, gcmd.get_float("GRAMM", 900.0))
         )
         gcmd.respond_info("d5x_sim_waage: Stoss bei Druckzeit %.2f" % start)
+
+    def cmd_duese(self, gcmd):
+        tool = gcmd.get_int("T", minval=0, maxval=9)
+        faktor = gcmd.get_float("FAKTOR", 50.0, minval=1.0)
+        frei = gcmd.get_float("FREI_NACH", 1e9, above=0.0)
+        self.modell.zu.pop(tool, None)
+        if faktor > 1.0:
+            self.modell.zu[tool] = [faktor, frei]
+        gcmd.respond_info("d5x_sim_waage: Duese %s" % self.modell.zu)
 
     def _kopf(self):
         if not self.bekannt:  # after a start: believe the saved state
