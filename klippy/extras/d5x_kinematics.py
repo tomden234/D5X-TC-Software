@@ -219,6 +219,25 @@ class D5XKinematicsModule:
         gcmd.respond_info("DTC: Stift T5 am Kopf, M104 aus der Datei ignoriert")
         return True
 
+    def _not_carried(self, cmd, gcmd):
+        """M104/M109 with T<n>: the head has one heater ([extruder]) for whatever it carries, a tool in its dock cannot be
+        heated. For the carried tool the T is dropped (there is no [extruder<n>]). For any other tool the command is left
+        out (returns True): the slicer preheats the next tool like this, D5X_PRIME_STATION TEMP= heats it after the
+        change. Without this Klipper stops with "Extruder not configured", and T0 heats the wrong tool."""
+        tool = gcmd.get_int("T", None, minval=0)
+        if tool is None:
+            return False
+        sv = self.printer.lookup_object("save_variables", None)
+        saved = sv.allVariables if sv is not None else {}
+        docked = str(saved.get("dx_tool_docked", 0)) == "1"
+        if tool != self.active_tool or not self.tool_known or docked:
+            gcmd.respond_info(
+                "DTC: T%d ist nicht am Kopf, %s ausgelassen" % (tool, cmd)
+            )
+            return True
+        del gcmd.get_command_parameters()["T"]
+        return False
+
     def _heaters_off(self):
         pheaters = self.printer.lookup_object("heaters", None)
         if pheaters is not None:
@@ -230,6 +249,8 @@ class D5XKinematicsModule:
                 "D5X dry run: '%s' ignored (no heating)"
                 % (gcmd.get_commandline(),)
             )
+            return
+        if cmd in ("M104", "M109") and self._not_carried(cmd, gcmd):
             return
         if cmd == "M104" and self._ignore_for_pen(gcmd):
             return
