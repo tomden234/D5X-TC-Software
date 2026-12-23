@@ -73,3 +73,24 @@ def test_echte_abweichung_wird_weiter_gemeldet():
                 "p": [30.0, 30.0, 0.5]} for m in range(30)]
     res = run(samples, S)
     assert res[-1][1] is True  # nach 0,35 s bestaetigt: "Positionsabweichung"
+
+
+def test_nach_kurzem_aussetzer_wird_weiter_gezeichnet():
+    S, pts = circle()
+    samples = []
+    for m in range(30):
+        a = m * 10
+        x, y = (30.0, 30.0) if m < 15 else pts[a + 5]      # 0,5 s daneben, danach wieder auf der Bahn
+        samples.append({"t": m * 33.0, "key": "k", "path": [1, a, a + 1], "pathNext": [1, a + 10, a + 11], "p": [x, y, 0.5]})
+    res = run(samples, S)
+    assert res[14][1] is True
+    assert res[-1][1] is False and res[-1][0] > 250, res[-1]
+
+
+def test_abgeschnittene_ecke_ist_keine_abweichung():
+    S, pts = circle()
+    # die Zwischenposition liegt 8 mm neben der Bahn (Sehne), die gemessene Meldung selbst liegt auf ihr
+    samples = [{"t": m * 33.0, "key": "k", "path": [1, m * 10, m * 10 + 1], "pathNext": [1, m * 10 + 10, m * 10 + 11],
+                "p": [0.0, 0.0, 0.2], "at": [*pts[m * 10 + 1], 0.2]} for m in range(30)]
+    res = run(samples, S)
+    assert not any(f for _, f in res) and res[-1][0] > 250, res[-1]

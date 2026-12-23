@@ -832,40 +832,49 @@ async function loadFollow(key) {
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
 }
-let glide = null, shownTool = -1, poseBuf = [], poseOff = null, posePolling = false, poseGeneration = null;
+let glide = null, shownTool = -1, poseBuf = [], poseOff = null, posePolling = false, poseGeneration = null, poseRate = 1, poseHist = [];
 let poseCursor = null, resumeSpeed = null, renderedPath = null, pathFault = null;
 async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
   try {
-    const response = await fetch('/phantom/pose', {cache: 'no-store'});
+    const response = await fetch('/phantom/pose?since=' + (poseBuf.length ? poseBuf[poseBuf.length - 1][0] : 0), {cache: 'no-store'});
     if (!response.ok) return;
     const r = await response.json();
     if (r.generation !== poseGeneration) {
       poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null; renderedPath = null; pathFault = null;
     }
-    if (last?.klippy === 'ready' && r.now != null && r.s.length) {
-      const o = r.now - performance.now() / 1000;
-      poseOff = poseOff == null ? o : poseOff + Math.max(-0.02, Math.min(0.02, (o - poseOff) * 0.05));
+    if (last?.klippy === 'ready' && r.now != null && (r.s.length || poseBuf.length)) {
+      poseSync(performance.now() / 1000, r.now);
       for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push([...p.slice(0, 6), r.key]);
-      const lim = poseBuf[poseBuf.length - 1][0] - 2; while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
+      const lim = poseBuf[poseBuf.length - 1][0] - 2 * poseRate; while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
     }
   } catch (x) { }
   finally { setTimeout(posePoll, 80); }
+}
+// The simulated printer's clock can run faster than this PC's (5x): measure how fast, over the last 2 seconds
+// (23.12.: a fixed 1x clock fell minutes behind, the head jumped and the drawing stopped with "Positionsabweichung").
+function poseSync(t, now) {
+  if (poseOff == null) { poseHist = []; poseRate = last?.time_scale || 1; }
+  poseHist.push([t, now]); while (poseHist.length > 2 && t - poseHist[0][0] > 2) poseHist.shift();
+  const [t0, n0] = poseHist[0]; if (t - t0 > 0.5) poseRate = Math.max(1, Math.min(12, (now - n0) / (t - t0)));
+  poseOff = [t, now];
 }
 function poseAt(dt) {
   if (poseOff == null || poseBuf.length < 2) return null;
   // Render behind the motor clock so ordinary VM stalls still leave two real
   // samples to interpolate. Clock corrections cannot rewind the drawing.
-  const goal = performance.now() / 1000 + poseOff - 0.75, b = poseBuf;
-  const tq = poseCursor = poseCursor == null ? goal : Math.max(poseCursor, Math.min(goal, poseCursor + 1.2 * dt));
-  if (tq - b[b.length - 1][0] > 0.2) return null;
+  const k0 = poseRate, goal = poseOff[1] + (Math.min(performance.now() / 1000 - poseOff[0], 0.5) - 0.75) * k0, b = poseBuf;
+  if (poseCursor == null || goal - poseCursor > 3 * k0) poseCursor = goal;
+  else poseCursor += dt * k0 * Math.max(0, Math.min(1.25, 1 + (goal - poseCursor) / k0 / 2));   // never rewinds
+  const tq = poseCursor;
+  if (tq - b[b.length - 1][0] > 0.2 * k0) return null;
   const at = p => ({p: p.slice(1, 4), tool: p[4], path: p[5], key: p[6]});
   if (tq <= b[0][0]) return at(b[0]);
   for (let i = b.length - 1; i > 0; i--) if (b[i - 1][0] <= tq) {
     if (tq >= b[i][0]) return at(b[i]);
     const span = b[i][0] - b[i - 1][0];
-    if (span > 0.8 || b[i - 1][4] !== b[i][4] && span > 0.15) return null;
+    if (span > 0.8 * k0 || b[i - 1][4] !== b[i][4] && span > 0.15 * k0) return null;
     const k = (tq - b[i - 1][0]) / span;
-    return {...at(b[i - 1]), p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k), pathNext: b[i][5]};
+    return {...at(b[i - 1]), at: b[i - 1].slice(1, 4), p: [1, 2, 3].map(j => b[i - 1][j] + (b[i][j] - b[i - 1][j]) * k), pathNext: b[i][5]};
   }
   return at(b[b.length - 1]);
 }
@@ -902,7 +911,7 @@ function timedPath(sample, nozzle) {
   const [job, completed, active] = sample.path;
   if (pathFault && (pathFault.key !== sample.key || pathFault.job !== job)) pathFault = null;
   const prior = renderedPath?.key === sample.key && renderedPath.job === job ? renderedPath : null;
-  if (pathFault?.confirmed) return prior || {key: sample.key, job, seg: -1, frac: 0};
+  // a warning ends again as soon as head and line agree (23.12.: one stall of the VM stopped the drawing for good)
   let seg = completed, frac = 1;
   if (active > completed && active < part.n) {
     // The pose is interpolated between two motor samples (30 per second), its toolpath clock is the earlier one's. At 5x
@@ -923,7 +932,13 @@ function timedPath(sample, nozzle) {
       }
     }
     if (gap < Infinity) {
-      if (gap > 3) {
+      // At 5x the head passes long ways between two samples, the interpolated point cuts the corner: only a measured
+      // sample that is away from its own line is a real deviation.
+      const off = gap > 3 && sample.at ? (() => { const i = active * 8, d = [0, 1, 2].map(j => data[i + 3 + j] - data[i + j]), l = d.reduce((x, y) => x + y * y, 0);
+        const t = l ? Math.min(1, Math.max(0, d.reduce((x, y, j) => x + (sample.at[j] - data[i + j]) * y, 0) / l)) : 0;
+        return Math.hypot(...d.map((y, j) => data[i + j] + t * y - sample.at[j])) > 3; })() : gap > 3;
+      if (gap > 3 && !off) { seg = active; frac = 1; }
+      if (off) {
         const since = pathFault?.since ?? performance.now();
         pathFault = {key: sample.key, job, since, confirmed: performance.now() - since >= 350};
         return prior || {key: sample.key, job, seg: completed, frac: 1};
@@ -953,7 +968,7 @@ function followSample(dt) {
   }
   const exact = poseAt(dt);
   if (exact) {
-    const limit = last.state === 'printing' ? 1000 : 330;
+    const limit = (last.state === 'printing' ? 1000 : 330) * poseRate;
     if (resumeSpeed !== null) resumeSpeed = Math.min(limit, resumeSpeed + 2000 * Math.min(dt, 0.025));
     glide = glide ? stepTowardPose(glide, exact.p, dt, resumeSpeed ?? limit) : exact.p;
     const detached = Math.hypot(...glide.map((v, i) => v - exact.p[i])) > 3;
@@ -1002,8 +1017,11 @@ function followUi(tcp, carried) {
   const pc = (100 * (onBar != null ? onBar : (L.progress || 0))).toFixed(2) + '%'; $('livefill').style.width = onBar != null ? '0' : pc; $('head').style.left = pc;
   $('scrub').title = onBar != null ? 'Farben: Abschnitte des Auftrags. Klicken zeigt diese Stelle im Twin (der Drucker druckt weiter)' : 'Fortschritt des laufenden Auftrags';
   setText('tnow', L.job ? (ph[0] + (L.layer != null && L.layers ? ' · Schicht ' + L.layer + '/' + L.layers : '') + ' · ' + Math.floor(100 * (L.progress || 0)) + ' %') : 'kein Auftrag');
-  setText('tend', run && L.remaining_s ? 'noch etwa ' + dur(L.remaining_s) : '');
+  setText('tend', [run && L.remaining_s ? 'noch etwa ' + dur(L.remaining_s) : '', L.tl_part && ltl ? loadNote(ltl) : ''].filter(Boolean).join(' · '));
 }
+// big files: the first part is shown at once, the bar already has the length of the whole print (slicer's estimate)
+function span(B) { return B.part ? Math.max(B.duration, B.total || 0) : B.duration; }
+function loadNote(B) { return B.failed ? 'Rest nicht geladen, Seite neu laden' : 'Rest lädt noch'; }
 function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Schicht (\d+(?:\/\d+)?)/.exec(s.label); if (m) cur = m[1]; return s.phase === 'start' ? '–' : cur; }); }
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
@@ -1136,13 +1154,13 @@ function drawScrub() {
   const keys = Object.keys(PHASES), share = new Float64Array(w * keys.length), idx = Object.fromEntries(keys.map((k, i) => [k, i]));
   B.steps.forEach((s, i) => { const e = i + 1 < B.steps.length ? B.steps[i + 1].t : B.duration, k = idx[s.phase];
     if (k === undefined || !(e > s.t)) return;
-    const x0 = s.t / B.duration * w, x1 = e / B.duration * w;
+    const x0 = s.t / span(B) * w, x1 = e / span(B) * w;
     for (let x = Math.floor(x0); x < Math.min(w, Math.ceil(x1)); x++) share[x * keys.length + k] += Math.min(x1, x + 1) - Math.max(x0, x); });
   // Dense jobs (more steps than pixels, e.g. 3000 tool changes): every column is mostly "Werkzeugwechsel", so the upper
   // half shows the filament colour printed most in that column (from "Drucken mit Tn"), the lower half the phase.
   const dense = B.steps.length > w, ink = dense ? new Float64Array(w * NT) : null;
   if (dense) B.steps.forEach((s, i) => { const m = s.phase === 'print' && /mit T(\d+)/.exec(s.label); if (!m) return;
-    const e = i + 1 < B.steps.length ? B.steps[i + 1].t : B.duration, x0 = s.t / B.duration * w, x1 = e / B.duration * w, k = +m[1];
+    const e = i + 1 < B.steps.length ? B.steps[i + 1].t : B.duration, x0 = s.t / span(B) * w, x1 = e / span(B) * w, k = +m[1];
     if (k >= NT) return;
     for (let x = Math.floor(x0); x < Math.min(w, Math.ceil(x1)); x++) ink[x * NT + k] += Math.min(x1, x + 1) - Math.max(x0, x); });
   const top = dense ? Math.round(h * 0.55) : 0;
@@ -1159,7 +1177,7 @@ function drawScrub() {
 }
 // the timeline the bar shows: the replay's own, or (live printer) the one of the running job
 function barTimeline() { return tl && tl.duration ? tl : (last && last.follow && ltl && ltl.duration ? ltl : null); }
-$('scrub').addEventListener('pointerdown', e => { const B = barTimeline(); if (!B) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * B.duration).toFixed(1)); });
+$('scrub').addEventListener('pointerdown', e => { const B = barTimeline(); if (!B) return; const r = $('scrub').getBoundingClientRect(); post('/phantom/seek?t=' + ((e.clientX - r.left) / r.width * span(B)).toFixed(1)); });
 // ------------------------------------------------------------------ camera (z up): presets, mouse, SpaceMouse
 const PRESETS = {
   gesamt: {tgt: [0, -60, 560], dist: 3100, yaw: -1.36, pitch: 0.22},
@@ -1558,7 +1576,7 @@ function frame(tn) {
   if (tn - uiT > (lightModel ? 250 : 100)) { uiT = tn; ui(s, tcp, carried); }
   // the bar below: every picture, in the light mode together with the texts (it is drawn by the processor there)
   if (last && last.follow && (!lightModel || uiT === tn)) drawScrub();    // live: coloured bar of the running job (only redrawn when it changed)
-  if (!(last && last.follow) && (!lightModel || uiT === tn)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / tl.duration * 100) + '%' : '0'; }
+  if (!(last && last.follow) && (!lightModel || uiT === tn)) { drawScrub(); $('head').style.left = tl && s ? (clock.t / span(tl) * 100) + '%' : '0'; }
   fpsN++;
   if (tn - fpsT > 1000) { const f = fpsN * 1000 / (tn - fpsT);
     $('fps').textContent = Math.round(f) + ' Bilder/s' + (lightModel ? ' · vereinfachte Darstellung' : ''); $('fps').dataset.f = f; $('fps').dataset.step = STEPS[step]; fpsN = 0; fpsT = tn;
@@ -1586,10 +1604,10 @@ function ui(s, tcp, carried) {
   setText('calleg', 'Start und Kalibrierung' + (tl && tl.cal_tools && tl.cal_tools.length ? ' (Versatz ' + toolNames(tl.cal_tools) + ')' : ''));
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')'; setText('steptext', text); setText('stepnext', next);
   const spliced = tl && tl.key.indexOf('#') >= 0;                      // pause motions in the timeline: the server counts
-  const p = s && !spliced ? s.t / tl.duration : (last ? last.progress : 0) || 0;
+  const p = s && !spliced ? s.t / span(tl) : (last ? last.progress : 0) || 0;
   setHTML($('pct'), Math.floor(100 * p + 1e-6) + '<small> %</small>'); $('progbar').style.width = (100 * p).toFixed(2) + '%';
-  if (s) { const rem = spliced && last ? last.remaining_s : tl.duration - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
-    setText('layer', tl.layers[s.step] || '–'); setText('tnow', dur(s.t)); setText('tend', dur(tl.duration)); }
+  if (s) { const rem = spliced && !tl.part && last ? last.remaining_s : span(tl) - s.t; setHTML($('rest'), 'Restzeit ' + dur(rem) + '<small>bei ' + fmt(clock.rate, 0) + '× noch ' + dur(rem / clock.rate) + '</small>');
+    setText('layer', tl.layers[s.step] || '–'); setText('tnow', dur(s.t)); setText('tend', dur(span(tl)) + (tl.part ? ' · ' + loadNote(tl) : '')); }
   else { setHTML($('rest'), '–<small></small>'); setText('layer', '–'); setText('tnow', '–'); setText('tend', '–'); }
 }
 // handle for the headless probe (tools/ui_probe.py)
