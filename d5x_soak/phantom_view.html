@@ -88,7 +88,7 @@ aside{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px;bor
 .lightch{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
 .lightch button{font:inherit;font-size:13px;padding:5px 0;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
 .lightch button.on{background:#ffd54a;border-color:#e0b400;color:#222}
-#lamps{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+#lamps{display:none}   /* the lamp positions are assumed: the dots hung in the air (Tom, 23.12.) */
 #lamps i{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#9aa0a6;border:2px solid #fff;box-shadow:0 0 0 1px #0005;font-style:normal;font-size:10px;font-weight:700;line-height:22px;text-align:center;color:#fff}
 #lamps i.on{background:#ffd54a;color:#222;box-shadow:0 0 14px 6px #ffd54acc}
 .temps{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
@@ -1445,7 +1445,7 @@ function scene(VP, e, tcp, carried, s, shell) {
         gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); if (OPTIK_A) { gl.uniform1fv(PP.u.TW, TOOL_W); gl.uniform1f(PP.u.LH, part.lh || 0.25); } drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
     if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, b.Mo || M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
-    if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
+    if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], b.mat !== 'glass' ? 1 : dark ? 0.07 : 0.10]); blendOff(); }
   }
 }
 // ------------------------------------------------------------------ simulated cameras K1..K3 (same scene, other eye points)
