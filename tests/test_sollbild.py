@@ -222,9 +222,10 @@ class FakeHub:
         self.pauses.append(self.ph.current["layer"])
 
 
-def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fill=False):
+def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fill=False, wait=99):
     """Runs the live check over a print; from layer 12 on `broken(monitor, picture)` says what the camera delivers.
-    head(layer): where the printer says the head is; on_pause(hub, monitor): the user reacts and the print goes on."""
+    head(layer): where the printer says the head is; on_pause(hub, monitor): the user reacts and the print goes on.
+    wait: the printer stays in this layer."""
     import io
 
     from PIL import Image
@@ -245,6 +246,7 @@ def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fil
 
     parts, n = sb.parse_gcode(gcode(fill=fill)), 0
     for layer in range(0, layers):
+        layer = min(layer, wait)
         hub.ph.current["layer"] = layer
         if head:
             place = {"p": head(layer)}
@@ -391,11 +393,12 @@ def test_live_same_picture_is_normal_while_the_head_waits(tmp_path):
         first.append(data)
         return first[0]
 
-    hub, mon = live(tmp_path, hang, layers=30, head=lambda layer: (min(layer, 12), 0.0, 5.0))      # heating: nothing moves
+    hub, mon = live(tmp_path, hang, layers=30, head=lambda layer: (1.0, 0.0, 5.0), wait=12)      # nothing moves, no new layer
     assert not hub.pauses and not mon.info["warnings"]
-    first.clear()
-    hub, mon = live(tmp_path, hang, layers=30, head=lambda layer: (5.0 * layer, 0.0, 5.0))
-    assert hub.pauses and hub.pauses[0] <= 15 and "steht" in hub.fault_msg
+    for path in (lambda layer: (5.0 * layer, 0.0, 5.0), lambda layer: (5.0, 0.0, 5.0 + 0.2 * layer)):     # also back at the same place every layer
+        first.clear()
+        hub, mon = live(tmp_path, hang, layers=30, head=path)
+        assert hub.pauses and hub.pauses[0] <= 15 and "steht" in hub.fault_msg
 
 
 def test_live_goes_on_checking_after_a_pause(tmp_path):

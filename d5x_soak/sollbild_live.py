@@ -41,7 +41,7 @@ class Monitor(threading.Thread):
         self._job = job
         self.outlines, self.scene = sb.PartMonitor(), None
         self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
-        self.seen, self.last_jpeg, self.last_head, self.why = -1, None, None, "kein Kamerabild"
+        self.seen, self.last_jpeg, self.last_head, self.moved, self.why = -1, None, None, False, "kein Kamerabild"
         self.halted, self.told_full, self.accepted = False, False, set()
         self.beat = self.clock()
         self.guard.stopped = self.guard.out = False
@@ -122,13 +122,14 @@ class Monitor(threading.Thread):
         tcp = [float(v) for v in (self.feeds.tcp.get(self.cid) or "").split(",") if v]
         if frame and tcp and frame[2] != self.seen and (printing or self.scene is None):
             self.seen = frame[2]
-            head = self._head()
+            head = (*(self._head() or (self.clock(),)), layer * 10.0)          # without a player only the time tells: it always moves
             if frame[0] == self.last_jpeg:                 # the same bytes twice: normal while the head waits (heating), else the camera hangs
-                still = head is not None and self.last_head is not None and max(abs(p - q) for p, q in zip(head, self.last_head)) < 1.0
-                judged = still and self.scene is not None and self.scene.usable
+                # once moved is moved: every layer the head comes back to the same places
+                self.moved |= max(abs(p - q) for p, q in zip(head, self.last_head)) >= 1.0
+                judged = not self.moved and self.scene is not None and self.scene.usable
                 self.why = "Kamerabild steht"
             else:
-                self.last_jpeg, self.last_head = frame[0], head
+                self.last_jpeg, self.last_head, self.moved = frame[0], head, False
                 judged = self._picture(frame[0], tcp, layer, printing)
             if judged:
                 self.why = "kein Kamerabild"
