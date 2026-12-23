@@ -243,15 +243,16 @@ def trial(out: Path, seed: int, kind: str, port: int, tempo: float, max_s=1200) 
             st = json.loads(call(port, "/phantom/sollbild")[0])
             res.update(bilder=st.get("pictures"), warnungen=st.get("warnings"), programmfehler=st.get("error"))
             if st.get("found"):
+                # keep the finding before asking anything else: if that runs into a timeout, it must not get lost
+                res.update(alarm=st["found"], alarm_schicht=st.get("found_layer"), eingespielt=injected, letzte_schicht=layer)
                 raw, _ = call(port, "/printer/objects/query?pause_resume")
-                res.update(alarm=st["found"], alarm_schicht=st.get("found_layer"),
-                           pausiert=json.loads(raw)["result"]["status"].get("pause_resume", {}).get("is_paused"))
+                res["pausiert"] = json.loads(raw)["result"]["status"].get("pause_resume", {}).get("is_paused")
                 snapshot(port, "K2", folder / "fund.jpg")
                 res["ende"] = "pausiert"
                 break
             if at and not injected and layer >= at:
                 call(port, "/phantom/faults/inject", json.dumps({"id": kind, "force": True, "delay": 0}).encode())
-                injected = True
+                injected = res["eingespielt"] = True
             if state in ("complete", "error", "cancelled") or layer >= LAST_LAYER:
                 res["ende"] = state
                 break
@@ -270,7 +271,12 @@ def trial(out: Path, seed: int, kind: str, port: int, tempo: float, max_s=1200) 
 
 
 def timed_out(res: dict) -> bool:
-    """True when the print did not finish in time or the printer stopped answering."""
+    """True when the print did not finish in time or the printer stopped answering before it showed anything.
+
+    A print with a finding or with an injected fault already is a result (hit, false alarm or miss): repeating it
+    would replace it and make the measured rates better than they are."""
+    if res.get("alarm") or res.get("eingespielt"):
+        return False
     end = str(res.get("ende") or "")
     return end == "zeit" or (end.startswith("abbruch") and "timed out" in end)
 
