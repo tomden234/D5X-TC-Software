@@ -2,7 +2,7 @@
 // Der Stream läuft nur, solange die Seite sichtbar ist (Last am Drucker gering halten).
 // Aufgabe 1 (JETZT2): bricht ein Stream ab, zeigt die App „Kamera offline“ und verbindet selbst neu
 // (nach 1, 2, 4, 8, 16, dann alle 30 s); eine ausgefallene Kamera wird im Umschalter markiert, die anderen laufen weiter.
-import {app, h, esc, t, lage, befehl, halten, lichtAn, zurueckFuer} from '../core.js';
+import {app, h, esc, t, lage, befehl, halten, lichtAn, zurueckFuer, einmalTippen} from '../core.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>';
 export const offline = new Set();            // Kameras, deren letzter Versuch fehlschlug (für den Umschalter)
@@ -92,9 +92,11 @@ export function vollbild(src) {
   const zeigen = () => { const l = v.querySelector('.vb-leiste'); l.hidden = false; clearTimeout(weg); weg = setTimeout(() => { l.hidden = true; }, 3000); };
   const neu = () => { const l = lage(), laeuft = l.drucken || l.pause;
     v.querySelector('.vb-pz').textContent = laeuft ? Math.floor(l.p * 100) + ' %' : t('status.kein_druck');
-    const p = v.querySelector('.vb-pause'); p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause'); p.disabled = !laeuft; v.querySelector('.vb-stopp').disabled = !laeuft; };
+    const p = v.querySelector('.vb-pause'); p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause'); p.disabled = !laeuft || !!app.alt;
+    v.querySelector('.vb-stopp').disabled = !laeuft || !!(app.alt && !app.alt.live); };
   const tk = setInterval(neu, 1000); neu();
   v.onclick = e => { if (e.target === v || e.target.tagName === 'IMG') zeigen(); };      // irgendwo ins Bild tippen
+  einmalTippen(v.querySelector('.vb-pause'));
   v.querySelector('.vb-pause').onclick = () => { zeigen(); const l = lage(); befehl(() => (l.pause ? app.mr.resume() : app.mr.pause())); };
   halten(v.querySelector('.vb-stopp'), () => befehl(() => app.mr.cancel()));
   const zu = () => { clearInterval(tk); clearTimeout(weg); try { screen.orientation.unlock(); } catch (e) { /* */ } if (document.fullscreenElement) document.exitFullscreen().catch(() => null); v.remove(); };

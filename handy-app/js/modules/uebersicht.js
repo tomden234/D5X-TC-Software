@@ -4,7 +4,8 @@
 // Aus der Auswahl vom 21.12.: Fortschritt mit farbiger Zeitleiste (04 A+C),
 // Pause und Stopp (Stopp nur durch 1 s Halten, 05 B), Tempo in vier Stufen (13 A), Temperaturen als Kacheln mit
 // Kurve der letzten 10 Minuten (06 B+C), Werkzeug, Wartungshinweis (19 B), Fehler mit Kamerabild vom Moment (10 B).
-import {app, h, esc, t, dauer, uhr, lage, heizer, befehl, setTemp, gehe, halten, dateiName, istZeichnung, zahl, lichtAn} from '../core.js';
+import {app, h, esc, t, dauer, uhr, lage, heizer, befehl, setTemp, gehe, halten, dateiName, istZeichnung, zahl, lichtAn,
+  nachfuehren, einmalTippen} from '../core.js';
 import {standLesen, standSchreiben, bildLaden, vorschauPfad} from '../stand.js';
 import {drucken} from './dateien.js';
 import {N_WERKZEUGE, STIFT, LEER, DUESEN_MM} from './werkzeuge.js';
@@ -109,7 +110,7 @@ function naechsteZeigen() {
 // Zehn Werkzeuge: Farbe, Nummer, Düse (Belegung aus d5x_ace, sonst die feste)
 function werkzeugeZeigen(box, st, l) {
   const ace = st.d5x_ace || {}, heads = ace.heads || [], stift = ace.pen_tool ?? STIFT, leer = ace.empty_tools || [LEER];
-  box.replaceChildren(...Array.from({length: N_WERKZEUGE}, (_, i) => {
+  nachfuehren(box, Array.from({length: N_WERKZEUGE}, (_, i) => {
     const k = heads[i] || {}, kein = leer.includes(i), mm = k.nozzle || DUESEN_MM[i];
     const b = h(`<button class="wzk ${l.werkzeug === i ? 'an' : ''} ${(ace.empty || [])[i] ? 'spuleleer' : ''}"><i class="farbe" style="${kein ? '' : 'background:#' + esc(k.color || '9DA8A6')}"></i><b>T${i}</b><small>${kein ? t('kurz.leer') : i === stift ? t('kurz.stift') : mm ? zahl(mm) : '–'}</small></button>`);
     b.onclick = () => gehe('werkzeuge');
@@ -144,6 +145,7 @@ export default {
       <button class="karte hinweis" id="wartung" hidden></button>
     </div>`);
     main.append(el);
+    einmalTippen(el.querySelector('#pause'));
     const s = standLesen(app.mr.base) || {};
     bild = kameraBild(el.querySelector('#kambox'), el.querySelector('#kamreihe'), s.bild || null);
     dateien = dateien || s.dateien || null; dateienFuer = '';
@@ -202,7 +204,7 @@ export default {
     q('#tempo').hidden = !laeuft;
     q('#tempo').querySelectorAll('button').forEach(b => { b.classList.toggle('an', Math.abs(Number(b.dataset.v) - sf) <= 2); b.disabled = alt; });
     q('#mehrk').hidden = q('#zl').hidden && q('#tempo').hidden && q('#kurve').hidden;
-    q('#temps').replaceChildren(...(st.print_stats ? heizer(st) : []).map(hz => {
+    nachfuehren(q('#temps'), (st.print_stats ? heizer(st) : []).map(hz => {
       const b = h(`<button class="kachel"><small>${esc(hz.name)}</small><b>${hz.ist !== undefined ? Math.round(hz.ist) + '°' : '–'}</b> <em>→ ${hz.soll ? Math.round(hz.soll) + '°' : t('werkzeuge.aus')}</em></button>`);
       if (hz.id && !alt) b.onclick = () => setTemp(hz); else b.disabled = true;
       return b;
@@ -224,6 +226,6 @@ export default {
       p.className = l.pause ? 'k-pe' : 'k-or';
       p.style.removeProperty('--anteil');
     }
-    p.disabled = !laeuft || alt; q('#stopp').disabled = !laeuft || alt;
+    p.disabled = !laeuft || alt; q('#stopp').disabled = !laeuft || (alt && !app.alt.live);   // nach Abbruch: Stopp bleibt
   },
 };
