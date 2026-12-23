@@ -106,6 +106,9 @@ class Gcmd:
     def __init__(self, s):
         self.s, self.messages = s, []
 
+    def get_int(self, name, default=None, minval=None):
+        return default  # no T in the line
+
     def get_float(self, name, default=None):
         return self.s
 

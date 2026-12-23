@@ -1,0 +1,213 @@
+{
+ "simuliert": true,
+ "alle_zeilen": {
+  "dry_run": false,
+  "ende": "fertig gedruckt",
+  "schritte": [
+   {
+    "schritt": "start",
+    "zeile": null,
+    "soll": [
+     0,
+     210.0
+    ],
+    "ist": [
+     0,
+     210.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "vorheizen_T2",
+    "zeile": "M104 S240 T2 ; preheat T2 time: 30s",
+    "soll": [
+     0,
+     210.0
+    ],
+    "ist": [
+     0,
+     210.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "wechsel_T2",
+    "zeile": "T2\nD5X_PRIME_STATION TOOL=2 TEMP=240 TYPE=PLA",
+    "soll": [
+     2,
+     240.0
+    ],
+    "ist": [
+     2,
+     240.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "abgelegt_T0",
+    "zeile": "M104 S205 T0 ; set nozzle temperature",
+    "soll": [
+     2,
+     240.0
+    ],
+    "ist": [
+     2,
+     240.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "am_Kopf_T2",
+    "zeile": "M104 S245 T2 ; set nozzle temperature",
+    "soll": [
+     2,
+     245.0
+    ],
+    "ist": [
+     2,
+     245.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "warten_T2",
+    "zeile": "M109 S240 T2",
+    "soll": [
+     2,
+     240.0
+    ],
+    "ist": [
+     2,
+     240.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "ohne_T",
+    "zeile": "M104 S238",
+    "soll": [
+     2,
+     238.0
+    ],
+    "ist": [
+     2,
+     238.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "warten_T0",
+    "zeile": "M109 S205 T0",
+    "soll": [
+     2,
+     238.0
+    ],
+    "ist": [
+     2,
+     238.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "wechsel_T0",
+    "zeile": "T0\nD5X_PRIME_STATION TOOL=0 TEMP=210 TYPE=PLA",
+    "soll": [
+     0,
+     210.0
+    ],
+    "ist": [
+     0,
+     210.0
+    ],
+    "ok": true
+   }
+  ],
+  "ok": true
+ },
+ "ohne_M104_T2": {
+  "dry_run": false,
+  "ende": "fertig gedruckt",
+  "schritte": [
+   {
+    "schritt": "start",
+    "zeile": null,
+    "soll": [
+     0,
+     210.0
+    ],
+    "ist": [
+     0,
+     210.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "wechsel_T2",
+    "zeile": "T2\nD5X_PRIME_STATION TOOL=2 TEMP=240 TYPE=PLA",
+    "soll": [
+     2,
+     240.0
+    ],
+    "ist": [
+     2,
+     240.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "abgelegt_T0",
+    "zeile": "M104 S205 T0 ; set nozzle temperature",
+    "soll": [
+     2,
+     240.0
+    ],
+    "ist": [
+     2,
+     240.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "ohne_T",
+    "zeile": "M104 S238",
+    "soll": [
+     2,
+     238.0
+    ],
+    "ist": [
+     2,
+     238.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "warten_T0",
+    "zeile": "M109 S205 T0",
+    "soll": [
+     2,
+     238.0
+    ],
+    "ist": [
+     2,
+     238.0
+    ],
+    "ok": true
+   },
+   {
+    "schritt": "wechsel_T0",
+    "zeile": "T0\nD5X_PRIME_STATION TOOL=0 TEMP=210 TYPE=PLA",
+    "soll": [
+     0,
+     210.0
+    ],
+    "ist": [
+     0,
+     210.0
+    ],
+    "ok": true
+   }
+  ],
+  "ok": true
+ },
+ "bestanden": true
+}
