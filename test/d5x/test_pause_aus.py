@@ -33,8 +33,13 @@ def run(name, printer):
 def test_pause_parks_nozzle_standby_bed_stays():
     out = run(
         "gcode_macro PAUSE",
-        {"pause_resume": {"is_paused": False}, "extruder": {"target": 215.0}},
+        {
+            "pause_resume": {"is_paused": False},
+            "extruder": {"target": 215.0},
+            "gcode_move": {"gcode_position": {"x": 10.0, "y": 20.0}},
+        },
     )
+    assert "SET_GCODE_VARIABLE MACRO=PAUSE VARIABLE=x VALUE=10.0" in out
     assert out.index("_PARK_HEAD") < out.index("M104 S150.0")
     assert not any(l.startswith(("M140", "TURN_OFF_HEATERS")) for l in out)
     assert "UPDATE_DELAYED_GCODE ID=_PAUSE_NOZZLE_OFF DURATION=600" in out
