@@ -86,6 +86,44 @@ def pruefen(m) -> list[dict]:
     return sorted(rows, key=lambda q: -q["x"])
 
 
+def druckraum(m) -> dict:
+    """The same limits over the whole print volume (level head, bed flat): smallest reserve per limit, and up to
+    which radius every point is inside. Joint limits hold for the joint seat angles the twin assumes (cone_axes)."""
+    kin = Kinematics(m)
+    hexa, bett = kin.hexa, kin.bed.pose(0.0, 0.0, 0.0)
+    achsen = hexa.cone_axes()
+    rs = np.linspace(0.0, m.vol_r, 85)
+    rr, aa, zz = np.meshgrid(rs, np.radians(np.arange(0.0, 360.0, 2.0)), np.linspace(0.0, m.vol_h, 11),
+                             indexing="ij")
+    tcp = np.stack([rr * np.cos(aa), rr * np.sin(aa), zz], -1).reshape(-1, 3) @ bett.R.T + bett.p
+    # Hexapod.ik for all points at once
+    gelenk = tcp[:, None, :] + np.array([0.0, 0.0, hexa.h]) + hexa.B[None, :, :]
+    d = np.linalg.norm(hexa.P[None, :, :2] - gelenk[:, :, :2], axis=2)
+    zc = gelenk[:, :, 2] + np.sqrt(np.maximum(hexa.L ** 2 - d ** 2, 0.0))
+    oben = np.broadcast_to(hexa.P, gelenk.shape).copy()
+    oben[:, :, 2] = zc
+    arm = (oben - gelenk) / hexa.L
+
+    def kegel(achse):
+        c = np.sum(arm * achse, -1) / np.linalg.norm(achse, axis=-1)
+        return np.degrees(np.arccos(np.clip(c, -1.0, 1.0)))
+
+    werte = {"arm": m.theta_max - np.degrees(np.arcsin(np.minimum(d / hexa.L, 1.0))),
+             "kopf": m.cone_eff - kegel(achsen["axE"]), "wagen": m.cone_car - kegel(achsen["axC"]),
+             "hub": np.minimum(m.zc_max - zc, zc - m.zc_min)}
+    out, alles = {}, np.ones(rr.shape, bool)
+    for name, v in werte.items():
+        v = v.min(1).reshape(rr.shape)
+        i = np.unravel_index(int(v.argmin()), v.shape)
+        out[name] = {"reserve": round(float(v[i]), 2), "r": float(rr[i]),
+                     "x": round(float(rr[i] * np.cos(aa[i]))), "y": round(float(rr[i] * np.sin(aa[i])))}
+        alles &= v >= (-0.5 if name == "hub" else 0.0)     # half a millimetre of travel is within the model
+    ganz = np.logical_and.accumulate(alles.all(axis=(1, 2)))
+    out["bis_radius"] = float(rs[ganz].max()) if ganz.any() else 0.0
+    out["radius"] = float(m.vol_r)
+    return out
+
+
 def zahl(v: float) -> str:
     return f"{v:.1f}".replace(".", ",").replace("-", "−")
 
@@ -105,10 +143,26 @@ def vorschlag(row: dict) -> str:
     return out
 
 
-def text(rows: list[dict]) -> str:
+def raum_saetze(raum: dict) -> list[str]:
+    namen = dict(GRENZEN, hub="Wagenweg")
+    out = []
+    for k, name in namen.items():
+        q, einheit = raum[k], " mm" if k == "hub" else "°"
+        out.append(f"{name}: engste Stelle {zahl(q['reserve'])}{einheit} bei x {q['x']}, y {q['y']}")
+    if raum["bis_radius"] >= raum["radius"] - 0.01:
+        out.append(f"Ganzer Druckraum (Radius {raum['radius']:.0f} mm) innerhalb aller Grenzen.")
+    else:
+        out.append(f"Innerhalb aller Grenzen nur bis Radius {zahl(raum['bis_radius'])} mm "
+                   f"statt {raum['radius']:.0f} mm.")
+    return out
+
+
+def text(rows: list[dict], raum: dict | None = None) -> str:
     out = []
     for q in rows:
         out.append(f"{q['name']:3} {q['ampel']:5} {zahl(q['reserve']):>6}°  {q['grenze']:16} {vorschlag(q)}".rstrip())
+    if raum:
+        out += ["", "Druckraum:"] + raum_saetze(raum) + [""]
     out.append("Nur Geometrie: Zusammenstöße, Schläuche und Kabel sind nicht geprüft.")
     return "\n".join(out)
 
@@ -124,7 +178,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 8px}p{margin:4p
 td,th{border-bottom:1px solid #2b555b;padding:6px 14px 6px 0;text-align:left}"""
 
 
-def bericht(m, rows: list[dict]) -> str:
+def bericht(m, rows: list[dict], raum: dict | None = None) -> str:
     """The report as one HTML page."""
     def kachel(q, farbe, leer=False):
         return (f'<div class="dock{" leer" if leer else ""}"><div class="kachel" style="background:{FARBE[farbe]}">'
@@ -149,12 +203,17 @@ def bericht(m, rows: list[dict]) -> str:
         f"<tr><td>{q['name']}</td><td>{zahl(q['reserve'])}°</td><td>{q['grenze']}</td><td>{q['hub']:.0f} mm</td>"
         f"<td>{html.escape(vorschlag(q))}</td></tr>" for q in rows)
     stand = html.escape(str(m.raw.get("cad_revision", "")))
+    druck = ""
+    if raum:
+        druck = ("<h2>Druckraum</h2>" + "".join(f"<p>{html.escape(t)}</p>" for t in raum_saetze(raum))
+                 + "<p>Die Gelenkgrenzen gelten für die Gelenksitze, die der Twin annimmt.</p>")
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><title>DTC (5X) CAD-TÜV</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>{CSS}</style>
 <h1>CAD-TÜV: Kommt der Kopf an jedes Dock?</h1><p>{stand}</p>
 <h2>Heute, von oben gesehen</h2><div class="reihe">{heute}</div>
 <h2><b class="or">Vorschlag vom TÜV</b></h2><div class="reihe">{''.join(neu_oben)}</div>
 <div style="display:flex;gap:8px;max-width:760px;margin-top:8px">{''.join(neu_unten)}</div>{fazit}
+{druck}
 <h2>Reserve bis zum Anschlag</h2><div class="reihe oben">{balken}</div>
 <table><tr><th>Dock</th><th>Reserve</th><th>Grenze</th><th>Wagenweg übrig</th><th>Änderung</th></tr>{zeilen}</table>
 <p>Grün ab {zahl(GRUEN)}°, Gelb darunter, Rot über dem Anschlag. Geprüft ist nur die Geometrie aus der Maschinendatei

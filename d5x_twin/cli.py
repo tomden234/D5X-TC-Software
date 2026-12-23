@@ -219,9 +219,10 @@ def cmd_tuev(a):
 
     m = load_machine(a.machine)
     rows = tuev.pruefen(m)
-    print(tuev.text(rows))
+    raum = tuev.druckraum(m)
+    print(tuev.text(rows, raum))
     if a.html:
-        Path(a.html).write_text(tuev.bericht(m, rows), encoding="utf-8")
+        Path(a.html).write_text(tuev.bericht(m, rows, raum), encoding="utf-8")
         print(f"Bericht: {a.html}")
     return 1 if any(q["ampel"] == "rot" for q in rows) else 0
 

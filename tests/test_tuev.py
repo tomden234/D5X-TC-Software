@@ -44,3 +44,12 @@ def test_report(tmp_path):
 
 def test_v21_reaches_every_dock():
     assert "rot" not in {q["ampel"] for q in rows("d5x_machine_v21.json").values()}
+
+
+def test_print_volume():
+    v23 = tuev.druckraum(load_machine())
+    assert v23["bis_radius"] == 187.5 and v23["radius"] == 210.0
+    assert v23["arm"]["reserve"] > 5.0 and v23["kopf"]["reserve"] > 20.0
+    assert abs(v23["wagen"]["reserve"] + 2.54) < 0.05 and v23["wagen"]["y"] > 200     # back rim
+    v21 = tuev.druckraum(load_machine(default_machine_path().with_name("d5x_machine_v21.json")))
+    assert v21["bis_radius"] == 210.0
