@@ -40,7 +40,9 @@ def test_beim_start_laeuft_die_station():
 
 
 def test_mitte_antasten_bleibt():
-    assert "DX_CAL_CENTER" not in mod.D5XInstant.SKIP_OUT  # sonst faehrt die erste Schicht am Rand ins Bett
+    assert (
+        "DX_CAL_CENTER" not in mod.D5XInstant.SKIP_OUT
+    )  # sonst faehrt die erste Schicht am Rand ins Bett
 
 
 def test_antasten_faehrt_genau_auf_das_bett():
@@ -49,10 +51,18 @@ def test_antasten_faehrt_genau_auf_das_bett():
     def manual_move(coord, speed):
         pos[2] = coord[2]
 
-    toolhead = SimpleNamespace(get_position=lambda: list(pos), manual_move=manual_move, wait_moves=lambda: None)
+    toolhead = SimpleNamespace(
+        get_position=lambda: list(pos),
+        manual_move=manual_move,
+        wait_moves=lambda: None,
+    )
     probe = SimpleNamespace()
     obj = mod.D5XInstant.__new__(mod.D5XInstant)
-    obj.printer = SimpleNamespace(lookup_object=lambda name, default=None: toolhead if name == "toolhead" else probe)
+    obj.printer = SimpleNamespace(
+        lookup_object=lambda name, default=None: (
+            toolhead if name == "toolhead" else probe
+        )
+    )
     obj._ideal_probe()
     epos, is_good = probe.probing_move(4, None)
     assert is_good and epos[2] == mod.D5XInstant.bed_surface(10.0, 20.0)
