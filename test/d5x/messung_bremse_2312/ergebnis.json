@@ -1,0 +1,26 @@
+{
+ "vorher": [
+  {
+   "g28": 1,
+   "motoren_vor_bremse_ms": -406.2,
+   "freier_fall_hoechstens_mm": 809.4
+  },
+  {
+   "g28": 2,
+   "motoren_vor_bremse_ms": -406.2,
+   "freier_fall_hoechstens_mm": 809.2
+  }
+ ],
+ "nachher": [
+  {
+   "g28": 1,
+   "motoren_vor_bremse_ms": 200.1,
+   "freier_fall_hoechstens_mm": 0.0
+  },
+  {
+   "g28": 2,
+   "motoren_vor_bremse_ms": 200.0,
+   "freier_fall_hoechstens_mm": 0.0
+  }
+ ]
+}
