@@ -117,11 +117,15 @@ if [ $SIM = 1 ]; then
     grep -q "^\[webcam K1" "$DATA/config/moonraker.conf" ||
         { echo; cat "$HOME/klipper/deploy/d5x/sim/webcam_zwilling.conf"; } >> "$DATA/config/moonraker.conf"
     B="$HOME/klipper-sim-mcu"
-    # simulation only: station points "taught" with the CAD V15 values
+    # simulation only: station points "taught" with the CAD v21 Bau 7 values (nominal values of d5x_station.cfg)
     V="$DATA/config/d5x_variables.cfg"
     [ -e "$V" ] || echo '[Variables]' > "$V"
-    for kv in station_limit=100000 prime_x=-125.0 prime_y=-285.0 prime_z=23.0 wipe_start_x=-46.0 wipe_start_y=-285.0 \
-              wipe_start_z=23.0 wipe_end_x=-14.0 wipe_end_y=-285.0 wipe_end_z=23.0; do
+    # older installs carry the V15 values of this script: replace exactly those, keep taught ones
+    if grep -q '^d5x_prime_x = -125.0$' "$V" && grep -q '^d5x_prime_y = -285.0$' "$V"; then
+        sed -i -E '/^d5x_(prime|wipe_start|wipe_end)_[xyz] = /d' "$V"
+    fi
+    for kv in station_limit=100000 prime_x=-198.5 prime_y=-148.6 prime_z=23.0 wipe_start_x=-175.6 wipe_start_y=-172.3 \
+              wipe_start_z=23.0 wipe_end_x=-158.9 wipe_end_y=-189.6 wipe_end_z=23.0; do
         grep -q "^d5x_${kv%=*} " "$V" || sed -i "/^\[Variables\]/a d5x_${kv%=*} = ${kv#*=}" "$V"
     done
     rsync -a --delete --exclude out "$HOME/klipper/" "$B/"
