@@ -14,8 +14,6 @@
 #    heater off when its main loop is 5 s of simulated time behind (50 ms of the PC at 100x): "Extrude below minimum
 #    temp", "ADC out of range". So the temperatures are calculated here: each one moves towards its target at a fixed
 #    rate. The reading of the board is not used; printer_sim.cfg switches off its range check (temp_ignore_limits).
-# 4. Warm frame (waermeweg): a warm chamber stretches towers and arms, the nozzle rises by some 0.1 mm within an hour.
-#    The simulated bed (d5x_instant.py) sinks by that much, seen from the head.
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -94,7 +92,8 @@ class IdealHeating:
 
 
 class WarmFrame:
-    """How far the nozzle has moved up because the printer is warm."""
+    """How far the nozzle has moved up because the printer is warm (waermeweg): a warm chamber stretches towers and arms,
+    the nozzle rises by some 0.1 mm within an hour. The simulated bed (d5x_instant.py) sinks by that much."""
 
     def __init__(self, factor):
         self.factor = factor
