@@ -37,7 +37,7 @@ Fertig ist es erst, wenn `ALLES LÄUFT` dasteht, darunter stehen die Adressen:
 - [ ] Werkzeugdocks, Primestation, Filamentlängen in `d5x_filament.cfg`
 
 ## Erste Inbetriebnahme (Not-Aus in Reichweite)
-Am einfachsten mit der Seite **Inbetriebnahme** in DTC (5X): zwölf Schritte zum Abhaken (Verbindung, Endschalter live, Motoren, Referenzfahrt, Heizungen, Lüfter/Licht, Docks und Station mit „Position übernehmen“ einlernen, Kalibrieren, Trockenlauf aus, Slicer). Die Haken bleiben gespeichert. Von Hand geht es so:
+Am einfachsten mit der Seite **Inbetriebnahme** in DTC (5X): dreizehn Schritte zum Abhaken (Verbindung, Endschalter live, Motoren, Referenzfahrt, Sicherheitstest mit Blatt, Heizungen, Lüfter/Licht, Docks und Station mit „Position übernehmen“ einlernen, Kalibrieren, Trockenlauf aus, Slicer). Die Haken bleiben gespeichert. Von Hand geht es so:
 
 1. `QUERY_ENDSTOPS`: jeden Schalter von Hand drücken.
 2. `STEPPER_BUZZ STEPPER=stepper_a` (b, c): richtiger Motor, richtige Richtung.

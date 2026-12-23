@@ -64,7 +64,7 @@ darkQuery.addEventListener('change', applyLook);
 const matList = v => { if (Array.isArray(v)) return v.map(String); let t = String(v || '').trim(); if (t.startsWith('[')) { try { return JSON.parse(t).map(String); } catch (e) { t = t.replace(/[\[\]"']/g, ''); } } return t ? t.split(/[;,]/).map(x => x.trim()) : []; };
 const matText = v => { const l = matList(v); return l.length ? [...new Set(l.filter(Boolean))].join(' / ') : '–'; };
 const OBJECTS = ['webhooks', 'print_stats', 'idle_timeout', 'virtual_sdcard', 'display_status', 'motion_report', 'toolhead', 'extruder', 'heater_bed', 'heater_generic chamber',
-  'd5x_kinematics', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
+  'd5x_kinematics', 'd5x_sicherheit', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
 let P = {}, meta = {}, metaName = '', lastState = null, measuredRest = null;
 const printing = () => ['printing', 'paused'].includes(P.print_stats?.state);
 const activeTool = () => P.d5x_kinematics?.tool_known === false || Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);

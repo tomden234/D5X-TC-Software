@@ -120,3 +120,10 @@ body.busy [data-tool],body.busy [data-move],body.busy [data-e],body.busy [data-m
 .offset-footer button:disabled{opacity:.5;cursor:default}
 body.busy [data-offsets]{opacity:.45;cursor:not-allowed}
 @media(max-width:440px){.offset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sitabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sitabs .on{border-color:var(--ac);color:var(--ac);font-weight:600}
+.sistep{display:flex;gap:12px;margin:12px 0;align-items:flex-start}
+.sistep>b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--ac);color:var(--acin);display:grid;place-items:center}
+.sistep>div{flex:1;min-width:0}.sistep p{margin:2px 0 8px}.sistep .row+.row{margin-top:8px}
+.sival{font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}.sival.none{color:#d08a1e}.sival.bad{color:var(--bad);font-size:15px;white-space:normal}
+@media(max-width:600px){.sistep button{white-space:normal}}

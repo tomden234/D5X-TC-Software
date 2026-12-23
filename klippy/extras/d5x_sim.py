@@ -14,6 +14,8 @@
 #    heater off when its main loop is 5 s of simulated time behind (50 ms of the PC at 100x): "Extrude below minimum
 #    temp", "ADC out of range". So the temperatures are calculated here: each one moves towards its target at a fixed
 #    rate. The reading of the board is not used; printer_sim.cfg switches off its range check (temp_ignore_limits).
+# 4. Faults for the safety test: DX_SIM_FEHLER does what somebody does by hand at the real printer (press the emergency
+#    stop, pull a sensor plug, switch the mains off). A restart of Klipper repairs everything.
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -30,7 +32,11 @@ ZEIT_MAGIC = 0x5A524431
 TOWER_FILE = os.path.expanduser("~/.dtc-sim/tower_steps")
 # written by the twin ("skip heating"): the heaters warm up and cool down that much faster
 HEAT_FILE = "/tmp/d5x_heat_x"
+# "<brake_ms> <motor_power> <supply> <open_sensor>", read by the virtual board (deploy/d5x/sim/gpio.c)
+FAULT_FILE = os.path.expanduser("~/.dtc-sim/sicherheit")
+SENSOR_CHANNELS = {"extruder": 0, "heater_bed": 1, "chamber": 2}
 AMBIENT = 22.0
+NO_SENSOR = -91.0  # what the thermistor table makes of an open input
 # heating and cooling in K per simulated second (close to the heat model of the virtual board)
 HEAT_RATES = {"extruder": (7.0, 4.0), "heater_bed": (1.5, 0.4)}
 OTHER_RATES = (0.3, 0.1)
@@ -52,6 +58,9 @@ class IdealHeating:
         self.heater = heater
         self.temp = AMBIENT
         self.last = None
+        self.bad = 0  # readings out of range in a row
+        self.no_sensor = False  # plug pulled (DX_SIM_FEHLER)
+        heater.d5x_grenze = None  # set by the safety test
         self.rates = HEAT_RATES.get(name, OTHER_RATES)
         self.report = heater.temperature_callback
         heater.sensor.setup_callback(self.callback)
@@ -62,7 +71,25 @@ class IdealHeating:
         with self.heater.lock:
             return self.heater.smoothed_temp, self.heater.target_temp
 
+    def _protection(self, read_time):
+        """The range check of the board, which is off here because the temperatures are calculated: a pulled sensor
+        plug, or the limit lowered by the safety test (d5x_sicherheit.py). True: the reading is out of range."""
+        limit = self.heater.d5x_grenze
+        if not self.no_sensor and (limit is None or self.temp <= limit):
+            self.bad = 0
+            return False
+        self.bad += 1
+        if self.no_sensor:
+            self.report(read_time, NO_SENSOR)
+        if self.bad >= 4:
+            self.heater.printer.invoke_async_shutdown(
+                "MCU 'mcu' shutdown: ADC out of range (Simulation)"
+            )
+        return self.no_sensor
+
     def callback(self, read_time, measured):
+        if self._protection(read_time):
+            return
         dt = 0.0 if self.last is None else max(0.0, read_time - self.last)
         self.last = (
             read_time if self.last is None else max(read_time, self.last)
@@ -116,6 +143,12 @@ class D5XSim:
         reg("gcode:command_error", self._fast)
         reg("klippy:disconnect", self._fast)
         reg("homing:home_rails_end", self._true_reference)
+        self.faults = [150.0, 1, 1, -1]
+        self.printer.lookup_object("gcode").register_command(
+            "DX_SIM_FEHLER",
+            self.cmd_DX_SIM_FEHLER,
+            desc="Simulation: Handgriff aus dem Sicherheitstest nachmachen",
+        )
 
     def _require_virtual_boards(self):
         # this module invents temperatures and positions: on a real board the heaters would run without any check
@@ -130,10 +163,41 @@ class D5XSim:
 
     def _connect(self):
         self._require_virtual_boards()
+        # repaired by the restart; without the file the head has no weight
+        try:
+            os.unlink(FAULT_FILE)
+        except OSError:
+            pass
         if not self.ideal_heating or self.heating:
             return
         heaters = self.printer.lookup_object("heaters").heaters
         self.heating = [IdealHeating(h, n) for n, h in heaters.items()]
+
+    def cmd_DX_SIM_FEHLER(self, gcmd):
+        kinds = ("bremse", "notaus", "start", "netz", "fuehler")
+        kind = gcmd.get("ART")
+        if kind not in kinds:
+            raise gcmd.error("ART=%s" % ("|".join(kinds),))
+        self.faults[0] = gcmd.get_float(
+            "BREMSE_MS", self.faults[0], minval=0.0, maxval=300.0
+        )
+        if kind == "notaus":
+            self.faults[1] = 0
+        elif kind == "start":  # green button: the contactor pulls in again
+            self.faults[1] = 1
+        elif kind == "netz":
+            self.faults[2] = 0
+        elif kind == "fuehler":
+            heater = gcmd.get("HEATER")
+            if heater not in SENSOR_CHANNELS:
+                raise gcmd.error("HEATER=%s" % ("|".join(SENSOR_CHANNELS),))
+            self.faults[3] = SENSOR_CHANNELS[heater]
+            for h in self.heating:
+                h.no_sensor = h.heater.short_name == heater
+        os.makedirs(os.path.dirname(FAULT_FILE), exist_ok=True)
+        with open(FAULT_FILE + ".neu", "w") as f:
+            f.write("%.1f %d %d %d\n" % tuple(self.faults))
+        os.replace(FAULT_FILE + ".neu", FAULT_FILE)
 
     def _slow(self, *args):
         cap = self.max_factor

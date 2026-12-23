@@ -10,6 +10,7 @@ const IB_STEPS = [
   ['endschalter', 'Endschalter', 'Jeden Schalter von Hand drücken. Wird er hier als „gedrückt“ gesehen, ist er abgehakt.'],
   ['motoren', 'Motoren', 'Jeden Motor einzeln kurz hin und her fahren lassen (je 10 mm). Richtiger Turm, richtige Richtung?'],
   ['referenz', 'Referenzfahrt', 'G28: alle Türme fahren nach oben an die Endschalter. Hand am Not-Aus.'],
+  ['sicherheit', 'Sicherheitstest', 'Vor dem ersten richtigen Heizen: 7 Tests mit Messwerten, die Bremse zuerst. Am Ende gibt es ein Blatt als PDF.'],
   ['heizer', 'Heizungen', 'Düse auf 60 °C, Bett auf 45 °C. Steigt die Temperatur um 10 Grad, ist die Heizung abgehakt.'],
   ['luefter', 'Lüfter und Licht', 'Lüfter und alle Lichter einmal an und aus.'],
   ['docks', 'Werkzeugdocks einlernen', 'Für jedes Werkzeug: Kopf mit „Bewegen“ genau in das Dock fahren, dann „Position übernehmen“.'],
@@ -36,6 +37,7 @@ function ibBody(k) {
   }
   if (k === 'motoren') return `<div class="row fill">${(ibCfg?.steppers || ['stepper_a', 'stepper_b', 'stepper_c']).map(s => `<button data-ibgcode="STEPPER_BUZZ STEPPER=${s}" data-label="${s} bewegen">${s}</button>`).join('')}</div>`;
   if (k === 'referenz') return `<div class="row fill"><button data-macro="G28" data-label="Referenzfahrt">⌂ G28</button></div>`;
+  if (k === 'sicherheit') { const n = siDone(); if (n === SI_TESTS.length) ibTick(k); return `<div class="line"><span>Abgeschlossen</span><b>${n} von ${SI_TESTS.length}</b></div><div class="row fill"><a class="btn" href="#Sicherheitstest">Sicherheitstest öffnen</a></div>`; }
   if (k === 'heizer') {
     const rows = [['extruder', 'Düse', 60], ['heater_bed', 'Bett', 45]].map(([o, n, t]) => {
       const cur = P[o]?.temperature || 0; if (ibHeat[o] != null && cur >= ibHeat[o] + 10) { ibHeat[o + '_ok'] = true; }
@@ -58,6 +60,7 @@ function ibBody(k) {
 PAGES.Inbetriebnahme = {icon: '✔', async render() {
   main.innerHTML = card('Inbetriebnahme', '<div id="ib">lädt …</div>');
   IB = {done: {}, ...(await dbGet('inbetrieb', {done: {}}))};
+  await siLoad();
   try { const c = (await api('printer/objects/query?configfile=settings')).status.configfile.settings; ibCfg = {steppers: Object.keys(c).filter(n => /^stepper_/.test(n))}; } catch (x) { ibCfg = null; }
   this.update();
 }, update() {
