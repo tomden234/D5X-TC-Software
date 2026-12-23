@@ -200,3 +200,13 @@ def test_resume_fetches_the_tool_then_goes_on():
     assert d.sitz("offen") == -1 and d.kin["tool"] == 1
     heat, go = d.out.index("M109 S215.0"), d.out.index("BASE_RESUME")
     assert d.out.index("M190 S60.0") < heat < go
+
+
+def test_a_macro_that_handles_the_error_itself_gets_one():
+    d = Drucker()
+    d.kraft = [1500.0, 100.0, 550.0]
+    with pytest.raises(ValueError):
+        d.run("_TOOLCHANGE T=1 STOPP=1")
+    assert "BASE_PAUSE" not in d.out
+    ace = (BASE / "d5x_ace.cfg").read_text("utf-8")
+    assert "_TOOLCHANGE T={to} STOPP=1" in ace
