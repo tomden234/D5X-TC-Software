@@ -691,9 +691,8 @@ class Push:
 
         def work():
             try:
-                if what == "pause" and self.hold():
-                    out.append("")
-                    return
+                # "pause" too: Klipper holds at once itself (also during the start macro) and then reads "paused",
+                # so the next message offers "Weiter". A hold past Moonraker would leave the job "printing".
                 self.call(
                     "/printer/print/"
                     + ("resume" if what == "weiter" else "pause"),
@@ -737,14 +736,6 @@ class Push:
             if what == "weiter"
             else "Der Druck hält an.",
         }
-
-    def hold(self):
-        """True when the head was held at once; False while plain moves are printed: then the normal PAUSE is quick."""
-        try:
-            reply = self.klippy_call("d5x/hold", {"on": 1}, timeout=3)
-            return bool((reply.get("result") or {}).get("hold"))
-        except (OSError, ValueError):
-            return False
 
     # --- pairing
     def address(self):
