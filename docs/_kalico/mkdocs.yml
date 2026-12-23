@@ -91,6 +91,10 @@ extra:
 nav:
   - Home: index.md
   - Overview.md
+  - DTC (5X):
+    - d5x/README.md
+    - d5x/Bettmessung-und-Kalibrierung.md
+    - d5x/Werkzeugwechsel-Tempo.md
   - Features.md
   - FAQ.md
   - Releases: https://github.com/KalicoCrew/kalico/releases

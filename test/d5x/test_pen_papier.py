@@ -7,6 +7,7 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
+import d5x_testlib
 import jinja2
 import pytest
 
@@ -149,6 +150,8 @@ def test_touch_by_hand_takes_the_tip_into_account():
     printer = {
         "gcode_move": {"gcode_position": Coord(0, 0, 1.6, 0)},
         "gcode_macro _D5X_PEN_VARS": var,
+        "d5x_kinematics": {"tool": 5},
+        "save_variables": {"variables": {}},
     }
     out = lines(tpl.render(params={}, printer=printer))
     assert "VARIABLE=paper_offset VALUE=0.100" in out[0]
@@ -180,3 +183,48 @@ def test_plot_start_fetches_the_pen_after_the_calibrations():
         )
     )
     assert "T5" not in lines(fetch.render(params={}, printer=printer))
+
+
+@pytest.mark.parametrize("tool,docked", [(0, 0), (5, 1)])
+def test_touch_by_hand_only_with_the_pen_on_the_head(tool, docked):
+    # with a nozzle the paper would be stored 1.5 mm too low and the pen would then be pressed into the bed
+    tpl, _ = macros()["PEN_TOUCH"]
+    printer = {
+        "d5x_kinematics": {"tool": tool},
+        "save_variables": {"variables": {"dx_tool_docked": docked}},
+        "gcode_move": {"gcode_position": Coord(0, 0, 0.1, 0)},
+        "gcode_macro _D5X_PEN_VARS": macros()["_D5X_PEN_VARS"][1],
+    }
+    with pytest.raises(ValueError, match="nicht am Kopf"):
+        tpl.render(params={}, printer=printer, action_raise_error=fail)
+
+
+@pytest.mark.parametrize(
+    "lo,hi",
+    [
+        ("-195,-195", "195,195"),  # a circle of R195
+        ("-172,-157", "132,165"),  # extras spread round the bed
+        ("60,60", "150,150"),
+    ],
+)
+def test_probe_points_stay_inside_the_build_volume(lo, hi):
+    tpl, var = macros()["DX_PAPIER_MESSEN"]
+    out = lines(
+        tpl.render(
+            params={"PRINT_MIN": lo, "PRINT_MAX": hi},
+            printer={},
+            action_raise_error=fail,
+            **var,
+        )
+    )
+    pts = [
+        tuple(map(float, re.findall(r"[XY](-?[\d.]+)", l)))
+        for l in out
+        if l.startswith("G1 X")
+    ]
+    mod, geometry = d5x_testlib.make_geometry_v15()
+    assert len(set(pts)) == 3
+    for x, y in pts:
+        assert (x * x + y * y) ** 0.5 <= var["radius_max"] + 0.01
+        bits, _ = geometry.check_pose([x, y, 10.0, 0, 0, 0, 0])
+        assert not bits, (x, y, mod.violation_codes(bits))

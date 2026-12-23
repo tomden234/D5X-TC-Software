@@ -100,3 +100,80 @@ def test_resume_does_not_wipe_the_pen(tool, primes):
     assert ("G1 X12.5 Y-40.0" in out) == (tool == 5)
     if tool == 5:
         assert out.index("G1 X12.5 Y-40.0") < out.index("RESTORE_GCODE_STATE")
+
+
+class Gcmd:
+    def __init__(self, s):
+        self.s, self.messages = s, []
+
+    def get_float(self, name, default=None):
+        return self.s
+
+    def respond_info(self, text):
+        self.messages.append(text)
+
+    def get_commandline(self):
+        return "M104 S%g" % self.s
+
+
+def heat(cmd, tool, from_file, docked=0, s=215.0):
+    """One heating command through the module's wrapper; returns the heater targets."""
+    m, heater = module(tool, docked)
+    sv = SimpleNamespace(allVariables={"dx_tool_docked": docked})
+    sd = SimpleNamespace(is_cmd_from_sd=lambda: from_file)
+    m.printer.lookup_object = lambda name, default=None: (
+        sd if name == "virtual_sdcard" else sv
+    )
+    m.dry_run, m.chamber_heater_name = False, None
+    m.wrapped = {cmd: lambda gcmd: m.pen_heater.set_temp(gcmd.s)}
+    m._wrapped_heat(cmd, Gcmd(s))
+    return heater.targets
+
+
+def test_m104_of_a_print_file_is_skipped_while_the_pen_is_on_the_head():
+    # the slicer writes M104 before PRINT_START; after a plot the pen is still on the head
+    assert heat("M104", 5, from_file=True) == []
+
+
+@pytest.mark.parametrize("cmd,from_file", [("M104", False), ("M109", True)])
+def test_other_heating_of_the_pen_is_still_refused(cmd, from_file):
+    with pytest.raises(RuntimeError, match="Stift"):
+        heat(cmd, 5, from_file=from_file)
+
+
+def test_m104_with_a_nozzle_or_off_is_passed_on():
+    assert heat("M104", 0, from_file=True) == [215.0]
+    assert heat("M104", 5, from_file=True, docked=1) == [215.0]
+    assert heat("M104", 5, from_file=True, s=0.0) == [0.0]
+
+
+@pytest.mark.parametrize(
+    "file,macro,params",
+    [
+        ("d5x_macros.cfg", "_TOOLCHANGE", {"T": "0"}),  # PRINT_START: T0
+        ("d5x_macros.cfg", "_TOOLCHANGE", {"T": "5", "PUT_ONLY": "1"}),
+        ("d5x_pen.cfg", "DX_PEN_ABGABE", {}),
+    ],
+)
+def test_putting_the_pen_away_heats_nothing(file, macro, params):
+    cfg = configparser.RawConfigParser(strict=False)
+    cfg.read(CFG / file, encoding="utf-8")
+    variables = {
+        k[9:]: float(v.split("#")[0])
+        for k, v in cfg.items("gcode_macro " + macro)
+        if k.startswith("variable_")
+    }
+    position = SimpleNamespace(x=0.0, y=0.0, z=50.0)
+    printer = {
+        "d5x_kinematics": {"tool": 5, "tool_known": True},
+        "save_variables": {"variables": {}},
+        "print_stats": {"state": "printing"},
+        "toolhead": {"position": position},
+        "gcode_move": {"gcode_position": position},
+    }
+    out = template(file, macro).render(
+        printer=printer, params=params, **variables
+    )
+    assert out.strip()
+    for word in ("M104", "M109", "SET_HEATER", "DX_FILAMENT", " E"):
+        assert word not in out
