@@ -808,7 +808,7 @@ def blatt_antriebe(pdf):
         b.pe([(gx + gw + 8, 82.5), (gx + gw + 8, 88)]); b.masse(gx + gw + 8, 88)
         b.t(gx + gw + 11, 90, "Schirm am", 5.8); b.t(gx + gw + 11, 93, "Schrank-PE", 5.8)
         b.t(gx + gw + 2, 56, f"-W27 4 × 0,75 geschirmt", 5.8, c="#555555")
-        b.t(mx - 18, 42.5, f"{m} NEMA 23 Closed Loop", 6.2, w="bold"); b.t(mx - 18, 46, "2,0 Nm", 6)
+        b.t(mx - 18, 42.5, f"{m} NEMA 23 Closed Loop", 6.2, w="bold"); b.t(mx - 18, 46, "2,0 Nm, 4,5 A eingestellt", 6)
         b.t(mx - 18, 49.5, "23HS30-5004D-E1000-B280", 5.8)
         # Geber unten
         enc = ["EA+", "EA−", "EB+", "EB−", "VCC", "EGND"]
