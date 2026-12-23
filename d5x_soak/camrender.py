@@ -100,7 +100,8 @@ class Renderer:
             self.since = now
         with self.lock:
             if self.running():
-                if now - self.feeds.asked > self.IDLE_STOP or (wanted and now - max(self._newest(), self.started) > self.GIVE_UP):
+                asked = self.feeds.last_asked() if hasattr(self.feeds, "last_asked") else self.feeds.asked
+                if now - asked > self.IDLE_STOP or (wanted and now - max(self._newest(), self.started) > self.GIVE_UP):
                     self._stop()
                 return
             # an open device page delivers by itself; give it a moment before a browser is started
@@ -118,6 +119,13 @@ class Renderer:
         if sys.platform == "win32" and Path(self.exe).name.casefold() == "msedge.exe":
             # Keep Edge from replacing the process tracked by the Windows job object.
             args.insert(1, "--edge-skip-compat-layer-relaunch")
+        # no graphics card: the CPU draws (slow). d3d11 exists only on Windows: elsewhere the browser never delivered a
+        # picture with it (cloud, 22.12.), so the CPU draws there unless D5X_RENDER_SOFTWARE=0 asks for the graphics card
+        if os.environ.get("D5X_RENDER_SOFTWARE", "0" if sys.platform == "win32" else "1") == "1":
+            args[args.index("--enable-gpu"):args.index("--ignore-gpu-blocklist") + 1] = [
+                "--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+        elif sys.platform != "win32":
+            args.remove("--use-angle=d3d11")
         self.started = time.time()
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.release = _kill_with_parent(self.proc)

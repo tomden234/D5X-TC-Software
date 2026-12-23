@@ -680,6 +680,8 @@ class CameraFeeds:
     def __init__(self):
         self.frames: dict[str, tuple[bytes, float, int]] = {}
         self.asked = 0.0
+        self.asked_cam: dict[str, float] = {}         # cameras asked for one by one (want_cam)
+        self.tcp: dict[str, str] = {}                # head position each picture was drawn with
         self.full_until = 0.0                        # a snapshot was asked for (calibration, Obico): full size for a while
         self.cond = threading.Condition()
 
@@ -688,11 +690,26 @@ class CameraFeeds:
             self.frames[cid] = (data, time.time(), self.frames.get(cid, (b"", 0, 0))[2] + 1)
             self.cond.notify_all()
 
+    def last_asked(self) -> float:
+        return max([self.asked] + list(self.asked_cam.values()))
+
     def wanted(self) -> bool:
-        return time.time() - self.asked < 6.0
+        return time.time() - self.last_asked() < 6.0
 
     def want(self):
         self.asked = time.time()
+
+    def want_cam(self, cid: str):
+        """Only this camera is needed (Soll-Bild monitor): when nobody else asks, the renderer draws it every slot
+        instead of one camera in four (the 30 test prints had 5 to 18 pictures from K2 in some runs)."""
+        self.asked_cam[cid] = time.time()
+
+    def wanted_ids(self) -> list[str] | None:
+        """Cameras to render: None = all (somebody asked for every feed), else the list of the cameras asked for."""
+        now = time.time()
+        if now - self.asked < 6.0:
+            return None
+        return sorted(c for c, t in self.asked_cam.items() if now - t < 6.0)
 
     def want_full(self):
         self.full_until = time.time() + 20.0
@@ -875,6 +892,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         data = await request.body()
         if not data.startswith(b"\xff\xd8"):
             raise HTTPException(400, "kein JPEG")
+        feeds.tcp[cid] = request.query_params.get("tcp", "")
         feeds.put(cid, data)
         return {"ok": True}
 
@@ -901,7 +919,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         if not f:
             raise HTTPException(503, no_picture())
         return Response(f[0], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Frame-Age": f"{time.time() - f[1]:.2f}",
-                                                              "X-D5X-Simulation": "1"})
+                                                              "X-D5X-Simulation": "1", "X-D5X-Tcp": feeds.tcp.get(cid, "")})
 
     @app.get("/phantom/camera/{cid}.mjpg")
     @app.get("/webcam/{cid}/stream")
@@ -929,6 +947,18 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "age_s": {c: (round(time.time() - f[1], 2) if (f := feeds.frames.get(c)) else None) for c in sorted(ids)}}
 
     watch = hub.watch = Watch(hub, feeds, data)
+
+    sollbild = None
+    if os.environ.get("D5X_SOLLBILD") == "1":          # expected-picture check: pauses the print on a finding
+        from .sollbild_live import Monitor
+
+        want = os.environ.get("D5X_SOLLBILD_CAM", "K2")
+        sollbild = hub.sollbild = Monitor(hub, feeds, next(c for c in cams if c["id"] == want), kin, ph.gdir)
+        sollbild.start()
+
+    @app.get("/phantom/sollbild")
+    def sollbild_state():
+        return dict(sollbild.info, active=True) if sollbild else {"active": False}
 
     @app.get("/phantom/watch")
     def watch_state():
@@ -1046,7 +1076,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),
                 "tcp": np.round(st.tcp_world, 3).tolist(), "speed": round(float(np.linalg.norm(v)), 1),
-                "cams_wanted": feeds.wanted(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
+                "cams_wanted": feeds.wanted(), "cams_ids": feeds.wanted_ids(), "cams_full": feeds.full(), "headless_cams": cams_in_service,
                 "transforms": live_transforms(kin, ref, names, st), "temps": temps, "skip_start": ph.skip_start,
                 "light": hub.lights.get("light_chamber"),
                 "excluded": [{**e, "polygon": next((o.get("polygon") for o in hub.parts() if o["name"] == e["name"]), None),
