@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 from . import sollbild as sb
+from .sollbild_seite import Side
 
 
 class Monitor(threading.Thread):
@@ -33,6 +34,13 @@ class Monitor(threading.Thread):
         env = lambda k, d: float(os.environ.get(k, d))
         self.guard = sb.Guard(self._pause, self._warn, timeout=env("D5X_SOLLBILD_WARN_S", 30), pause_after=env("D5X_SOLLBILD_PAUSE_S", 120),
                               warn_layers=int(env("D5X_SOLLBILD_WARN_LAGEN", 2)), pause_layers=int(env("D5X_SOLLBILD_PAUSE_LAGEN", 3)))
+        # K3 looks flat over the plate: nozzle, height of the parts, corners, threads. D5X_SOLLBILD_SEITE= (empty) turns it off
+        self.sides = [Side(self.cid, self.cam, self.hull, self.hexa)]
+        flat = os.environ.get("D5X_SOLLBILD_SEITE", "K3")
+        if flat and flat != self.cid:
+            from .phantom import camera_list
+
+            self.sides.append(Side(flat, sb.Camera(next(c for c in camera_list(kin.m.raw) if c["id"] == flat), (1280, 720)), self.hull, self.hexa, nozzle=True))
         self._job = None
         self.info: dict = {}
         self._reset(None)
@@ -40,6 +48,8 @@ class Monitor(threading.Thread):
     def _reset(self, job):
         self._job = job
         self.outlines, self.scene = sb.PartMonitor(), None
+        for side in self.sides:
+            side.reset({}, sb.Part("DRUCK"))
         self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
         self.seen, self.last_jpeg, self.last_head, self.moved, self.why = -1, None, None, False, "kein Kamerabild"
         self.halted, self.told_full, self.accepted = False, False, set()
@@ -51,6 +61,8 @@ class Monitor(threading.Thread):
         self.info = {"job": job["name"], "layer": 0, "pictures": 0, "found": None, "found_layer": None, "warnings": [], "error": None,
                      "per_layer": {}}            # judged pictures per print layer (rate check of the camera feed)
         self.parts, self.loose = sb.parse_file((self.gdir / job["name"]).read_text(encoding="utf-8", errors="replace"))
+        for side in self.sides:
+            side.reset(self.parts, self.loose)
 
     def _pause(self, reason: str):
         self.info.update(found=reason, found_layer=self.info.get("layer"))
@@ -101,6 +113,8 @@ class Monitor(threading.Thread):
         if self.scene is not None:
             self.accepted |= self.scene.accept()
         self.accepted |= self.outlines.failed
+        for side in self.sides:
+            self.accepted |= side.accept()
 
     def step(self):
         self.beat = self.clock()
@@ -116,7 +130,10 @@ class Monitor(threading.Thread):
         elif self.halted and printing:
             self._resumed()
         want = getattr(self.feeds, "want_cam", None)       # only this camera: the renderer then draws it every slot
-        want(self.cid) if want else self.feeds.want()
+        for side in self.sides:
+            want(side.cid) if want else self.feeds.want()
+        for side in self.sides:
+            self._side(side, layer, printing)
         judged = False
         frame = self.feeds.frames.get(self.cid)
         tcp = [float(v) for v in (self.feeds.tcp.get(self.cid) or "").split(",") if v]
@@ -137,6 +154,27 @@ class Monitor(threading.Thread):
                 pl[layer] = pl.get(layer, 0) + 1
         # ticked every round (also without a new picture): the watchdog counts blind seconds and blind layers
         self.guard.tick(self.clock(), judged, printing, layer, self.why)
+
+    def _skip(self) -> set[str]:
+        """Skipped parts stop growing, their expected picture does not: they are not judged any more."""
+        return self.accepted | {e["name"] for e in getattr(self.hub, "excluded", ())}
+
+    def _side(self, side: Side, layer: int, printing: bool):
+        """The checks close to the parts and at the nozzle. They add findings; the watchdog hangs on the main camera alone."""
+        if printing and layer - side.judged >= self.guard.pause_layers and side.cid != self.cid and not side.told:
+            side.told = True
+            self._warn(f"Kamera {side.cid} fällt aus ({side.why}): Düse und Höhe der Teile werden nicht geprüft")
+        frame = self.feeds.frames.get(side.cid)
+        tcp = [float(v) for v in (self.feeds.tcp.get(side.cid) or "").split(",") if v]
+        if not frame or not tcp or frame[2] == side.seen or not (printing or side.scene is None):
+            return
+        side.seen = frame[2]
+        rgb = np.array(Image.open(io.BytesIO(frame[0])).convert("RGB").resize((side.cam.w, side.cam.h), Image.BILINEAR))
+        player = getattr(self.hub.pr, "player", None)
+        tool = int(player.tl.at(player.now()).get("tool", -1)) if player else int(getattr(self.hub.pr, "carried", 0) or 0)
+        found = side.picture(rgb, tcp, layer, tool, printing, self._skip())
+        if found:
+            self.guard.found(more=found)
 
     def _picture(self, jpeg: bytes, tcp: list, layer: int, printing: bool) -> bool:
         """-> could this picture be judged?"""
@@ -166,8 +204,7 @@ class Monitor(threading.Thread):
                 self._warn("Der Druck füllt die Platte: die Fehlererkennung kann nichts vergleichen")
             return self.scene.full
         self.outlines.add(rgb, self.soll, hidden, done)
-        # skipped parts stop growing, their expected picture does not: they are not judged any more
-        skip = self.accepted | {e["name"] for e in getattr(self.hub, "excluded", ())}
+        skip = self._skip()
         lost = {n for n in self.outlines.failed if n in self.soll and not self.scene.vouches(n)}
         self.guard.found(lost - skip, px, gone - skip)
         return True

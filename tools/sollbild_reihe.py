@@ -35,6 +35,9 @@ CLOSEST_S = 1.5                   # but never closer than this. A real camera de
 FIRST_LAYER = 9                   # prints with a fault: no pictures before this layer (saves time; good prints are watched from layer 1)
 LAST_LAYER = 55                   # a good print is watched up to here
 AFTER = 12                        # a print with a fault is watched this many layers after its begin
+AFTER_SLOW = {"kein_material": 30, "warp_corner": 20, "nozzle_clog": 20, "under_extrusion": 20, "over_extrusion": 20, "nozzle_blob": 20, "filament_snap": 20,
+              "stringing": 20}     # these show little at first
+CAMS = ("K2", "K3")
 WITHIN = 10                       # found within so many layers counts as found
 COLOURS = ("#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63", "#F2F2F2",
            "#1C1C1C", "#D8B98A", "#2F6B3A")          # the ten of the twin, then white, black, beige (like the plate), dark green
@@ -93,16 +96,29 @@ class Browser:
                 self.proc.kill()
 
 
+def shapes(visual):
+    """The twin draws torn filament as a strand at the nozzle while the part goes on growing. Here the part stops growing,
+    as it does when nothing comes out any more (torn filament, clogged nozzle): kind 'kein_material' of the bench."""
+    def shape(kind: str, inst: dict, running: bool) -> list[dict]:
+        if inst["params"].get("nichts_kommt"):
+            seg = inst["anchor"].get("seg")
+            return [] if seg is None else [{"k": "cut", "seg": seg}]
+        return visual(kind, inst, running)
+
+    return shape
+
+
 class Bench:
     """Phantom printer and browser of one worker; prints one job after the other."""
 
     def __init__(self, port: int, work: Path):
         import uvicorn
 
-        from d5x_soak import camrender, config, phantom
+        from d5x_soak import camrender, config, faultfx, phantom
         from d5x_twin.moonraker_mock import _ws_impl
 
         self.phantom = phantom
+        faultfx.visual = shapes(faultfx.visual)
         self.app = phantom.create_app(config.load(None, workdir=str(work)), work / "phantom", 1.0, work / "daten", headless=False)
         self.hub, self.ph, self.feeds = self.app.state.hub, self.app.state.phantom, self.app.state.camera_feeds
         self.pr = self.ph.pr
@@ -170,7 +186,7 @@ class Bench:
 
         wall = time.time()
         tl, job = self.load(name, text)
-        player, faults, cam = self.pr.player, self.hub.faults, "K2"
+        player, faults, cam = self.pr.player, self.hub.faults, CAMS[0]
         self.hub.lights["light_chamber"] = info["licht"]
         now = [0.0]
         mon = Monitor(self.hub, self.feeds, self.cams[cam], self.kin, self.ph.gdir, clock=lambda: now[0])
@@ -179,7 +195,7 @@ class Bench:
             m = re.search(r"Schicht (\d+)", s["label"])
             if m:
                 starts.setdefault(int(m.group(1)), float(s["t"]))
-        last = min(max(starts), to if at is None else at + AFTER)
+        last = min(max(starts), to if at is None else at + AFTER_SLOW.get(kind, AFTER))
         end = starts.get(last + 1, tl.duration)
         res = {"alarm": None, "alarm_schicht": None, "fehler_schicht": None, "warnungen": [], "pausiert": False}
         t, frames, looks, spent, begun = 1.0, 0, [], 0.0, None
@@ -192,16 +208,18 @@ class Bench:
                 self.hub.lights["light_chamber"] = info["licht_dann"]
             if kind != "gut" and begun is None and layer >= at:
                 faults.n = zlib.crc32(name.encode()) % 100000      # the shape of the fault hangs on this number: same print, same fault
-                faults.inject(kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else None, force=True, delay=0, seed=at, trigger="now")
+                faults.inject("filament_snap" if kind == "kein_material" else kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else {"nichts_kommt": True} if kind == "kein_material" else None, force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
             elif faults.items:
                 faults.advance(dt, {**self.hub.fault_ctx(), "time_scale": 1.0})
-            pic = self.browser.picture(cam)
-            if pic is None:
-                raise OSError("kein Bild")
-            data = base64.b64decode(pic["jpg"])
-            self.feeds.tcp[cam] = ",".join(f"{v:.2f}" for v in pic["tcp"])
-            self.feeds.put(cam, data)
+            shot = {}
+            for c in CAMS:
+                pic = self.browser.picture(c)
+                if pic is None:
+                    raise OSError("kein Bild")
+                shot[c] = base64.b64decode(pic["jpg"])
+                self.feeds.tcp[c] = ",".join(f"{v:.2f}" for v in pic["tcp"])
+                self.feeds.put(c, shot[c])
             w = time.time()
             if not record:
                 mon.step()
@@ -209,8 +227,9 @@ class Bench:
             frames += 1
             if keep:
                 keep.mkdir(parents=True, exist_ok=True)
-                (keep / f"{frames - 1:04d}.jpg").write_bytes(data)
-                looks.append({"file": f"{frames - 1:04d}.jpg", "layer": layer, "tcp": pic["tcp"], "t": round(t, 1), "seit": None if begun is None else round(t - begun, 1)})
+                for c, data in shot.items():
+                    (keep / f"{frames - 1:04d}_{c}.jpg").write_bytes(data)
+                looks.append({"file": f"{frames - 1:04d}", "layer": layer, "tcp": pic["tcp"], "tool": self.hub.fault_ctx()["tool"], "t": round(t, 1), "seit": None if begun is None else round(t - begun, 1)})
             if mon.info.get("found"):
                 res.update(alarm=mon.info["found"], alarm_schicht=layer, nach_s=None if begun is None else round(t - begun, 1), pausiert=self.hub.paused())
                 break
