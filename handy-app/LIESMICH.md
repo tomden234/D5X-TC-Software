@@ -40,6 +40,13 @@ Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal
 - Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
 - Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.
 
+## Rettungs-Knopf (Version 1.5.0)
+
+Nach einem Druckfehler oder Abbruch: zwei Fragen („Sitzt das Teil fest? Ist die Düse frei?“), dann ein Regler „Bis wohin
+ist es gut?“ mit „Weiterdrucken“ oder „Rest ankleben“. Nichts startet ohne Tipp. Braucht den Drucker-Teil `d5x_resume`
+(Zweig `klipper`); ohne ihn bleibt alles unsichtbar. Aus der Pause heraus beendet der Knopf erst den Druck, das Bett
+bleibt warm.
+
 ## Meldungen direkt vom Drucker (Version 1.4.0)
 
 - Der Drucker schickt Web-Push selbst (`deploy/d5x/watch/dtc_push.py` im Zweig `klipper`), auch wenn die App zu ist. Kein ntfy mehr.

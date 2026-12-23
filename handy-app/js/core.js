@@ -6,7 +6,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -213,12 +213,20 @@ export async function melden(titel, text, tag, {bild = null, knoepfe = false} = 
 }
 // Android-Zurück-Taste: schließt zuerst Vollbild bzw. führt von einer Unterseite zum Drucker, statt die App zu verlassen.
 // zurueckFuer(fn) merkt sich, was „Zurück“ tun soll; die Rückgabe meldet es wieder ab (wenn die Oberfläche selbst schließt).
-const zurueck = [];
+const zurueck = [], wartet = [];
 let ueberspringen = 0;
-window.addEventListener('popstate', () => { if (ueberspringen) { ueberspringen--; return; } const fn = zurueck.pop(); fn && fn(); });
+window.addEventListener('popstate', () => {
+  if (ueberspringen) { if (!--ueberspringen) wartet.splice(0).forEach(f => f()); return; }
+  const fn = zurueck.pop(); fn && fn();
+});
 export function zurueckFuer(fn) {
-  zurueck.push(fn); history.pushState({dtc: zurueck.length}, '');
-  return () => { const i = zurueck.indexOf(fn); if (i >= 0) { zurueck.splice(i, 1); ueberspringen++; history.back(); } };
+  zurueck.push(fn);
+  let drin = false;
+  // history.back() wirkt erst einen Moment später: sofort danach eingetragen, ginge „Zurück“ einen Schritt zu weit
+  // (Fehlerfenster zu und gleich das nächste Fenster auf führte aus der App hinaus).
+  const eintragen = () => { if (zurueck.includes(fn)) { history.pushState({dtc: zurueck.length}, ''); drin = true; } };
+  if (ueberspringen) wartet.push(eintragen); else eintragen();
+  return () => { const i = zurueck.indexOf(fn); if (i >= 0) { zurueck.splice(i, 1); if (drin) { ueberspringen++; history.back(); } } };
 }
 // Seitenwechsel aus einem Modul heraus
 export function gehe(id) { window.dispatchEvent(new CustomEvent('dtc-gehe', {detail: id})); }

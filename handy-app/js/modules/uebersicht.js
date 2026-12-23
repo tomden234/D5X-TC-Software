@@ -12,6 +12,7 @@ import {N_WERKZEUGE, STIFT, LEER, DUESEN_MM} from './werkzeuge.js';
 import {kameraBild, vollbild} from './kamera.js';
 import {erfassen, zeichnen} from './zeitleiste.js';
 import {faellig} from './wartung.js';
+import * as rettung from '../rettung.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
 // Tempo-Stufen wie bei Bambu (Tom 21.12., Vorschlag 13 A)
@@ -131,6 +132,7 @@ export default {
     el = h(`<div class="ueb">
       <section class="karte modell" id="modell" hidden><img id="mbild" alt=""><div><b id="mname"></b><small id="mschicht"></small></div></section>
       <section class="kamk"><div id="kambox"></div></section>
+      <button class="knopf k-or rt-karte" id="rettung" hidden>${t('rettung.karte')}</button>
       <h2 class="kopfz" id="kopfz" hidden></h2>
       <div id="naechste" hidden></div>
       <section class="karte fortk" id="fortk">
@@ -160,6 +162,7 @@ export default {
     el.querySelector('#pause').onclick = () => (lage().pause ? fortsetzen() : befehl(() => app.mr.pause()));
     halten(el.querySelector('#stopp'), () => befehl(() => app.mr.cancel()));
     el.querySelector('#wartung').onclick = () => gehe('mehr');
+    el.querySelector('#rettung').onclick = rettung.zeigen;
     el.querySelectorAll('#tempo button').forEach(b => b.onclick = () => befehl(() => app.mr.speed(Number(b.dataset.v))));
     this.queueNeu = () => { if (el) { dateienFuer = ''; this.status(app.status); } };
     window.addEventListener('dtc-queue', this.queueNeu);
@@ -182,6 +185,7 @@ export default {
     q('#kopfz').hidden = q('#naechste').hidden = laeuft || !st.print_stats;
     q('#wzr').hidden = !st.print_stats;
     q('#knoepfe').hidden = !laeuft;
+    q('#rettung').hidden = laeuft || alt || !rettung.angebot();
     if (laeuft) { modellZeigen(l, q); dateienFuer = ''; }
     else if (st.print_stats) {
       q('#kopfz').textContent = l.zustand === 'complete' ? t('ueb.fertig', {datei: dateiName(l.datei)}) : l.zustand === 'standby' ? t('ueb.bereit') : t('zustand.' + l.zustand);
