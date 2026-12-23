@@ -2766,7 +2766,9 @@ StringObjectException Print::validate(std::vector<StringObjectException> *warnin
 #ifdef D5X_ENABLE
             // A11 (Tom 22.12.): with mixed nozzles the first layer is one height for all; the smallest nozzle in use
             // (0.25 mm) prints it at most 0.19 mm high (76 %). Same message, so the error help offers the fix.
-            if (initial_layer_print_height > std::floor(0.76 * first_layer_min_nozzle_diameter * 100. + 1e-6) / 100. + 1e-6)
+            // Only the DTC: other printers keep Orca's limit of one nozzle diameter.
+            if (D5X::is_printer_model(m_config.printer_model.value) &&
+                initial_layer_print_height > std::floor(0.76 * first_layer_min_nozzle_diameter * 100. + 1e-6) / 100. + 1e-6)
                 return {L("Layer height cannot exceed nozzle diameter."), object, "initial_layer_print_height"};
 #endif
 
