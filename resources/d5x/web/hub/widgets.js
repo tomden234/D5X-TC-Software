@@ -16,7 +16,10 @@
     return H.block(v, {}, function () { return (D.queue || []).map(function (j) { return j.job_id; }).join() + D.printing(); }, function (b) {
       if (!(D.queue || []).length) return [];
       return [W.card("Warteschlange", "clock", el("span", { "class": "sm", text: D.queue.length + " wartet" }), W.bd(
-        D.queue.map(function (j) { return el("div", { "class": "ell", text: j.filename }); }),
+        D.queue.map(function (j) {
+          return el("div", { style: "display:flex;align-items:center;gap:8px" }, el("div", { "class": "ell", style: "flex:1", text: j.filename }),
+            H.button(b, { cls: "sm", key: "unqueue" + j.job_id, icon: "x", label: "Löschen" }, function () { D.unqueue(j); }));
+        }),
         el("div", { style: "margin-top:10px" }, H.button(b, { key: "queue_start", icon: "play", label: "Nächsten starten", reason: D.locked }, D.startQueued))))];
     });
   };

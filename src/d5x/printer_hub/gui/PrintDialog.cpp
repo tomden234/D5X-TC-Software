@@ -114,7 +114,7 @@ void PrintDialog::init()
     auto *plate = wxGetApp().plater()->get_partplate_list().get_plate(m_plate_idx);
     std::vector<int> used; // filament slots of this plate, 0-based
     if (plate != nullptr)
-        for (int id : plate->get_extruders())
+        for (int id : plate->get_extruders(true)) // true: also the tools of colour changes in height
             used.push_back(id - 1);
 
     auto *columns = new wxBoxSizer(wxHORIZONTAL);
@@ -179,7 +179,8 @@ void PrintDialog::init()
         right->Add(row, 0, wxTOP, FromDIP(12));
         return box;
     };
-    m_lapse     = add_switch(tr("Time-lapse"), m_now.lapse, {});
+    if (!m_now.busy) // the switch would change the running print
+        m_lapse = add_switch(tr("Time-lapse"), m_now.lapse, {});
     m_calibrate = add_switch(tr("Calibrate for this print"), false, tr("otherwise automatically every 7 days"));
     if (m_now.busy) {
         auto *note = new wxStaticText(this, wxID_ANY, tr("The printer is printing. This print is queued and waits until you start it."));
@@ -194,9 +195,9 @@ void PrintDialog::init()
         post_upload_action = Slic3r::PrintHostPostUploadAction::None;
         EndDialog(wxID_OK);
     });
-    add_button(wxID_CANCEL, false, _L("Cancel"));
+    add_button(wxID_CANCEL, true, _L("Cancel")); // Enter must not start a print
     if (m_post_actions.has(Slic3r::PrintHostPostUploadAction::StartPrint)) {
-        auto *print = add_button(wxID_YES, true, m_now.busy ? tr("Queue") : tr("Print"));
+        auto *print = add_button(wxID_YES, false, m_now.busy ? tr("Queue") : tr("Print"));
         print->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
             post_upload_action = Slic3r::PrintHostPostUploadAction::StartPrint;
             EndDialog(wxID_OK);
@@ -207,9 +208,9 @@ void PrintDialog::init()
 
 void PrintDialog::apply_options(const std::string &host, const std::string &api_key) const
 {
-    if (post_upload_action != Slic3r::PrintHostPostUploadAction::StartPrint || m_lapse == nullptr)
+    if (post_upload_action != Slic3r::PrintHostPostUploadAction::StartPrint || m_calibrate == nullptr)
         return;
-    set_print_options(host, api_key, m_lapse->GetValue() == m_now.lapse ? -1 : int(m_lapse->GetValue()),
+    set_print_options(host, api_key, m_lapse == nullptr || m_lapse->GetValue() == m_now.lapse ? -1 : int(m_lapse->GetValue()),
                       m_calibrate->GetValue() ? m_docks : std::vector<int>());
 }
 
