@@ -10,7 +10,7 @@ Hendrik hat am 23.12. die geraden Seiten gewählt. Das ist jetzt der Stand für 
 
 | | Form B (gewählt) | v23 |
 |---|---|---|
-| Breite Gehäuse | 648 mm, vorn und hinten gleich | 724 mm vorn, rund 600 hinten |
+| Breite Gehäuse | 664 mm über die Klemmleisten (648 mm über die Bleche), vorn und hinten gleich | 724 mm vorn, rund 600 hinten |
 | Breite mit ACE | 736 mm | 736 mm |
 | Tiefe | 868 mm | 916 mm |
 | Höhe mit ACE | 1.567 mm | 1.605 mm |
