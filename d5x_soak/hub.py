@@ -148,6 +148,7 @@ class Hub:
         self.data.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.reach = Reachability(pr.kin)
+        self.z_home = float(timeline.Builder(pr.kin).z_home)   # follows the CAD (v21: 560, v23: 524)
         self.store: deque = deque(maxlen=1000)           # gcode_store
         self.temps: dict = {}
         self.session: Session | None = None
@@ -1309,7 +1310,7 @@ class Hub:
         moving = self.manual_motion()
         out["idle_timeout"] = {"state": "Printing" if printing or moving else "Ready", "printing_time": round(total, 1)}
         out["toolhead"] = {**st["toolhead"], "extruder": heater, "homed_axes": pr.homed_axes, "minimum_cruise_ratio": 0.5,
-                           "axis_minimum": [-210.0, -210.0, 0.0, 0.0], "axis_maximum": [210.0, 210.0, 560.0, 0.0],
+                           "axis_minimum": [-210.0, -210.0, 0.0, 0.0], "axis_maximum": [210.0, 210.0, self.z_home, 0.0],
                            "print_time": round(total, 3), "estimated_print_time": round(total, 3), "stalls": 0}
         gpos = [pr.pos["X"], pr.pos["Y"], pr.pos["Z"]] if not printing else pos[:3]
         out["gcode_move"] = {"speed_factor": self.speed_factor, "speed": round(self.feed * 60.0 * self.speed_factor, 1),
