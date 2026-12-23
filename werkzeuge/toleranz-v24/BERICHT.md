@@ -10,7 +10,7 @@ Stand 23.12.2026, Issue 147 Punkt 10. Gerechnet mit Form B (gerade Seiten), Hend
 2. **Mit den Toleranzen unten** liegt die Düse nach voller Kalibrierung höchstens 0,28 mm daneben, auf 100 mm Bauteil höchstens 0,16 mm (95 von 100 Maschinen). Baut man ohne besondere Sorgfalt, sind es 1,12 und 0,64 mm.
 3. **Die Wärme verbiegt vor allem die Türme.** Die Stahlschiene dehnt sich halb so stark wie das Aluprofil. Bei 55 °C bleiben dadurch auch nach dem Kalibrieren 0,28 mm Fehler. Zwei Flachstähle 18 × 6 in den hinteren Nuten jedes Turms senken das auf 0,08 mm. Das Gehäuse wird dafür nicht größer.
 4. **Die CFK-Arme bleiben.** Mit Flachstählen und warmer Kalibrierung ist das Armmaterial für die Genauigkeit gleichgültig. CFK ist aber am leichtesten.
-5. **Vor dem Kauf klären:** Die Schrittmotoren sitzen in der 55 °C warmen Kammer. Übliche NEMA-23-Datenblätter erlauben nur 50 °C Umgebung.
+5. **Vor dem Kauf klären:** Die Schrittmotoren sitzen in der 55 °C warmen Kammer. Das Datenblatt unseres Motors (23HS30-5004D-E1000-B280) erlaubt nur 50 °C Umgebung.
 
 ## Tabelle je Maß
 
@@ -107,7 +107,7 @@ Eingestellt bei 20 °C, gedruckt bei warmer Kammer, CFK-Arme:
 4. Warmen Druck erst starten, wenn ein Fühler am Turm eine ruhige Temperatur meldet, geschätzt nach 90 Minuten. Alternativ die Höhe nach dieser Temperatur nachführen.
 
 **Vor dem Kauf**
-1. Motoren: Datenblatt des wirklichen Motors auf 55 °C Umgebung prüfen, sonst Strom senken oder Motor aus der Kammer nehmen. Das INDX-Werkzeug ist bis 60 °C zugelassen, Riemen und Schiene bis 80 °C.
+1. Motoren: beim Hersteller eine Freigabe für 55 °C Umgebung anfragen. Das Datenblatt nennt höchstens 50 °C, 80 K Eigenerwärmung und Wicklung bis 130 °C. Mit 4,5 statt 5 A blieben rechnerisch rund 10 K Reserve bei rund 10 % weniger Haltemoment. Zu Geber und Bremse nennt das Datenblatt keine Temperatur. Das INDX-Werkzeug ist bis 60 °C zugelassen, Riemen und Schiene bis 80 °C.
 2. Profile auf ± 0,3 mm gesägt bestellen und gerade Stücke für die Türme aussuchen. Zulässig sind beim Hersteller 1,3 mm Krümmung auf 2 m, gebraucht werden 0,2 mm am Turm. Den Rest gleicht das Ausrichten der Schiene am Lineal aus.
 3. Alle Riemen in einem Stück kaufen und teilen.
 

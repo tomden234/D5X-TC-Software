@@ -402,9 +402,9 @@
    "https://cdn1.bambulab.com/filament/a5e185aed14e6/filament-guide-en-4.pdf"
   ],
   [
-   "Schrittmotor NEMA 23: Umgebung −20 bis +50 °C, Eigenerwärmung bis 80 K",
-   "Datenblatt NEMA 23, allgemein, nicht unser Motor",
-   "https://cdn.shopify.com/s/files/1/0647/7702/7824/files/nema-23-stepper-motor-specs.pdf"
+   "Schrittmotor 23HS30-5004D-E1000-B280: Umgebung −10 bis +50 °C, Eigenerwärmung bis 80 K, Klasse B (130 °C), nichts zu Geber und Bremse",
+   "StepperOnline, Datenblatt",
+   "https://files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf"
   ],
   [
    "INDX Smart Head: Umgebung höchstens 60 °C, Dockplatz je Werkzeug wird eingelernt",

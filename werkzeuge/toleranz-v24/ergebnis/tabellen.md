@@ -169,7 +169,7 @@ Eingestellt 100 N je Trum. Turm und Riemen 55 °C: 134 N. Riemen schon warm, Tur
 15. PPS-CF: Glasübergang 97,7 °C, Wasseraufnahme 0,225 %, Kammer nicht nötig, Düse 310 bis 350 °C: [Polymaker Fiberon, Datenblatt](https://fiberon.polymaker.com/wp-content/uploads/TDS_FIBERON-PPS-CF10_V1.1_EN-1.pdf)
 16. PA12-CF gedruckt: 46 und 180 · 10⁻⁶/K je nach Richtung (Ersatzwert für PAHT-CF, dort fehlt die Angabe): [Stratasys, Nylon 12CF](https://prod-cms.stratasys.com/contentassets/fd47e7ef3b284c3e8485338bc7fc75b2/mds_fdm_nylon-12cf_0824a.pdf)
 17. formstabil bis (0,45 MPa): PLA 57, PETG 69, ASA 100 °C: [Bambu Lab, Filament Guide](https://cdn1.bambulab.com/filament/a5e185aed14e6/filament-guide-en-4.pdf)
-18. Schrittmotor NEMA 23: Umgebung −20 bis +50 °C, Eigenerwärmung bis 80 K: [Datenblatt NEMA 23, allgemein, nicht unser Motor](https://cdn.shopify.com/s/files/1/0647/7702/7824/files/nema-23-stepper-motor-specs.pdf)
+18. Schrittmotor 23HS30-5004D-E1000-B280: Umgebung −10 bis +50 °C, Eigenerwärmung bis 80 K, Klasse B (130 °C), nichts zu Geber und Bremse: [StepperOnline, Datenblatt](https://files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf)
 19. INDX Smart Head: Umgebung höchstens 60 °C, Dockplatz je Werkzeug wird eingelernt: [Bondtech INDX](https://github.com/BondtechAB/INDX)
 20. UHU plus endfest 300: −40 bis +80 °C, warm gehärtet deutlich fester (70 °C, 45 min): [UHU, Datenblatt](https://media2.supermagnete.de/docs/uhu_plus_endfest_300.pdf)
 21. Gussplatte über 6 bis 13 mm: Dicke ± 0,1, Ebenheit 0,44 mm/m, 23,5 · 10⁻⁶/K: [Bikar Formodal 030](https://bikar.com/fileadmin/Unterlagen_BIKAR/Unterlagen_BIKAR_deu/Formodal_030_190724.pdf)
