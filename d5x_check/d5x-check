@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+d=$(cd "$(dirname "$0")/.." && pwd)
+PYTHONPATH="$d${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m d5x_check "$@"
