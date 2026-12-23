@@ -160,6 +160,13 @@ function kameraBilder([cx, cy, grad]) {
   await frei.click("#speichern");
   pruefe("ohne Slicer: G-Code-Datei", /\.gcode$/.test(await dl || ""));
 
+  // three pens: the start window names the colour that is drawn first, not the chosen pen
+  await frei.click('#schritte button[data-tab="linien"]'); await frei.click("#farbart button[data-f=drei]"); await frei.waitForTimeout(2500);
+  await frei.click("#weiter"); await frei.waitForTimeout(800); await frei.click("#weiter"); await frei.waitForTimeout(800);
+  await frei.click("#senden"); await frei.waitForTimeout(400);
+  const liste = await frei.textContent("#sf-liste");
+  pruefe("Startfenster nennt die erste Farbe", /Stift in T5: (Cyan|Magenta|Schwarz)/.test(liste), liste);
+
   await browser.close();
   pruefe("keine JS-Fehler", !fehler.length, fehler.slice(0, 5));
   console.log(schief.length ? schief.length + " Punkte fehlen" : "zeichnen browser ok");

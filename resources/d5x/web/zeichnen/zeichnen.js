@@ -495,9 +495,11 @@
       dl.appendChild(dt); dl.appendChild(dd);
     });
     var m = $("meldung"), da = st.img || st.elemente.length;
-    m.className = st.aussen ? "err" : "";
+    var neben = nebenBlatt();
+    m.className = st.aussen || neben ? "err" : "";
     m.textContent = !da ? "" : st.rechnet ? "" : !st.mm.length ? "Keine Linien gefunden: anderen Stil, Schwelle oder Kontrast versuchen." :
       st.aussen ? st.aussen + " Punkte liegen außerhalb des Kreises R " + R_MAX + " mm (rot). Bild verkleinern oder verschieben, dann geht es weiter." :
+      neben ? "Achtung: Teile liegen neben dem Blatt und würden auf die Platte gezeichnet. Verschieben oder verkleinern." :
       "Alles innerhalb des Kreises R " + R_MAX + " mm.";
     $("dauer").textContent = st.schaetzung ? "Zeichenzeit " + L.minuten(sum.minuten * 60) + " (" + sum.linienzuege + " Linienzüge)" : "";
     var ok = !st.rechnet && st.mm.length && !st.aussen;
@@ -530,7 +532,9 @@
     var b = document.createElement("canvas"); b.width = 360; b.height = 290;
     zeichneBlattBild(b);
     var blatt = st.blatt ? "Blatt erkannt: " + (st.blatt.format || Math.round(st.blatt.lang) + " × " + Math.round(st.blatt.kurz) + " mm") : "Liegt ein Blatt auf dem Bett? (nicht erkannt)";
-    L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt, stiftName: stift().name,
+    var neben = nebenBlatt();
+    if (neben) blatt = "Achtung: Teile liegen neben dem Blatt und kämen auf die Platte";
+    L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt && !neben, stiftName: st.ebenen[0].titel,   // first layer: in three-colour mode a colour
       wechsel: st.ebenen.map(function (e) { return e.titel; }), bild: b, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
       function () {
         if (!post({ cmd: "send", name: name, gcode: g.text, confirmed: true })) { toast("Senden geht nur im Slicer. Hier: G-Code speichern."); return; }
@@ -562,6 +566,16 @@
   }
 
   // ---------- paper sheet ----------
+  function nebenBlatt() { return st.blatt ? A.daneben(st.blatt, st.mm, 2) : 0; }   // only against a sheet the cameras found
+  // the picture was placed anew: the extras keep their place relative to it (size and turn included)
+  function mitnehmen(alt) {
+    var k = st.breite / alt.breite, w = (st.dreh - alt.dreh) * Math.PI / 180, c = Math.cos(w), s = Math.sin(w);
+    st.elemente.forEach(function (e) {
+      var x = (e.x - alt.x0) * k, y = (e.y - alt.y0) * k;
+      e.x = st.x0 + x * c - y * s; e.y = st.y0 + x * s + y * c; e.breite *= k; e.dreh = (e.dreh + st.dreh - alt.dreh + 900) % 360 - 180;
+    });
+  }
+  function lage() { return { x0: st.x0, y0: st.y0, breite: st.breite, dreh: st.dreh }; }
   function standardBlatt() {                                 // A4 in the middle, turned like the picture (assumed, without camera)
     var quer = st.img ? st.img.w > st.img.h : false;
     return { x: 0, y: 0, lang: 297, kurz: 210, grad: quer ? 0 : 90 };
@@ -607,11 +621,13 @@
     var n = kam.canvas.width, px = kam.canvas.getContext("2d").getImageData(0, 0, n, n).data;
     var b = A.blattFinden(px, n, VOGEL_MMPX);
     if (!b) { st.blatt = null; zeichnen(); melde("Kein Blatt erkannt. Liegt ein weißes Blatt auf dem Bett und ist das Licht an?", "err"); return false; }
+    var dreh = A.schraege(b) - (st.blatt ? A.schraege(st.blatt) : 0), alt = lage();
     st.blatt = b; st.blattGelegt = true;
-    if (st.img) legeAufBlatt();
-    else {                                                   // only extras: their middle onto the sheet
+    if (st.img) { legeAufBlatt(); mitnehmen(alt); }
+    else {                                                   // only extras: their middle onto the sheet, turned with it
       var mx = 0, my = 0; st.elemente.forEach(function (e) { mx += e.x; my += e.y; }); mx /= st.elemente.length; my /= st.elemente.length;
-      st.elemente.forEach(function (e) { e.x += b.x - mx; e.y += b.y - my; });
+      var c = Math.cos(dreh * Math.PI / 180), s = Math.sin(dreh * Math.PI / 180);
+      st.elemente.forEach(function (e) { var x = e.x - mx, y = e.y - my; e.x = b.x + x * c - y * s; e.y = b.y + x * s + y * c; e.dreh += dreh; });
     }
     platzieren();
     function z(v) { return String(Math.round(v)).replace("-", "−"); }
@@ -786,10 +802,12 @@
     elementDazu(el);
   }
   function elementDazu(el) {
-    el.dreh = 0;
     var h = el.breite * el.hoehe;
-    if (st.img) { el.x = st.x0; el.y = st.y0 - hoehe() / 2 - h / 2 - 6; if (Math.hypot(Math.abs(el.x) + el.breite / 2, Math.abs(el.y) + h / 2) > R_MAX) { el.x = 0; el.y = -R_MAX * 0.55; } }
-    else { var n = st.elemente.length, b = st.blatt; el.x = b ? b.x : 0; el.y = (b ? b.y : 0) - n * 15; }
+    if (st.img) {                                            // below the picture and its frame, turned like the picture
+      var d = hoehe() / 2 + (mitRahmen(st.rahmen, st.breite) - st.breite) / 2 + h / 2 + 4, w = st.dreh * Math.PI / 180;
+      el.dreh = st.dreh; el.x = st.x0 + d * Math.sin(w); el.y = st.y0 - d * Math.cos(w);
+      if (Math.hypot(el.x, el.y) + Math.hypot(el.breite, h) / 2 > R_MAX) { el.x = 0.55 * R_MAX * Math.sin(w); el.y = -0.55 * R_MAX * Math.cos(w); }
+    } else { var n = st.elemente.length, b = st.blatt; el.dreh = b ? A.schraege(b) : 0; el.x = b ? b.x : 0; el.y = (b ? b.y : 0) - n * 15; }
     st.elemente.push(el); st.aktiv = st.elemente.length - 1;
     elementListe(); platzieren();
     if ($("seite").dataset.tab !== "lage") schritt("lage"); else ansicht();
@@ -945,11 +963,11 @@
     $("mitte").onclick = function () { var b = st.blatt; if (ziel()) setze({ x: b ? b.x : 0, y: b ? b.y : 0 }); };
     $("einpassen").onclick = function () {
       if (st.aktiv >= 0) { var el = st.elemente[st.aktiv], l = A.aufBlatt(st.blatt || standardBlatt(), 1, el.hoehe); setze({ x: l.x0, y: l.y0, breite: l.breite, dreh: l.dreh }); return; }
-      st.blattGelegt = true; legeAufBlatt(); platzieren();
+      var alt = lage(); st.blattGelegt = true; legeAufBlatt(); if (st.img) mitnehmen(alt); platzieren();
     };
     $("platte").onclick = function () {
       if (st.aktiv >= 0) { var el = st.elemente[st.aktiv]; setze({ x: 0, y: 0, breite: Math.floor((R_MAX - 5) / (Math.hypot(1, el.hoehe) / 2)) }); return; }
-      st.blattGelegt = true; ganzePlatte(); platzieren();
+      var alt = lage(); st.blattGelegt = true; ganzePlatte(); if (st.img) mitnehmen(alt); platzieren();
     };
     E.RAHMEN.forEach(function (r) { var o = document.createElement("option"); o.value = r.id; o.textContent = r.name; $("rahmen").appendChild(o); });
     $("rahmen").onchange = function () {                      // picture and frame together keep the size the picture had
