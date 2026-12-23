@@ -12,7 +12,7 @@ Belegung: T0 0,25 · T1–T3 0,5 · T4 leer · T5 Stift · T6–T8 0,5 · T9 1,0
 | Forderung | Ergebnis |
 |---|---|
 | Teil löst sich und Spaghetti: mindestens 9 von 10 neuen Drucken pausieren binnen 10 Schichten | 534 von 539 (99,1 %) |
-| höchstens 1 Fehlalarm auf 100 gute Drucke | 0 in 247 neuen Drucken nach der letzten Korrektur an den Fehlalarmen (davor 2 in 269) |
+| höchstens 1 Fehlalarm auf 100 gute Drucke | 0 in 290 neuen Drucken nach der letzten Korrektur an den Fehlalarmen (davor 2 in 269) |
 | Kamera oder Erkennung fällt aus: Warnung, Pause spätestens nach 3 Schichten | 45 von 45 pausiert, 43 nach höchstens 3 Schichten, 2 nach 4 (Schichten von nur 2 s) |
 
 0 Fehler in n Drucken beweist mit 95 % Sicherheit nur eine Rate unter etwa 3/n.
@@ -48,14 +48,15 @@ zweite Farbe, Füllung und Licht. Verzug = Schichten vom Fehlerbeginn bis zur Pa
 
 | Form | gute Drucke | Fehlalarme |
 |---|---|---|
-| gross | 7 | 0 |
+| breit | 40 | 0 |
+| gross | 10 | 0 |
 
 | Art | Drucke | Pause binnen 10 Schichten | später | verpasst | Fehlalarm vor dem Fehler | Verzug Mitte | größter |
 |---|---|---|---|---|---|---|---|
-| Teil löst sich, „breit“ | 1 | 1 | 0 | 0 | 0 | 1 | 1 |
-| Teil löst sich, „gross“ | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
-| Spaghetti, „breit“ | 2 | 2 | 0 | 0 | 0 | 1 | 1 |
-| Spaghetti, „gross“ | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| Teil löst sich, „breit“ | 40 | 40 | 0 | 0 | 0 | 1 | 9 |
+| Teil löst sich, „gross“ | 10 | 10 | 0 | 0 | 0 | 0 | 1 |
+| Spaghetti, „breit“ | 40 | 40 | 0 | 0 | 0 | 1 | 2 |
+| Spaghetti, „gross“ | 10 | 10 | 0 | 0 | 0 | 0 | 1 |
 
 ## Andere Fehler und Kameraausfälle (Nummern ab 11001, Form „breit“)
 
