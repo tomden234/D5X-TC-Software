@@ -56,7 +56,7 @@ _feld(KABEL, "W32", f6=L_["Lichtsch"] + G); _feld(KABEL, "W33", f6=L_["Station"]
 _feld(KABEL, "W34*", f1="-K4:14, 0 V über -X5:11/12*", f7="Relais -K4 auf Schiene B; Steuerung von HE2 (W43*)")
 _feld(KABEL, "W36", f6=L_["CPAP"] + G); _feld(KABEL, "W38", f6=f"Dock {L_['Dock']}, unten {L_['Kammer_u']}" + G)
 _feld(KABEL, "W16", f6=f"K1 {L_['K1']}, K2 {L_['K2']}" + G + "; ACE rund 1,6 m*"); _feld(KABEL, "W41", f6=f"K3 {L_['K3']}, K4 {L_['K4']}" + G)
-_feld(KABEL, "W13", f7="straff durch das Dach bei (70; −60): Weg 1,68 m (Kabelrechnung v24), 178 cm reichen mit 0,1 m Reserve. Verlängern ist laut Bondtech nicht erlaubt")
+_feld(KABEL, "W13", f7="durch das Dach bei (+94; −54), Schlaufe auf dem Dach: Weg 1,62 bis 1,65 m (CAD v24), 178 cm reichen mit rund 0,13 m Reserve. Verlängern ist laut Bondtech nicht erlaubt")
 _nach(KABEL, "W45*", [("W46", "-X4:7, -X4:8", "-F7 Thermoschalter am Bett", "24 V, Not-Halt-Kreis", "SiHF 2 × 0,75 mm² (bis 180 °C, 300/500 V)", "BN / BU", L_["Bettrand"] + G, "neben der 230-V-Leitung nur mit eigener Mantelisolierung für 230 V verlegen")])
 
 # ------------------------------------------------------------------ Klemmen
@@ -91,7 +91,7 @@ AENDERUNGEN = [
     ("8", "Einbaubuchse -X10 sitzt jetzt oben im Schrank, das Bedienteil parkt hinten über dem Schrank.", "bl_si"),
     ("9", "8 Werkzeugplätze: T4 und T5 haben in v24 keinen Platz, die Nummern bleiben. Elektrisch ändert sich nichts, die Werkzeuge haben keine eigene Verdrahtung.", "bl_block"),
     ("10", "Vorn trägt ein 3-mm-Alublech die ACE: kommt in den Potentialausgleich. LED-Leiste am Dock 336 statt 420 mm.", "bl_pe"),
-    ("11", "Leitungslängen für v24 neu gerechnet. Sie gelten für schräge und gerade Seiten hinten, der Unterschied ist kleiner als 0,1 m.", "bl_kab"),
+    ("11", "Leitungslängen für v24 mit geraden Seiten neu gerechnet.", "bl_kab"),
     ("12", "Lichtschranke -B4 jetzt an 5 V statt 24 V: Der belegte Typ (Adafruit 2167) verträgt höchstens 5,5 V. Diode und Teiler entfallen.", "bl_sen"),
     ("13", "Der Plan vom 08.12. (DTC_E-Plan_Plan1_NEMA23.pdf) liegt vor und ist abgeglichen. In v21 bis v23 stand hier fälschlich, er fehle.", "bl_wid"),
 ]
@@ -159,7 +159,7 @@ _ersetze(CFG_ABGLEICH, "Licht Dock / Ring / Decke", ("Licht Dock / Ring / Decke"
 _ersetze(WIDERSPRUECHE, "W24", ("W24", "Schranklüfter / Licht (MP W20/W21): -M10 an FAN4 PD14, Licht Dock PD15, Ring HE0 PA0, Decke HE3 PB11.", "E-Plan gilt. Licht in der Software: siehe W11."))
 
 # --- INDX per USB statt CAN (Bondtech README, github.com/BondtechAB/INDX: "CAN is currently only supported on RRF; USB is used for Klipper/Kalico", USB + Link zusammen höchstens 2 m)
-_ersetze(GERAETE, "-A4", ("-A4", "INDX Link Board (Schalter auf USB), int. 4 A, in gedruckter Box außen auf dem Dach vorn rechts hinter dem ACE", "Bondtech INDX Link Board", "Bondtech (Development Kit)", "Dach außen, rund x 250 / y −40", "9", "Kabelrechnung v24: Link-Kabel braucht dort 1,68 m"))
+_ersetze(GERAETE, "-A4", ("-A4", "INDX Link Board (Schalter auf USB), int. 4 A, in gedruckter Box außen auf dem Dach vorn rechts hinter dem ACE", "Bondtech INDX Link Board", "Bondtech (Development Kit)", "Dach außen, rund x 250 / y −40", "9", "CAD v24: Link-Kabel braucht dort 1,62 bis 1,65 m"))
 _nach(GERAETE, "-A2.2", [("-A2.3*", "USB-2.0-Hub 1:4 im Metallgehäuse, −40 bis +85 °C, nur für das INDX Link Board", "Waveshare USB-HUB-4U", "welectron.com", "Dach außen, direkt neben -A4", "9", "Vorschlag: teilt den USB-Weg, damit hinter dem Hub höchstens 2 m liegen (E15)")])
 _ersetze(KABEL, "W12", ("W12", "-X3:6, -X3:10", "-A4 Schraubklemmen (Dach vorn rechts)", "+24V-S, 0 V", "2 × 1,5 mm²", "OG / BU*", L_["Link"] + G, "Abfall rund 0,1 V bei 4 A; Board hat 4-A-Sicherung"))
 _ersetze(KABEL, "W14", ("W14", "-A2.3*", "-A4 USB-C", "USB 2.0, 12 Mbit/s", "USB-A auf USB-C, Datenkabel geschirmt", "–", "0,15 m", "höchstens 0,2 m: mit 1,78 m Link-Kabel zusammen 1,93 m, Bondtech erlaubt 2 m"))

@@ -95,14 +95,14 @@ Quellen: [Datenblatt heute](https://files.omc-stepperonline.com/23HS30-5004D-E10
 
 ## Reicht das Moment?
 
-Gerechnet mit `code/motor_moment.py` (Form B, Scheibe 22 Zähne). Gemessen ist nichts.
+Gerechnet mit `code/motor_moment.py` (gerade Seiten, Scheibe 22 Zähne, 24-V-Netzteil). Gemessen ist nichts.
 
 | Bewegung des Kopfes | nötig je Turm | nutzbar heute (4,5 A) | nutzbar Festo bei 55 °C | bei 60 °C |
 |---|---|---|---|---|
 | Stillstand, Last halten | 0,35 Nm | 1,26 Nm | 0,88 Nm | 0,76 Nm |
 | 200 mm/s, 5.000 mm/s² | 0,41 Nm | 1,26 Nm | 0,88 Nm | 0,76 Nm |
 | 300 mm/s, 10.000 mm/s² | 0,50 Nm | 1,26 Nm | 0,88 Nm | 0,76 Nm |
-| 300 mm/s, 20.000 mm/s² | 0,75 Nm | 1,26 Nm | 0,88 Nm | 0,76 Nm |
+| 300 mm/s, 20.000 mm/s² | 0,75 Nm | 1,21 Nm | 0,88 Nm | 0,76 Nm |
 
 Bis 10.000 mm/s² bleibt mit dem Festo bei 55 °C das 1,8-Fache. Annahmen: nutzbar sind 70 % des Haltemoments, Kopf mit Kabel und Armanteil 1,08 kg, Wagen 0,65 kg, Reibung 15 N je Wagen. Die Minderung von 2 % je °C ist hier voll auf das Moment gerechnet. Die Fahrten an den äußeren Docks sind nicht enthalten.
 

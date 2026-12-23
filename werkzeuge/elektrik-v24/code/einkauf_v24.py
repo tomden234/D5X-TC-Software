@@ -44,7 +44,7 @@ z("-X1", "Schutzleiterklemme UT 4-PE", "Phoenix UT 4-PE", 4, "St.", 2.50, B, EM,
 z("-X3*", "Durchgangsklemme UT 4 (+24 V, +24V-S)", "Phoenix UT 4", 8, "St.", 0.85, B, EM, "https://www.elektromax24.de/phoenix-durchgangsklemme-ut-4-bu-blau", "4 rot und 4 orange, Preis wie UT 4 blau; sonst grau mit Farbschild")
 z("-X4, -X5*", "Durchgangsklemme UT 2,5", "Phoenix UT 2,5", 32, "St.", 0.74, B, EM, "https://www.elektromax24.de/phoenix-durchgangsklemme-ut-2-5", "8 für den Not-Halt-Kreis, 24 Feldklemmen")
 z("Zubehör -X", "Brücken, Endhalter, Deckel, Schilder", "Phoenix FBS, E/UK, D-UT", 1, "Satz", 15.00, S, "Elektrohandel", "", "")
-z("Schrank", "Schaltschrank 592 × 606 × 90,5", "Alublech 2 mm gelasert und gekantet, Deckel 1,5 mm, ohne Montageplatte", 1, "St.", 150.00, S, "Laserbetrieb", "", "v23: 170 € mit Montageplatte. Angebot einholen, sobald die Form von v24 fest ist")
+z("Schrank", "Schaltschrank 592 × 606 × 90,5", "Alublech 2 mm gelasert und gekantet, Deckel 1,5 mm, ohne Montageplatte", 1, "St.", 150.00, S, "Laserbetrieb", "", "v23: 170 € mit Montageplatte. Form steht fest (gerade Seiten), Angebot noch einholen")
 z("Schrank", "Tragschiene 35 × 7,5, 1 m", "Niedax 2933/1 GL", 2, "St.", 7.30, B, EM, "https://www.elektromax24.de/niedax-tragschiene-hut-profil-35x7-5x1000mm-gelocht-2933-1gl", "")
 z("Schrank", "Verdrahtungskanal 25 × 40, 2 m", "Hager BA725040", 1, "St.", 10.43, B, EM, "https://www.elektromax24.de/2m-hager-25x40mm-verdrahtungskanal-aus-pvc-steingrau-ba725040", "")
 z("Schrank", "Kabelverschraubung M20 mit Gegenmutter", "Spelsberg KVR M20-MGM", 7, "St.", 2.12, B, EM, "https://www.elektromax24.de/spelsberg-kabelverschraubung-kvr-m20-mgm-sw", "5 oben, 2 unten")
@@ -69,11 +69,11 @@ z("-A3", "Steuerplatine Octopus Pro V1.1, H723", "BIGTREETECH", 1, "St.", usd(80
 z("-U1", "Pegelwandler-IC SN74HCT245N", "Texas Instruments", 2, "St.", 0.5831, B, BU, "https://buerklin.com/en/p/texas-instruments/logic-devices/sn74hct245n/62S8876", "")
 z("-A8", "Zusatz-MCU RP2040-Zero", "Waveshare", 1, "St.", 4.90, B, "berrybase.de", "https://www.berrybase.de/waveshare-rp2040-zero-dual-core-133mhz-2mb-flash-usb-c-gpio-pins-mcu-board-ohne-header", "")
 z("-U1, -A8", "Lochraster, Klemmen, Sockel, Widerstände 4,7 kΩ", "", 1, "Satz", 15.00, S, "reichelt.de", "", "Lochraster allein 4,21 €")
-z("-A1", "Mini-PC Beelink EQ14 (N150, 12 GB, 500 GB)", "Neupreis als Rechenwert", 1, "St.", 359.00, S, "Gebrauchtmarkt", "", "gebraucht geplant. Neupreis zuletzt 359 €, heute kein Angebot im Preisvergleich; in v23 standen 399 €")
+z("-A1", "Mini-PC gebraucht (Intel N100 / N150, ab 256 GB)", "höchstens 126 × 126 × 40 mm, z. B. Beelink EQ14", 1, "St.", 200.00, S, "Kleinanzeigen", "https://www.kleinanzeigen.de/s-pcs/mini-pc-n100/k0c228", "Angebote am 23.12.2026 von 199 bis 300 €, gerechnet am unteren Ende. Vor dem Kauf Gehäusemaß und eingebautes 230-V-Netzteil prüfen. Neu zuletzt 359 €")
 z("-A2, -A2.2", "USB-2.0-Hub, 4 Plätze, passiv", "Hama 200121", 2, "St.", 5.66, B, "heise Preisvergleich", "https://preisvergleich.heise.de/hama-usb-hub-200121-a3479213.html", "")
 z("-A2.3*", "USB-2.0-Hub im Metallgehäuse, neben dem INDX Link Board", "Waveshare USB-HUB-4U", 1, "St.", 17.90, B, "welectron.com", "https://welectron.com/Waveshare-USB-HUB-4U", "ohne Netzteil; erst kaufen, wenn Bondtech den Hub bestätigt (E15)")
 z("-W14", "USB-Kabel A auf C, 0,15 m, geschirmt", "Lindy Anthra Line", 1, "St.", 18.80, B, "galaxus.de", "https://www.galaxus.de/en/s1/product/lindy-015m-usb-20-type-c-to-a-anthra-line-015-m-usb-20-usb-cables-10122789", "darf höchstens 0,2 m lang sein")
-z("-A9", "Tablet Samsung Galaxy Tab A8", "gebraucht", 1, "St.", 150.00, S, "Gebrauchtmarkt", "", "gebraucht geplant")
+z("-A9", "Tablet Samsung Galaxy Tab A8", "gebraucht, 10,5 Zoll", 1, "St.", 90.00, S, "Kleinanzeigen", "https://www.kleinanzeigen.de/s-galaxy-tab-a8/k0", "Angebote am 23.12.2026 von 50 bis 129 €, Mitte rund 90 €")
 z("-B5, -B6, -B9*, -B10*", "USB-Kameras K1 bis K4", "Arducam B0201 (3 ×), B0200 (1 ×)", 4, "St.", 63.90, B, "welectron.com", "https://welectron.com/Arducam-B0201-1080P-Low-Light-Wide-Angle-USB-Camera-Module-with-Microphone-for-Computer", "Preis aus der bisherigen Einkaufsliste, Wechselobjektive nicht enthalten")
 g("G  Bondtech INDX und Filamentwechsler")
 z("-A4, -A5", "INDX Toolhead (Smart Head mit Link Board)", "Bondtech", 1, "St.", usd(390), B, "bondtech.se", "https://www.bondtech.se/product/bondtech-indx-toolhead/", "390 $ ohne Steuer; Link Board laut Produktseite dabei")
@@ -171,9 +171,9 @@ if __name__ == "__main__":
         "Alle Preise brutto mit 19 % Mehrwertsteuer. Versand und Zoll sind nicht enthalten.",
         "„belegt“ heißt: am 23.12.2026 oder in der v23-Kostenliste auf einer Händlerseite gefunden. „Schätzung“ ist gelb.",
         "Dollarpreise: umgerechnet mit 0,85 € je $ (Annahme wie in v23) und 19 % Einfuhrumsatzsteuer.",
-        "Mini-PC mit Neupreis gerechnet, Tablet mit geschätztem Gebrauchtpreis. Beides ist gebraucht geplant.",
+        "Mini-PC und Tablet werden gebraucht gekauft und sind mit Preisen aus Kleinanzeigen gerechnet (Schätzung). Ein neuer Mini-PC (zuletzt 359 €) wäre rund 160 € teurer.",
         "Nicht enthalten: Bettplatte, PEI-Bleche, Rahmen, Hülle, Druckteile, Filterkasten. Diese stehen in der Gesamtkostenliste.",
-        "Die Leitungslängen gelten für beide Gehäuseformen von v24 (hinten schräg oder gerade).",
+        "Die Leitungslängen gelten für v24 mit geraden Seiten.",
         "Vergleich mit v23: Dort sind Schätzungen netto und viele Teile als Satz zusammengefasst. Ein Vergleich der Summen wäre deshalb nicht ehrlich.",
         "Unterschied zu v23 an Teilen: ein Halbleiterrelais für das Bett weniger, das zweite durch ein Koppelrelais ersetzt, 2 Docks weniger; neu sind -F7, -F9 und ihre Leitung.",
         "Den Aufbau muss eine Elektrofachkraft vor der ersten Inbetriebnahme prüfen. Bestellt wurde nichts."]
