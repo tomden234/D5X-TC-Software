@@ -113,6 +113,7 @@ def test_doppeltipp_auf_pause_setzt_nicht_fort(netz, wo):
     pg.wait_for_timeout(2600)
     pg.locator(knopf).tap()
     pg.wait_for_selector(f"{knopf} >> text=Fortsetzen", state="attached")
+    assert pg.locator(knopf).is_disabled()                                # gesperrt ist sichtbar, nicht stillschweigend
     pg.evaluate("s => document.querySelector(s).click()", knopf)          # der zweite Tipp trifft schon „Fortsetzen“
     pg.wait_for_timeout(1000)
     assert not [p for p in netz["posts"] if "resume" in p or "on=0" in p], netz["posts"]
@@ -142,3 +143,13 @@ def test_nach_abbruch_startet_keine_datei(netz, sim):
     tab(pg, "dateien"); pg.click("li[data-name='Halter.gcode'] button")
     pg.wait_for_timeout(1000)
     assert pg.locator("dialog").count() == 0
+
+
+def test_weiter_im_fehlerfenster_ohne_verbindung_sendet_nichts(netz, sim):
+    pg = netz["page"]
+    urllib.request.urlopen(urllib.request.Request(sim["mr"] + "/printer/print/pause", method="POST")).read()
+    pg.wait_for_selector(".ff [data-a=weiter]", timeout=15000)
+    abbrechen(netz)
+    pg.locator(".ff [data-a=weiter]").tap()
+    pg.wait_for_timeout(1000)
+    assert not [p for p in netz["posts"] if "resume" in p or "on=0" in p], netz["posts"]
