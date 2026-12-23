@@ -1,0 +1,645 @@
+{
+  "$schema": "./schema.json",
+  "schema_version": "1.2.0",
+  "machine": "DTC",
+  "cad_revision": "v21 Bau 7, Stand 15.12.2026 (04_CAD/D5X-TC_v21_Stand_1512/Bau7_Messprotokoll_1512): Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, 10 Docks; Kinematik und Rahmen wie v15/v18, neu: Stationen vorn links, Kameras K1 oben / K2 auf 20 cm / K4, Bremsmotoren",
+  "units": {
+    "length": "mm",
+    "angle": "deg",
+    "mass": "kg",
+    "time": "s"
+  },
+  "frame": {
+    "description": "World frame: origin = centre of the print surface with the bed flat, x right, y back (door at -y), z up. Bed frame: origin = bed centre on the print surface, z normal to the bed, fixed to the bed. Head frame: origin = nozzle tip of the reference tool, z along the tool axis pointing up, x/y like world at rest.",
+    "bed_angles": "a = rotation about world X, then b about world Y; bed normal n = Ry(b) Rx(a) ez. Provisional until I3 is fixed."
+  },
+  "build_volume": {
+    "shape": "cylinder",
+    "diameter": 420.0,
+    "height": 500.0,
+    "source": "KONTEXT.md; KONZEPT_v12 (round bed, D 420 over full height)"
+  },
+  "towers": [
+    {
+      "name": "A",
+      "angle": 210.0,
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
+    },
+    {
+      "name": "B",
+      "angle": 330.0,
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
+    },
+    {
+      "name": "C",
+      "angle": 90.0,
+      "axis_radius": 390.0,
+      "rail_radius": 370.0
+    }
+  ],
+  "towers_source": "CAD v15 (04.12.2026), delta13m RT 390, delta15 TC -20 (centre of the tower circle 20 mm towards the door)",
+  "hexapod": {
+    "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
+    "arm_names": [
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "carriage_joint_radius": 280.0,
+    "carriage_joint_tangential_offset": 40.0,
+    "arm_length": 540.0,
+    "arm_tube_diameter": 10.0,
+    "arm_angle_max": 68.0,
+    "carriage_z_min": 425.0,
+    "carriage_z_max": 1266.0,
+    "joint_plane_height": 191.0,
+    "effector_joints": [
+      {
+        "name": "A1",
+        "x": -63.30127,
+        "y": 39.641016
+      },
+      {
+        "name": "A2",
+        "x": -23.30127,
+        "y": -29.641016
+      },
+      {
+        "name": "B1",
+        "x": 23.30127,
+        "y": -29.641016
+      },
+      {
+        "name": "B2",
+        "x": 63.30127,
+        "y": 39.641016
+      },
+      {
+        "name": "C1",
+        "x": 40.0,
+        "y": 80.0
+      },
+      {
+        "name": "C2",
+        "x": -40.0,
+        "y": 80.0
+      }
+    ],
+    "effector_cone_limit": 57.0,
+    "carriage_cone_limit": 40.0,
+    "cross_joint_stops": {
+      "axis1": 74.0,
+      "axis2": 60.0,
+      "note": "UMBAU 01.12.: stops of the arm cross joints (option C); cone limits above are stricter"
+    },
+    "error_amplification_max": 8.0,
+    "head_tilt_reference": 15.0,
+    "head_tilt_reference_assumed": true,
+    "target_head_tilt": [
+      {
+        "r_max": 1.0,
+        "tilt": 35.0
+      },
+      {
+        "r_max": 90.0,
+        "tilt": 30.0
+      },
+      {
+        "r_max": 175.0,
+        "tilt": 20.0
+      },
+      {
+        "r_max": 1000000000.0,
+        "tilt": 0.0
+      }
+    ],
+    "source": "CAD v21 Bau 7: rail z 379..1319, half carriage 46 gives 425..1273; keep upper limit 1266; head joints r 50, centre 30 behind the nozzle, joint plane 191",
+    "head_tilt_enabled": false,
+    "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
+    "carriages": 3,
+    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints"
+  },
+  "bed": {
+    "kinematics": "fixed",
+    "description": "Fixed flat bed, no tilting (Tom 2026-12-03). Height is reached by the delta alone.",
+    "plate_diameter": 440.0,
+    "print_diameter": 420.0,
+    "tilt_max": 0.0,
+    "source": "v12 plate; 3-PRS bed removed (archived in branch archiv-kippen)"
+  },
+  "drives": {
+    "delta": {
+      "count": 3,
+      "motor": "NEMA 23 Closed Loop, 76 mm, 5,0 A (StepperOnline 23HS30-5004D-E1000) mit CL57T",
+      "holding_torque": 2.0,
+      "rated_current": 5.0,
+      "transmission": "belt AT3, pulley 22 teeth",
+      "travel_per_rev": 66.0,
+      "supply_voltage": 48.0,
+      "driver": "STEPPERONLINE CL57T V4.1 (Closed Loop)",
+      "full_steps_per_rev": 200,
+      "microsteps": 16,
+      "microsteps_assumed": true,
+      "source": "CAD v15 (04.12.2026), delta13n MOTORS, Stueckliste v15 (3 Motoren, 3 Regler), Riemen AT3 z22 = 66 mm je Umdrehung"
+    }
+  },
+  "tools": [
+    {
+      "index": 0,
+      "name": "T0",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -189.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      },
+      "role": "Duese 0,25 (Tom 15.12.2026)"
+    },
+    {
+      "index": 1,
+      "name": "T1",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -147.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 2,
+      "name": "T2",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -105.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 3,
+      "name": "T3",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -63.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 4,
+      "name": "T4",
+      "active": false,
+      "kind": "empty",
+      "role": "leer, Tauschplatz (Tom 15.12.2026, endgueltig)",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": -21.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 5,
+      "name": "T5",
+      "active": false,
+      "kind": "pen",
+      "role": "Stift (kein Filament, keine Heizung; Tom 15.12.2026: T5 = Stift)",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 21.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 6,
+      "name": "T6",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 63.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 7,
+      "name": "T7",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 105.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 8,
+      "name": "T8",
+      "role": "Duese 0,5 (Tom 15.12.2026)",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 147.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    },
+    {
+      "index": 9,
+      "name": "T9",
+      "role": "Duese 1,0 (Tom 15.12.2026)",
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "assumed": true,
+      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
+      "dock": {
+        "x": 189.0,
+        "y": -281.5,
+        "z_tip": 520.0,
+        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+      }
+    }
+  ],
+  "docks": {
+    "count": 10,
+    "pitch": 42.0,
+    "y_row": -281.5,
+    "z_tip": 520.0,
+    "safe_dx": 125.0,
+    "source": "CAD v18 (10.12.2026): 10 Docks T0-T9, Teilung 42 (Armwinkel an T0/T9 67,4 Grad <= 68), Dockleiste 430"
+  },
+  "chamber": {
+    "temperature_max": 55.0,
+    "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
+  },
+  "geometry": {
+    "step_dir": "04_CAD/D5X-TC_v21_Stand_1512/Bau7_Messprotokoll_1512/STEP/step_teile",
+    "reference_pose": {
+      "tcp": [
+        0.0,
+        0.0,
+        150.0
+      ],
+      "head_tilt": [
+        0.0,
+        0.0
+      ],
+      "bed": [
+        0.0,
+        0.0
+      ],
+      "tool": 2,
+      "source": "Bau 7: T2 am Kopf, TCP (0,0,150)"
+    },
+    "linear_deflection": 0.3,
+    "clearance_min": 2.0,
+    "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
+    "step_file": "../DTC-5X_v21_Bau7_Gesamt.step"
+  },
+  "dynamics": {
+    "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
+    "planner": {
+      "max_velocity": 800.0,
+      "max_accel": 12000.0,
+      "square_corner_velocity": 8.0,
+      "minimum_cruise_ratio": 0.5,
+      "tilt_rate_max": 8.0,
+      "tilt_accel_max": 80.0,
+      "head_tilt_rate_max": 20.0,
+      "head_tilt_accel_max": 200.0,
+      "angular_corner_rate": 1.0,
+      "carriage_speed_max": 1000.0,
+      "slider_speed_max": 50.0,
+      "assumed": true,
+      "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s; printing limited by the flow of the INDX hot end (Bondtech: max 40 mm3/s); 12000 mm/s2 in the twin until measured with input shaping (Tom 2026-12-09, D5; before: 18000, Tom 2026-12-05); the slicer profile plans with 20000 (D5, CAD_AUSWAHL: 20000 within the NEMA 23, 30000 not). conservative start values (units mm/s, mm/s^2, deg/s, deg/s^2): bed tilt rate below the bed motor corner speed (DT1 bom_derived: 9 deg/s), carriage speed below the delta corner speed (DT1: 1100 mm/s), slider 50 mm/s (DT1: 57 mm/s); square_corner_velocity 5 and minimum_cruise_ratio 0.5 are the Klipper defaults; angular_corner_rate = allowed jump of the bed/head angular rate at a junction (twin convention)"
+    },
+    "safety_factor": 2.0,
+    "motor_model": {
+      "dynamic_factor": 0.7,
+      "source": "DYNAMIK_v12 / DT1 bom.py: usable torque = 0.7 x holding torque up to the corner speed n_c = U / (2 L I steps_per_rev), above it proportional to 1/n"
+    },
+    "delta": {
+      "inductance": 0.0017,
+      "inductance_assumed": false,
+      "rotor_inertia": 4.8e-05,
+      "rotor_inertia_assumed": false,
+      "pulley_inertia": 3e-06,
+      "pulley_inertia_assumed": true,
+      "pulley_inertia_source": "CAD v15 (04.12.2026), delta13n J_ZUS: pulley + coupling + shaft",
+      "belt_mass_per_m": 0.022,
+      "belt_length": 1.94,
+      "belt_source": "BRECO AT3 10 mm steel cord 0.022 kg/m; 2 x (drive 1325 - idler 387) + 66 mm",
+      "belt_force_max": 400.0,
+      "belt_force_max_source": "BRECO AT3 10 mm F_Tzul 400 N (CAD study kraft12.BELTS)",
+      "friction": 4.0,
+      "friction_assumed": true,
+      "friction_source": "CAD v15 (04.12.2026), delta13n F_FRIC"
+    },
+    "bed": {
+      "inductance": 0.0028,
+      "inductance_assumed": true,
+      "rotor_inertia": 6.8e-06,
+      "rotor_inertia_assumed": true,
+      "screw_inertia": 5.0499e-06,
+      "screw_inertia_assumed": true,
+      "screw_inertia_source": "steel solid cylinder D 12 (SFU1204 nominal) x 316 (thread length, BOM BG4a pos. 18); upper bound",
+      "coupling_inertia": 8.636e-07,
+      "coupling_inertia_assumed": true,
+      "coupling_inertia_source": "Al solid cylinder D 19 x 25 (clamp coupling, BOM BG4a pos. 16)",
+      "screw_efficiency": 0.9,
+      "screw_efficiency_source": "DT1 bom.py (ETA_SCREW)",
+      "friction": 5.0,
+      "friction_assumed": true,
+      "friction_source": "2 x MGN15H + ball nut per slider, rough estimate"
+    },
+    "arm": {
+      "tube_outer_diameter": 10.0,
+      "tube_inner_diameter": 8.0,
+      "tube_source": "BOM BG2 pos. 3 (CFK tube 10 x 8, pultruded)",
+      "buckling_length": 540.0,
+      "buckling_length_source": "joint centre to joint centre (hexapod.arm_length)",
+      "youngs_modulus": 110000.0,
+      "youngs_modulus_assumed": true,
+      "youngs_modulus_source": "CAD study kraft12.audit (E 110 GPa, N/mm^2 here)"
+    },
+    "lumped_masses": [
+      {
+        "parts": "Zugfedern, CPAP-Schlauch, Halter, offene INDX-Netze",
+        "body": "head",
+        "mass": 0.22,
+        "at": "Schlauchhalter_Kopf",
+        "assumed": true,
+        "source": "CAD v15 delta15 kopfmasse: head 0.927 kg incl. half arm masses; the converted parts give 0.61 kg"
+      }
+    ],
+    "source": "CAD v15 (04.12.2026), moving masses from the v15 parts list (Teileliste_Werkstoffe.csv), packaged as mass_v15.json in the twin"
+  },
+  "printing": {
+    "description": "Print speed limits for the slicer profile (update_machine.py writes them into resources/profiles/D5X). Printing speed follows the material flow: Orca slows every line down to filament_max_volumetric_speed.",
+    "hotend": "Bondtech INDX",
+    "max_volumetric_speed": 40.0,
+    "max_volumetric_speed_source": "Bondtech INDX data sheet: up to 40 mm^3/s (best case, high-flow nozzle)",
+    "material_volumetric_speed": {
+      "PLA": 28.0,
+      "PETG": 20.0,
+      "ABS": 24.0,
+      "ASA": 22.0,
+      "PA-CF": 14.0
+    },
+    "material_volumetric_speed_assumed": true,
+    "material_volumetric_speed_source": "assumed start values below the INDX limit; measure with Orca's calibration 'Max flowrate'",
+    "outer_wall_speed_max": 300.0,
+    "top_surface_speed_max": 250.0,
+    "first_layer_speed": 60.0,
+    "first_layer_acceleration": 2000.0,
+    "travel_acceleration": 15000.0,
+    "travel_acceleration_source": "Tom 2026-12-05 (questionnaire, CAD v15 motors): travel 15000 mm/s^2, planner maximum 18000 mm/s^2; twin motor load about 65 % / 75 % (v15, 3 x NEMA 23 closed loop), to be confirmed by input shaping",
+    "assumed": true,
+    "source": "speed targets (Tom 2026-12-03, P2): travel 1000 mm/s, printing after material flow; quality caps assumed"
+  },
+  "placeholders": [
+    {
+      "path": "/tools/*/offset",
+      "reason": "real tool offsets unknown until calibration"
+    },
+    {
+      "path": "/hexapod/head_tilt_reference",
+      "reason": "15 deg is only Tom's comparison value"
+    },
+    {
+      "path": "/dynamics/planner",
+      "reason": "planner limits are conservative start values, to be tuned on the printer (input shaper, tests)"
+    },
+    {
+      "path": "/dynamics/delta/friction",
+      "reason": "friction per carriage assumed 3 N (DYNAMIK_v12)"
+    },
+    {
+      "path": "/dynamics/arm/youngs_modulus",
+      "reason": "E of the CFK tube assumed 110 GPa (kraft12)"
+    },
+    {
+      "path": "/dynamics/planner/max_accel",
+      "reason": "not measured; set after input shaper calibration"
+    },
+    {
+      "path": "/printing/material_volumetric_speed",
+      "reason": "flow per material assumed; measure on the printer (Orca calibration 'Max flowrate')"
+    },
+    {
+      "path": "/printing/outer_wall_speed_max",
+      "reason": "quality caps for outer wall and top surface assumed (300 / 250 mm/s)"
+    },
+    {
+      "path": "/printing/travel_acceleration",
+      "reason": "10000 mm/s^2 after the twin motor check (Tom 2026-12-03), until the final motors are known"
+    }
+  ],
+  "inputs": {
+    "bom": {
+      "file": "04_CAD/D5X-TC_v15_Vollversion_Stand_0412/D5X-TC_v15_Stueckliste.xlsx"
+    }
+  },
+  "towers_center": [
+    0.0,
+    -20.0
+  ],
+  "cleaning_station": {
+    "center": [
+      -177.0,
+      -170.9
+    ],
+    "wipe_z": 23.0,
+    "path": [
+      [
+        -198.5,
+        -148.6,
+        40.0
+      ],
+      [
+        -198.5,
+        -148.6,
+        23.0
+      ],
+      [
+        -186.0,
+        -161.5,
+        23.0
+      ],
+      [
+        -196.4,
+        -150.8,
+        23.0
+      ],
+      [
+        -186.0,
+        -161.5,
+        23.0
+      ],
+      [
+        -175.6,
+        -172.3,
+        23.0
+      ],
+      [
+        -158.9,
+        -189.6,
+        23.0
+      ],
+      [
+        -175.6,
+        -172.3,
+        23.0
+      ],
+      [
+        -158.9,
+        -189.6,
+        23.0
+      ],
+      [
+        -158.9,
+        -189.6,
+        40.0
+      ]
+    ],
+    "cup_litre": 1.5,
+    "source": "CAD v21 Bau 7 (15.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben"
+  },
+  "cameras": [
+    {
+      "name": "K1",
+      "position": [
+        145.1,
+        316.2,
+        1302.2
+      ],
+      "target": [
+        0.0,
+        -150.0,
+        100.0
+      ],
+      "hfov_deg": 100.0,
+      "lens": "Arducam B0201, 120 deg",
+      "role": "overview bed and docks",
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
+    },
+    {
+      "name": "K2",
+      "position": [
+        271.6,
+        -263.0,
+        188.9
+      ],
+      "target": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "hfov_deg": 80.0,
+      "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
+      "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
+    },
+    {
+      "name": "K3",
+      "position": [
+        0.0,
+        304.0,
+        12.0
+      ],
+      "target": [
+        0.0,
+        -200.0,
+        12.0
+      ],
+      "lens": "Arducam B0201",
+      "role": "first layer, level 12 mm above the bed"
+    },
+    {
+      "name": "K4",
+      "position": [
+        -235.6,
+        -342.6,
+        638.7
+      ],
+      "target": [
+        -90.0,
+        -281.5,
+        545.0
+      ],
+      "hfov_deg": 120.0,
+      "lens": "Arducam B0201, 120 deg",
+      "role": "tool station: all 10 tools in their docks, nozzle tips",
+      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
+    }
+  ]
+}
