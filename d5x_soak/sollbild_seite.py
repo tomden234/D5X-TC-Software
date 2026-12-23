@@ -40,7 +40,7 @@ class SideMonitor(sb.SceneMonitor):
     HEIGHT = 4.0                                          # px that must be missing at the top of a part (about 2 mm)
     BARE = 0.6                                            # share of that strip that shows what is behind the part
     LOOKS = 4                                             # pictures in a row
-    ABOVE, RISE = 14, 2                                   # px looked at above the edge of a part, px that it stands over (after the first one)
+    ABOVE, RISE = 14, 3                                   # px looked at above the edge of a part, px that it stands over (after the first one)
     WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
     FLAT = 3                                              # finished layers from which a part has an edge that can be judged
     SIDEWAYS = 7                                          # the same for the left and right edge
@@ -111,8 +111,8 @@ class SideMonitor(sb.SceneMonitor):
             wall = lower[name][0][self.box] & ~front_before
             self.wall[wall & free & (self.step > self.APART)] += 1
             open_px = (self.wall >= 3) & (self.bare >= self.need) & wall
-            if name in self.tone:                                        # a white wall in front of a white line of the plate tells nothing
-                open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART
+            # a white wall in front of a white line of the plate tells nothing, and a beige part hardly anywhere anything
+            open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART if self.tone.get(name, (0,))[0] >= 3 else False
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
@@ -153,7 +153,7 @@ class NozzleMonitor:
     STEP = 1 / 3                                          # mm between two samples
     WIDE, LOW, HIGH = 6.0, 0.4, 3.0                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
-    APART, COVERED, LOOKS = 25.0, 0.45, 4                 # brightness steps, share of the metal, pictures in a row
+    APART, COVERED, LOOKS = 25.0, 0.45, 5                 # brightness steps, share of the metal, pictures in a row
     WIDER = 0.4                                           # share of the samples beside the metal that have its colour
 
     def __init__(self, cam: sb.Camera):
