@@ -4,11 +4,13 @@ Belegung (Tom, dauerhaft): T0 0,25 mm · T1 0,5 · T2 0,5 · T3 0,5 · T4 leer �
 
 **Ergebnis:** Einen Motor mit denselben Daten und einer Zulassung ab 55 °C habe ich nicht gefunden. Üblich sind 40 oder 50 °C. Der beste belegte Ersatz ist der **Festo EMMB-ST-57-L-SB** (bis 80 °C mit weniger Moment), er braucht aber einen Umbau.
 
-**Empfehlung:** Den heutigen Motor behalten und die Kammer auf **höchstens 48 °C** begrenzen, gemessen oben bei den Motoren. Damit bleibt der Motor im Datenblatt, es kostet nichts und es ist kein Umbau nötig. Die geprüften Datenblätter für ASA, ABS-GF, PA6-CF und PAHT-CF nennen 45 bis 60 °C Kammer. PLA und PETG sind gar nicht betroffen. Entschieden ist das noch nicht, bis dahin keine Motoren kaufen.
+**Empfehlung:** Den heutigen Motor behalten und die Kammer auf **höchstens 48 °C** begrenzen, gemessen oben bei den Motoren. Damit bleibt der Motor im Datenblatt, es kostet nichts und es ist kein Umbau nötig. Die geprüften Datenblätter für ASA, ABS-GF, PA6-CF und PAHT-CF nennen 45 bis 60 °C Kammer. PLA und PETG sind gar nicht betroffen. Entschieden (Auftraggeber, 23.12.): Es bleibt beim heutigen Motor. Offen ist nur noch die Grenze für die Kammer.
+
+**Was mit 50 und 55 °C gemeint ist:** die Luft um den Motor, also die Kammerluft. Das Motorgehäuse darf deutlich wärmer werden, laut Datenblatt bis 80 K über der Umgebung.
 
 ## Dritter Weg: heutigen Motor unter 50 °C halten
 
-| | Kammer höchstens 48 °C | Außenluft an die Motoren | beides |
+| | Kammer höchstens 48 °C | Außenluft an die Motoren (**passt nicht**, siehe unten) | beides |
 |---|---|---|---|
 | Luft am Motor | bis 48 °C | 33 bis 41 °C (8 m³/h je Motor) | 33 bis 40 °C |
 | Reserve zu 50 °C | 2 K, der Fühler muss oben sitzen | 9 K oder mehr | 10 K oder mehr |
@@ -37,9 +39,28 @@ Bambu Lab stellt am X1E für [PA-CF und PAHT-CF 60 °C ein, für ABS und ASA ist
 - Klipper warnt ab 49 °C an -R2 und pausiert. Das wäre ein Vorschlag für die Software.
 - Am besten sitzt -R2 direkt neben dem wärmsten Motor.
 
-**Außenluft als spätere Nachrüstung:** Sinnvoll nur, wenn 48 °C für große ABS-Teile nicht reichen. Je Motor genügen rechnerisch 3 bis 6 m³/h, angesetzt sind 8. Ein leiser 60er Lüfter ([Noctua NF-A6x25 FLX](https://www.noctua.at/en/products/nf-a6x25-flx/specifications), 12 V, höchstens 20 m³/h und 19,3 dB(A)) schafft das, braucht aber 12 V. Ob Hauben und Dachöffnungen in das v24-Gehäuse passen, ist im CAD noch nicht geprüft.
+**Außenluft passt nicht ins v24-Gehäuse.** Laut CAD fahren an Turm A und B die Arme mit nur 5,0 mm Luft unter dem Motor vorbei. Eine gedämmte Haube hat dort keinen Platz. Über allen drei Motoren ist das Dachblech belegt (zwei ACE, Kästen der Filamentschlaufen), Öffnungen gehen dort also auch nicht. Nur an Turm C wäre die Haube selbst knapp möglich.
 
-Gerechnet mit `code/motor_luft.py`, gemessen ist nichts. Annahmen: Haube mit 10 mm Dämmung und 0,075 m² Fläche, Wärmebrücke am Motorflansch 0,14 W/K, Raum 22 bis 30 °C. Den Heizbedarf der Kammer habe ich aus der Isolierungsstudie (388 W bei 60 °C, noch mit schrägen Seiten). Der Schall durch die Dachöffnungen selbst ist nicht enthalten.
+### Motorlüfter, Wärmeleitpolster und Wasser
+
+Die Lüfter hinten an den Motoren sind in der Eigenwärme oben **nicht** eingerechnet, die Werte sind also vorsichtig. Sie blasen Kammerluft und kühlen deshalb nur auf einen Wert über der Kammer.
+
+Temperatur Gehäuse / Wicklung im ungünstigen Fall (4,5 A effektiv):
+
+| Kammer | ohne Lüfter | mit heutigem Lüfter | mit Wasserkühlung |
+|---|---|---|---|
+| 48 °C | 92 / 115 °C | 71 / 92 °C | 37 / 56 °C |
+| 55 °C | 101 / 123 °C | 79 / 100 °C | 38 / 57 °C |
+| 60 °C | 106 / 130 °C | 84 / 106 °C | 39 / 58 °C |
+
+- **Lüfter:** Schon damit bleibt die Wicklung bei 60 °C Kammer unter den erlaubten 130 °C.
+- **Wärmeleitpolster zum Dachblech:** Bei 55 °C Kammer sänke die Wicklung ohne Lüfter von 123 auf rund 88 °C (Blech unter dem ACE). Es überträgt aber Motorgeräusch auf das Dach und erwärmt das Blech unter dem ACE.
+- **Wasser:** Es kühlt am besten. Nötig wären je Motor ein Kühlblock, dazu Pumpe, Radiator, Lüfter, Ausgleichsbehälter und Schläuche. Ein [Aluminiumblock 40 × 80 × 12 mm](https://botland.store/aluminium-heat-sinks/23491-water-block-for-cooling-40x80mm-aluminum-heatsink-for-peltier-cells.html) kostet 6,90 €, alles zusammen schätze ich auf 150 bis 200 €. Über dem Motor (3,8 mm) und unter ihm (5,0 mm) passt der Block nicht, seitlich ist es nicht geprüft. Es kostet rund 25 bis 30 W Wärme je Motor, und ein Leck läge über dem 230-V-Bett und der Elektronik.
+- **Geber und Bremse:** Sie sitzen hinten am Motor in der Kammerluft. Polster und Wasser kühlen sie nur über das Gehäuse mit. Für beide nennt das Datenblatt keinen eigenen Wert.
+
+**Folge:** Keine dieser Kühlungen ändert die Grenze im Datenblatt, denn sie gilt für die Luft um den Motor. Für den Motor selbst ist die Wärme nach dieser Rechnung kein Problem. Offen bleibt nur, was Geber und Bremse über 50 °C aushalten.
+
+Gerechnet mit `code/motor_luft.py`, gemessen ist nichts. Annahmen: Haube mit 10 mm Dämmung und 0,075 m² Fläche, Wärmebrücke am Motorflansch 0,14 W/K, Raum 22 bis 30 °C, Wärmeübergang mit Lüfter 25 W/m²K, Wasser 30 °C, Block mit Wärmeleitpad 0,3 K/W, zwei Drittel des Wärmewiderstands zwischen Gehäuse und Luft. Den Heizbedarf der Kammer habe ich aus der Isolierungsstudie (388 W bei 60 °C, noch mit schrägen Seiten). Der Schall durch die Dachöffnungen selbst ist nicht enthalten.
 
 ## Ersatzmotor: Vergleich mit dem heutigen Motor
 
@@ -81,7 +102,7 @@ Bis 10.000 mm/s² bleibt mit dem Festo bei 55 °C das 1,8-Fache. Annahmen: nutzb
 ## Was der Festo-Umbau braucht
 
 1. Kupplung 6,35 auf 8 mm statt 8 auf 8.
-2. Platz für den Geber auf der 8-mm-Welle zwischen Flanschlager und Kupplung. Dort ist heute kaum Luft, der Motor rückt wohl nach innen. Die Einbautiefe des Gebers ist noch zu prüfen.
+2. Platz für den Geber auf der 8-mm-Welle zwischen Flanschlager und Kupplung. Dort ist heute keiner, der Motor müsste rund 12 bis 15 mm nach innen (geschätzt). An Turm A ginge das nur, wenn die Dachdurchführung des Luftschlauchs mitwandert.
 3. Klärung, ob der CL57T-V41 mit einem fremden Motor und einem Geber hinter der Kupplung sauber regelt. Belegt ist nur, dass er 1000 Impulse braucht.
 4. Mehrkosten rund 1.060 € für drei Türme (356 + 66 − 69 = 353 € je Turm), ohne Kupplungen, Versand und Zoll.
 

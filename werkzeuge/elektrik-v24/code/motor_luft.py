@@ -19,6 +19,28 @@ def haube(t_k, t_r, p_mot, m3h, d=DAEMM):
     c, k = m3h / 3600 * CP, k_haube(d); t = (c * t_r + k * t_k + p_mot) / (c + k); return t, k * (t_k - t)
 def luft_noetig(t_k, t_r, p_mot, t_max, d=DAEMM):
     return (k_haube(d) * (t_k - t_max) + p_mot) / (t_max - t_r) / CP * 3600
+def _k(n, x, N=4000):
+    """Besselfunktion K_n(x) als Integral"""
+    h = 12.0 / N; return h * sum((0.5 if j in (0, N) else 1) * math.exp(-x * math.cosh(j * h)) * math.cosh(n * j * h) for j in range(N + 1))
+def polster(i_eff, t_k, t_r, h_oben, lam=3.0, dicke=0.0045, h_unten=2.5, blech=0.002, k_blech=140.0):
+    """Waermeleitpolster zwischen Motor und Dachblech: (Gehaeuse °C, Wicklung °C, Waerme ins Blech W, Blech weitab °C).
+    Annahmen (*): Auflage 45 x 76 mm, zwei Drittel des Waermewiderstands liegen zwischen Gehaeuse und Luft, Blech als grosse Rippe."""
+    a = 0.045 * 0.076; r = math.sqrt(a / math.pi); w = math.sqrt((h_oben + h_unten) / (k_blech * blech))
+    g = 2 * math.pi * r * k_blech * blech * w * _k(1, w * r) / _k(0, w * r); rp = dicke / (lam * a) + 1 / g
+    fern = (h_oben * t_r + h_unten * t_k) / (h_oben + h_unten); tw = t_k + 50
+    for _ in range(80):
+        p = wicklung(i_eff, tw); tg = (p + t_k / (RTH * 2 / 3) + fern / rp) / (1.5 / RTH + 1 / rp); tw = tg + p * RTH / 3
+    return tg, tw, (tg - fern) / rp, fern
+def luefter(i_eff, t_k, h=25.0, a=0.037):
+    """Mit dem heutigen Motorluefter, der Kammerluft umwaelzt: (Gehaeuse °C, Wicklung °C). h = 25 W/m2K vorsichtig (*)"""
+    ra, tw = 1 / (h * a), t_k + 50
+    for _ in range(80): p = wicklung(i_eff, tw); tg = t_k + p * ra; tw = tg + p * RTH / 3
+    return tg, tw
+def wasser(i_eff, t_k, t_w=30.0, r_block=0.3):
+    """Wasserkuehler am Motor: (Gehaeuse °C, Wicklung °C, Waerme ins Wasser W). Wasser 30 °C, Block und Pad 0,3 K/W (*)"""
+    ra, tw = RTH * 2 / 3, t_k + 50
+    for _ in range(80): p = wicklung(i_eff, tw); tg = (p + t_k / ra + t_w / r_block) / (1 / ra + 1 / r_block); tw = tg + p * RTH / 3
+    return tg, tw, (tg - t_w) / r_block
 if __name__ == "__main__":
     print(f"Rth {RTH:.2f} K/W, UA {UA:.2f} W/K")
     for n, i in (("4,5 A Spitze (3,18 eff)", 4.5 / math.sqrt(2)), ("4,5 A effektiv", 4.5), ("5 A effektiv", 5.0)):
@@ -31,3 +53,7 @@ if __name__ == "__main__":
     for tk in (48, 55, 60): print("Kammerbedarf", tk, round(UA * (tk - 22)), "W; mit 3 Hauben 8 m3/h", round(UA * (tk - 22) + 3 * haube(tk, 22, motor(4.5, 35)[0], 8)[1]))
     lw = lambda *x: 10 * math.log10(sum(10 ** (v / 10) for v in x))
     print("Laerm: Geraet 40,3 +", {f"3 Luefter je {L} dB(A)": round(lw(40.3, L, L, L), 1) for L in (19.3, 25, 30, 33)})
+    for name, h in (("Blech frei", 8.0), ("Blech unter ACE auf Gummimatte*", 1.5)):
+        for i in (4.5 / math.sqrt(2), 4.5): print("Polster 55 °C,", name, f"{i:.2f} A eff", tuple(round(x, 1) for x in polster(i, 55, 22, h)), "ohne Polster Wicklung", round(motor(i, 55)[1], 1))
+    for i in (4.5 / math.sqrt(2), 4.5):
+        for tk in (48, 55, 60): print(f"{i:.2f} A eff, Kammer {tk}: ohne Kuehlung Gehaeuse {tk + motor(i, tk)[0] * RTH * 2 / 3:.0f} / Wicklung {motor(i, tk)[1]:.0f} | Luefter", [round(x) for x in luefter(i, tk)], "| Wasser", [round(x) for x in wasser(i, tk)])
