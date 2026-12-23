@@ -56,6 +56,8 @@ class _StopHandlers(dict):
 
 
 class D5XInstant:
+    _paused_by_hold = False  # the hold came from "pause_resume/pause": the job reads "paused" meanwhile
+
     def __init__(self, config):
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
@@ -159,6 +161,7 @@ class D5XInstant:
         self.printer.register_event_handler(
             "klippy:connect", self._route_cancel
         )
+        self.printer.register_event_handler("klippy:connect", self._route_pause)
         self.printer.register_event_handler(
             "gcode:command_error", self._hold_end
         )
@@ -189,6 +192,56 @@ class D5XInstant:
 
         cancel._d5x_cancel = True
         endpoints["pause_resume/cancel"] = cancel
+
+    def _route_pause(self):
+        """Pause and resume from the slicer, Mainsail or Moonraker ("pause_resume/pause"): PAUSE waits behind a macro
+        that runs, so a pause during the start of a print (or of a drawing) parked only after the whole macro, minutes
+        later (Tom: pause = park position). While a long command of the job runs, such a pause takes the instant hold
+        (d5x/hold) and the job reads "paused"; "resume" releases it. Otherwise both requests run as before."""
+        webhooks = self.printer.lookup_object("webhooks")
+        endpoints = getattr(webhooks, "_endpoints", None)
+        if endpoints is None:
+            return
+        plain_pause = endpoints.get("pause_resume/pause")
+        plain_resume = endpoints.get("pause_resume/resume")
+        if (
+            plain_pause is None
+            or plain_resume is None
+            or getattr(plain_pause, "_d5x_pause", False)
+        ):
+            return
+
+        def pause(web_request):
+            stats = self.printer.lookup_object("print_stats", None)
+            if (
+                stats is None
+                or stats.state != "printing"
+                or not self._set_hold(True)
+            ):
+                return plain_pause(web_request)
+            logging.info("d5x: pause while a macro runs: instant hold")
+            self._paused_by_hold = True
+            stats.note_pause()
+            web_request.send({})
+
+        def resume(web_request):
+            if not (self._paused_by_hold and self.hold):
+                return plain_resume(web_request)
+            self._set_hold(False)
+            web_request.send({})
+
+        pause._d5x_pause = True
+        endpoints["pause_resume/pause"] = pause
+        endpoints["pause_resume/resume"] = resume
+
+    def _end_hold_pause(self):
+        """The hold that stood for "paused" is over: the job reads "printing" again."""
+        if not self._paused_by_hold:
+            return
+        self._paused_by_hold = False
+        stats = self.printer.lookup_object("print_stats", None)
+        if stats is not None and stats.state == "paused":
+            stats.note_start()
 
     def _handle_pin(self, web_request):
         name = web_request.get_str("name")
@@ -235,6 +288,7 @@ class D5XInstant:
             # The long command ended before the head was held and the job is back at plain moves: the normal
             # pause (lift, park, nozzle to standby) is right here; it runs after the line that is under way.
             self.hold = False
+            self._paused_by_hold = False  # PAUSE itself keeps the job "paused"
             self._nozzle_back(wait=False)
             gcode = self.printer.lookup_object("gcode")
             self.reactor.register_callback(lambda e: gcode.run_script("PAUSE"))
@@ -420,6 +474,7 @@ class D5XInstant:
 
     def _hold_end(self, *args):
         self.hold = False
+        self._end_hold_pause()
         self._park_from = (
             None  # error or stop: CANCEL_PRINT parks from where the head is
         )
@@ -692,7 +747,11 @@ class D5XInstant:
         holds the head at the next move instead (a homing or probing move that is under way is finished first); the
         nozzle goes to standby (150 degrees) at once and off after 10 minutes, the bed keeps its target. on=0 lets it go on. While plain moves are printed nothing is held ("hold": false)
         and the caller uses the normal PAUSE, which is quick there."""
-        on = bool(web_request.get_int("on", 1))
+        web_request.send(
+            {"hold": self._set_hold(bool(web_request.get_int("on", 1)))}
+        )
+
+    def _set_hold(self, on):
         self.hold = on and self._long_command()
         if self.hold:
             self._nozzle_standby()
@@ -702,7 +761,9 @@ class D5XInstant:
                 self.reactor.register_callback(lambda e: self._park())
         elif self._hold_hot:
             self._nozzle_back(wait=False)
-        web_request.send({"hold": self.hold})
+        if not self.hold:
+            self._end_hold_pause()
+        return self.hold
 
     def _handle_speed(self, web_request):
         """Simulation only: speed factor and limits at once, like M220 plus SET_VELOCITY_LIMIT but without waiting

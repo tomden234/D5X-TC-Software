@@ -88,7 +88,7 @@ def test_filament_macros_skip_the_pen(macro):
 def test_resume_does_not_wipe_the_pen(tool, primes):
     printer = {
         "pause_resume": {"is_paused": True},
-        "gcode_macro PAUSE": {"hot_c": 0.0},
+        "gcode_macro PAUSE": {"hot_c": 0.0, "x": 12.5, "y": -40.0},
         "d5x_kinematics": {"tool": tool},
     }
     out = template("d5x_macros.cfg", "RESUME").render(
@@ -96,6 +96,10 @@ def test_resume_does_not_wipe_the_pen(tool, primes):
     )
     assert ("_PRIME_STATION FORCE=1" in out) == primes
     assert "BASE_RESUME" in out
+    # the pen goes over the spot before it goes down, so it draws no slanted stroke
+    assert ("G1 X12.5 Y-40.0" in out) == (tool == 5)
+    if tool == 5:
+        assert out.index("G1 X12.5 Y-40.0") < out.index("RESTORE_GCODE_STATE")
 
 
 class Gcmd:
