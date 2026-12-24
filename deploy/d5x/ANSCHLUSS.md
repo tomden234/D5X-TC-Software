@@ -58,36 +58,36 @@ HTTPS-Seite; die liefert Tailscale kostenlos und nur für die eigenen Geräte, k
 „Trennen“ auf der Karte nimmt einem Handy Meldungen und Zugang wieder weg. Zeigt die Karte keine Adresse, dort die
 eigene HTTPS-Adresse eintragen. In der Simulation gehen Ereignisse nie an ein echtes Handy, nur die Testmeldung.
 
-## Stromzähler (Shelly Plug S Gen3)
+## Stromzähler (Shelly Plug M Gen3)
 Zählt kWh je Druck, die Oberfläche zeigt sie beim Druck und im Verlauf. Ohne Zähler bleibt alles wie bisher.
 
-**Was am Stecker hängen darf** (Nennwerte aus der Elektrik v24, #155). Der Zähler verträgt höchstens 2500 W und 12 A,
+**Was am Stecker hängen darf** (Nennwerte aus der Elektrik v24, #155). Der Zähler verträgt höchstens 3000 W und 13 A,
 laut Hersteller nur für ohmsche Last.
 
 | Angeschlossen | höchstens | |
 |---|---|---|
 | Drucker ohne ACE (Bett 850, Kammer 330, Netzteil 736, Mini-PC 36 W) | 1952 W, 8,5 A | geht |
-| Drucker und **eine** ACE (330 W) | 2282 W, 9,9 A | geht, mehr nicht |
-| Drucker und beide ACE | 2612 W, 11,4 A | **nicht an diesem Zähler**, er schaltet ab |
+| Drucker und eine ACE (330 W) | 2282 W, 9,9 A | geht |
+| Drucker und beide ACE | 2612 W, 11,4 A | geht, mehr nicht anschließen |
 
-- Bei 253 V im Netz nimmt das Bett 1028 statt 850 W. Mit einer ACE sind es dann 2460 W, das ist gerade noch erlaubt.
-- Die Grenze kommt nur vom Zähler. Der Stromlaufplan v24 bleibt, wie er ist: beide ACE im Schrank, ausgelegt für 16 A.
-  Die 2612 W gibt es nur, solange das Bett aufheizt und beide ACE trocknen.
-- Mit beiden ACE im Schrank passt der Plug S also nicht. Vorschlag: Shelly Plug PM Gen3 (16 A, 3680 W laut Hersteller),
-  Entscheidung offen. Die Software hier kann bisher nur den Plug S.
+- Bei 253 V im Netz nimmt das Bett 1028 statt 850 W. Mit beiden ACE sind es dann 2790 W, auch das ist erlaubt.
+- Ab 2850 W warnt die Oberfläche, ab 3000 W schaltet der Zähler ab.
+- Der Shelly Plug S Gen3 ist zu klein, er verträgt nur 2500 W.
 - Der Zähler gehört an die Wand, nicht an den Drucker: er darf höchstens 40 °C warm werden. Kein Mehrfachstecker.
 - Das Netzteil zieht beim Einschalten kurz 70 A. Den Drucker am Hauptschalter einschalten, nicht am Zähler.
 
 **Einrichten:**
 1. Zähler ins WLAN bringen, im Router eine feste Adresse geben.
-2. In der Weboberfläche des Zählers ein Passwort setzen und die Shelly-Cloud ausschalten.
+2. In der Weboberfläche des Zählers ein Passwort setzen. Die Shelly-Cloud nur einschalten, wenn die App auch von
+   unterwegs schalten soll.
 3. Auf dem Drucker-PC `~/printer_data/moonraker.secrets` anlegen: `{"shelly": {"password": "..."}}`
 4. In `moonraker.conf` unter `[d5x_strom]` die Zeilen `address` und `password` ausfüllen, Moonraker neu starten.
 5. Seite „Maschine“, Karte „Stromzähler“: Dort darf nichts Rotes stehen.
 
-**Ausschalten ist gesperrt:** Die Software hat keinen Befehl dafür, sperrt die Taste am Zähler und den Abschalt-Timer.
-Den Zähler nie unter `[power]` eintragen. Es bleiben: wer das Passwort kennt, Überlast, Überhitzung, Ziehen des Steckers und
-die Taste 5 s (Neustart) oder 10 s (Werkszustand) halten.
+**Ausschalten im Druck:** Unsere Software hat keinen Befehl dafür und sperrt die Taste am Zähler und den Abschalt-Timer.
+**Nicht sperren kann sie die Shelly-App und Home Assistant.** Wer dort ausschaltet, bricht den Druck ab wie bei einem
+Stromausfall. Den Drucker-PC vorher herunterfahren. Den Zähler nie unter `[power]` eintragen. Auch Überlast, Überhitzung,
+Ziehen des Steckers und die Taste 5 s (Neustart) oder 10 s (Werkszustand) schalten ab.
 
 ## Was die Simulation nicht prüft
 Echte Pins, Treiber, Verdrahtung, Mechanik, Temperaturen, Sensoren und den INDX-Werkzeugtausch.

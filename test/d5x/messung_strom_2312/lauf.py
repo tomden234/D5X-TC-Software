@@ -59,8 +59,10 @@ def lauf(d, s, seite):
     time.sleep(3)
     d.moonraker()
     ok(warten(lambda: strom().get("druck")), "Moonraker mitten im Druck neu gestartet: derselbe Druck zählt weiter")  # fmt: skip
-    s.watt = 2400.0
-    ok(warten(lambda: strom()["warnung"]), "2400 W: Warnung vor der Abschaltung")  # fmt: skip
+    s.watt = 2612.0
+    ok(warten(lambda: strom()["watt"] == 2612) and not strom()["warnung"], "2612 W, Drucker mit beiden ACE: keine Warnung")  # fmt: skip
+    s.watt = 2900.0
+    ok(warten(lambda: strom()["warnung"]), "2900 W: Warnung vor der Abschaltung")  # fmt: skip
     seite.wait_for_function("document.body.textContent.includes('schaltet sie ab')")  # fmt: skip
     s.watt = 1000.0
     d.sim.zeit(10)
@@ -92,7 +94,6 @@ if __name__ == "__main__":
 
     BILDER.mkdir(exist_ok=True)
     s = Steckdose(password="nur-im-test", watt=1000.0)
-    s.cloud = False
     d = Drucker("strom", 7160)
     conf = d.data / "config/moonraker.conf"
     conf.write_text(conf.read_text() + "\n[d5x_strom]\naddress: 127.0.0.1:%d\npassword: {secrets.shelly.password}\n" % s.port)  # fmt: skip

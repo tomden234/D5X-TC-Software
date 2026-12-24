@@ -25,6 +25,7 @@ line() {                                      // in the panel "Druckauftrag"
   if (!n.eingerichtet) return '<p class="muted">Kein Zähler eingetragen. Wie es geht, steht in ANSCHLUSS.md.</p>';
   const line = (a, b, c = '') => `<div class="line"><span>${a}</span><b class="${c}">${b}</b></div>`;
   return line('Steckdose', n.erreichbar ? 'verbunden' : 'antwortet nicht') + (n.erreichbar ? line('Leistung', `${Math.round(n.watt)} von ${n.grenze_w} W`, n.warnung ? 'pill bad' : '') : '') + line('Alle Drucke', this.kwh(n.gesamt_wh)) +
-    (n.erreichbar && n.geprueft ? n.offen.length ? n.offen.map(t => `<p class="pill bad" style="white-space:normal">${esc(t)}</p>`).join('') : '<p class="muted">Taste gesperrt, Passwort gesetzt, kein Zeitplan. Ausschalten geht hier nicht.</p>' : '') + (n.fehler ? `<p class="muted">${esc(n.fehler)}</p>` : '');
+    (n.erreichbar && n.geprueft ? n.offen.length ? n.offen.map(t => `<p class="pill bad" style="white-space:normal">${esc(t)}</p>`).join('') : '<p class="muted">Taste gesperrt, Passwort gesetzt, kein Zeitplan.</p>' : '') +
+    '<p class="muted">Ausschalten in der Shelly-App oder in Home Assistant bricht einen laufenden Druck ab.</p>' + (n.fehler ? `<p class="muted">${esc(n.fehler)}</p>` : '');
 }};
 addEventListener('DOMContentLoaded', () => STROM.poll());
