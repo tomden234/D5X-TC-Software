@@ -1,0 +1,254 @@
+{
+ "druck_warm": [
+  {
+   "was": "Start",
+   "kammer_ist": 0.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "Druck",
+   "kammer_ist": 0.0,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "printing"
+  },
+  {
+   "was": "Druck",
+   "kammer_ist": 22.2,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "printing"
+  },
+  {
+   "was": "Druck",
+   "kammer_ist": 49.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "complete"
+  },
+  {
+   "was": "nach dem Druck",
+   "kammer_ist": 49.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "complete"
+  },
+  {
+   "was": "nach dem Druck",
+   "kammer_ist": 39.8,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "complete"
+  }
+ ],
+ "druck_kalt": [
+  {
+   "was": "Start",
+   "kammer_ist": 0.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "Druck",
+   "kammer_ist": 0.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "printing"
+  },
+  {
+   "was": "Druck",
+   "kammer_ist": 22.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "complete"
+  }
+ ],
+ "nur_kammer": [
+  {
+   "was": "Start",
+   "kammer_ist": 0.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "2,5 s nach M141 S50",
+   "kammer_ist": 22.5,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "aufheizen",
+   "kammer_ist": 22.5,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "aufheizen",
+   "kammer_ist": 48.4,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "2,5 s nach M141 S0",
+   "kammer_ist": 48.1,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "abkühlen",
+   "kammer_ist": 48.1,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "abkühlen",
+   "kammer_ist": 39.8,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  }
+ ],
+ "notaus": [
+  {
+   "was": "Start",
+   "kammer_ist": 0.0,
+   "kammer_soll": 0.0,
+   "luefter_a_b_c": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "2,5 s nach M141 S50",
+   "kammer_ist": 22.4,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "aufheizen",
+   "kammer_ist": 22.4,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "aufheizen",
+   "kammer_ist": 48.3,
+   "kammer_soll": 50.0,
+   "luefter_a_b_c": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bauteilluefter": 0.0,
+   "druck": "standby"
+  },
+  {
+   "was": "nach M112",
+   "klipper": "shutdown"
+  }
+ ]
+}

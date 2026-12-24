@@ -35,6 +35,8 @@ Fertig ist es erst, wenn `ALLES LÄUFT` dasteht, darunter stehen die Adressen:
 - [ ] Heizer, Fühlertypen, PID abstimmen
 - [ ] Extruder/INDX-Module (derzeit Platzhalter)
 - [ ] Werkzeugdocks, Primestation, Filamentlängen in `d5x_filament.cfg`
+- [ ] Motorlüfter der drei Türme (`[heater_fan motor_a]` bis `motor_c`, Octopus FAN1 bis FAN3): `M141 S45` senden, alle
+  drei müssen sofort laufen. Nach `M141 S0` laufen sie weiter, bis die Kammer unter 40 °C ist. Lautstärke anhören.
 
 ## Erste Inbetriebnahme (Not-Aus in Reichweite)
 Am einfachsten mit der Seite **Inbetriebnahme** in DTC (5X): zwölf Schritte zum Abhaken (Verbindung, Endschalter live, Motoren, Referenzfahrt, Heizungen, Lüfter/Licht, Docks und Station mit „Position übernehmen“ einlernen, Kalibrieren, Trockenlauf aus, Slicer). Die Haken bleiben gespeichert. Von Hand geht es so:
