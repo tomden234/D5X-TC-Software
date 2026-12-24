@@ -43,6 +43,36 @@ BED_R = 205.0
 
 
 
+# The printer clock as the twin sees it (24.12., Tom: the picture jumped and ran too fast right after loading). Rate and
+# "now" are worked out HERE, from the times at which the motor samples arrive; before, the page measured the rate from
+# the arrival of its own requests, and those come late while the page is still loading the model and the job.
+RATE_WINDOW, RATE_MIN_SPAN, NOW_WINDOW = 3.0, 1.0, 1.5     # s
+
+
+def clock_add(history: list, mono: float, t: float) -> None:
+    """Keeps (arrival, machine time) of the last RATE_WINDOW seconds."""
+    history.append((mono, t))
+    while len(history) > 2 and mono - history[0][0] > RATE_WINDOW:
+        history.pop(0)
+
+
+def clock_rate(history: list, nominal: float) -> float:
+    """Machine seconds per real second. nominal = the playback factor that was set (Zeitraffer), else 1: it counts while
+    there is less than a second of samples and while the measurement is within 15 % of it, so that 1x is exactly 1x."""
+    if len(history) < 2 or history[-1][0] - history[0][0] < RATE_MIN_SPAN:
+        return nominal
+    measured = (history[-1][1] - history[0][1]) / (history[-1][0] - history[0][0])
+    if abs(measured - nominal) <= 0.15 * nominal:
+        return nominal
+    return min(200.0, max(0.2, measured))
+
+
+def clock_now(history: list, mono: float, rate: float) -> float:
+    """Machine time now, from the samples that came with little delay (80 % of the predictions lie below)."""
+    guesses = sorted(t + rate * (mono - m) for m, t in history if history[-1][0] - m <= NOW_WINDOW)
+    return guesses[int(0.8 * (len(guesses) - 1))]
+
+
 _REST: dict = {}
 
 
@@ -140,13 +170,14 @@ _KIN: dict = {}
 
 def worker_timeline(url: str, name: str):
     """In the worker: whole timeline of a file and its filament colours/types."""
-    from d5x_soak import timeline
+    from d5x_soak import laden, timeline
     if "kin" not in _KIN:
         from d5x_twin import Kinematics, load_machine
         _KIN["kin"] = Kinematics(load_machine())
-    text = _fetch_text(url, name)
-    tl = timeline.build(text, _KIN["kin"])
-    colors, types = timeline.filament_info(text)
+    with urllib.request.urlopen(url + "/server/files/gcodes/" + urllib.parse.quote(name), timeout=60) as r:
+        g = laden.Gcode(r.read())
+    tl = laden.build(g, _KIN["kin"])        # same result as timeline.build, far less time and memory (big files)
+    colors, types = timeline.filament_info(g.rest)
     return tl, colors, types
 
 
@@ -480,7 +511,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
     # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
-    poses = {"s": [], "off": None, "last": None, "generation": 0}
+    poses = {"s": [], "clock": [], "last": None, "generation": 0}
+    fast = {"x": 1.0, "base": None}     # time factor of the simulation
 
     def pose_reader():
         while True:
@@ -502,13 +534,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                             if s[-1][0] - t <= 0.25:
                                 continue
                             s = poses["s"] = []
-                            poses["off"] = None
+                            poses["clock"] = []
                             poses["generation"] += 1
-                        off = time.monotonic() - t
-                        poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
+                        clock_add(poses["clock"], time.monotonic(), t)
                         s.append((t, x, y, z, sample_tool, toolpath_clock))
                         poses["last"] = (time.monotonic(), s[-1])
-                        while s and s[0][0] < t - 2.0:
+                        while s and s[0][0] < t - max(20.0, 4.0 * fast["x"]):  # at least 4 real seconds at any factor
                             s.pop(0)
             except (OSError, ValueError):
                 pass
@@ -517,11 +548,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     threading.Thread(target=pose_reader, daemon=True).start()
 
     @app.get("/phantom/pose")
-    def pose():
-        s, off = list(poses["s"]), poses["off"]
+    def pose(since: float = 0.0):
+        s, history = list(poses["s"]), list(poses["clock"])
         generation = poses["generation"]
-        if not s or off is None:
+        if not s or not history:
             return {"now": None, "s": [], "generation": generation}
+        rate = clock_rate(history, fast["x"] if fast.get("zeit") else 1.0)
+        now = clock_now(history, time.monotonic(), rate)
+        s = [p for p in s if p[0] > since]      # only what the page does not have yet
         jobs = klipper.jobs
         job = next(iter(jobs), None)
         if job in jobs:
@@ -531,7 +565,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                  if p[5] is not None else p for p in s]
         else:
             s = [p[:5] for p in s]
-        return {"now": time.monotonic() - off, "s": s, "generation": generation, "key": job}
+        return {"now": now, "rate": rate, "s": s, "generation": generation, "key": job}
 
     # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
     rep: dict = {}
@@ -563,6 +597,21 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 "job": {"name": rep["name"] + " (Wiedergabe, nur im Twin)", "state": "fertig" if done else "spielt",
                         "findings": [], "checked": True}, "jobs": []}
 
+    def part_info(name: str) -> dict:
+        """Marks the first part of a big file: the page shows the slicer's total time and that the rest is still loading."""
+        try:
+            meta = json.loads(klipper.get("/server/files/metadata?filename=" + urllib.parse.quote(name)))["result"]
+            return {"part": True, "total": meta.get("estimated_time") or 0}
+        except (OSError, ValueError, KeyError):
+            return {"part": True, "total": 0}
+
+    def whole_timeline(name: str):
+        """worker_timeline, tried twice (a big file in a busy PC can fail once)."""
+        try:
+            return in_worker(worker_timeline, klipper.url, name)
+        except Exception:       # noqa: BLE001
+            return in_worker(worker_timeline, klipper.url, name)
+
     # The coloured bar of the running job (Tom 2026-12-20: also live, with jumping). Built once per file in the background.
     livetl: dict = {}
 
@@ -584,11 +633,19 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                     tl = timeline.build(head, kin)
                     colors, types = timeline.filament_info(head)
                     key = "live:%s:%d%s" % (name, int(time.time() * 1000), PART_MARK)
-                    data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES), "part": True})
+                    info = part_info(name)
+                    data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES), **info})
                     if livetl.get("name") != name:
                         return
-                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types, part=True)
-                    tl, colors, types = in_worker(worker_timeline, klipper.url, name)
+                    livetl.update(tl=tl, key=key, data=data, colors=colors, types=types, part=True, total=info["total"])
+                    try:
+                        tl, colors, types = whole_timeline(name)
+                    except Exception:       # the page says that the rest is missing, the first part stays
+                        if livetl.get("name") == name:
+                            key += "-fehlt" + PART_MARK
+                            livetl.update(key=key, data=livetl["tl"].pack({"colors": colors, "types": types, "key": key,
+                                          "notes": list(timeline.SEQUENCE_NOTES), **info, "failed": True}))
+                        raise
                 else:
                     tl = timeline.build(text, kin)
                     colors, types = timeline.filament_info(text)
@@ -622,7 +679,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         colors, types = timeline.filament_info(head if head is not None else text)
         del text
         key = "wiedergabe:%s:%d" % (name, int(time.time() * 1000)) + (PART_MARK if head is not None else "")
-        data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES)})
+        info = part_info(name) if head is not None else {}
+        data = tl.pack({"colors": colors, "types": types, "key": key, "notes": list(timeline.SEQUENCE_NOTES), **info})
         rep.clear()
         rep.update(name=name, key=key, tl=tl, data=data, x=max(1.0, min(200.0, x)), t=0.0, wall=time.time(), paused=False, epoch=1,
                    part=head is not None)
@@ -631,8 +689,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
             def rest():
                 try:
-                    full, colors2, types2 = in_worker(worker_timeline, klipper.url, name)
-                except Exception:       # noqa: BLE001 - the first part keeps playing
+                    full, colors2, types2 = whole_timeline(name)
+                except Exception:       # noqa: BLE001 - the first part keeps playing, the page says so
+                    if rep.get("key") == first_key:
+                        key2 = "wiedergabe:%s:fehlt" % name + PART_MARK
+                        rep.update(key=key2, data=tl.pack({"colors": colors, "types": types, "key": key2,
+                                   "notes": list(timeline.SEQUENCE_NOTES), **info, "failed": True}))
                     return
                 if rep.get("key") != first_key:
                     return
@@ -647,8 +709,6 @@ def create_app(moonraker: str, data_dir: Path, port: int):
     def replay_stop():
         rep.clear()
         return {"ok": True}
-
-    fast = {"x": 1.0, "base": None}
 
     def gcode(script: str):
         klipper.post("/printer/gcode/script?script=" + urllib.parse.quote(script))
@@ -713,6 +773,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if urllib.parse.urlsplit(klipper.url).hostname not in ("127.0.0.1", "localhost"):
             raise HTTPException(403, "Tempo nur für den simulierten Drucker auf diesem PC")
         x = max(1.0, min(200.0, x))
+        changed = x != fast["x"]
         fast["x"] = x
         # Tom 21.12. (Issue 43): 5x makes only the time 5x faster. With the Zeitraffer of the simulation (klipper
         # deploy/d5x/sim/zeitraffer.c) the virtual boards and Klipper run on one clock X times as fast: heaters,
@@ -722,6 +783,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 fast["zeit"] = True
                 instant("speed?x=1")         # a speed factor left from before the Zeitraffer
             heat_fast(0.0)
+            if changed:
+                poses["clock"] = []          # the samples of the old factor say nothing about the new one
             return {"ok": True, "time_scale": x, "zeitraffer": True}
         fast["zeit"] = False
         if instant("speed?x=%g" % x) is None:
@@ -952,15 +1015,16 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         bar = {}
         if lt is not None:
             ltl = lt["tl"]
-            if lt.get("part"):                  # only the first part of the file so far: by the time spent, inside the part
+            span = max(ltl.duration, lt.get("total") or 0) if lt.get("part") else ltl.duration
+            if lt.get("part"):                  # only the first part of the file so far: by the time spent
                 spent = float((st.get("print_stats") or {}).get("total_duration") or 0.0) * max(1.0, fast["x"])
-                at_t = min(0.97 * ltl.duration, spent)
+                at_t = min(0.97 * span, spent)
             elif phase == "Vorbereitung" or not progress:
                 spent = float((st.get("print_stats") or {}).get("total_duration") or 0.0) * max(1.0, fast["x"])
                 at_t = min(0.97 * ltl.start_end, spent)
             else:
                 at_t = ltl.start_end + min(1.0, progress) * (ltl.duration - ltl.start_end)
-            bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": ltl.duration, "tl_part": bool(lt.get("part"))}
+            bar = {"tl_key": lt["key"], "tl_t": round(at_t, 1), "tl_duration": span, "tl_part": bool(lt.get("part"))}
         return {**bar, "follow": True, "phase_label": phase, "activity": activity, "state": "printing" if state == "paused" else state, "paused": state == "paused" or hold,
                 "pause_asked": asked, "halted": state == "paused" or hold, "manual": False, "time_scale": fast["x"], "tool": tool, "t": 0, "duration": 0,
                 "key": key, "revision": klipper.print_revision, "seg": seg, "colors": colours, "excluded": excluded, "job_kind": job_kind, "can_clear": bool(key) and state != "printing", "sheet": sheet.get("pose"), "tcp": tcp, "held_tcp": held_tcp,
