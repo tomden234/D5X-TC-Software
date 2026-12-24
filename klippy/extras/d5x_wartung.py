@@ -280,12 +280,10 @@ class D5XWartung:
         macro = self.printer.lookup_object("gcode_macro _TOOLCHANGE", None)
         var = getattr(macro, "variables", {})
         try:
-            pitch, x0 = float(var["dock_pitch"]), float(var["dock_x0"])
-            x = float(
-                self._saved("d5x_dock_t%d_x" % (tool,), x0 + pitch * tool)
-            )
-            dock = int(round((x - x0) / pitch))
-        except (KeyError, ValueError, ZeroDivisionError):
+            xs = [float(v) for v in var["dock_xs"]]
+            x = float(self._saved("d5x_dock_t%d_x" % (tool,), xs[tool]))
+            dock = min(range(len(xs)), key=lambda k: abs(xs[k] - x))
+        except (KeyError, ValueError, IndexError):
             return tool
         return dock if dock in TOOLS else tool
 
