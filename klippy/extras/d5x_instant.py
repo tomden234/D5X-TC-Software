@@ -110,6 +110,9 @@ class D5XInstant:
             )
             self._crash_check_from = 0.0
             self.printer.register_event_handler(
+                "klippy:connect", self._ideal_probe
+            )
+            self.printer.register_event_handler(
                 "klippy:ready", self._crash_guard_start
             )
             self.printer.register_event_handler(
@@ -485,6 +488,7 @@ class D5XInstant:
         self._reheat = {}
 
     # Steps of the start macro that are left out while it is skipped (calibration, circle, wiping, filament, mesh, soak).
+    # The one touch in the middle (DX_CAL_CENTER) stays: without Z 0 the first layer runs into the bed at the rim.
     # Waits for a temperature become "set only" (the twin lets the virtual heaters warm up fast). Everything else runs as
     # usual, above all the tool pick-up with all its inner steps; homing (DX_CAL_TOP) only if the head is not homed.
     SKIP_OUT = {
@@ -494,7 +498,6 @@ class D5XInstant:
         "DX_FILAMENT_IN",
         "_PRIME_STATION",
         "DX_PRIME_STATION",
-        "DX_CAL_CENTER",
         "_BED_MESH_PRINT_AREA",
         "BED_MESH_CALIBRATE",
         "G4",
@@ -1097,6 +1100,22 @@ class D5XInstant:
     # ------------------------------------------------------------------ simulated bed probe
     # Simulation only (sim_probe: True): while a probing move runs, compare the nozzle height
     # with the simulated bed and signal the virtual board in its state directory.
+    def _ideal_probe(self):
+        """Bed touches drive to the simulated bed instead of waiting for the virtual probe pin: the pin came late
+        (nozzle in the bed, crash guard) or early ("Probe triggered prior to movement") when the VM stalled."""
+        probe = self.printer.lookup_object("probe", None)
+        if probe is None:
+            return
+
+        def probing_move(speed, gcmd):
+            toolhead = self.printer.lookup_object("toolhead")
+            x, y = toolhead.get_position()[:2]
+            toolhead.manual_move([None, None, self.bed_surface(x, y)], speed)
+            toolhead.wait_moves()
+            return toolhead.get_position(), True
+
+        probe.probing_move = probing_move
+
     def _probe_begin(self, hmove):
         if self._probe_timer is not None or not any(
             name == "probe" for _, name in hmove.endstops
