@@ -43,7 +43,7 @@ def test_first_layer_pause_time_lapse_and_obico(tmp_path):
             return c.get("/phantom/watch").json()
 
         assert state()["obico"]["level"] == "ok" and state()["settings"]["timelapse"] is True
-        c.post("/phantom/faults/config", json={"speed": 100, "monitors": {k: False for k in ("accel", "load_cell", "flow_sensor")}})
+        c.post("/phantom/faults/config", json={"speed": 10, "monitors": {k: False for k in ("accel", "load_cell", "flow_sensor")}})
         c.post("/server/files/upload", data={"root": "gcodes", "print": "true"},
                files={"file": ("w.gcode", GOOD.encode(), "application/octet-stream")})
         until(lambda: (state()["first_layer"] or {}).get("state") == "läuft", feed)

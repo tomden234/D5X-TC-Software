@@ -10,6 +10,8 @@ from d5x_twin import Kinematics, Reachability, load_machine
 from d5x_twin.cad_import import default_cache_dir
 from d5x_twin.geometry import Scene
 
+REF = load_machine().geometry["reference_pose"]["tcp"][2]
+
 
 def _save(cache, name, mesh):
     np.savez(cache / "bodies" / f"{name}.npz", full_v=mesh.vertices, full_f=mesh.faces, hull_v=mesh.vertices, hull_f=mesh.faces)
@@ -20,10 +22,10 @@ def scene(tmp_path_factory):
     cache = tmp_path_factory.mktemp("geo")
     (cache / "bodies").mkdir()
     head = trimesh.creation.box((40, 40, 40))
-    head.apply_translation((0, 0, 150 + 20 + 3.5))          # body 3.5 mm above the nozzle tip (ref pose tcp 0,0,150)
-    nozzle = trimesh.creation.cone(2.0, 6.0)                 # apex up at z 6 -> flip so the apex is the tip at z 150
+    head.apply_translation((0, 0, REF + 20 + 3.5))          # body 3.5 mm above the nozzle tip (ref pose)
+    nozzle = trimesh.creation.cone(2.0, 6.0)                 # apex up -> flip so the apex is the tip at the reference z
     nozzle.apply_transform(trimesh.transformations.rotation_matrix(np.pi, (1, 0, 0)))
-    nozzle.apply_translation((0, 0, 156))
+    nozzle.apply_translation((0, 0, REF + 6))
     _save(cache, "head", trimesh.util.concatenate([head, nozzle]))
     bed = trimesh.creation.box((440, 440, 8))
     bed.apply_translation((0, 0, -4))

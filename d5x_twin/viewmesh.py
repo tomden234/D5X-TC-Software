@@ -22,7 +22,7 @@ import numpy as np
 from .cad_import import default_cache_dir
 from .geometry import reference_state
 
-VERSION = 8
+VERSION = 9
 # material: colour, specular strength, shininess
 MATERIALS = {
     "profile": ("#4a4f57", 0.35, 28), "alu": ("#aeb4bc", 0.55, 42), "steel": ("#d3d7dc", 0.85, 70), "dark": ("#2a2d32", 0.18, 14),
@@ -58,6 +58,7 @@ NAMES = (
 )
 SOLO_DIAG = 300.0            # mm: frame parts longer than this are packed one by one (arm index SOLO_BASE + n)
 SOLO_BASE = 1000
+ON_SHELL = re.compile(r"^(Tablet_|PEI_Blech_Lager|Plattenhalter)")   # mounted on the door and the right wall
 SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d|Filament_frei)")
 
 
@@ -228,6 +229,8 @@ def build(cache: str | Path, kin, log=None, cad: str = "v15") -> bytes:
                     idx = SOLO_BASE + solo
                 if body == "shell":
                     layer, mat = "shell", "glass"
+                elif ON_SHELL.match(name):                     # hidden with the walls, else it hangs in the air
+                    layer = "shell"
                 mat = mat or mat0
             v2, f2 = reduce(v, f, budget)
             col.add((layer, mat, idx), v2, f2)
@@ -417,7 +420,7 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
     cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
-    if cad not in ("v15", "v18", "v20", "v21"):
+    if cad not in ("v15", "v18", "v20", "v21", "v23"):
         return build_stick(kin)
     fn = cache / f"view_{cad}_{VERSION}.bin"
     machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header

@@ -141,6 +141,8 @@ def violation_codes(bits):
 def carriage_xy(params):
     """Carriage joint xy of the arms A1 A2 B1 B2 C1 C2 (like the twin:
     A1 = tower A, s = -1; A2 = tower A, s = +1)."""
+    if params.get("carriage_xy"):        # v23: tower C stands further back than A and B
+        return list(params["carriage_xy"])
     rc = params["carriage_joint_radius"]
     pc = params["carriage_joint_tangential_offset"]
     angles = params["tower_angles"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 from importlib import resources
 from pathlib import Path
 
@@ -14,7 +15,9 @@ DATA = resources.files("d5x_twin") / "data"
 
 
 def default_machine_path() -> Path:
-    return Path(str(DATA / "d5x_machine.json"))
+    # an older CAD forced by D5X_TWIN_CAD also needs its geometry: v23 moved towers, arms and docks
+    old = os.environ.get("D5X_TWIN_CAD") in ("v21", "v20", "v18", "v15")
+    return Path(str(DATA / ("d5x_machine_v21.json" if old else "d5x_machine.json")))
 
 
 def schema_path(name: str = "schema.json") -> Path:
@@ -75,12 +78,14 @@ class Machine:
         # v15: one carriage per tower carries both arms of the pair (3 motors); older machines have one per arm
         self.shared_carriage = int(hx.get("carriages", 6)) == 3
         P = []
+        # v23: tower C stands further back than A and B
+        radius = {n: float(t.get("joint_radius", rc)) for n, t in towers.items()}
         for name in self.arm_names:              # A1 = tower A, s = -1; A2 = tower A, s = +1
             phi = math.radians(self.tower_angle[name[0]])
             u = np.array([math.cos(phi), math.sin(phi), 0.0])
             t = np.array([-u[1], u[0], 0.0])
             s = -1.0 if name[1] == "1" else 1.0
-            P.append(np.array([ctr[0], ctr[1], 0.0]) + rc * u + s * pc * t)
+            P.append(np.array([ctr[0], ctr[1], 0.0]) + radius[name[0]] * u + s * pc * t)
         self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
         self.B = np.array([[j["x"], j["y"], 0.0] for j in hx["effector_joints"]])
         bed = d["bed"]

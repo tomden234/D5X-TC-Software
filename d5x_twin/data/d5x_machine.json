@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "DTC",
-  "cad_revision": "v21 Bau 7, Stand 15.12.2026 (04_CAD/D5X-TC_v21_Stand_1512/Bau7_Messprotokoll_1512): Delta mit festem Bett, 3 Wagen (einer je Turm), Kopf gerade, 10 Docks; Kinematik und Rahmen wie v15/v18, neu: Stationen vorn links, Kameras K1 oben / K2 auf 20 cm / K4, Bremsmotoren",
+  "cad_revision": "v23, Stand 22.12.2026 (04_CAD/D5X-TC_v23_Stand_2212): kleinerer Rahmen, Arme 465, Dockreihe y -271, T4/T5 aussen",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -23,23 +23,24 @@
     {
       "name": "A",
       "angle": 210.0,
-      "axis_radius": 390.0,
-      "rail_radius": 370.0
+      "axis_radius": 357.0,
+      "rail_radius": 337.0
     },
     {
       "name": "B",
       "angle": 330.0,
-      "axis_radius": 390.0,
-      "rail_radius": 370.0
+      "axis_radius": 357.0,
+      "rail_radius": 337.0
     },
     {
       "name": "C",
       "angle": 90.0,
-      "axis_radius": 390.0,
-      "rail_radius": 370.0
+      "joint_radius": 230.5,
+      "axis_radius": 362.5,
+      "rail_radius": 342.5
     }
   ],
-  "towers_source": "CAD v15 (04.12.2026), delta13m RT 390, delta15 TC -20 (centre of the tower circle 20 mm towards the door)",
+  "towers_source": "CAD v23 (22.12.2026), v23_Faktenblatt: Turmradius 357, Turmmitte y -17,5, Turm C zusaetzlich 5,5 nach hinten, Gelenkachse 132 vor dem Turm",
   "hexapod": {
     "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
     "arm_names": [
@@ -50,14 +51,14 @@
       "C1",
       "C2"
     ],
-    "carriage_joint_radius": 280.0,
+    "carriage_joint_radius": 225.0,
     "carriage_joint_tangential_offset": 40.0,
-    "arm_length": 540.0,
+    "arm_length": 465.0,
     "arm_tube_diameter": 10.0,
     "arm_angle_max": 68.0,
-    "carriage_z_min": 425.0,
-    "carriage_z_max": 1266.0,
-    "joint_plane_height": 191.0,
+    "carriage_z_min": 378.0,
+    "carriage_z_max": 1139.0,
+    "joint_plane_height": 164.0,
     "effector_joints": [
       {
         "name": "A1",
@@ -160,10 +161,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -189.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": -147.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       },
       "role": "Duese 0,25 (Tom 15.12.2026)"
     },
@@ -178,10 +179,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -147.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": -105.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -195,10 +196,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -105.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": -63.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -212,10 +213,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -63.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": -21.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -232,10 +233,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": -21.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": -189.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -252,10 +253,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 21.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": 189.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -269,10 +270,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 63.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": 21.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -286,10 +287,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 105.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": 63.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -304,10 +305,10 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 147.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": 105.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     },
     {
@@ -322,32 +323,32 @@
       "assumed": true,
       "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
       "dock": {
-        "x": 189.0,
-        "y": -281.5,
-        "z_tip": 520.0,
-        "source": "CAD v18 (10.12.2026), modell18.docks10: xk(k) = (k - 4,5) * 42, Reihe y -281,5, Duese geparkt z 520"
+        "x": 147.0,
+        "y": -271.0,
+        "z_tip": 510.0,
+        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
       }
     }
   ],
   "docks": {
     "count": 10,
     "pitch": 42.0,
-    "y_row": -281.5,
-    "z_tip": 520.0,
+    "y_row": -271.0,
+    "z_tip": 510.0,
     "safe_dx": 125.0,
-    "source": "CAD v18 (10.12.2026): 10 Docks T0-T9, Teilung 42 (Armwinkel an T0/T9 67,4 Grad <= 68), Dockleiste 430"
+    "source": "CAD v23 (22.12.2026), v23_Faktenblatt: 10 Docks, Teilung 42, Reihe gerade"
   },
   "chamber": {
     "temperature_max": 55.0,
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "04_CAD/D5X-TC_v21_Stand_1512/Bau7_Messprotokoll_1512/STEP/step_teile",
+    "step_dir": "04_CAD/D5X-TC_v23_Stand_2212/STEP/step_teile",
     "reference_pose": {
       "tcp": [
         0.0,
         0.0,
-        150.0
+        250.0
       ],
       "head_tilt": [
         0.0,
@@ -358,12 +359,12 @@
         0.0
       ],
       "tool": 2,
-      "source": "Bau 7: T2 am Kopf, TCP (0,0,150)"
+      "source": "v23: Werkzeug am Kopf, TCP (0,0,250)"
     },
     "linear_deflection": 0.3,
     "clearance_min": 2.0,
     "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
-    "step_file": "../DTC-5X_v21_Bau7_Gesamt.step"
+    "step_file": "../DTC-5X_v23_Gesamt.step"
   },
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
@@ -425,7 +426,7 @@
       "tube_outer_diameter": 10.0,
       "tube_inner_diameter": 8.0,
       "tube_source": "BOM BG2 pos. 3 (CFK tube 10 x 8, pultruded)",
-      "buckling_length": 540.0,
+      "buckling_length": 465.0,
       "buckling_length_source": "joint centre to joint centre (hexapod.arm_length)",
       "youngs_modulus": 110000.0,
       "youngs_modulus_assumed": true,
@@ -511,7 +512,7 @@
   },
   "towers_center": [
     0.0,
-    -20.0
+    -17.5
   ],
   "cleaning_station": {
     "center": [
@@ -579,8 +580,8 @@
       "name": "K1",
       "position": [
         145.1,
-        316.2,
-        1302.2
+        292.2,
+        1164.2
       ],
       "target": [
         0.0,
@@ -590,13 +591,13 @@
       "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks",
-      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
+      "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
     },
     {
       "name": "K2",
       "position": [
-        271.6,
-        -263.0,
+        243.0,
+        -244.0,
         188.9
       ],
       "target": [
@@ -607,17 +608,17 @@
       "hfov_deg": 80.0,
       "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
       "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
-      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
+      "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
     },
     {
       "name": "K3",
       "position": [
-        0.0,
-        304.0,
-        12.0
+        -75.0,
+        301.0,
+        12.5
       ],
       "target": [
-        0.0,
+        -75.0,
         -200.0,
         12.0
       ],
@@ -628,18 +629,18 @@
       "name": "K4",
       "position": [
         -235.6,
-        -342.6,
-        638.7
+        -332.1,
+        630.7
       ],
       "target": [
         -90.0,
-        -281.5,
-        545.0
+        -271.0,
+        537.0
       ],
       "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "tool station: all 10 tools in their docks, nozzle tips",
-      "source": "Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
+      "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
     }
   ]
 }

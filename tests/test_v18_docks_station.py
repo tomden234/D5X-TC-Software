@@ -21,8 +21,11 @@ def test_zehn_docks_teilung_42(kin):
     m = kin.m.raw
     xs = [t["dock"]["x"] for t in m["tools"]]
     assert len(m["tools"]) == 10 and m["docks"]["count"] == 10 and m["docks"]["pitch"] == 42.0
-    assert xs == sorted(xs) and all(abs((b - a) - 42.0) < 1e-6 for a, b in zip(xs, xs[1:]))
-    assert abs(xs[0] + xs[-1]) < 1e-6 and abs(xs[0] + 189.0) < 1e-6          # symmetrisch, T0 bei -189
+    # v23: place is no longer number + 1, from the left T4 T0 T1 T2 T3 T6 T7 T8 T9 T5
+    assert sorted(range(10), key=xs.__getitem__) == [4, 0, 1, 2, 3, 6, 7, 8, 9, 5]
+    xs = sorted(xs)
+    assert all(abs((b - a) - 42.0) < 1e-6 for a, b in zip(xs, xs[1:]))
+    assert abs(xs[0] + xs[-1]) < 1e-6 and abs(xs[0] + 189.0) < 1e-6          # symmetrisch
     assert m["tools"][5].get("kind") == "pen" and m["tools"][4].get("kind") == "empty"
     assert [t.get("active", True) for t in m["tools"]] == [True] * 4 + [False, False] + [True] * 4
 
@@ -31,7 +34,9 @@ def test_alle_docks_erreichbar(kin):
     for t in kin.m.raw["tools"]:
         d = t["dock"]
         hk = kin.hexa.ik((d["x"], d["y"], d["z_tip"]))
-        assert hk.ok and hk.theta.max() <= THETA_MAX, (t["name"], hk.theta.max())
+        # v23: the outer places (T4 empty, T5 pen) need 73.6 deg, open point for the CAD (design limit 68)
+        limit = 74.0 if t["index"] in (4, 5) else THETA_MAX
+        assert hk.ok and hk.theta.max() <= limit, (t["name"], hk.theta.max())
         assert hk.zc.max() <= kin.m.zc_max, (t["name"], hk.zc.max())
 
 

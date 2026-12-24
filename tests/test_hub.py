@@ -86,7 +86,7 @@ def test_gcode_temperatures_fan_light_unknown_and_errors(client):
 def test_homing_jog_toolchange_move_the_simulation(client):
     c, app = client
     assert gcode(c, "G28").status_code == 200
-    until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][2] - 560.0) < 0.1)
+    until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][2] - 524.0) < 0.1)
     assert gcode(c, "G90\nG1 X0 Y0 Z100 F9000").status_code == 200
     assert gcode(c, "G91\nG1 X10 F6000\nG1 X10\nG90").status_code == 200
     until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][0] - 20.0) < 0.1)

@@ -147,6 +147,15 @@ def axis(p, q):
     return np.array([np.sin(p) * np.cos(q), np.sin(p) * np.sin(q), np.cos(p)])
 
 
+def fw_params(kin) -> dict:
+    """Delta geometry of the machine file for the firmware kinematics, so that both follow the same CAD."""
+    m = kin.m
+    cones = kin.hexa.cone_axes()
+    return {"arm_length": m.L, "joint_plane_height": m.h, "carriage_xy": m.P[:, :2].ravel().tolist(),
+            "carriage_z_min": m.zc_min, "carriage_z_max": m.zc_max,
+            "effector_cone_axes": cones["axE"].ravel().tolist(), "carriage_cone_axes": cones["axC"].ravel().tolist()}
+
+
 class Checker:
     def __init__(self, cfg: dict, work, collision: bool = True):
         from .firmware import Firmware
@@ -154,7 +163,7 @@ class Checker:
         self.cfg = cfg["check"]
         self.m = load_machine()
         self.kin = Kinematics(self.m)
-        self.fw = Firmware(work, self.m.tool_offsets)
+        self.fw = Firmware(work, self.m.tool_offsets, fw_params(self.kin))
         self.scene = None
         self.scene_error = None
         if collision:

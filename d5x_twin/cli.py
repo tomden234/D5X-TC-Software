@@ -214,6 +214,19 @@ def cmd_dry_run(a):
     print(json.dumps(rep, indent=1, ensure_ascii=False, default=float))
 
 
+def cmd_tuev(a):
+    from . import load_machine, tuev
+
+    m = load_machine(a.machine)
+    rows = tuev.pruefen(m)
+    raum = tuev.druckraum(m)
+    print(tuev.text(rows, raum))
+    if a.html:
+        Path(a.html).write_text(tuev.bericht(m, rows, raum), encoding="utf-8")
+        print(f"Bericht: {a.html}")
+    return 1 if any(q["ampel"] == "rot" for q in rows) else 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="d5x-twin", description="DTC digital twin")
     p.add_argument("--machine", default=None, help="machine JSON (default: packaged d5x_machine.json)")
@@ -221,6 +234,8 @@ def main(argv=None):
     p.add_argument("--project", default=None, help="Nextcloud project folder (default C:\\Users\\tomde\\Nextcloud\\Projektarbeit)")
     s = p.add_subparsers(dest="cmd", required=True)
     x = s.add_parser("export-machine"); x.add_argument("--out", default="d5x_machine.json"); x.set_defaults(f=cmd_export_machine)
+    x = s.add_parser("tuev", help="CAD check: does the head reach every dock, and what has to change")
+    x.add_argument("--html", default=None, help="write the report as one HTML page"); x.set_defaults(f=cmd_tuev)
     x = s.add_parser("export-openapi"); x.add_argument("--out", default="openapi.json"); x.set_defaults(f=cmd_export_openapi)
     x = s.add_parser("convert-cad", help="STEP -> meshes per body"); x.add_argument("step_dir"); x.add_argument("--deflection", type=float, default=0.3); x.set_defaults(f=cmd_convert)
     x = s.add_parser("update-bom", help="read BOM, update drives, recompute"); x.add_argument("bom"); x.add_argument("--out", default="bom_derived.json"); x.set_defaults(f=cmd_update_bom)

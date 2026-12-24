@@ -18,6 +18,7 @@ Das venv gehört **nicht** in den Nextcloud-Ordner (zu viele Dateien für den Sy
 | `d5x-twin convert-cad <STEP-Ordner>` | STEP → Netze je bewegtem Körper (voll + konvexe Hüllen), ca. 2 min, Ablage in `%LOCALAPPDATA%\d5x_twin\geometry\v12` |
 | `d5x-twin update-bom <Bauteilliste.xlsx>` | Stückliste lesen, Antriebe in `d5x_machine.json` aktualisieren, Kippachsen neu rechnen → `bom_derived.json` |
 | `d5x-twin reach X Y Z [--normal nx ny nz] [--bed a b] [--collision]` | Erreichbarkeit eines Punkts (Bettkoordinaten) mit Grund |
+| `d5x-twin tuev [--html bericht.html]` | CAD-TÜV: erreicht der Kopf jedes Dock? Ampel je Dock und wie weit ein Dock nach vorn muss (nur Geometrie) |
 | `d5x-twin tilt-map [--collision]` | Karte der erreichbaren Kopfneigung |
 | `d5x-twin simulate <datei.gcode/.json> [--gif anim.gif] [--collision]` | Zeitverlauf, Grenzverletzungen, Kollisionen, Animation |
 | `d5x-twin serve [--allow-dry-run-send]` | HTTP-Dienst auf `127.0.0.1:8765` (OpenAPI: `/docs`), u. a. `POST /dynamics`, `GET /live/state`, `GET /live/view` |
