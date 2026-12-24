@@ -122,7 +122,9 @@ class D5XDuese:
             push = self._mean(end - PART * (end - start), end)
             if rest is None or push is None:
                 logging.info("d5x_duese: no force for this purge")
-                return
+                if not attempt:
+                    return
+                break  # the verdict of the purge before stands: clogged
             # an INDX head shows less under pressure
             grams = abs(push - rest)
             self.last[tool] = round(grams)
