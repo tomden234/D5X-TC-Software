@@ -114,7 +114,8 @@ function kameraBilder([cx, cy, grad]) {
   await pg.click("#senden"); await warte(400);
   pruefe("Startfenster offen", await pg.isVisible("#startfenster"));
   await bild("10_startfenster");
-  await pg.click("#sf-starten"); await warte(200);
+  pruefe("Starten gesperrt ohne Stift-Haken", await pg.isDisabled("#sf-starten"));
+  await pg.check("#sf-stift"); await pg.click("#sf-starten"); await warte(200);
   const s = (await befehle("send"))[0];
   pruefe("send mit confirmed", !!s && s.confirmed === true && /\.gcode$/.test(s.name), s && s.name);
   const g = s ? s.gcode : "";
