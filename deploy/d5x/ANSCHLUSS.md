@@ -58,6 +58,22 @@ HTTPS-Seite; die liefert Tailscale kostenlos und nur für die eigenen Geräte, k
 „Trennen“ auf der Karte nimmt einem Handy Meldungen und Zugang wieder weg. Zeigt die Karte keine Adresse, dort die
 eigene HTTPS-Adresse eintragen. In der Simulation gehen Ereignisse nie an ein echtes Handy, nur die Testmeldung.
 
+## Zuschauer-Seite
+Eine kleine Seite mit Kammerbild, Fortschritt und Restzeit. Sie zeigt nur, steuern geht dort nicht.
+
+- **Im eigenen WLAN:** Seite „Überwachung“, Karte **Zuschauer**, QR-Code scannen. Nichts einzurichten. Wer im selben WLAN
+  ist, kommt wie bisher auch auf die normale Oberfläche. Gäste deshalb nicht in dieses WLAN lassen, sondern den Link geben.
+- **Von überall:** ein Link mit Geheimcode über Tailscale Funnel. Er ist aus, bis ihn jemand auf der Karte einschaltet, geht
+  nach 24 Stunden wieder aus und auch bei jedem Neustart des Drucker-PCs. Jedes Einschalten macht einen neuen Link.
+
+Den Link für überall einmal vorbereiten (Tailscale wie oben bei „Meldungen aufs Handy“):
+1. In der Tailscale-Verwaltung **Funnel** für den Drucker-PC erlauben (Zugriffsregeln, `nodeAttrs` mit `funnel`).
+2. Auf dem Drucker-PC: `sudo tailscale set --operator=$USER`, damit der Dienst den Link schalten darf.
+
+Der Link benutzt Port 8443 und einen eigenen kleinen Server. **Niemals `tailscale funnel 80` oder `443` einschalten:** dort
+hängt die ganze Oberfläche mit Moonraker. Die Karte warnt, wenn das so ist. Der Name des PCs (`….ts.net`) steht nach dem
+ersten Einschalten in öffentlichen Zertifikatslisten, der Geheimcode nicht.
+
 ## Stromzähler (Shelly Plug M Gen3)
 Zählt kWh je Druck, die Oberfläche zeigt sie beim Druck und im Verlauf. Ohne Zähler bleibt alles wie bisher.
 
