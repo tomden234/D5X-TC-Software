@@ -539,12 +539,14 @@ class D5XInstant:
     def _skip_one(self, gcmd):
         pass
 
-    # Tom 21.12. (Issue 43): "Alles ueberspringen" jumps to the next tool change and prints on there at once. Heating and
-    # wiping do not start again: the wipe of that change is left out, and before the first extrusion the nozzle is only
-    # waited for if it is not warm (before: M109 became "set only", the print started cold, "Extrude below minimum temp").
+    # Tom 21.12. (Issue 43): "Alles ueberspringen" while printing jumps to the next tool change and prints on there at once;
+    # the wipe of that change is left out. During the start macro nothing of the file is left out (23.12.: jumping there
+    # lost G90/M83 and the heating behind PRINT_START). Before the first E move (a retract too) the nozzle must be warm.
     AFTER_SKIP_KEYS = {
         "G0",
         "G1",
+        "G2",
+        "G3",
         "_PRIME_STATION",
         "DX_PRIME_STATION",
         "D5X_PRIME_STATION",
@@ -554,12 +556,21 @@ class D5XInstant:
         st = self._after_skip
         if not st or not st.get("active"):
             return handler
-        if key != "G0" and key != "G1":
-            return self._skip_one if st.get("jumped") else handler
         gcode = self.printer.lookup_object("gcode")
+        if key not in ("G0", "G1", "G2", "G3"):
+            if not st.get("jumped"):
+                return handler
+
+            def heat(gcmd):  # no wipe, but the temperature of this tool
+                # the table hands over the raw line: NAME=VALUE is only split by the handler that is replaced here
+                temp = gcode._get_extended_params(gcmd).get_float("TEMP", 0.0)
+                if temp > 0.0:
+                    gcode.run_script_from_command("M109 S%.1f" % temp)
+
+            return heat
 
         def run(gcmd):
-            if gcmd.get_float("E", 0.0) > 0.0:
+            if gcmd.get_float("E", 0.0) != 0.0:
                 self._after_skip = None
                 ext = self.printer.lookup_object("extruder", None)
                 if ext is not None:
@@ -675,18 +686,15 @@ class D5XInstant:
         import re
 
         m = re.search(r"\bEXTRUDER=([0-9.]+)", line_text)
-        jump = self._next_tool_change(sd, sd.file_position)
         self._after_skip = {
             "ext": float(m.group(1)) if m else 0.0,
-            "jumped": jump is not None,
+            "jumped": False,
             "active": False,
         }
-        if jump is not None:
-            sd.next_file_position = jump  # taken over when the start macro returns (virtual_sdcard work loop)
         self.hold = False
         # A temperature wait or a homing move that is under way finishes (the twin lets the virtual heaters warm up fast);
         # interrupting it would end the whole job with an error.
-        web_request.send({"skip": True, "sprung": jump})
+        web_request.send({"skip": True, "sprung": None})
 
     def _refuse(self, gcmd):
         raise gcmd.error("Stopp: Ablauf abgebrochen")
