@@ -1216,7 +1216,7 @@ const PRESETS = {
   prozess: {tgt: [-10, -160, 340], dist: 1620, yaw: -1.30, pitch: 0.26},
   docks: {tgt: [0, -280, 560], dist: 620, yaw: 1.88, pitch: -0.06},
   station: {tgt: [-175, -170, 40], dist: 420, yaw: 1.2, pitch: 0.42},     // Frage 8: Station CAD v21 Bau 7 (vorher Lage v18 bei y -285)
-  kopf: {tgt: null, dist: 130, yaw: -1.25, pitch: 0.38}};    // tgt null: the nozzle tip itself (Tom 24.12.)
+  kopf: {tgt: null, dist: 130, yaw: -1.25, pitch: 0.08}};    // tgt null: the nozzle tip itself; flat, else the head hides it (Tom 24.12.)
 const cam = {tgt: [0, -40, 115], dist: 960, yaw: -1.32, pitch: 0.50};
 let view = 'auto', gliding = true, autoWant = 'bett';
 const isView = v => v === 'auto' || (v !== 'prozess' && Object.prototype.hasOwnProperty.call(PRESETS, v));
