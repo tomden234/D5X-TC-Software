@@ -18,6 +18,7 @@ DECL_CONSTANT("ADC_MAX", 4095);
 DECL_ENUMERATION_RANGE("pin", "analog0", ANALOG_START, 8);
 
 double d5x_sim_temperature(int channel);
+int d5x_sim_sensor_open(int channel);
 
 struct gpio_adc
 gpio_adc_setup(uint32_t pin)
@@ -35,6 +36,8 @@ uint16_t
 gpio_adc_read(struct gpio_adc g)
 {
     double t = d5x_sim_temperature(g.fd) + 273.15;
+    if (d5x_sim_sensor_open(g.fd))
+        return 4095; // plug pulled: the pull-up wins
     double r = 100000. * exp(3950. * (1. / t - 1. / 298.15));
     return (uint16_t)(4095. * r / (r + 4700.));
 }
