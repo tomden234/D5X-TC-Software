@@ -1156,7 +1156,12 @@ $('replay').onclick = () => post('/phantom/replay?x=20');
 $('clear').onclick = () => post('/phantom/platte_leeren');
 $('sheet').onclick = async () => { const on = last && last.sheet; const r = await fetch('/phantom/sheet?action=' + (on ? 'remove' : 'place'), {method: 'POST'}); if (!r.ok) { try { $('sheet').title = (await r.json()).detail; } catch (e) { /* */ } } clock.snap = true; };
 $('tolive').onclick = () => post('/phantom/replay/stop');
-$('speed').addEventListener('click', e => { const x = e.target.dataset.x; if (x) post('/phantom/speed?x=' + x); });
+// Faster than real time the simulation VM cannot report the head often enough (stutter). So 5x and more during a live
+// print plays the job's file from where the printer is (smooth); 1x goes back to the printer, which kept running.
+$('speed').addEventListener('click', async e => { const x = +e.target.dataset.x; if (!x) return;
+  if (last?.follow && x > 1 && last.tl_t != null) await post('/phantom/seek?t=' + last.tl_t);
+  if (last?.from_live && x <= 1) return post('/phantom/replay/stop');
+  post('/phantom/speed?x=' + x); });
 $('skip').onclick = () => post('/phantom/seek?to=print');
 $('nextc').onclick = () => post('/phantom/seek?to=change');
 $('skipAlways').onchange = e => post('/phantom/options?skip_start=' + e.target.checked);
