@@ -159,7 +159,7 @@ def expected(cam: Camera, parts: dict[str, Part], layer: int) -> dict[str, tuple
     """{name: (mask, outline)}. Outline pixels hidden behind a part that stands nearer to the camera are left out."""
     def dist(p: Part) -> float:
         xy = np.array([s[:2] for s in p.segments])
-        return float(np.linalg.norm(xy.mean(0) - cam.pos[:2]))
+        return float(np.linalg.norm(xy.mean(0) - cam.pos[:2])) if len(xy) else 0.0
 
     front = np.zeros((cam.h, cam.w), bool)
     out = {}
@@ -296,6 +296,7 @@ class SceneMonitor:
     reset it. The first version wanted 6 hits in the last 8 pictures and so lost everything near the head."""
 
     MARGIN = 8                                            # px around a part where nothing is judged
+    FINE_MARGIN = 8                                       # the same for the fine pattern
     CLEAR = 0.7                                           # a part must have stood out from the plate with this share of its pixels
     SAME, APART = 14.0, 40.0                              # brightness steps: up to here the bare plate, from here on surely a part
     LIGHT = (0.25, 3.5)                                   # brightness against the empty plate; beyond it the picture is useless
@@ -326,7 +327,7 @@ class SceneMonitor:
         self.fine_low, self.fine_high = ndmin(ndmin(self.empty_fine)), -ndmin(ndmin(-self.empty_fine))      # two pixels of shaking
         self.known = ~empty_hidden[self.box]              # where the plate has been seen empty
         self.foreign, self.part, self.bare = (np.zeros(self.bed.shape, np.uint8) for _ in range(3))
-        self.usable, self.why, self.full = False, "noch kein Bild", False
+        self.usable, self.why, self.full, self.light = False, "noch kein Bild", False, 1.0
         self.foreign_px, self.missing, self.gone = 0, {}, set()
         self.grid: dict[str, list[tuple]] = {}                  # per part: how much its place looks like the bare grid
         self.contrast: dict[str, tuple[int, float, float]] = {}       # per part: looks, running share of pixels that show it, best of that
@@ -386,13 +387,15 @@ class SceneMonitor:
         masks = {n: m[self.box] for n, (m, _) in soll.items()}
         union = np.logical_or.reduce(list(masks.values())) if masks else np.zeros(shape, bool)
         visible = ~hidden[self.box] & self.known
-        free = visible & self.bed & ~grow(union if beside is None else union | beside[self.box], self.MARGIN)
+        printed = union if beside is None else union | beside[self.box]
+        free = visible & self.bed & ~grow(printed, self.MARGIN)
         now, gain = self._plate(rgb, free)
         # a print that fills the plate leaves nothing to compare: that is no failure of the camera
         self.full = not self.usable and gain is None and (self.bed & ~grow(union, self.MARGIN)).sum() < 3 * self.ENOUGH * self.bed.sum()
         if not self.usable:
             return set(), 0
         other, step = self._differs(now, gain)
+        self.now, self.other, self.step, self.light = now, other, step, sum(gain) / 3
         hit = grow(shrink(other, 1), 1)                   # single pixels are noise
         # threads in a darker tone of the plate pass as shadow by colour, but a shadow has no fine pattern
         fine, g = self._fine(rgb[self.box]), sum(gain) / 3
@@ -400,7 +403,10 @@ class SceneMonitor:
         sure = free & self.inner                          # a noisy or shaking camera shows itself all over the plate and raises the limit
         odd = odd > max(self.PATTERN, self.NOISE * float(np.percentile(odd[sure], 90))) if sure.any() else sure
         dense = np.array(Image.fromarray((odd & self.inner).astype(np.uint8) * 200).filter(ImageFilter.BoxBlur(2)))
-        hit = free & (hit | (dense > 200 * self.DENSE) & self.inner)
+        dense = (dense > 200 * self.DENSE) & self.inner
+        if self.FINE_MARGIN > self.MARGIN:                # the edge of a part itself is part of the fine pattern around it
+            dense &= ~grow(printed, self.FINE_MARGIN)
+        hit = free & (hit | dense)
         self.foreign[visible & ~hit] = 0
         self.foreign[hit] = np.minimum(self.foreign[hit], 250) + 1
         inside = shrink(union, 2) & visible
@@ -480,11 +486,13 @@ class Guard:
         self.last_layer: int | None = None
         self.out = self.stopped = False
 
-    def found(self, parts=(), foreign_px=0, gone=()):
+    def found(self, parts=(), foreign_px=0, gone=(), more=()):
+        """more: findings of the other checks, as text."""
         reasons = [f"Teil {n}: steht nicht mehr an seinem Platz" for n in sorted(gone)]
         reasons += [f"Teil {n}: Umriss weg" for n in sorted(set(parts) - set(gone))]
         if foreign_px:
             reasons.append("Filament, wo keins sein soll")
+        reasons += [m for m in more if m not in reasons]
         if reasons and not self.stopped:
             self.stopped = True
             self.pause("; ".join(reasons))

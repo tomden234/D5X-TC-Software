@@ -1,5 +1,6 @@
 """Soll-Bild: Kamera, G-Code, Umriss-Score und Fremdfilament (synthetische Bilder)."""
 import numpy as np
+import pytest
 
 from d5x_soak import sollbild as sb
 
@@ -220,6 +221,12 @@ class FakeHub:
     def pause(self):
         self.stopped = True
         self.pauses.append(self.ph.current["layer"])
+
+
+@pytest.fixture(autouse=True)
+def only_k2(monkeypatch):
+    """These prints deliver pictures of K2 alone; K3 has its own tests (test_sollbild_seite.py)."""
+    monkeypatch.setenv("D5X_SOLLBILD_SEITE", "")
 
 
 def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fill=False, wait=99):
