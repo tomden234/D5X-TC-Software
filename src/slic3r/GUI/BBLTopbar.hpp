@@ -47,6 +47,8 @@ public:
     void OnIconize(wxAuiToolBarEvent& event);
     void OnFullScreen(wxAuiToolBarEvent& event);
     void OnCloseFrame(wxAuiToolBarEvent& event);
+    // true while the close button asks the frame to close (it fires on press, the mouse button is still down)
+    bool closing_by_button() const { return m_closing_by_button; }
     void OnFileToolItem(wxAuiToolBarEvent& evt);
     void OnDropdownToolItem(wxAuiToolBarEvent& evt);
     void OnCalibToolItem(wxAuiToolBarEvent &evt);
@@ -114,4 +116,5 @@ private:
     bool m_skip_popup_file_menu;
     bool m_skip_popup_dropdown_menu;
     bool m_skip_popup_calib_menu;
+    bool m_closing_by_button = false;
 };

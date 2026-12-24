@@ -624,7 +624,9 @@ void BBLTopbar::OnFullScreen(wxAuiToolBarEvent& event)
 
 void BBLTopbar::OnCloseFrame(wxAuiToolBarEvent& event)
 {
+    m_closing_by_button = true;
     m_frame->Close();
+    m_closing_by_button = false;
 }
 
 void BBLTopbar::OnMouseLeftDClock(wxMouseEvent& mouse)
