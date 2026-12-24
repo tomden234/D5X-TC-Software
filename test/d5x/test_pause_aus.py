@@ -91,6 +91,18 @@ def test_idle_timeout_keeps_the_bed_warm_in_a_pause(cfg):
     assert idle == ["TURN_OFF_HEATERS"]
 
 
+def test_bed_goes_off_after_30_minutes_of_pause():
+    macros = (BASE / "d5x_macros.cfg").read_text(encoding="utf-8")
+    assert "variable_bed_off_after_s: 1800" in macros
+    off = run(
+        "delayed_gcode _PAUSE_BED_OFF", {"pause_resume": {"is_paused": True}}
+    )
+    assert off[0] == "M140 S0"
+    assert not run(
+        "delayed_gcode _PAUSE_BED_OFF", {"pause_resume": {"is_paused": False}}
+    )
+
+
 def test_exclude_object_everywhere():
     for f in ("printer.cfg", "printer_v15.cfg", "printer_delta_fest.cfg"):
         assert "\n[exclude_object]" in (BASE / f).read_text(encoding="utf-8"), f
