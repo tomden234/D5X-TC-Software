@@ -68,7 +68,7 @@ function siSteps(k) {
       : siRow(3, '<span class="muted">Der Not-Stopp kommt erst, wenn Schritt 2 gemessen ist.</span>'));
   if (k === 'notaus') return up +
     siRow(2, 'Höhe merken, dann den roten Knopf am Gerät drücken.', `<div class="row fill">${siBtn('merken notaus', 'Höhe merken')}</div>${siHand('sim notaus', 'roten Knopf drücken')}`) +
-    siRow(3, 'Unten steht jetzt „Der Drucker steht“, die Bremsen bleiben zu. Den Knopf entriegeln, die grüne Start-Taste drücken, dann Klipper neu starten. Diese Seite merkt sich alles.', `${siHand('sim start', 'grüne Taste drücken')}<div class="row fill">${SI_RESTART}</div>`) +
+    siRow(3, 'Der Drucker hält an, die Bremsen bleiben zu. Erst den Knopf entriegeln, die grüne Start-Taste drücken, dann Klipper neu starten. Diese Seite merkt sich alles.', `${siHand('sim start', 'grüne Taste drücken')}<div class="row fill">${SI_RESTART}</div>`) +
     siRow(4, 'Messen.', `<div class="row fill">${SI_MEASURE}</div>`);
   if (k === 'fuehler') return siRow(1, 'Drucker aus, Netzstecker ziehen: den Fühlerstecker so legen, dass er ohne Griff in den Schaltschrank erreichbar ist. Wieder einschalten.') +
     siRow(2, 'Heizung wählen. Sie heizt auf 45 °C. Dann innerhalb von 5 Minuten den Fühlerstecker abziehen.', `<div class="row fill">${siBtn('fuehler heater_bed', 'Bett')}${siBtn('fuehler extruder', 'Düse')}${siBtn('abbruch', 'Abbrechen')}</div>${siHand('sim fuehler', 'Fühler abziehen')}`) +
