@@ -112,3 +112,20 @@ def test_printer_v15_includes_the_brakes():
     assert "[include d5x_bremse.cfg]" in (BASE / "printer_v15.cfg").read_text(
         encoding="utf-8"
     )
+
+
+def test_red_button_stops_like_a_power_loss():
+    """The brakes must not open again on their own after the green button."""
+    c = cfg()
+    assert c.get("gcode_button dx_notaus", "release_gcode").strip() == (
+        '_DX_STROMAUSFALL GRUND="Roter Knopf gedrueckt"'
+    )
+    # normally open contact to 0 V: the pin only reads 0 while the knob is in
+    assert c.get("gcode_button dx_notaus", "pin").split()[0] == "^DX_NOTAUS_PIN"
+    out = render(
+        "_DX_STROMAUSFALL",
+        {"GRUND": "Roter Knopf gedrueckt"},
+        {"print_stats": {"state": "standby"}},
+    )
+    assert out[-1] == "M112"
+    assert any("Roter Knopf gedrueckt" in line for line in out)

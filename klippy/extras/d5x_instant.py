@@ -565,7 +565,8 @@ class D5XInstant:
                 return handler
 
             def heat(gcmd):  # no wipe, but the temperature of this tool
-                temp = gcmd.get_float("TEMP", 0.0)
+                # the table hands over the raw line: NAME=VALUE is only split by the handler that is replaced here
+                temp = gcode._get_extended_params(gcmd).get_float("TEMP", 0.0)
                 if temp > 0.0:
                     gcode.run_script_from_command("M109 S%.1f" % temp)
 
