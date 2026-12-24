@@ -84,6 +84,11 @@ def lauf(d, s, seite):
         path=BILDER / "karte.png"
     )
     ok(not {"Switch.Set", "Switch.Toggle"} & set(s.gerufen), "kein einziger Schaltbefehl an die Steckdose")  # fmt: skip
+    d.sim.zeit(10)
+    d.api("printer/print/start?filename=nacht.gcode", {})
+    ok(warten(lambda: strom()["druck"]), "zweiter Druck beginnt")
+    d.api("printer/emergency_stop", {})
+    ok(warten(lambda: len(strom()["drucke"]) == 2 and not strom()["druck"], 10), "Not-Aus mitten im Druck: der Zähler hört auf")  # fmt: skip
     s.ende()
     ok(warten(lambda: not strom()["erreichbar"]), "Steckdose weg: gemeldet, Drucker unberührt")  # fmt: skip
     return {"steckdose_wh": round(soll, 1), "gespeichert_wh": j["wh"]}
