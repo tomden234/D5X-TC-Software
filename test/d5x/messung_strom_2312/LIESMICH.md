@@ -12,6 +12,7 @@ Beschreibung des Herstellers, mit Passwort).
 | Schaltbefehle an die Steckdose | keiner |
 | 2612 W | keine Warnung |
 | 2900 W | Warnung in der Oberfläche |
+| Not-Aus mitten im zweiten Druck | Druck ist abgeschlossen, der Zähler hört auf |
 | Steckdose fällt weg | wird gemeldet, Druck unberührt |
 
 Nicht geprüft: das echte Gerät, seine Messgenauigkeit, ob es den Einschaltstrom des Netzteils (70 A) auf Dauer verträgt.

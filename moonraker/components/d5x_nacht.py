@@ -112,6 +112,8 @@ class Speed:
         """a print begins, or Moonraker or Klipper came back in the middle of one"""
         if file != self.file:
             self.file, self.choice, self.hand = file, choice, False
+        elif choice is not None:  # the same file again, asked again
+            self.choice = choice
         self.sort_out(factor)
 
     def sort_out(self, factor):
@@ -141,12 +143,18 @@ class Speed:
             return QUIET, 1.0
         return None
 
-    def sent(self, now):
-        """The command ran. Whether it changed anything shows the speed after the settling time."""
-        _, to = self.sending
+    def sent(self, now, factor):
+        """The command ran, factor is the speed after it. During a pause it changes nothing: then it is sent again."""
+        start, to = self.sending
         self.sending = None
-        if not self.hand:
+        if self.hand:
+            pass
+        elif same(factor, to):
             self.ours, self.expected = same(to, QUIET), to
+        elif same(factor, start):
+            self.expected = start
+        else:
+            self.hand, self.ours, self.expected = True, False, factor
         self.settle = now + SETTLE_S
 
 
@@ -328,13 +336,16 @@ class D5XNacht:
             await api.run_gcode(
                 f"DX_TEMPO_WENN VON={start * 100:g} NACH={to * 100:g}"
             )
+            now = await api.query_objects({"gcode_move": ["speed_factor"]})
+            factor = now["gcode_move"]["speed_factor"]
         except self.server.error as e:
             logger.info(f"d5x_nacht: {e}")
             sp.sending = None
             self.retry = self.eventloop.get_loop_time() + 10.0
             return
         if sp.sending is not None:
-            sp.sent(time.monotonic())
+            self.state.setdefault("gcode_move", {})["speed_factor"] = factor
+            sp.sent(time.monotonic(), factor)
             self._keep()
 
     # --- finish times

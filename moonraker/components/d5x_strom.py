@@ -193,6 +193,7 @@ class D5XStrom:
         self.saved = 0.0
         self.warned = set()
         self.lock = asyncio.Lock()
+        self.turn = asyncio.Lock()  # begins and ends, one after the other
         self.task = None
         from ..common import RequestType
 
@@ -200,6 +201,10 @@ class D5XStrom:
             "/server/d5x/strom", RequestType.GET, self._handle
         )
         self.server.register_event_handler("server:klippy_ready", self._ready)
+        for event in ("shutdown", "disconnect"):
+            self.server.register_event_handler(
+                "server:klippy_" + event, self._gone
+            )
 
     async def component_init(self):
         self.meter = Meter(await self.db.get_item(NAMESPACE, "values", {}))
@@ -228,16 +233,24 @@ class D5XStrom:
             return
         self._status(state, 0.0)
 
-    def _printing(self):
-        return self.state.get("state") in ("printing", "paused")
+    def _gone(self):
+        """Klipper stopped: the print is over. When only Moonraker goes down, it goes on."""
+        if self.plug is not None and self.server.is_running():
+            self._status({"print_stats": {"state": "error"}}, 0.0)
 
     def _status(self, status, eventtime):
         before = dict(self.state)
         self.state.update(status.get("print_stats", {}))
         if self.state != before:
-            self.eventloop.create_task(self._changed(dict(self.state)))
+            self.eventloop.create_task(
+                self._changed(dict(self.state), time.time())
+            )
 
-    async def _changed(self, state):
+    async def _changed(self, state, now):
+        async with self.turn:
+            await self._change(state, now)
+
+    async def _change(self, state, now):
         """a print begins or ends: read the plug right now, so that the kWh fit to this print"""
         file, job = state.get("filename") or "", self.meter.job
         runs = state.get("state") in ("printing", "paused")
@@ -246,12 +259,10 @@ class D5XStrom:
         if not runs and job is None:
             return
         fresh = await self._read()
-        if self.meter.job is not job:
-            return
         if job is not None:
-            self.meter.end(time.time(), fresh)
+            self.meter.end(now, fresh)
         if runs:
-            self.meter.begin(file, time.time(), fresh)
+            self.meter.begin(file, now, fresh)
         self._keep()
 
     async def _read(self):

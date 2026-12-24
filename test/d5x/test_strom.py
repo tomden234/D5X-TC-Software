@@ -1,10 +1,13 @@
 """Energy per print (Issue 147, point 21) against a copy of the plug. The real run with Klipper: messung_strom_2312."""
 
+import asyncio
 import importlib.util
 import json
 import re
+import time
 from pathlib import Path
 
+import moonraker_nachbau
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,3 +124,78 @@ def test_load_table():
         assert w < st.WARN_W
     high = bed * (253 / 230) ** 2 + chamber + supply + pc + 2 * ace
     assert f"{high:.0f} W" in text and high < st.WARN_W < st.LIMIT_W
+
+
+class Moonraker(moonraker_nachbau.Server):
+    """The component with a slow plug, print states come from the test"""
+
+    def __init__(self):
+        super().__init__(address="plug")
+        self.wh, self.delay = 1000.0, 0.05
+        self.s = moonraker_nachbau.load("d5x_strom").D5XStrom(self)
+        self.s.plug.status = self.status
+
+    def status(self):
+        time.sleep(self.delay)
+        return {"aenergy": {"total": self.wh}, "apower": 0.0}
+
+    def tell(self, state, file="a.gcode"):
+        self.s._status({"print_stats": {"state": state, "filename": file}}, 0)
+
+    async def settle(self):
+        for _ in range(4):
+            await asyncio.sleep(0.07)
+
+
+@pytest.mark.parametrize("second", ["b.gcode", "a.gcode"])
+def test_next_print_begins_while_the_plug_is_read(second):
+    async def go():
+        m = Moonraker()
+        m.tell("printing")
+        await m.settle()
+        m.wh += 100.0
+        m.tell("complete")
+        await asyncio.sleep(0.01)
+        m.tell("printing", second)
+        t = time.time()
+        await m.settle()
+        assert m.s.meter.job["datei"] == second
+        assert (
+            abs(m.s.meter.job["start"] - t) < 0.04
+        )  # not when the plug answered
+        m.wh += 50.0
+        m.tell("complete", second)
+        await m.settle()
+        assert [(d["datei"], d["wh"]) for d in m.s.meter.done] == [("a.gcode", 100.0), (second, 50.0)]  # fmt: skip
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("event", ["shutdown", "disconnect"])
+def test_klipper_gone_ends_the_print(event):
+    async def go():
+        m = Moonraker()
+        m.tell("printing")
+        await m.settle()
+        m.wh += 100.0
+        assert m.events["server:klippy_" + event]() is None
+        await m.settle()
+        m.wh += 900.0  # the heaters of somebody else, hours later
+        await m.s._read()
+        assert m.s.meter.job is None
+        assert [d["wh"] for d in m.s.meter.done] == [100.0]
+
+    asyncio.run(go())
+
+
+def test_moonraker_going_down_does_not_end_the_print():
+    async def go():
+        m = Moonraker()
+        m.tell("printing")
+        await m.settle()
+        m.running = False
+        m.events["server:klippy_disconnect"]()
+        await m.settle()
+        assert m.s.meter.job["datei"] == "a.gcode"
+
+    asyncio.run(go())
