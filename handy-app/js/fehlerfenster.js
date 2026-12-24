@@ -3,6 +3,7 @@
 import {app, h, esc, t, lage, befehl, halten, standbild, zurueckFuer, kurz, toast} from './core.js';
 import {vollbild} from './modules/kamera.js';
 import {fortsetzen} from './modules/uebersicht.js';
+import * as rettung from './rettung.js';
 
 const ART = {paused: 'paused', error: 'error', shutdown: 'notaus'};
 let offen = null, gezeigt = '', holt = false;
@@ -19,7 +20,7 @@ export function pruefen() {
   const l = lage(), klipperPause = (app.status.print_stats || {}).state === 'paused';
   const art = l.zustand === 'paused' && !klipperPause ? null : ART[l.zustand];         // Sofort-Pause (hold) kommt immer von Hand
   if (!art) { if (offen && !offen.laeuft) schliessen(); if (l.zustand !== 'printing' || !offen) gezeigt = ''; return; }
-  if (offen && offen.art === art) return;
+  if (offen && offen.art === art) { if (offen.retten) offen.retten(); return; }      // das Angebot kommt kurz danach
   if (gezeigt === art || holt) return;
   if (art === 'paused' && Date.now() - app.mr.pausiertUm < 60000) { gezeigt = art; return; }        // selbst auf „Pause“ getippt
   holt = true;
@@ -47,6 +48,7 @@ function zeigen(art, m, laeuft = false) {
   const el = h(`<div class="ff-grund"><section class="ff" role="alertdialog" aria-modal="true" aria-labelledby="ff-titel">
     <button class="ff-zu" aria-label="${t('fenster.zu')}">✕</button><h2 id="ff-titel">${esc(titel)}</h2><p>${esc(text)}</p><p class="ff-tun">${esc(tun)}</p>
     <img class="ff-bild" alt="" hidden>
+    <button class="knopf k-or ff-retten" data-a="retten" hidden>${t('rettung.knopf')}</button>
     <div class="zeile">${weiter ? `<button class="knopf ${laeuft ? 'k-or' : 'k-pe'}" data-a="weiter">${t(laeuft ? 'knopf.pause' : 'fenster.weiter')}</button>` : ''}
       <button class="knopf k-grau" data-a="kamera">${t('nav.kamera')}</button>${weiter ? `<button class="knopf k-rot" data-a="stopp">${t('knopf.stopp_halten')}</button>` : ''}</div></section></div>`);
   document.body.append(el);
@@ -64,6 +66,14 @@ function zeigen(art, m, laeuft = false) {
       schliessen(); if (laeuft) befehl(() => app.mr.pause()); else fortsetzen(); };
     halten(q('stopp'), () => { schliessen(); befehl(() => app.mr.cancel()); });
   }
+  // Rettungs-Knopf: nach einem Fehler sobald der Drucker es anbietet, in der Pause beendet er den Druck zuerst
+  offen.retten = () => {
+    const b = q('retten'), pause = art === 'paused' && !laeuft && !!app.status.d5x_resume && !app.alt;
+    b.hidden = !(pause || rettung.angebot());
+    if (art === 'error' && rettung.angebot()) el.querySelector('.ff-tun').textContent = t('rettung.tun_fehler');
+    b.onclick = () => { schliessen(); if (rettung.angebot()) rettung.zeigen(); else rettung.ausPause(); };
+  };
+  offen.retten();
   const setzen = src => { if (src) { bild.onload = () => { bild.hidden = false; }; bild.src = src; } };
   if (m && m.bild) setzen(app.mr.abs(m.bild)); else standbild(app.cam, 720).then(setzen);
 }

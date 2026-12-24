@@ -117,6 +117,8 @@ export class Moonraker extends EventTarget {
         this.emit('queue', m.params[0]);
       } else if (m.method === 'notify_d5x_alert') {
         this.emit('alert', m.params[0] || {});            // Meldung eines Makros (d5x_komfort)
+      } else if (m.method === 'notify_d5x_flug_gespeichert') {
+        this.emit('flug', m.params[0] || {});             // Flugschreiber hat gespeichert (d5x_flug)
       } else if (m.method === 'notify_history_changed') {
         this.emit('history', m.params[0]);
       } else if (m.method === 'notify_filelist_changed') {
@@ -205,6 +207,7 @@ export function pickObjects(list) {
     print_stats: null, virtual_sdcard: ['progress', 'is_active', 'file_position'], display_status: null,
     toolhead: ['extruder', 'homed_axes', 'position'], gcode_move: ['speed_factor'], heater_bed: ['temperature', 'target', 'power'],
     pause_resume: null, webhooks: null, idle_timeout: ['state'], d5x_ace: null,
+    d5x_resume: ['pending', 'rettung', 'rest'],
     d5x_kinematics: ['tool', 'tool_known'], save_variables: ['variables'], d5x_instant: ['hold'],
     'gcode_macro LICHT': null, 'gcode_macro _D5X_PAUSE_VARS': null, d5x_fehlererkennung: null,
   };

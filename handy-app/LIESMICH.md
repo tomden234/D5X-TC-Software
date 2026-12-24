@@ -40,6 +40,13 @@ Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal
 - Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
 - Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.
 
+## Rettungs-Knopf (Version 1.5.0)
+
+Nach einem Druckfehler oder Abbruch: zwei Fragen („Sitzt das Teil fest? Ist die Düse frei?“), dann ein Regler „Bis wohin
+ist es gut?“ mit „Weiterdrucken“ oder „Rest ankleben“. Nichts startet ohne Tipp. Braucht den Drucker-Teil `d5x_resume`
+(Zweig `klipper`); ohne ihn bleibt alles unsichtbar. Aus der Pause heraus beendet der Knopf erst den Druck, das Bett
+bleibt warm.
+
 ## Meldungen direkt vom Drucker (Version 1.4.0)
 
 - Der Drucker schickt Web-Push selbst (`deploy/d5x/watch/dtc_push.py` im Zweig `klipper`), auch wenn die App zu ist. Kein ntfy mehr.
@@ -58,3 +65,17 @@ Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal
 - Doppeltipp startet keinen zweiten Dialog und stellt eine Datei nur einmal an.
 - Ohne Verbindung steht in „Dateien“ und „Verlauf“ „Keine Verbindung zum Drucker“ statt „leer“.
 - Tests dazu: `test/test_app_sim.py` (braucht `D5X_MOONRAKER`, `D5X_SIM_PYTHON`).
+
+## Flugschreiber (ab 1.6.0)
+
+Braucht am Drucker die Moonraker-Komponente `moonraker/d5x_flug.py` (nach `moonraker/components/` kopieren) und in der `moonraker.conf`:
+
+```
+[d5x_flug]
+cameras: K1=http://127.0.0.1/webcam/?action=snapshot, K2=http://127.0.0.1/webcam2/?action=snapshot
+```
+
+Während eines Drucks liegen die letzten 2 Minuten im Speicher (`seconds`, `data_hz` 10, `image_hz` 2). Bei Fehler, Abschaltung, Abbruch oder Pause werden sie gespeichert (`keep` 5, bloße Pausen fallen zuerst raus). Die App zeigt nach einem Fehler einen Kurzbericht und den Film mit Werten und Kurve, unter „Verlauf“ alle Aufnahmen. „Daten für den Twin“ lädt die Aufnahme zum Abspielen in 3D herunter.
+
+Grenzen: Kraft nur, wenn Klipper `load_cell.force_g` meldet, und dann mit 10 Werten je Sekunde. Der Speicherbedarf hängt von der Bildgröße der Kameras ab (2 Bilder je Sekunde und Kamera über 2 Minuten sind 240 Bilder je Kamera). Am echten Drucker noch nicht probiert. Test: `handy-app/test/test_flugschreiber.py`.
+

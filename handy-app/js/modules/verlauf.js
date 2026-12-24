@@ -2,7 +2,9 @@
 // auf; fehlt es, das Vorschaubild aus dem Slicer), Ergebnis, Dauer und „Nochmal drucken“.
 // Zeitraffer (Vorschlag 15 A): liegt zum Druck ein fertiger Zeitraffer (moonraker-timelapse, Ordner „timelapse“), steht
 // in der Kachel „Zeitraffer“ zum Ansehen und Teilen.
-import {app, h, esc, t, dauer, befehl, lage, zurueckFuer} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, zurueckFuer, uhr} from '../core.js';
+import * as flug from '../flug.js';
+import {lang} from '../i18n.js';
 import {drucken, umschalter, umschalterAn} from './dateien.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -29,10 +31,23 @@ async function zeitraffer() {
   try { return ((await app.mr.timelapses()) || []).filter(f => /\.(mp4|webm|mkv)$/i.test(f.path)); } catch (e) { return []; }
 }
 
+async function flugListe(karte) {
+  const fluege = await flug.liste();
+  if (!fluege.length || !karte.isConnected) return;
+  const box = h(`<div class="fl-liste"><h2>${t('flug.titel')}</h2></div>`);
+  for (const f of fluege) {
+    const z = h(`<button><b>${esc(f.grund)}</b><small>${esc(flug.unterzeile(f))} · ${esc(new Date(f.zeit).toLocaleDateString(lang))} ${uhr(new Date(f.zeit))}</small></button>`);
+    z.onclick = () => flug.film(f.id);
+    box.append(z);
+  }
+  karte.append(box);
+}
+
 export default {
   id: 'verlauf', icon: ICON, nav: false,
   async zeigen(main) {
-    el = h(`<section class="karte">${umschalter('verlauf')}<h2>${t('verlauf.titel')}</h2><div class="verlauf" id="li"></div></section>`); main.append(el); umschalterAn(el);
+    el = h(`<section class="karte">${umschalter('verlauf')}<h2>${t('verlauf.titel')}</h2><div class="verlauf" id="li"></div></section>`); main.append(el);
+    flugListe(el); umschalterAn(el);
     const mein = el;
     const [r, tl] = await Promise.all([app.mr.history(50).catch(() => null), zeitraffer()]);
     if (el !== mein) return;                   // Seite schon gewechselt: sonst stünde alles doppelt da

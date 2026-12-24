@@ -94,7 +94,7 @@ export function vollbild(src) {
     v.querySelector('.vb-pz').textContent = laeuft ? Math.floor(l.p * 100) + ' %' : t('status.kein_druck');
     const p = v.querySelector('.vb-pause'); p.textContent = l.pause ? t('knopf.weiter') : t('knopf.pause'); p.disabled = !laeuft || !!app.alt || pauseGesperrt();
     v.querySelector('.vb-stopp').disabled = !laeuft || !!(app.alt && !app.alt.live); };
-  const tk = setInterval(neu, 1000); neu();
+  const tk = setInterval(neu, 250); neu();             // „Fortsetzen" soll da sein, solange der Knopf noch gesperrt ist
   v.onclick = e => { if (e.target === v || e.target.tagName === 'IMG') zeigen(); };      // irgendwo ins Bild tippen
   einmalTippen(v.querySelector('.vb-pause'), () => v.isConnected && neu());
   v.querySelector('.vb-pause').onclick = () => { zeigen(); const l = lage(); befehl(() => (l.pause ? app.mr.resume() : app.mr.pause())); };
