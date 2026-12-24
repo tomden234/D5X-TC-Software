@@ -7,3 +7,4 @@ xyprobe 21
 # safety test: driver enable pins, brake coils, DC-OK (see gpio.c)
 brake 2 6 10 22
 dcok 23
+notaus 24
