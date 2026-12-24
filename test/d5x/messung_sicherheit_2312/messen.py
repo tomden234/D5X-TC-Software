@@ -87,15 +87,14 @@ def main(fall):
             elif name == "notstopp":
                 sim.rpc("emergency_stop")
             elif name == "notaus":
-                # Schütz fällt ab, Klipper läuft weiter und weiß nichts davon
+                # Schütz fällt ab, der Meldekontakt hält Klipper an (d5x_bremse.cfg)
                 ok("DX_SIM_FEHLER ART=notaus")
-                time.sleep(1.0)
-                ok("M84")
+                assert warte(sim, aus, 10), "roter Knopf hat nicht angehalten"
                 ok("DX_SIM_FEHLER ART=start")
             else:
                 ok("DX_SIM_FEHLER ART=netz")
                 assert warte(sim, aus, 10), "DC-OK hat nicht angehalten"
-            if name in ("notstopp", "strom"):
+            if name in ("notstopp", "notaus", "strom"):
                 time.sleep(1.0)
                 sim.kill()
                 sim.start("klippy2.log")
