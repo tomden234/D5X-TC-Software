@@ -34,6 +34,8 @@ PUBLIC_PORT = 7128
 FUNNEL_PORT = 8443  # not 443: "tailscale serve" shows the whole interface there
 HOURS = 24
 FRESH = 2.0  # seconds a picture or state is used for everybody
+KEEP = 10.0  # seconds it may still be shown while the next one is on its way
+WAIT = 2.0  # seconds a visitor waits when there is none
 VISITORS = 32  # requests at the same time
 
 SCRIPT = """
@@ -136,26 +138,32 @@ class Server(ThreadingHTTPServer):
 
 
 class Latest:
-    """The same answer for all visitors, asked for again after FRESH. A slow printer keeps one visitor waiting, not all."""
+    """The same answer for all visitors, asked for again after FRESH, one question at a time and in a thread of its own.
+    Nobody waits for a camera that hangs: there is the last answer, up to KEEP old, or none after WAIT."""
 
     def __init__(self, ask):
         self.ask, self.value, self.at = ask, None, float("-inf")
-        self.lock = threading.Lock()
+        self.lock, self.asking = threading.Lock(), None
 
     def get(self):
-        if time.monotonic() - self.at > FRESH and self.lock.acquire(
-            blocking=self.value is None
-        ):
-            try:
-                if time.monotonic() - self.at > FRESH:
-                    try:
-                        self.value = self.ask()
-                    except Exception:
-                        self.value = None
-                    self.at = time.monotonic()
-            finally:
-                self.lock.release()
-        return self.value
+        with self.lock:
+            if self.asking is None and time.monotonic() - self.at > FRESH:
+                self.asking = threading.Event()
+                threading.Thread(target=self.work, daemon=True).start()
+            asking = self.asking
+        if asking and time.monotonic() - self.at > KEEP:
+            asking.wait(WAIT)
+        return self.value if time.monotonic() - self.at <= KEEP else None
+
+    def work(self):
+        try:
+            value = self.ask()
+        except Exception:
+            value = None
+        with self.lock:
+            self.value, self.at = value, time.monotonic()
+            self.asking.set()
+            self.asking = None
 
 
 class Spectators:

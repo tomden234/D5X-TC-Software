@@ -124,7 +124,7 @@ def test_shows_picture_progress_and_time_left(page):
     assert "default-src 'none'" in r.headers["Content-Security-Policy"]
     assert json.loads(ask(page.home, "/status")[1]) == {"zustand": "printing", "prozent": 25, "rest": 2700}  # fmt: skip
     page.night["fertig"] = time.time() + 5000  # quiet tonight: takes longer
-    page.state.at = 0.0
+    page.state.at = float("-inf")
     assert abs(json.loads(ask(page.home, "/status")[1])["rest"] - 5000) < 3
     code, body, r = ask(page.home, "/bild?1")
     assert code == 200 and Image.open(io.BytesIO(body)).size == (960, 540)
@@ -306,3 +306,64 @@ def test_service_and_nginx_do_not_open_it_themselves():
     assert "712" + "8" not in (ROOT / "deploy/d5x/nginx.conf").read_text()
     for f in ("deploy/d5x/install.sh", "deploy/d5x/watch/dtc_watch.py", "deploy/d5x/nginx.conf"):  # fmt: skip
         assert "funnel" not in (ROOT / f).read_text().lower(), f
+
+
+def test_hanging_camera_does_not_stop_the_page(page):
+    """the camera hangs before there was ever a picture: visitors get "no picture" soon, the rest goes on"""
+    go = threading.Event()
+    asked = []
+
+    def hang(url):
+        asked.append(url)
+        go.wait(20)
+        raise OSError("timed out")
+
+    page.camera = hang
+    try:
+        # more visitors than places: each tries twice, as the page does
+        codes = []
+
+        def visitor():
+            for _ in range(2):
+                try:
+                    codes.append(ask(page.home, "/bild")[0])
+                except OSError:
+                    codes.append(0)
+
+        t0 = time.time()
+        threads = [threading.Thread(target=visitor) for _ in range(Z.VISITORS)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert time.time() - t0 < 3 * Z.WAIT + 2
+        assert set(codes) == {404} and len(asked) == 1
+        t0 = time.time()
+        assert ask(page.home, "/status")[0] == 200
+        assert time.time() - t0 < 1
+    finally:
+        go.set()
+
+
+def test_nothing_old_is_shown_as_live(page):
+    """nobody watched for hours, then the camera hangs: no picture instead of the old one"""
+    assert ask(page.home, "/bild")[0] == 200
+    page.photo.at -= 3600
+    page.camera = lambda url: time.sleep(4)
+    assert ask(page.home, "/bild")[0] == 404
+
+
+def test_picture_comes_back_after_a_failure(page, monkeypatch):
+    monkeypatch.setattr(Z, "FRESH", 0.0)
+    good = page.camera
+
+    def broken(url):
+        raise OSError("gone")
+
+    assert ask(page.home, "/bild")[0] == 200
+    page.camera = broken
+    ask(page.home, "/bild")
+    time.sleep(0.2)
+    assert ask(page.home, "/bild")[0] == 404
+    page.camera = good
+    ask(page.home, "/bild")
+    time.sleep(0.2)
+    assert ask(page.home, "/bild")[0] == 200
