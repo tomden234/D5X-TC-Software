@@ -69,7 +69,12 @@ def main():
         )
         time.sleep(4)
         return subprocess.run(
-            ["node", str(HIER / "app_test.js"), str(BILDER)], timeout=280
+            [
+                "node",
+                str(HIER / os.environ.get("APP_TEST", "app_test.js")),
+                str(BILDER),
+            ],
+            timeout=280,
         ).returncode
     finally:
         for p in extra:

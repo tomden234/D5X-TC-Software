@@ -30,6 +30,11 @@ import os
 import time
 
 SAG_TESTS = ("abschalten", "notstopp", "notaus", "strom")
+# for the acceptance report (d5x_abnahme.cfg), the same measurement in a warm
+# chamber: "warm" holds the head with the brakes only, "geber" drives with the
+# motors on and looks whether a tower has lost its position
+WARM_TESTS = ("warm", "geber")
+HOMING_TESTS = SAG_TESTS + WARM_TESTS
 GRAVITY = 9810.0  # mm/s2
 RANGE_CHECKS = 4  # bad readings in a row until the board stops, as in Klipper
 TICK = 0.1
@@ -71,7 +76,7 @@ class D5XSicherheit:
         # tests with a heater need this very session, only a sag survives
         self._same_session = False
         self._broken = False
-        if self.active is not None and self.active["test"] not in SAG_TESTS:
+        if self.active is not None and self.active["test"] not in HOMING_TESTS:
             self.active = None
         self.timer = None
         self.limited = None
@@ -137,6 +142,19 @@ class D5XSicherheit:
                 % (self.active["test"],)
             )
 
+    def _homed(self):
+        toolhead = self.printer.lookup_object("toolhead")
+        now = self.reactor.monotonic()
+        return "z" in toolhead.get_status(now)["homed_axes"]
+
+    def _chamber(self):
+        """Temperature of the chamber, None without a sensor in Klipper"""
+        chamber = self.printer.lookup_object("heater_generic chamber", None)
+        if chamber is None:
+            return None
+        temp = chamber.get_status(self.reactor.monotonic())["temperature"]
+        return round(temp, 1)
+
     def _steppers(self):
         kin = self.printer.lookup_object("toolhead").get_kinematics()
         return {rail.get_name(): rail for rail in kin.head_rails}
@@ -148,14 +166,17 @@ class D5XSicherheit:
 
     def cmd_START(self, gcmd):
         test = gcmd.get("TEST")
-        if test not in SAG_TESTS:
-            raise gcmd.error("TEST=%s" % ("|".join(SAG_TESTS),))
+        if test not in HOMING_TESTS:
+            raise gcmd.error("TEST=%s" % ("|".join(HOMING_TESTS),))
         self._ready_for(gcmd)
         toolhead = self.printer.lookup_object("toolhead")
         now = self.reactor.monotonic()
         if "z" not in toolhead.get_status(now)["homed_axes"]:
             raise gcmd.error("DTC: erst G28, sonst ist die Höhe unbekannt")
         toolhead.wait_moves()
+        # the last steps of a move that has just ended, else the height is
+        # still the one before it
+        toolhead.flush_step_generation()
         rails = self._steppers()
         self.active = {
             "test": test,
@@ -166,6 +187,8 @@ class D5XSicherheit:
                 for n, r in rails.items()
             },
         }
+        if test in WARM_TESTS:
+            self.active["kammer"] = self._chamber()
         self._same_session = True
         self._save()
         gcmd.respond_info(
@@ -176,14 +199,26 @@ class D5XSicherheit:
     def _home_begin(self, homing_state, rails):
         """Was the head driven since the start? Then the way says nothing."""
         a = self.active
-        if a is None or a["test"] not in SAG_TESTS:
+        if a is None or a["test"] not in HOMING_TESTS:
+            return
+        if a["test"] == "geber":
+            # it has driven on purpose: the place now is what counts, and
+            # only as long as Klipper itself has not lost it
+            self._broken = not self._same_session or not self._homed()
+            if not self._broken:
+                self.printer.lookup_object("toolhead").flush_step_generation()
+                a["wagen"] = {
+                    n: r.get_steppers()[0].get_commanded_position()
+                    for n, r in self._steppers().items()
+                }
             return
         self._broken = self._same_session and any(
             abs(
                 r.get_steppers()[0].get_commanded_position()
                 - a["wagen"].get(n, 0.0)
             )
-            > MOVED
+            # with the motors off Klipper rounds the place to a whole step
+            > max(MOVED, r.get_steppers()[0].get_step_dist())
             for n, r in self._steppers().items()
         )
 
@@ -191,7 +226,7 @@ class D5XSicherheit:
         a = self.active
         if (
             a is None
-            or a["test"] not in SAG_TESTS
+            or a["test"] not in HOMING_TESTS
             or self.printer.is_shutdown()
         ):
             return
@@ -206,7 +241,10 @@ class D5XSicherheit:
             return  # a probing move, not the towers
         if self._broken:
             self._finish(
-                False, grund="Der Kopf wurde nach dem Start noch bewegt."
+                False,
+                grund="Die Motoren waren zwischendurch aus."
+                if a["test"] == "geber"
+                else "Der Kopf wurde nach dem Start noch bewegt.",
             )
             return
         endstop = {
@@ -217,12 +255,19 @@ class D5XSicherheit:
         after = {n: a["wagen"][n] - towers[n] for n in towers}
         head = kin.calc_position(a["wagen"])[2] - kin.calc_position(after)[2]
         most = max(towers.values())
+        more = {}
+        if a["test"] in WARM_TESTS:
+            temps = [a.get("kammer"), self._chamber()]
+            more["dauer_s"] = round(time.time() - a["t"])
+            # the colder one of start and end
+            more["kammer"] = None if None in temps else min(temps)
         self._finish(
             True,
             kopf_mm=round(head, 2),
             tuerme_mm={n[-1].upper(): round(v, 2) for n, v in towers.items()},
             fallzeit_ms=round(fall_time(most)),
             z=round(a["z"], 1),
+            **more,
         )
 
     # ------------------------------------------------------------- heaters
@@ -370,7 +415,7 @@ class D5XSicherheit:
     def _shutdown(self, msg, details):
         """The printer stopped: for the heater tests this is the result."""
         a = self.active
-        if a is None or a["test"] in SAG_TESTS:
+        if a is None or a["test"] in HOMING_TESTS:
             return
         reason = str(details.get("reason") or msg).strip().split("\n")[0]
         values = {"meldung": reason}
@@ -395,7 +440,7 @@ class D5XSicherheit:
         """End without a result: everything back, nothing written down."""
         a, self.active = self.active, None
         self._stop_timer()
-        if a is not None and a["test"] not in SAG_TESTS:
+        if a is not None and a["test"] not in HOMING_TESTS:
             self._heating.set_temp(0.0)
         if self.limited is not None:
             self._limit(self.limited, None)

@@ -38,9 +38,24 @@ Daraus kommt der Hinweis „Zuerst Turm … prüfen“. Grenzen:
 am Drucker steht es noch auf 50, also länger). Klipper zählt nur Wechsel ohne Fehlermeldung. Ob ein Werkzeug schief sitzt oder
 gefallen ist, trägt ein Mensch ein.
 
+## Bremse und Geber bei 55 °C (`DX_WARMTEST`)
+
+Von Tom am 24.12. zugesagt. Die Turmmotoren sind laut Datenblatt nur bis 50 °C Umgebung zugelassen, die Kammer wird 55 °C warm.
+
+- **Bremse:** `TEIL=bremse` fährt auf Z 250 und schaltet die Motoren aus. 10 Minuten halten nur die Bremsen, dann zeigt G28 je Turm,
+  wie weit der Wagen abgesackt ist. Bis etwa 0,7 mm kann der Motor beim Einschalten ausmachen.
+- **Geber:** `TEIL=geber` fährt 15 Runden, die Motoren bleiben an. G28 zeigt danach, ob ein Turm seine Lage verloren hat. Ein Fehler,
+  den der Treiber selbst ausgleicht, fällt so nicht auf. Den Alarm der Treiber wertet Klipper nicht aus, die rote LED muss ein Mensch ansehen.
+- Unter 53 °C Kammer startet der Test nicht. Ohne Kammerfühler in Klipper wird die Temperatur von Hand eingetragen.
+- Haltezeit, Runden und 90 Minuten Vorwärmen sind Annahmen. Grenzwerte gibt es nicht, das Blatt zeigt nur, was gemessen ist.
+
+In der Simulation (Kammer kalt, Grenze dafür gesenkt): Bremse 0,00 mm, Geber höchstens 0,04 mm. Gegenprobe mit 2 mm verlorener Lage:
+1,97 bis 2,02 mm gefunden. Motoren zwischendurch aus: Messung ungültig. Wie sich Motor und Bremse bei 55 °C verhalten, sagt die Simulation nicht.
+
 ## Nachprüfen
 
 - `pytest test/d5x/test_abnahme.py`: Netz geschlossen, Winkel und Maße, Wechseltest, Hinweis auf den Turm, leeres und volles Blatt.
 - `python app.py [Bildordner]` (rund 90 s): bedient die Seite im Browser gegen die Klipper-Simulation. Umgebung wie bei
   `messung_sicherheit_2312`.
+- `APP_TEST=warm_test.js python app.py [Bildordner]` (rund 110 s): Bremse und Geber mit Gegenprobe.
 - `python muster.py`: die Tabelle oben.
