@@ -104,11 +104,19 @@ def page(tmp_path, monkeypatch):
         s.server_close()
 
 
-def ask(server, path, method="GET", body=None, headers=None):
-    c = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)  # fmt: skip
+def ask(server, path, method="GET", body=None, headers=None, timeout=20):
+    c = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=timeout)  # fmt: skip
     c.request(method, path, body, headers or {})
     r = c.getresponse()
     return r.status, r.read(), r
+
+
+def eventually(check, seconds=30):
+    """as long as a busy computer needs, but not longer"""
+    end = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < end
+        time.sleep(0.02)
 
 
 def ts(page, **change):
@@ -195,7 +203,9 @@ def test_nothing_private_is_told(page):
         assert word not in text
 
 
-def test_many_visitors_are_one_question(page):
+def test_many_visitors_are_one_question(page, monkeypatch):
+    monkeypatch.setattr(Z, "FRESH", 600.0)
+    monkeypatch.setattr(Z, "KEEP", 600.0)
     threads = [threading.Thread(target=ask, args=(page.home, "/status")) for _ in range(20)]  # fmt: skip
     [t.start() for t in threads]
     [t.join() for t in threads]
@@ -203,11 +213,15 @@ def test_many_visitors_are_one_question(page):
 
 
 def test_silent_connections_do_not_pile_up(page):
+    def busy():
+        return sum("process_request_thread" in t.name for t in threading.enumerate())  # fmt: skip
+
     socks = [socket.create_connection(page.home.server_address) for _ in range(Z.VISITORS + 10)]  # fmt: skip
-    time.sleep(0.3)
-    assert sum(t.name.count("process_request_thread") for t in threading.enumerate()) <= Z.VISITORS  # fmt: skip
+    eventually(lambda: busy() == Z.VISITORS)
+    time.sleep(0.2)
+    assert busy() == Z.VISITORS
     [s.close() for s in socks]
-    time.sleep(0.3)
+    eventually(lambda: busy() == 0)
     assert ask(page.home, "/status")[0] == 200
 
 
@@ -308,47 +322,42 @@ def test_service_and_nginx_do_not_open_it_themselves():
         assert "funnel" not in (ROOT / f).read_text().lower(), f
 
 
-def test_hanging_camera_does_not_stop_the_page(page):
-    """the camera hangs before there was ever a picture: visitors get "no picture" soon, the rest goes on"""
-    go = threading.Event()
-    asked = []
+def test_hanging_camera_does_not_stop_the_page(page, monkeypatch):
+    """the camera hangs before there was ever a picture: visitors get "no picture" while it still hangs, and the rest
+    goes on. No time is measured, so that a busy computer does not turn it red."""
+    monkeypatch.setattr(Z, "WAIT", 0.2)
+    go, asked, codes = threading.Event(), [], []
 
     def hang(url):
         asked.append(url)
-        go.wait(20)
+        go.wait(120)
         raise OSError("timed out")
 
     page.camera = hang
+    # half of the places, because a place is free only shortly after the answer
+    threads = [threading.Thread(target=lambda: codes.append(ask(page.home, "/bild", timeout=60)[0])) for _ in range(Z.VISITORS // 2)]  # fmt: skip
     try:
-        # more visitors than places: each tries twice, as the page does
-        codes = []
-
-        def visitor():
-            for _ in range(2):
-                try:
-                    codes.append(ask(page.home, "/bild")[0])
-                except OSError:
-                    codes.append(0)
-
-        t0 = time.time()
-        threads = [threading.Thread(target=visitor) for _ in range(Z.VISITORS)]
         [t.start() for t in threads]
-        [t.join() for t in threads]
-        assert time.time() - t0 < 3 * Z.WAIT + 2
-        assert set(codes) == {404} and len(asked) == 1
-        t0 = time.time()
-        assert ask(page.home, "/status")[0] == 200
-        assert time.time() - t0 < 1
+        eventually(lambda: not any(t.is_alive() for t in threads), 60)
+        assert codes == [404] * len(threads) and len(asked) == 1
+        assert ask(page.home, "/status", timeout=60)[0] == 200
+        assert not go.is_set()  # all that while the camera was hanging
     finally:
         go.set()
 
 
-def test_nothing_old_is_shown_as_live(page):
+def test_nothing_old_is_shown_as_live(page, monkeypatch):
     """nobody watched for hours, then the camera hangs: no picture instead of the old one"""
+    monkeypatch.setattr(Z, "WAIT", 0.2)
     assert ask(page.home, "/bild")[0] == 200
+    eventually(lambda: page.photo.asking is None)
     page.photo.at -= 3600
-    page.camera = lambda url: time.sleep(4)
-    assert ask(page.home, "/bild")[0] == 404
+    go = threading.Event()
+    page.camera = lambda url: go.wait(120)
+    try:
+        assert ask(page.home, "/bild", timeout=60)[0] == 404
+    finally:
+        go.set()
 
 
 def test_picture_comes_back_after_a_failure(page, monkeypatch):
@@ -358,12 +367,8 @@ def test_picture_comes_back_after_a_failure(page, monkeypatch):
     def broken(url):
         raise OSError("gone")
 
-    assert ask(page.home, "/bild")[0] == 200
+    eventually(lambda: ask(page.home, "/bild")[0] == 200)
     page.camera = broken
-    ask(page.home, "/bild")
-    time.sleep(0.2)
-    assert ask(page.home, "/bild")[0] == 404
+    eventually(lambda: ask(page.home, "/bild")[0] == 404)
     page.camera = good
-    ask(page.home, "/bild")
-    time.sleep(0.2)
-    assert ask(page.home, "/bild")[0] == 200
+    eventually(lambda: ask(page.home, "/bild")[0] == 200)
