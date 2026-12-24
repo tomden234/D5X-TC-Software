@@ -37,6 +37,7 @@ class Server:
     def __init__(self, **options):
         self.options, self.events, self.parts = options, {}, {}
         self.running = True
+        self.tasks = []
 
     def get_server(self):
         return self
@@ -67,7 +68,8 @@ class Server:
 
     # event loop
     def create_task(self, coro):
-        return asyncio.get_running_loop().create_task(coro)
+        self.tasks.append(asyncio.get_running_loop().create_task(coro))
+        return self.tasks[-1]
 
     async def run_in_thread(self, fn, *a):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *a)
