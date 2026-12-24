@@ -9,7 +9,7 @@
 # The samples that the real load cell sends 500 times a second come from Kraftmodell below: weight, noise, slow drift,
 # the up and down of the head, and the pressure of the filament in the nozzle. DX_SIM_STOSS GRAMM=900 [MS=40] [NACH=0]
 # is a knock against the head. DX_SIM_DUESE T=3 FAKTOR=50 [FREI_NACH=8] clogs a nozzle: it lets FAKTOR times less through,
-# FREI_NACH mm of pushed filament clear it again. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
+# FREI_NACH mm of pushed filament clear it again, after STUMM_NACH mm the load cell sends nothing any more. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
 # (github.com/oliv2776/INDX_auto_PA) shows for an INDX head.
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
@@ -59,7 +59,7 @@ class Kraftmodell:
             collections.deque()
         )  # (time, duration, speed, acceleration, with pressure advance)
         self.gestaucht = 0.0  # mm of filament
-        self.zu = {}  # tool -> [how many times less gets through, mm until it is free]
+        self.zu = {}  # tool -> [how many times less gets through, mm until it is free, mm until the load cell is silent]
         self.stoesse = []
         self.zufall = random.Random(1)
         toolhead = printer.lookup_object("toolhead")
@@ -131,6 +131,7 @@ class Kraftmodell:
             durch = druck / zu[0] if zu else druck
             if zu:
                 zu[1] -= max(0.0, v) * FEIN
+                zu[2] -= max(0.0, v) * FEIN
                 if zu[1] <= 0.0:
                     del self.zu[werkzeug]
             self.gestaucht = max(-1.0, self.gestaucht + (v - durch) * FEIN)
@@ -200,7 +201,8 @@ class D5XSimWaage:
             )
             self.bis = bis
             msg = {"data": [(t, g, 0, 0) for t, g in proben]}
-            self.kunden = [k for k in self.kunden if k(msg)]
+            if all(zu[2] > 0.0 for zu in self.modell.zu.values()):
+                self.kunden = [k for k in self.kunden if k(msg)]
         return eventtime + 0.1
 
     def cmd_stoss(self, gcmd):
@@ -216,9 +218,10 @@ class D5XSimWaage:
         tool = gcmd.get_int("T", minval=0, maxval=9)
         faktor = gcmd.get_float("FAKTOR", 50.0, minval=1.0)
         frei = gcmd.get_float("FREI_NACH", 1e9, above=0.0)
+        stumm = gcmd.get_float("STUMM_NACH", 1e9, above=0.0)
         self.modell.zu.pop(tool, None)
         if faktor > 1.0:
-            self.modell.zu[tool] = [faktor, frei]
+            self.modell.zu[tool] = [faktor, frei, stumm]
         gcmd.respond_info("d5x_sim_waage: Duese %s" % self.modell.zu)
 
     def _kopf(self):

@@ -40,6 +40,8 @@ wird nur gespült wie bisher.
 | T3 und T6 zu, T8 ist gleich | 1995 g, 2036 g, 262 g | T8 druckt den Rest |
 | T3 bleibt zu, kein Ersatz | 2005 g | Pause; „Weiter“ ohne Reinigen hält wieder an, danach läuft er fertig |
 | erstes Werkzeug zu, vor Schicht 1 | T1 2054 g, T2 264 g | T2 druckt statt T1 |
+| T3 zu, die Waage verstummt beim Freispülen | T3 1118 g, danach keine Werte | gilt weiter als verstopft, T6 druckt den Rest |
+| T3 zu, 60 mm³ bei 40 % Tempo (12,5 s je Spülstoß) | T3 1544 g, T6 151 g | T6 druckt den Rest |
 
 Eine Düse verstopfen: `DX_SIM_DUESE T=3 [FAKTOR=50] [FREI_NACH=<mm>]`, `FAKTOR=1` macht sie wieder frei.
 Wie stark eine echte verstopfte Düse drückt, weiß die Simulation nicht, ihre Zahlen sind angenommen.

@@ -16,8 +16,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import collections
 import logging
+import math
 
-KEEP_S = 10.0  # of samples
+KEEP_S = 10.0  # of samples, during a purge all since its start
 REST_S = 0.25  # the head stands still before the purge: this is zero
 PART = (
     0.4  # last part of the purge that counts, the pressure has built up by then
@@ -36,6 +37,7 @@ class D5XDuese:
         self.measured = config.getboolean("limit_measured", False)
         self.tries = config.getint("tries", 2, minval=0, maxval=5)
         self.samples = collections.deque()  # (print time, grams)
+        self.keep_from = math.inf  # print time, while a purge is measured
         self.connected = False
         self.last = {}  # tool -> grams of its last purge
         self.highest = {}  # tool -> highest value that was no clog
@@ -71,10 +73,10 @@ class D5XDuese:
         for row in msg["data"]:
             if row[1] is not None:  # None: not calibrated
                 self.samples.append((row[0], row[1]))
-        while self.samples and self.samples[0][0] < (
-            self.samples[-1][0] - KEEP_S
-        ):
-            self.samples.popleft()
+        if self.samples:
+            oldest = min(self.samples[-1][0] - KEEP_S, self.keep_from)
+            while self.samples[0][0] < oldest:
+                self.samples.popleft()
         return True
 
     def _mean(self, start, end):
@@ -112,6 +114,13 @@ class D5XDuese:
             self._purge(mm, feed)
             return
         self.toolhead.dwell(REST_S)
+        self.keep_from = self.toolhead.get_last_move_time() - REST_S
+        try:
+            self._measured_purges(gcmd, tool, limit, mm, feed)
+        finally:
+            self.keep_from = math.inf
+
+    def _measured_purges(self, gcmd, tool, limit, mm, feed):
         rest = None
         for attempt in range(self.tries + 1):
             start, end = self._purge(mm, feed)

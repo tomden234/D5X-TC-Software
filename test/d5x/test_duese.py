@@ -127,6 +127,18 @@ def test_stays_clogged_after_two_rinses():
     assert h.duese.take() is None  # told once
 
 
+@pytest.mark.parametrize("force", [FREE, CLOGGED])
+def test_long_purge_still_knows_its_zero(force):
+    """60 mm3 at M220 S40: 12.5 s, longer than the samples are kept otherwise."""
+    h = Head([force] * 3)
+    result = h.purge("_DX_DUESE_SPUELEN E=24.946 F=120")
+    assert result["gramm"] == pytest.approx(force, abs=2)
+    assert result["verstopft"] == (force == CLOGGED)
+    h.now += 60.0
+    h.pause(h.now)
+    assert h.duese.samples[-1][0] - h.duese.samples[0][0] < D.KEEP_S + 0.1
+
+
 def test_limit_of_a_tool_is_kept():
     h = Head([600.0], saved={"d5x_duese_grenze_t3": 500.0})
     h.duese.tries = 0
