@@ -492,6 +492,8 @@ class D5XInstant:
     # Waits for a temperature become "set only" (the twin lets the virtual heaters warm up fast). Everything else runs as
     # usual, above all the tool pick-up with all its inner steps; homing (DX_CAL_TOP) only if the head is not homed.
     SKIP_OUT = {
+        "DX_WARM_KAMMER",
+        "DX_WARM_HOEHE",
         "DX_CAL_RIM",
         "DX_SELFTEST",
         "DX_CAL_TOOLS",
@@ -1110,7 +1112,7 @@ class D5XInstant:
         def probing_move(speed, gcmd):
             toolhead = self.printer.lookup_object("toolhead")
             x, y = toolhead.get_position()[:2]
-            toolhead.manual_move([None, None, self.bed_surface(x, y)], speed)
+            toolhead.manual_move([None, None, self._bed_now(x, y)], speed)
             toolhead.wait_moves()
             return toolhead.get_position(), True
 
@@ -1169,6 +1171,12 @@ class D5XInstant:
             self._probe_state = v
             with open(self._probe_file, "w") as f:
                 f.write("1" if v else "0")
+
+    def _bed_now(self, x, y):
+        """The simulated bed as the nozzle finds it: a warm printer lifts the nozzle ([d5x_sim] waermeweg)."""
+        sim = self.printer.lookup_object("d5x_sim", None)
+        shift = sim.bed_shift() if hasattr(sim, "bed_shift") else 0.0
+        return self.bed_surface(x, y) + shift
 
     @staticmethod
     def bed_surface(x, y):
@@ -1229,7 +1237,7 @@ class D5XInstant:
                     m.start_y + m.y_r * d,
                     m.start_z + m.z_r * d,
                 )
-                if z < self.bed_surface(x, y) - self.CRASH_DEPTH:
+                if z < self._bed_now(x, y) - self.CRASH_DEPTH:
                     msg = (
                         "D5X crash: the nozzle drove into the bed plate at X%.1f Y%.1f (Z %.2f). Stopped at once."
                         % (x, y, z)
@@ -1292,7 +1300,7 @@ class D5XInstant:
                 m.start_y + m.y_r * d,
                 m.start_z + m.z_r * d,
             )
-            self._probe_write(int(z <= self.bed_surface(x, y)))
+            self._probe_write(int(z <= self._bed_now(x, y)))
         return eventtime + 0.002
 
 
