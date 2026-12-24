@@ -431,7 +431,7 @@ def blatt_einspeisung(pdf):
     b.box(xL - 5, 49, 2 * (xP - xL) / 2 + 10 + 12, 8, fc="none", ec="#555555", lw=0.6, ls="--")
     b.t(xP + 9, 52.5, "-X0  Gerätestecker C20 16 A (Schrankboden)", 6.5, w="bold")
     b.ln([(xL, 55), (xL, 72)], "L"); b.ln([(xN, 55), (xN, 72)], "N"); b.pe([(xP, 55), (xP, 128)])
-    b.t(xL - 2, 63, "-W02 1,5 mm² BK", 6, ha="right", c=COL["L"]); b.t(xL - 2, 67, "BU / GNYE", 6, ha="right")
+    b.t(xL - 2, 63, "-W02 2,5 mm² BK", 6, ha="right", c=COL["L"]); b.t(xL - 2, 67, "BU / GNYE", 6, ha="right")
     # F1 FI/LS
     b.box(xL - 8, 72, 30, 30, fc="none", ec="black", lw=0.6, ls="--")
     b.schl(xL, 82, "L"); b.schl(xN, 82, "N")
@@ -573,8 +573,8 @@ def blatt_leistung(pdf):
     b.note(271, 188, 64, [f"-K1 5-6 schaltet +24V-S ({rf('K1_56')}), 7-8 Selbsthaltung* ({rf('K1_78')}), Spule A1-A2 im Sicherheitskreis ({rf('K1A1')}). Ohne Bedienteil an -X10 zieht -K1 nicht an."], titel="Kontakte -K1 (Finder 22.34, 4 S, 25 A)")
     b.note(18, 236, 387, [
         "Leistungsbilanz (E13): Bett 850 W + Kammerheizer 330 W + -T1 736 W Aufnahme bei Volllast + 2 × ACE 330 W + Mini-PC 36 W = 2612 W = 11,4 A an -F1 B16, nur beim Aufheizen, danach höchstens rund 2040 W. Zuleitung 3G1,5 mm².",
-        "Querschnitte 230 V: 1,5 mm² (W02–W04, W06), Panda-Leitung 0,75 mm² nur hinter -F6 T 2 A. Übertemperatur Bett: -F7 (130 °C) schaltet -K1 ab, -F5 (152 °C) trennt den Heizkreis, beides ohne Software. Leiterzahl je Klemme an -F1:2 / -K1 prüfen (E7).",
-        "-T1 (-W03 3 × 1,5 mm²*) und die Steckdosen -X2.1…2.3 (-W06 1,5 mm²: Mini-PC, ACE 1, ACE 2) hängen NICHT am Not-Halt (Plan 08.12., Prüfliste 1.8): Klipper bleibt erreichbar."],
+        "Querschnitte 230 V: 2,5 mm² H07V2-K von -X0 bis -T1, -X2, -F9 und -F6 (A27); 1,5 mm² erst hinter -F9, Panda-Leitung 0,75 mm² nur hinter -F6 T 2 A. Übertemperatur Bett: -F7 (130 °C) schaltet -K1 ab, -F5 (152 °C) trennt den Heizkreis, beides ohne Software. Leiterzahl je Klemme an -F1:2 / -K1 prüfen (E7).",
+        "-T1 (-W03) und die Steckdosen -X2.1…2.3 (-W06: Mini-PC, ACE 1, ACE 2) hängen NICHT am Not-Halt (Plan 08.12., Prüfliste 1.8): Klipper bleibt erreichbar."],
         fc="#F4F6F7", ec="#9AA5AD")
     b.fertig()
 
@@ -598,8 +598,8 @@ def blatt_24v(pdf):
     b.bus(yR, 82, 400, "P24", None); b.t(84, yR - 1.9, "+24 V", 6.3, c=COL["P24"], w="bold")
     b.bus(yB, 60, 400, "GND", None); b.t(84, yB - 1.9, "0 V", 6.3, c=COL["GND"], w="bold")
     for i, (k, z) in enumerate([("P24", "+24 V Dauer: -T1 → -F3 T 5 A → -X3:1…4, 1,5 mm² RD*; bleibt bei Not-Halt an (Board, Lüfter, Licht, Not-Halt-Kreis)."),
-                               ("P24S", "+24V-S geschaltet: -T1 → -F4 B20 → -K1 5-6 → -X3:5…8, 2,5 mm² OG*; AUS bei Not-Halt oder ohne Bedienteil (Treiber, INDX, Bremsen*)."),
-                               ("GND", "0 V: -T1 −V → -X3:9…14, 2,5 mm² BU dunkel*; gemeinsamer Bezug aller 24-V-Kreise.")]):
+                               ("P24S", "+24V-S geschaltet: -T1 → -F4 B20 → -K1 5-6 → -X3:5…8, 4 mm² OG*; AUS bei Not-Halt oder ohne Bedienteil (Treiber, INDX, Bremsen*)."),
+                               ("GND", "0 V: -T1 −V → -X3:9…14, 4 mm² BU dunkel*; gemeinsamer Bezug aller 24-V-Kreise.")]):
         b.ln([(120, 30 + i * 5), (132, 30 + i * 5)], k); b.t(134, 30 + i * 5, z, 6.4)
     b.t(120, 24.5, "Potentiale der Kleinspannung (PELV*, Netzteil mit sicherer Trennung)", 7, w="bold", c="#0F4C5C")
     b.t(18, 50, "-T1 Ausgang: 3 × +V, 3 × −V", 6)

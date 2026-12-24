@@ -100,7 +100,7 @@ p("5  Schaltglied, Leitungen und Absicherung", H)
 tab(["Teil", "Belastung", "ausgelegt auf", "Bewertung"], [
     ["Halbleiterrelais -K2, RS1A23D25", f"{d(el['I_253'])} A bei 253 V", "25 A, 230 V, schaltet im Nulldurchgang", f"höchstens {d(el['SSR_Verlust_W'])} W Wärme, auf der Alu-Rückwand rund 10 K. Kein eigener Kühlkörper nötig (gerechnet)"],
     ["Schütz -K1, Finder 22.34", f"{d(el['I_253'])} A, schaltet selten", "25 A je Kontakt", "trennt das Bett bei Not-Halt und Übertemperatur"],
-    ["Leitung im Schrank 1,5 mm²", f"{d(el['I_253'])} A", "19,5 A (Verlegeart C, DIN VDE 0298-4)", "passt zu B16"],
+    ["Leitung im Schrank bis -F9: 2,5 mm² H07V2-K", "bis 11,4 A", "19,8 A bei 55 °C im Schrank (Verlegeart B2, DIN VDE 0298-4)", "passt zu B16. 1,5 mm² PVC dürfte bei 40 °C nur 13,1 A führen (EN 60204-1). Hinter -F9 reichen 1,5 mm²"],
     ["Leitung zum Bett SiHF-J 3G1,5", f"{d(el['I_253'])} A", "bis 180 °C", f"{d(el['dU_3m_1_5mm2_V'],1)} V Abfall auf 3 m"],
     ["Feinsicherung -F9, FF 6,3 A", f"{d(el['I_253'])} A", "6,3 A, superflink", "schützt -K2 bei Kurzschluss: verträgt 525 A²s. Eine flinke 6,3-A-Sicherung lässt rund 53 A²s durch; Wert für FF anfordern. Schaltet nur bis 1,5 kA"],
     ["FI/LS -F1, B16, 30 mA, Typ A", "ganze Maschine 2,6 kW, 11,4 A", "16 A", "keine weiteren großen Verbraucher an derselben Haussicherung"]], [43, 34, 41, 56])

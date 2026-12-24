@@ -40,7 +40,7 @@ _feld(GERAETE, "-V1…-V3*", f4="Klemme -X5 / Motorstecker")
 
 # ------------------------------------------------------------------ Kabel
 _ersetze(KABEL, "W01", ("W01", "Netzsteckdose 16 A (bauseits)", "-X0 C20", "L, N, PE", "3G1,5 mm², Schutzkontaktstecker auf Kupplung C19", "BN / BU / GNYE", "2 m", "InLine C19, 1,5 mm²; Länge nach Aufstellort"))
-_ersetze(KABEL, "W04", ("W04", "-F1:2 → -K1:1-2 → -F9 → -K2 L1/T1", "-F5 → -E1; N; PE Bettplatte", "L, N, PE", "Schrank 1,5 mm² Einzeladern; zum Bett SiHF-J 3G1,5 mm² (bis 180 °C)", "BK / BU / GNYE; SiHF-J BN / BU / GNYE", L_["Bett"] + G, "850 W = 3,7 A, höchstens 4,1 A bei 253 V; Zugentlastung an der Tülle; PE als Ringkabelschuh M5 an der Bettplatte"))
+_ersetze(KABEL, "W04", ("W04", "-F1:2 → -K1:1-2 → -F9 → -K2 L1/T1", "-F5 → -E1; N; PE Bettplatte", "L, N, PE", "bis -F9 2,5 mm² H07V2-K, dahinter 1,5 mm²; zum Bett SiHF-J 3G1,5 mm² (bis 180 °C)", "BK / BU / GNYE; SiHF-J BN / BU / GNYE", L_["Bett"] + G, "850 W = 3,7 A, höchstens 4,1 A bei 253 V; Zugentlastung an der Tülle; PE als Ringkabelschuh M5 an der Bettplatte"))
 _weg(KABEL, "W04.2"); _weg(KABEL, "W17.2"); _weg(KABEL, "W18.2")
 _feld(KABEL, "W05", f7="Weg " + L_["Panda"] + G + " mit 10 % und 0,25 m Zuschlag: Geräteleitung 1,1 m reicht gerade; Stecker / Schutzklasse prüfen")
 _ersetze(KABEL, "W10", ("W10", "-X3:2 → -X4:7 … -X4:8 → -X4:1 … -X4:4", "-K1:A1; -K1:A2 → -X3:14", "Not-Halt-Kreis 24 V", "0,5 mm²", "RD / BU*", "intern", "neu: der Kreis läuft zuerst über -F7 am Bett (W46), dann über -X10 / -W40"))
@@ -141,9 +141,18 @@ _ersetze(x1, "PE1", ("PE1", "Tragschiene / Schrankrückwand", "-X0:PE (Netz)", "
 _ersetze(X5, "17", ("17", "-A3 5 V", "-B4 Lichtschranke +", "W32", "10", "NEU: 5 V statt 24 V"))
 _ersetze(X5, "18", ("18", "-A3 GND", "-B4 GND", "W32", "10", ""))
 _ersetze(X5, "19", ("19", "-A3 STOP7 PG15 (Pull-up)", "-B4 Signal (offener Kollektor)", "W32", "10", ""))
-# --- hinter B16 überall 1,5 mm², erst hinter -F6 dünner
-_feld(KABEL, "W03", f4="3 × 1,5 mm²")
-_feld(KABEL, "W05", f4="bis -F6 1,5 mm² Einzeladern; Gerät: Netzleitung 3 × 0,75, 1,1 m (CAD)")
+# --- Leitungsschutz: hinter B16 2,5 mm² bis zur nächsten kleineren Sicherung (-F9, -F6), hinter B20 (24 V) 4 mm² bis zu den Klemmen; Rechnung in A27
+_feld(KABEL, "W02", f4="2,5 mm² H07V2-K (90 °C)")
+_feld(KABEL, "W03", f4="2,5 mm² H07V2-K (90 °C)")
+_feld(KABEL, "W05", f4="bis -F6 2,5 mm² H07V2-K; Gerät: Netzleitung 3 × 0,75, 1,1 m (CAD)")
+_feld(KABEL, "W06", f4="2,5 mm² H07V2-K (90 °C)")
+_feld(KABEL, "W08", f4="4 mm² H07V2-K (90 °C)")
+_feld(KABEL, "W09", f4="4 mm² H07V2-K (90 °C)", f7="trägt den ganzen 24-V-Strom, in der Spitze 23,4 A; P0812")
+ANNAHMEN.append(("A27", "Strombelastbarkeit der Adern im Schrank (Verlegeart B2, 3 belastete Adern). PVC 70 °C nach EN 60204-1 bei 40 °C: 1,5 mm² 13,1 A, 2,5 mm² 17,4 A; bei 50 °C 10,7 A und 14,3 A, also zu wenig für B16. H07V2-K (90 °C) nach DIN VDE 0298-4 bei 55 °C: 2,5 mm² 19,8 A, 4 mm² 26,6 A. Damit passen B16 zu 2,5 mm² und B20 zu 4 mm². PE darf normales PVC sein."))
+AENDERUNGEN.append(("16", "Dickere Adern im Schrank: 230 V bis zu den kleineren Sicherungen 2,5 statt 1,5 mm², 24 V hinter -F4 und die 0-V-Leitung 4 statt 2,5 mm², alles wärmebeständig (H07V2-K).", "bl_kab"))
+OFFEN += [("E24", "Einschaltstrom: Das Netzteil -T1 zieht beim Einschalten kurz rund 70 A (Datenblatt, 230 V, kalt), ein B16 löst magnetisch ab 48 bis 80 A aus. Beim ersten Einschalten prüfen. Löst -F1 aus, Typ C16 nehmen, dann darf die Fehlerschleife höchstens 1,44 Ω haben (B16: 2,88 Ω)."),
+          ("E25", "Dünnere Abzweige hinter -F4 B20 prüfen: W12 und W26 (1,5 mm²), W34 (0,5 mm²). Sie sind gegen Überlast nur durch ihre Verbraucher begrenzt, und -T1 liefert im Kurzschluss kaum genug Strom zum schnellen Auslösen (E5). Vorschlag: für die Bremsen (W34, 0,6 A) eine eigene Sicherungsklemme T 1 A. Fällt sie aus, schließen die Bremsen."),
+          ("E26", "Schranktemperatur im Betrieb messen: -F1 ist üblich nur bis 40 °C Umgebung zugelassen, -K1 bis 50 °C. Der Schrank sitzt an der Rückwand der warmen Kammer. -M10 muss ihn unter 40 °C halten.")]
 _feld(OFFEN, "E7", f1="L-Verteilung ohne Durchgangsklemmen (Brücken an -F1 / -K1): Leiterzahl je Klemme prüfen, ggf. L-Klemmen ergänzen.")
 
 # --- Umgebungstemperatur der Turmmotoren (Datenblatt files.omc-stepperonline.com/23HS30-5004D-E1000-B280_Full_Datasheet.pdf)
@@ -168,3 +177,5 @@ _feld(OFFEN, "E15", f1="INDX-Anbindung: Bondtech lässt mit Klipper / Kalico nur
 _ersetze(CFG_ABGLEICH, "INDX", ("INDX", "USB", "USB über -A2.3 und -A4 auf dem Dach", "gleich; beide Schalter (Link Board und Kopf) auf USB"))
 AENDERUNGEN.append(("15", "INDX per USB statt CAN: Bondtech unterstützt CAN nur mit RepRapFirmware. Link Board -A4 sitzt vorn rechts auf dem Dach, neuer USB-Hub -A2.3 direkt daneben*. Leitungen W12, W14 geändert, W47 neu.", "bl_usb"))
 _feld(KABEL, "W41", f7="zweiter Hub statt aktivem 7-fach-Hub")
+
+OFFEN.sort(key=lambda r: int(r[0][1:].rstrip("*")))
