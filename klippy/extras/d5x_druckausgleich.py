@@ -33,6 +33,7 @@ SMOOTH_S = (
 REACH_MM = 2.0  # so far from the chute the to and fro may go, checked with the CAD of v24
 MOVE_MM2 = 3.8  # filament per mm of the way to and fro, below max_extrude_cross_section (4)
 SLOW_PART = 0.2  # of the fast flow; with less the nozzle runs empty after every step down
+FAST_PART = 0.6  # of the highest flow, at most so fast in the advance test
 SIGNS = {
     "kraft": "die Kraft steigt zu stark",
     "unruhe": "die Kraft wird unruhig",
@@ -66,6 +67,15 @@ class D5XDruckausgleich:
             float(line[0]): (float(line[1]), float(line[2]))
             for line in config.getlists("flows", seps=(",", "\n"), count=3)
         }
+        for nozzle, (top, fast) in self.flows.items():
+            # never faster than this, see cmd_MESSEN
+            way = self._way(min(fast, FAST_PART * top)) / 2.0
+            if way > REACH_MM:
+                raise config.error(
+                    "d5x_druckausgleich: advance_times and flows of the %.2f mm nozzle move the head %.1f mm to each "
+                    "side, only %.1f mm are free over the chute"
+                    % (nozzle, way, REACH_MM)
+                )
         self.temperatures = {
             name.strip().upper(): float(value)
             for name, value in config.getlists(
@@ -260,10 +270,14 @@ class D5XDruckausgleich:
             flow, sign = levels[-1]["flow"], "kraft"
         return flow, sign, verdict["curve"][1]
 
+    def _way(self, fast):
+        """mm sideways of one cycle, half of it to each side of the chute."""
+        return fast * (SLOW_PART * self.slow_s + self.fast_s) / MOVE_MM2
+
     def _advance_test(self, fast, exponent):
         """Slow and fast in turns, once per pressure advance value."""
         slow = SLOW_PART * fast
-        way = (slow * self.slow_s + fast * self.fast_s) / MOVE_MM2
+        way = self._way(fast)
         self._run("G1 X%.4f F600" % (-way / 2.0))
         blocks, side = [], 1.0
         for i in range(self.advance_steps):
@@ -385,7 +399,9 @@ class D5XDruckausgleich:
                     else top
                 )
                 self.job["schritt"] = "ecken"
-                advance = self._advance_test(min(fast, 0.6 * highest), exponent)
+                advance = self._advance_test(
+                    min(fast, FAST_PART * highest), exponent
+                )
                 problem = advance["problem"]
             except NotUsable as e:
                 problem = str(e)

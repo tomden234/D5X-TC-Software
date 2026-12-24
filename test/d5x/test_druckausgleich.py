@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 from d5x_testlib import ROOT, geometry_module, make_geometry_v15
 from test_ace import Command, CommandError, Config
+from test_wechsel_tempo import macro
 
 D = importlib.import_module("klippy.extras.d5x_druckausgleich")
 CFG = ROOT / "config/d5x"
@@ -39,7 +40,7 @@ class Settings(Config):
 class Printer:
     command_error = CommandError
 
-    def __init__(self, tmp_path, loaded=(), saved=None):
+    def __init__(self, tmp_path, loaded=(), saved=None, **options):
         self.events, self.scripts, self.later = {}, [], []
         self.nozzles = [0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0]
         self.heads = [
@@ -71,6 +72,7 @@ class Printer:
         )
         self.file = tmp_path / "werte.json"
         values["state_file"] = str(self.file)
+        values.update(options)
         self.module = D.load_config(Settings(self, values))
         self.events["klippy:ready"]()
         self.run_later()
@@ -206,6 +208,58 @@ def test_values_survive_a_restart(printer, tmp_path):
 def test_a_broken_file_does_not_stop_klipper(tmp_path):
     (tmp_path / "werte.json").write_text("{")
     assert Printer(tmp_path).module.values == []
+
+
+@pytest.mark.parametrize(
+    "options,fits",
+    [
+        ({}, True),
+        ({"advance_times": "2.0, 0.5"}, False),
+        ({"flows": "1.0, 60, 35"}, False),
+        # the flow test ends at 40: the advance test never gets faster than 24
+        ({"flows": "0.5, 40, 35"}, True),
+    ],
+)
+def test_the_to_and_fro_stays_over_the_chute(tmp_path, options, fits):
+    if fits:
+        Printer(tmp_path, **options)
+    else:
+        with pytest.raises(CommandError, match="only 2.0 mm are free"):
+            Printer(tmp_path, **options)
+
+
+@pytest.mark.parametrize("missing", [None, "d5x_prime_x", "d5x_prime_y"])
+def test_the_place_needs_a_taught_station(missing):
+    saved = {
+        "d5x_prime_x": -198.5,
+        "d5x_prime_y": -148.6,
+        "d5x_wipe_start_x": -175.6,
+        "d5x_wipe_end_x": -158.9,
+    }
+    saved.pop(missing, None)
+
+    def fail(text):
+        raise ValueError(text)
+
+    template, _ = macro("d5x_druckausgleich.cfg", "_DX_DRUCKAUSGLEICH_PLATZ")
+    values = {
+        "params": {"HOEHE": "12"},
+        "printer": {
+            "save_variables": {"variables": saved},
+            "gcode_macro DX_PRIME_STATION": macro(
+                "d5x_station.cfg", "DX_PRIME_STATION"
+            )[1],
+            "gcode_macro _TOOLCHANGE": macro("d5x_macros.cfg", "_TOOLCHANGE")[
+                1
+            ],
+        },
+        "action_raise_error": fail,
+    }
+    if missing:
+        with pytest.raises(ValueError, match="noch nicht eingelernt"):
+            template.render(**values)
+    else:
+        assert "G1 X-198.5 Y-148.6" in template.render(**values)
 
 
 @pytest.mark.parametrize("state", ["printing", "paused"])
