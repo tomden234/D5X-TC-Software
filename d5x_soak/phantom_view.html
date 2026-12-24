@@ -23,6 +23,10 @@ header .sim{margin-left:auto;font-size:12px;opacity:.75;white-space:nowrap;overf
 header select{font:inherit;cursor:pointer;background:var(--top);border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:3px 6px;color:inherit}
 option{background:var(--panel);color:var(--text)}
 main{display:grid;grid-template-columns:minmax(0,1fr) 372px;min-height:0}
+/* Vorführung (Idee 9): read from a few metres away; the tool tiles stay, they show which tool is in the head */
+.beamer #scrubbox,.beamer #viewbtn,.beamer #viewpanel,.beamer #fps{display:none}
+.beamer #stepcard{padding:16px 24px 18px;max-width:min(900px,calc(100% - 40px))}
+.beamer #phase{font-size:22px}.beamer #steptext{font-size:34px}.beamer #stepnext{display:block;font-size:20px}
 #left{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
 #stage{position:relative;overflow:hidden;min-height:0;background:radial-gradient(120% 90% at 50% 35%,var(--stage1),var(--stage2))}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
@@ -162,6 +166,7 @@ details{font-size:12px;color:var(--muted)}details li{margin:2px 0}details ul{pad
   <span class="logo"><b>D5X</b>-TC</span><span class="tab">Gerät</span><span>Phantom-Drucker</span>
   <a id="applink" href="/dtc/" target="_blank" hidden style="color:inherit;font-size:12px;white-space:nowrap" title="Handy-App DTC Control am selben Drucker wie Slicer und Twin">Handy-App öffnen</a>
   <label id="flugladen" style="font-size:12px;white-space:nowrap;cursor:pointer;text-decoration:underline" title="Aufnahme aus der Handy-App („Daten für den Twin“) in 3D abspielen">Flug laden<input type="file" id="flugdatei" accept=".json,application/json" hidden></label>
+  <button id="beamer" type="button" style="font-size:12px;white-space:nowrap;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:2px 10px;cursor:pointer" title="Vollbild für den Beamer: große Schrift, ohne Zeitleiste. Esc beendet">Beamer</button>
   <span class="sim">Nur Simulation im Digital Twin: kein echter Drucker, nichts wird geheizt oder extrudiert</span>
   <select id="theme" title="Darstellung" aria-label="Darstellung"><option value="system">Darstellung: wie Windows</option><option value="light">Darstellung: Hell</option><option value="dark">Darstellung: Dunkel</option></select>
 </header>
@@ -1680,6 +1685,18 @@ async function takt(cid, quality = 0.8) {
   return {jpg: camCanvas.toDataURL('image/jpeg', quality).split(',')[1], tcp: c.tcp, t: s.t, ids: cams.map(k => k.id)};
 }
 window.d5x.takt = takt;
+// ?beamer or the button: large texts, and full screen where the browser allows it (only after a click)
+function beamer(an) {
+  document.documentElement.classList.toggle('beamer', an);
+  setView(an ? 'auto' : store.get('d5x.view') || 'auto');   // for the audience the camera follows the action; the saved view stays
+  $('beamer').textContent = an ? 'Beamer aus' : 'Beamer';
+}
+$('beamer').onclick = () => {
+  const an = !document.documentElement.classList.contains('beamer'); beamer(an);
+  if (an) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen();
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) beamer(false); });
+if (Q.has('beamer')) beamer(true);
 window.d5x.flug = () => flug && {t: flug.t, min: flug.min, play: flug.play, tcp: shown.tcp, tool: shown.tool};
 if (RENDER_ONLY || TAKT) document.documentElement.style.visibility = 'hidden';
 fetch('/phantom/app').then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok) $('applink').hidden = false; }).catch(() => {});
