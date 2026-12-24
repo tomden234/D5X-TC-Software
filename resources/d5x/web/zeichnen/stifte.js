@@ -40,6 +40,19 @@
     });
     return l;
   }
+  // The list "Meine Stifte" of the tab Werkzeugköpfe ([{name, colour}], empty entries are skipped). Name and colour
+  // come from that list, width, speed and tip from the drawing settings if they were changed there, else from the
+  // ballpoint.
+  function mitMerkliste(l, merk) {
+    var out = l.filter(function (p) { return !/^merk\d+$/.test(p.id); });
+    (Array.isArray(merk) ? merk.slice(0, 8) : []).forEach(function (m, i) {
+      if (!m || !String(m.name || "").trim()) return;
+      var id = "merk" + (i + 1), alt = l.filter(function (p) { return p.id === id; })[0] || l[0];
+      out.push(pruefen({ id: id, name: m.name, farbe: m.colour || "#1d1d24", breite: alt.breite, tempo: alt.tempo,
+        spitze: alt.spitze, druck: alt.druck }));
+    });
+    return out;
+  }
   function finde(l, id) { for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return l[0]; }
   function neueId(l) { var n = 1; while (l.some(function (p) { return p.id === "eigen" + n; })) n++; return "eigen" + n; }
 
@@ -87,7 +100,7 @@
     return k;
   }
 
-  var api = { STANDARD: STANDARD, FARBEN: FARBEN, DREI: DREI, MAX_EIGENE: MAX_EIGENE, pruefen: pruefen, liste: liste, finde: finde, neueId: neueId,
+  var api = { mitMerkliste: mitMerkliste, STANDARD: STANDARD, FARBEN: FARBEN, DREI: DREI, MAX_EIGENE: MAX_EIGENE, pruefen: pruefen, liste: liste, finde: finde, neueId: neueId,
     farbe: farbe, helligkeit: helligkeit, reihenfolge: reihenfolge, trennen: trennen, versatz: versatz };
   if (typeof module === "object" && module.exports) module.exports = api; else wurzel.ZeichnenStifte = api;
 })(this);
