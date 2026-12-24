@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import json
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -127,24 +128,26 @@ def test_load_table():
 
 
 class Moonraker(moonraker_nachbau.Server):
-    """The component with a slow plug, print states come from the test"""
+    """The component with a plug that answers when the test says so, print states come from the test"""
 
     def __init__(self):
         super().__init__(address="plug")
-        self.wh, self.delay = 1000.0, 0.05
+        self.wh = 1000.0
+        self.reads, self.go = threading.Event(), threading.Event()
+        self.go.set()
         self.s = moonraker_nachbau.load("d5x_strom").D5XStrom(self)
         self.s.plug.status = self.status
 
     def status(self):
-        time.sleep(self.delay)
+        self.reads.set()
+        self.go.wait(60)
         return {"aenergy": {"total": self.wh}, "apower": 0.0}
 
     def tell(self, state, file="a.gcode"):
         self.s._status({"print_stats": {"state": state, "filename": file}}, 0)
 
     async def settle(self):
-        for _ in range(4):
-            await asyncio.sleep(0.07)
+        await asyncio.gather(*self.tasks)
 
 
 @pytest.mark.parametrize("second", ["b.gcode", "a.gcode"])
@@ -154,15 +157,17 @@ def test_next_print_begins_while_the_plug_is_read(second):
         m.tell("printing")
         await m.settle()
         m.wh += 100.0
+        m.reads.clear()
+        m.go.clear()
         m.tell("complete")
-        await asyncio.sleep(0.01)
+        await m.run_in_thread(m.reads.wait, 60)  # the plug is being read now
         m.tell("printing", second)
         t = time.time()
+        await asyncio.sleep(0.05)
+        m.go.set()
         await m.settle()
         assert m.s.meter.job["datei"] == second
-        assert (
-            abs(m.s.meter.job["start"] - t) < 0.04
-        )  # not when the plug answered
+        assert m.s.meter.job["start"] <= t  # not when the plug answered
         m.wh += 50.0
         m.tell("complete", second)
         await m.settle()
