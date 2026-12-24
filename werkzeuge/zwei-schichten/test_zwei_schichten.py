@@ -74,7 +74,9 @@ def test_inseln_noch_weniger(tmp_path):
     assert info["wechsel_nachher"] < z.umsortieren(alt, "2")[1]["wechsel_nachher"]
     (tmp_path / "a").write_text(alt)
     (tmp_path / "b").write_text(neu)
-    erg = pruefen.pruefen(tmp_path / "a", tmp_path / "b", fenster=4)
+    erg = pruefen.pruefen(
+        tmp_path / "a", tmp_path / "b", fenster=4
+    )  # bis 4 Schichten voraus
     assert erg["abweichungen"] == 0 and erg["zu_frueh"] == 0
 
 

@@ -69,39 +69,46 @@ def punkte(s, info):
 
 
 def zu_frueh(s, info, fenster):
-    """Zahl der Punkte, die gedruckt werden, obwohl daneben Tieferes noch fehlt."""
-    xy, hoehe, nr = punkte(s, info)
-    q = ((xy - xy.min(0)) / ZELLE).round().astype(np.int64)
-    breit = int(q[:, 1].max()) + 100
-    zelle = (q[:, 0] + 50) * breit + q[:, 1] + 50
+    """Zahl der Rasterzellen, in denen gedruckt wird, obwohl daneben Tieferes noch fehlt.
 
-    def kreis(abstand):
-        r = int(round((abstand - ZELLE) / ZELLE))
-        return [
+    Je größer der geforderte Abstand, desto gröber das Raster (höchstens 0,7 mm, so bleibt es schnell).
+    """
+    xy, hoehe, nr = punkte(s, info)
+    xy = xy - xy.min(0)
+    reihe = np.argsort(hoehe, kind="stable")
+    stufen, ab = np.unique(hoehe[reihe], return_index=True)
+    nach = np.split(reihe, ab[1:])
+    schlecht = 0
+    for d in range(1, min(fenster, len(nach) - 1) + 1):
+        abstand = ABSTAENDE[min(d, len(ABSTAENDE)) - 1]
+        kante = min(0.7, max(ZELLE, abstand / 10))
+        q = (xy / kante).round().astype(np.int64)
+        breit = int(q[:, 1].max()) + 100
+        zelle = (q[:, 0] + 50) * breit + q[:, 1] + 50
+        r = int(round((abstand - kante) / kante))
+        kreis = [
             i * breit + j
             for i in range(-r, r + 1)
             for j in range(-r, r + 1)
             if i * i + j * j <= r * r
         ]
 
-    kreise = [kreis(a) for a in ABSTAENDE]
-    reihe = np.argsort(hoehe, kind="stable")
-    stufen, ab = np.unique(hoehe[reihe], return_index=True)
-    nach = np.split(reihe, ab[1:])
-    schlecht = 0
-    for j, unten in enumerate(nach[:-1]):
-        ordnung = unten[np.lexsort((nr[unten], zelle[unten]))]
-        z = zelle[ordnung]
-        letzte = np.r_[
-            z[1:] != z[:-1], True
-        ]  # je Zelle: wann dort zuletzt gedruckt wird
-        z, wann = z[letzte], nr[ordnung][letzte]
-        for d, oben in enumerate(nach[j + 1 : j + 1 + fenster]):
+        def je_zelle(punkte_nr, letzte):
+            """Zellen einer Schicht (sortiert) mit dem ersten oder letzten Zeitpunkt, zu dem dort gedruckt wird."""
+            ordnung = punkte_nr[np.lexsort((nr[punkte_nr], zelle[punkte_nr]))]
+            z = zelle[ordnung]
+            grenze = z[1:] != z[:-1]
+            wahl = np.r_[grenze, True] if letzte else np.r_[True, grenze]
+            return z[wahl], nr[ordnung][wahl]
+
+        for j in range(len(nach) - d):
+            z, wann = je_zelle(nach[j], True)
+            oben, dann = je_zelle(nach[j + d], False)
             zu = np.zeros(len(oben), bool)
-            for off in kreise[min(d, len(kreise) - 1)]:
-                ziel = zelle[oben] + off
+            for off in kreis:
+                ziel = oben + off
                 i = np.minimum(np.searchsorted(z, ziel), len(z) - 1)
-                zu |= (z[i] == ziel) & (wann[i] > nr[oben])
+                zu |= (z[i] == ziel) & (wann[i] > dann)
             schlecht += int(zu.sum())
     return schlecht
 

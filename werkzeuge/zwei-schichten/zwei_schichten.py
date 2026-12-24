@@ -255,6 +255,13 @@ def paare(a, b):
     return np.unique(a.astype(np.int64) << 32 | b.astype(np.int64))
 
 
+def vergroebern(zellen, grob, hoehe):
+    """(Zelle, Fleck)-Paare auf ein grob-fach gröberes Raster umrechnen, doppelfrei und nach Zelle sortiert."""
+    zelle, fleck = zellen
+    u = paare((zelle // hoehe // grob) * hoehe + (zelle % hoehe) // grob, fleck)
+    return u >> 32, u & 0xFFFFFFFF
+
+
 def inseln(datei, fenster):
     """Zusammenhängende Flecken je Schicht und Werkzeug, und worauf jeder warten muss.
 
@@ -265,20 +272,25 @@ def inseln(datei, fenster):
     breite, hoehe = (((alle.max(0) + 10 - unten) // ZELLE).astype(int) + 1).tolist()
     del alle
 
-    def scheibe(radius):
-        r = int(radius / ZELLE) + 1
+    def scheibe(radius, grob=1):
+        """Zellenversatz (auf einem grob-fach gröberen Raster) aller Zellen, die näher als radius liegen könnten."""
+        kante = ZELLE * grob
+        r = int(radius / kante) + 1
         return [
             i * hoehe + j
             for i in range(-r, r + 1)
             for j in range(-r, r + 1)
-            if math.hypot(max(abs(i) - 1, 0), max(abs(j) - 1, 0)) * ZELLE < radius
+            if math.hypot(max(abs(i) - 1, 0), max(abs(j) - 1, 0)) * kante < radius
         ]
 
     nah = scheibe(0.3)  # so nah = derselbe Fleck
-    weit = {
-        d: np.array(scheibe(ABSTAENDE[min(d, len(ABSTAENDE)) - 1] + LINIE))
-        for d in range(1, fenster)
-    }
+    weit = {}
+    for d in range(
+        1, fenster
+    ):  # große Abstände auf gröberem Raster (eher zu vorsichtig, dafür schnell)
+        radius = ABSTAENDE[min(d, len(ABSTAENDE)) - 1] + LINIE
+        grob = max(1, round(radius / 10 / ZELLE))
+        weit[d] = (grob, scheibe(radius, grob))
     gitter = np.full(breite * hoehe, -1, np.int32)
     schichten, zellen = [], []  # zellen: je Schicht (Zelle, Fleck) doppelfrei
     for k, bahnen in enumerate(datei.bahnen):
@@ -327,16 +339,17 @@ def inseln(datei, fenster):
         for d in range(1, fenster):
             if k < d or not liste or not schichten[k - d]:
                 continue
-            oben_z, oben_f = zellen[k]
-            unten_z, unten_f = zellen[k - d]
-            unten_w = np.array([x[0] for x in schichten[k - d]])[unten_f]
+            grob, versatz = weit[d]
+            oben_z, oben_f = vergroebern(zellen[k], grob, hoehe)
+            unten_z, unten_f = vergroebern(zellen[k - d], grob, hoehe)
+            rang = np.arange(len(unten_z)) - np.searchsorted(unten_z, unten_z)
             gefunden = set()
-            for t in np.unique(
-                unten_w
-            ):  # Flecken eines Werkzeugs teilen sich nie eine Zelle
-                m = unten_w == t
+            for n in range(
+                int(rang.max()) + 1
+            ):  # je Zelle nur ein Fleck auf einmal ins Gitter
+                m = rang == n
                 gitter[unten_z[m]] = unten_f[m]
-                for off in weit[d].tolist():
+                for off in versatz:
                     nachbar = gitter[oben_z + off]
                     treffer = nachbar >= 0
                     if treffer.any():
@@ -563,7 +576,7 @@ def umsortieren(text, modus):
         return text, {"modus": "aus"}
     datei = Datei(text.split("\n"))
     hoehe = datei.z[1] - datei.z[0]
-    fenster = 2 if modus == "2" else max(2, int(round(1.0 / hoehe)))
+    fenster = 2 if modus == "2" else max(2, int(round(1.0 / hoehe)) + 1)  # 1 mm voraus
     besuche = suchen(inseln(datei, fenster), fenster, datei.startwerkzeug)
     neu = sum(
         1
