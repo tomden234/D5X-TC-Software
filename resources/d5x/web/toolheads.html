@@ -40,6 +40,11 @@ html.dark{--bg:#141718;--panel:#1D2122;--alt:#242A2B;--input:#22282A;--hover:#2A
 .dock .slot.cur{box-shadow:0 0 0 2px #52c2bf inset}
 .dock .slot.nozzle-fine svg .tipc{filter:drop-shadow(0 0 3px #7fe)}
 .go{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
+.tabs{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:start}
+.tabs>.side{display:flex;flex-direction:column;gap:6px;background:var(--panel);border-radius:14px;padding:8px;position:sticky;top:64px}
+.tabs>.side button{text-align:left}
+.pens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.pens label{display:block;font-size:13px}.pens input[type=text]{width:100%;box-sizing:border-box}
 .dock .hint{grid-column:1/-1;text-align:center;color:#8d9a9a;font-size:12.5px;margin-top:4px}
 
 .warnbar{background:var(--orange-soft);color:var(--orange-text);border:1px solid var(--orange);border-radius:12px;padding:10px 14px;margin-bottom:12px}
@@ -352,14 +357,36 @@ td:first-child{overflow-wrap:anywhere}
   function gotoTool(n) {
     ask("T" + dkx(n) + " anfahren?", "Der Drucker wechselt auf T" + dkx(n) + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: dkx(n) }); });
   }
-  function specialCard(n) {
-    var pen = n === 9;
+  function penCard() {
     return el("div", { class: "card" },
-      el("div", { class: "head" }, el("div", { class: "name", text: "T" + dkx(n) }), el("div", { class: "sub", text: pen ? "Stift (Zeichnen)" : "Tauschplatz (leer)" })),
-      el("p", { class: "lead", text: pen ? "Plotter-Stift: kein Filament, keine Heizung. Wird nur im Reiter Zeichnen benutzt." :
-        "Dieser Platz bleibt frei. Beim Tauschen zweier Köpfe wird ein Kopf hier zwischengeparkt, zum Beispiel T2: zuerst T2 nach T4, dann der andere auf den Platz von T2, dann T2 von T4 auf den freien Platz." }),
-      el("div", { class: "go" }, button("T" + dkx(n) + " anfahren …", "primary", function () { gotoTool(n); })));
+      el("div", { class: "head" }, el("div", { class: "name", text: "T5" }), el("div", { class: "sub", text: "Stift im Dock" })),
+      el("p", { class: "lead", text: "Zum Zeichnen hängst du den Stift von Hand in dieses Dock. Kein Filament, keine Heizung." }),
+      el("div", { class: "go" }, button("T5 anfahren …", "primary", function () { gotoTool(9); })));
   }
+
+  // The person's own list of pens, kept in this slicer only.
+  var pens = [];
+  try { pens = JSON.parse(localStorage.getItem("d5xPens") || "[]"); } catch (e) {}
+  if (!Array.isArray(pens)) pens = [];
+  function penList() {
+    var grid = el("div", { class: "pens" });
+    for (var i = 0; i < 8; i++) (function (i) {
+      var p = pens[i] || {};
+      function save(key, value) {
+        pens[i] = pens[i] || {};
+        pens[i][key] = value;
+        try { localStorage.setItem("d5xPens", JSON.stringify(pens)); } catch (e) {}
+      }
+      var colour = el("input", { type: "color", value: p.colour || "#1d1d24", "aria-label": "Farbe von Stift " + (i + 1) });
+      colour.addEventListener("change", function () { save("colour", colour.value); colour.blur(); });
+      var name = el("input", { type: "text", value: p.name || "", placeholder: "leer", maxlength: "40" });
+      name.addEventListener("input", function () { save("name", name.value); });
+      grid.appendChild(el("div", {}, el("label", { text: "Stift " + (i + 1) }), colour, name));
+    })(i);
+    return el("div", { class: "card" }, el("h3", { text: "Meine Stifte" }),
+      el("p", { class: "small", text: "Nur eine Merkliste in diesem Slicer. Der Reiter Zeichnen und der Drucker lesen sie nicht." }), grid);
+  }
+
   function swapCard() {
     var n = state.tools.length;
     if (ui.swapA >= n) ui.swapA = 0;
@@ -457,14 +484,8 @@ td:first-child{overflow-wrap:anywhere}
     s.appendChild(svg("path", { d: "M34 120 q-12 -30 8 -52", fill: "none", stroke: "#8f84c9", "stroke-width": 4, "stroke-linecap": "round" }));
     return s;
   }
-  function emptySvg() {
-    var s = svg("svg", { viewBox: "0 0 100 320", role: "img", "aria-label": "leer" });
-    s.appendChild(svg("path", { d: "M30 34 h40 a8 8 0 0 1 8 8 v200 a14 14 0 0 1 -14 14 h-28 a14 14 0 0 1 -14 -14 v-200 a8 8 0 0 1 8 -8z", fill: "none", stroke: "#5a6a6c", "stroke-width": 3, "stroke-dasharray": "8 7" }));
-    s.appendChild(svg("path", { d: "M36 150 l28 28 m0 -28 l-28 28", stroke: "#5a6a6c", "stroke-width": 4, "stroke-linecap": "round" }));
-    return s;
-  }
   function dock() {
-    if (ui.sel === undefined || ui.sel >= (state.tools.length === 8 ? 10 : state.tools.length)) ui.sel = 0;
+    if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
     var box = el("div", { class: "dock" });
     var total = state.tools.reduce(function (a, t) { return a + (t.plannedG || 0); }, 0);
     state.tools.forEach(function (t) {
@@ -493,27 +514,29 @@ td:first-child{overflow-wrap:anywhere}
       slot.addEventListener("dragend", function () { ui.drag = undefined; });
       box.appendChild(slot);
     });
-    if (state.tools.length === 8) [[8, "Tauschplatz", "bleibt leer, Zwischenplatz beim Tauschen"], [9, "Stift", "Plotter-Stift (Zeichnen)"]].forEach(function (f) {
-      var slot = el("div", { class: "slot " + (f[0] === 9 ? "pen" : "park") + (ui.sel === f[0] ? " sel" : ""), tabindex: 0, role: "button", "aria-label": "T" + dkx(f[0]) + " " + f[1] },
-        el("div", { class: "plate", text: "PLATZ " + (dkx(f[0]) + 1) }), f[0] === 9 ? penSvg() : emptySvg(),
-        el("div", { class: "lab", text: "T" + dkx(f[0]) }), el("div", { class: "fil", text: f[1] }),
-        el("span", { class: "dbadge", text: f[0] === 9 ? "Stift" : "leer" }));
-      function pickf() { ui.sel = f[0]; render(); }
-      slot.addEventListener("click", pickf);
-      slot.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickf(); } });
-      box.appendChild(slot);
-    });
-    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen (T4 dient als Zwischenplatz)." }));
+    if (state.tools.length === 8) box.style.gridTemplateColumns = "repeat(8,minmax(0,1fr))";
+    box.appendChild(el("div", { class: "hint", text: "Kopf anklicken für Filament, Farbe und Düse. Einen Kopf auf einen anderen ziehen, um beide zu tauschen (T4 dient als Zwischenplatz und bleibt leer)." }));
     return box;
   }
 
   function renderTools() {
     var p = state.printer;
+    var side = el("div", { class: "side", role: "tablist", "aria-label": "Düsen oder Stifte" });
+    [["nozzles", "Düsen"], ["pens", "Stifte"]].forEach(function (t) {
+      var on = (ui.tab || "nozzles") === t[0];
+      var btn = button(t[1], on ? "primary" : "", function () { ui.tab = t[0]; render(); });
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+      side.appendChild(btn);
+    });
+    var body = ui.tab === "pens"
+      ? el("div", {}, el("div", { class: "two" }, p.d5x ? penCard() : null, penList()))
+      : el("div", {}, warnBar(), dock(),
+          el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
-      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (Düsen an T0 bis T3 und T6 bis T9, dazu T4 Tauschplatz und T5 Stift) zu sehen.", "warn"),
-      warnBar(), dock(),
-      el("div", { class: "two" }, ui.sel >= state.tools.length ? specialCard(ui.sel) : toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
+      p.d5x ? null : note("Gewählt ist nicht der DTC (5X). Wähle in „Vorbereiten“ den Drucker DTC (5X), um alle Werkzeuge (Düsen an T0 bis T3 und T6 bis T9, dazu den Stift) zu sehen.", "warn"),
+      el("div", { class: "tabs" }, side, body));
   }
 
   // ---- purposes ----
