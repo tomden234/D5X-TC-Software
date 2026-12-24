@@ -176,10 +176,13 @@
     punkt(info.blatt, info.blattOk);
     punkt("Stift in T5: " + info.stiftName, false);
     if (info.wechsel.length > 1) punkt((info.wechsel.length - 1) + "× Stift wechseln: " + info.wechsel.join(" → ") + " (Pause, dann Weiter)", false);
+    var steckt = $("sf-stift");   // ask every time: a missing pen means a plot in the air
+    steckt.checked = false; $("sf-starten").disabled = true;
+    steckt.onchange = function () { $("sf-starten").disabled = !steckt.checked; };
     f.hidden = false;
     $("sf-abbrechen").onclick = function () { f.hidden = true; };
     $("sf-starten").onclick = function () { f.hidden = true; los(); };
-    $("sf-starten").focus();
+    steckt.focus();
   };
   api.startFensterAus = function () { $("startfenster").hidden = true; };
 

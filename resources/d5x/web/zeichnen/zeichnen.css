@@ -205,6 +205,7 @@ input[type=color] { width: 100%; height: 28px; border: 1px solid var(--line); bo
 #sf-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 #sf-liste li::before { content: "•"; margin-right: 7px; color: var(--org); font-weight: 700; }
 #sf-liste li.ok::before { content: "✓"; color: var(--ok); }
+#sf-stiftzeile { display: flex; align-items: center; gap: 8px; }
 #ei-wort { width: 100%; resize: vertical; margin-bottom: 8px; }
 #ei-adresse { width: 100%; }
 #ei-text { display: flex; flex-direction: column; gap: 8px; }
