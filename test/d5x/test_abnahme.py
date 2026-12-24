@@ -201,20 +201,61 @@ def test_hint_finds_the_wrong_tower():
 def test_empty_sheet_invents_nothing():
     s = js("sheet", {})
     assert s["pages"] == 1
-    # 3 x over all, 4 x disc, 3 x arm, roundness, 16 x nozzle, 2 x changes
-    assert s["text"].count("nicht gemessen") == 29 + 1
-    assert "25 von 25 Werten nicht gemessen" in s["text"]
+    # 3 x over all, 4 x disc, 3 x arm, roundness, 16 x nozzle, 2 x changes, 10 x warm
+    assert s["text"].count("nicht gemessen") == 39 + 1
+    assert "35 von 35 Werten nicht gemessen" in s["text"]
     assert "Ergebnis: offen" in s["text"] and "SIMULATION" not in s["text"]
 
 
 def test_sheet_shows_what_was_typed():
     w = {"d_A": 59.9, "m_A": 139.55, "v9_x": -0.04, "wechsel": 50}
+    w.update({"kammer_b": 54.6, "b_C": 1.25, "halten": 10.1, "alarm": 0})
     ab = {
         "name": "P",
         "werte": {k: {"v": v, "t": 1e9, "sim": True} for k, v in w.items()},
         "urteil": {"ok": False, "name": "P", "t": 1e9},
     }
     text = js("sheet", ab)["text"]
-    for part in ("139,55 mm", "79,65 mm", "-0,04 mm", "50 von 50"):
+    for part in (
+        "139,55 mm",
+        "79,65 mm",
+        "-0,04 mm",
+        "50 von 50",
+        "54,6 °C",
+        "1,25 mm",
+        "10,1 min",
+    ):
         assert part in text
     assert "SIMULATION" in text and "NICHT abgenommen" in text
+
+
+# ---------------------------------------------------------------- brake and encoder in a warm chamber
+def warm(teil, temp=55.0, **own):
+    p = state()
+    if temp is not None:
+        p["heater_generic chamber"] = {"temperature": temp}
+    v = dict(kammer_min=53.0, halten_s=600, huebe=15, tempo=9000, **own)
+    return macro("DX_WARMTEST", p, {"TEIL": teil}, **v)
+
+
+def test_brake_holds_alone_and_then_g28_measures():
+    out = warm("bremse")
+    i = out.index("DX_SICHER_START TEST=warm")
+    assert out[i + 1] == "M84"
+    assert out[i + 2 : -2] == ["G4 P10000", "M400"] * 60
+    assert out[-2] == "G28"
+
+
+def test_encoder_drive_keeps_the_motors_on():
+    out = warm("geber")
+    i = out.index("DX_SICHER_START TEST=geber")
+    assert "M84" not in out and out[-2] == "G28"
+    assert sum(x.startswith("G1 ") for x in out[i:]) == 60
+
+
+def test_cold_chamber_is_no_warm_test():
+    with pytest.raises(RuntimeError, match="erst 41 Grad"):
+        warm("bremse", 41.0)
+    assert warm("bremse", None)  # no sensor in Klipper: typed in by hand
+    with pytest.raises(RuntimeError):
+        warm("beides")

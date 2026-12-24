@@ -11,7 +11,7 @@ const SI_RISE = 'Weiches Polster (mindestens 5 cm) auf die Platte legen. Niemand
 const SI_TESTS = [
   {k: 'bremse', t: 'Bremse', d: 'Wie weit sackt der Kopf ab, bis die drei Turm-Bremsen greifen? Erst normal abschalten, und nur wenn das hält, der Not-Stopp.',
     werte: [['abschalten', 'Kopf abgesackt beim Abschalten (M84)', 'mm', '', 1], ['notstopp', 'Kopf abgesackt beim Not-Stopp', 'mm', '', 1], ['bremszeit', 'Bremse greift frühestens nach', 'ms', 'angenommen 150', 1]]},
-  {k: 'notaus', t: 'Not-Aus', d: 'Der rote Knopf am Gerät nimmt Bett, Kammerheizer, Motoren und Bremsen den Strom. Der Rechner läuft weiter.',
+  {k: 'notaus', t: 'Not-Aus', d: 'Der rote Knopf am Gerät nimmt Bett, Kammerheizer, Motoren und Bremsen den Strom. Klipper hält dabei an, der Rechner läuft weiter.',
     werte: [['notaus', 'Kopf abgesackt nach dem roten Knopf', 'mm', '', 1], ['stromlos', 'Bett und Motoren waren stromlos', 'ja/nein', 'ja']]},
   {k: 'fuehler', t: 'Heizung ohne Fühler', d: 'Fehlt der Temperaturfühler, muss der Drucker von selbst abschalten. Gemessen wird die Zeit vom ersten falschen Messwert bis zum Halt.',
     werte: [['fuehler heater_bed', 'Bett: Halt nach', 's', 'Drucker hält an', 1], ['fuehler extruder', 'Düse: Halt nach', 's', 'Drucker hält an', 1]]},
@@ -42,7 +42,7 @@ function siImport() {
   const all = P.d5x_sicherheit?.ergebnisse; if (!all || !siLoaded) return;
   let change = false;
   for (const [key, e] of Object.entries(all)) {
-    if (SI.gesehen[key] === e.t) continue;
+    if (SI.gesehen[key] === e.t || !SI_TESTS.some(t => t.werte.some(w => w[0] === key))) continue;   // warm, geber: see abnahme.js
     SI.gesehen[key] = e.t; change = true;
     const base = {t: e.t, name: SI.name};
     if (e.durchgefallen) siPut(key, {...base, text: 'Schutz hat NICHT abgeschaltet', schlecht: true});
@@ -68,7 +68,7 @@ function siSteps(k) {
       : siRow(3, '<span class="muted">Der Not-Stopp kommt erst, wenn Schritt 2 gemessen ist.</span>'));
   if (k === 'notaus') return up +
     siRow(2, 'Höhe merken, dann den roten Knopf am Gerät drücken.', `<div class="row fill">${siBtn('merken notaus', 'Höhe merken')}</div>${siHand('sim notaus', 'roten Knopf drücken')}`) +
-    siRow(3, 'Erst „Motoren abmelden“, dann den Knopf entriegeln und die grüne Start-Taste drücken. Sonst öffnen die Bremsen, bevor die Motoren halten.', `<div class="row fill">${siBtn('abmelden', 'Motoren abmelden')}</div>${siHand('sim start', 'grüne Taste drücken')}`) +
+    siRow(3, 'Der Drucker hält an, die Bremsen bleiben zu. Erst den Knopf entriegeln, die grüne Start-Taste drücken, dann Klipper neu starten. Diese Seite merkt sich alles.', `${siHand('sim start', 'grüne Taste drücken')}<div class="row fill">${SI_RESTART}</div>`) +
     siRow(4, 'Messen.', `<div class="row fill">${SI_MEASURE}</div>`);
   if (k === 'fuehler') return siRow(1, 'Drucker aus, Netzstecker ziehen: den Fühlerstecker so legen, dass er ohne Griff in den Schaltschrank erreichbar ist. Wieder einschalten.') +
     siRow(2, 'Heizung wählen. Sie heizt auf 45 °C. Dann innerhalb von 5 Minuten den Fühlerstecker abziehen.', `<div class="row fill">${siBtn('fuehler heater_bed', 'Bett')}${siBtn('fuehler extruder', 'Düse')}${siBtn('abbruch', 'Abbrechen')}</div>${siHand('sim fuehler', 'Fühler abziehen')}`) +
@@ -154,7 +154,6 @@ async function siDo(what) {
   if (a === 'abbruch') return gcode('DX_SICHER_ABBRECHEN', 'Abgebrochen');
   if (a === 'sim') return gcode({notaus: 'DX_SIM_FEHLER ART=notaus', start: 'DX_SIM_FEHLER ART=start', netz: 'DX_SIM_FEHLER ART=netz',
     fuehler: 'DX_SIM_FEHLER ART=fuehler HEATER=' + (P.d5x_sicherheit?.aktiv?.heizer || 'heater_bed')}[b]);
-  if (a === 'abmelden') return motion('M84', 'Motoren abmelden');
   if (!SI.name.trim()) return toast('Erst oben den Namen eintragen, er steht später auf dem Blatt.', true);
   if (printing()) return toast('Nicht während eines Drucks.', true);
   if (a === 'stellung') return motion('G28\nG90\nG1 X0 Y0 Z250 F6000', 'Kopf nach oben fahren');
