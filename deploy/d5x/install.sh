@@ -237,6 +237,8 @@ rsync -a --delete --exclude test --exclude capacitor --exclude deploy --exclude 
 step "Webserver"
 chmod o+x "$HOME"
 sed "s|@HOME@|$HOME|g" "$HOME/klipper/deploy/d5x/nginx.conf" | sudo tee /etc/nginx/sites-available/mainsail >/dev/null
+# VM only: Tailscale on the Windows PC comes in through VirtualBox NAT; without this every such visitor counts as local
+[ $SIM = 0 ] || sudo sed -i '/set_real_ip_from 127.0.0.1;/a\    set_real_ip_from 10.0.2.2;' /etc/nginx/sites-available/mainsail
 sudo ln -sf /etc/nginx/sites-available/mainsail /etc/nginx/sites-enabled/mainsail
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t -q
