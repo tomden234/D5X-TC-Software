@@ -1,0 +1,114 @@
+[
+ {
+  "fall": "uhr",
+  "wechsel": [
+   [
+    50,
+    -60.7,
+    -120.7
+   ],
+   [
+    100,
+    -59.9,
+    -119.9
+   ],
+   [
+    50,
+    1.0,
+    -59.0
+   ],
+   [
+    100,
+    60.9,
+    0.9
+   ]
+  ],
+  "zustand": "complete",
+  "meldung": "",
+  "stand": null,
+  "vorhergesagt_minus_wahr_s": 15.0,
+  "schnell_minus_wahr_s": -15.0,
+  "druck_s": 276
+ },
+ {
+  "fall": "hand",
+  "wechsel": [
+   [
+    50,
+    -60.6,
+    -120.6
+   ],
+   [
+    100,
+    -60.1,
+    -120.1
+   ],
+   [
+    50,
+    1.1,
+    -58.9
+   ],
+   [
+    80,
+    15.4,
+    -44.6
+   ]
+  ],
+  "zustand": "printing",
+  "meldung": "",
+  "stand": "hand"
+ },
+ {
+  "fall": "pause",
+  "in_der_pause": 50,
+  "wechsel": [
+   [
+    50,
+    -60.4,
+    -120.4
+   ],
+   [
+    100,
+    -60.0,
+    -120.0
+   ],
+   [
+    50,
+    0.9,
+    -59.1
+   ],
+   [
+    100,
+    73.7,
+    13.7
+   ]
+  ],
+  "zustand": "printing",
+  "meldung": "",
+  "stand": "wartet"
+ },
+ {
+  "fall": "ende",
+  "wechsel": [
+   [
+    50,
+    -60.7,
+    -360.7
+   ],
+   [
+    100,
+    -59.9,
+    -359.9
+   ],
+   [
+    50,
+    1.0,
+    -299.0
+   ]
+  ],
+  "zustand": "complete",
+  "meldung": "",
+  "stand": null,
+  "tempo_nach_dem_druck": 100
+ }
+]
