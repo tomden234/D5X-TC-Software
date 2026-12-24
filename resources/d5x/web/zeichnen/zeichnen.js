@@ -21,7 +21,8 @@
   var cv = $("leinwand"), ctx = cv.getContext("2d"), view = { k: 1, cx: 0, cy: 0, dpr: 1 }, zug = null;
 
   // ---------- pens ----------
-  function stiftListe() { return F.liste(st.stifte); }
+  function merkliste() { try { var m = JSON.parse(localStorage.getItem("d5xPens") || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; } }
+  function stiftListe() { return F.mitMerkliste(F.liste(st.stifte), merkliste()); }
   function stift() { return F.finde(stiftListe(), st.stiftId); }
 
   // ---------- style and settings ----------
@@ -867,6 +868,12 @@
     var s = stift(), neu = F.pruefen({ id: s.id, name: $("s_name").value, farbe: $("s_farbe").value, breite: $("s_breite").value, tempo: $("s_tempo").value, spitze: $("s_spitze").value, druck: $("s_druck").value });
     var i = -1; st.stifte.forEach(function (p, k) { if (p.id === s.id) i = k; });
     if (i >= 0) st.stifte[i] = neu; else st.stifte.push(neu);
+    var nr = /^merk(\d+)$/.exec(s.id);                        // a pen of "Meine Stifte": name and colour go back there
+    if (nr) {
+      var m = merkliste();
+      m[nr[1] - 1] = { name: neu.name, colour: neu.farbe };
+      try { localStorage.setItem("d5xPens", JSON.stringify(m)); } catch (e) {}
+    }
     stiftFelder(); platzieren(); vorschauZeichnen();
   }
 
@@ -1008,6 +1015,9 @@
 
     L.init({ post: post, neuZeichnen: zeichnen, toast: toast, holeKamera: function () { frageKameras(true); }, startFragen: startFragen,
       zurueckZumAnfang: function () { st.elemente = []; $("anderes").onclick(); schritt("bild"); } });
+
+    // the list was changed in the tab Werkzeugköpfe while this page was open
+    window.addEventListener("storage", function (e) { if (e.key === "d5xPens") { stiftFelder(); platzieren(); vorschauZeichnen(); } });
 
     reglerBauen(); optionenFelder(); streifenMarkieren(); stiftFelder(); farbFelder(); elementListe(); zuletztZeigen();
 
