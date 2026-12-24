@@ -1,10 +1,14 @@
 """Verstopfte Düse in der echten Klipper-Simulation (virtuelle Platinen, simulierte Waage).
 
-    SIM_BASIS=... SIM_PY=... python lauf.py [gut|aus|freispuelen|ersatz|ersatz_auch|halt|start]     ergänzt ergebnis.json
+    SIM_BASIS=... SIM_PY=... python lauf.py [gut|aus|freispuelen|ersatz|ersatz_auch|halt|start|waage_weg|langsam]
+    ergänzt ergebnis.json
 
 Umgebung wie bei messung_weiterdrucken_2212 (deren sim.py startet Klipper und die Platinen). Gedruckt wird deren
 Testteil: Schicht 1 bis 3 mit T1, dann Wechsel auf T3. Die v23-Maße bleiben draußen: mit ihnen bricht jedes Druckende
-ab (carriage_stroke, PR 132)."""
+ab (carriage_stroke, PR 132).
+
+waage_weg  die Waage verstummt, während T3 zum zweiten Mal spült
+langsam    größte Spülmenge der Station bei halbem Tempo (M220 S40): 10 s je Spülstoß"""
 
 import json
 import os
@@ -24,13 +28,21 @@ SAVE_VARIABLE VARIABLE=d5x_cal_day VALUE=2461397
 D5X_SET_TOOL T=1
 SAVE_VARIABLE VARIABLE=dx_tool_docked VALUE=1"""
 PRIME = "D5X_PRIME_STATION TOOL=1 TEMP=215 MM3=10.5 TYPE=PLA"
-GLEICH = {"ersatz": (3, 6), "ersatz_auch": (3, 6, 8), "start": (1, 2)}
+GLEICH = {
+    "ersatz": (3, 6),
+    "ersatz_auch": (3, 6, 8),
+    "start": (1, 2),
+    "waage_weg": (3, 6),
+    "langsam": (3, 6),
+}
 ZU = {
     "freispuelen": ["T=3 FREI_NACH=7"],
     "ersatz": ["T=3"],
     "ersatz_auch": ["T=3", "T=6"],
     "halt": ["T=3"],
     "start": ["T=1"],
+    "waage_weg": ["T=3 STUMM_NACH=6"],
+    "langsam": ["T=3"],
 }
 
 
@@ -84,6 +96,9 @@ def main():
         zeilen = datei.read_text().splitlines()
         i = next(i for i, z in enumerate(zeilen) if z.startswith("PRINT_START"))
         datei.write_text("\n".join(zeilen[: i + 1] + [PRIME] + zeilen[i + 1 :]))
+    if FALL == "langsam":
+        text = datei.read_text().replace("MM3=10.5", "MM3=60")
+        datei.write_text(text.replace("\nG90\n", "\nG90\nM220 S40\n", 1))
     sim.zeit(1)
     sim.start()
     sim.zeit(10)

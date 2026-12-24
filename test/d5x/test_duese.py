@@ -127,6 +127,18 @@ def test_stays_clogged_after_two_rinses():
     assert h.duese.take() is None  # told once
 
 
+@pytest.mark.parametrize("force", [FREE, CLOGGED])
+def test_long_purge_still_knows_its_zero(force):
+    """60 mm3 at M220 S40: 12.5 s, longer than the samples are kept otherwise."""
+    h = Head([force] * 3)
+    result = h.purge("_DX_DUESE_SPUELEN E=24.946 F=120")
+    assert result["gramm"] == pytest.approx(force, abs=2)
+    assert result["verstopft"] == (force == CLOGGED)
+    h.now += 60.0
+    h.pause(h.now)
+    assert h.duese.samples[-1][0] - h.duese.samples[0][0] < D.KEEP_S + 0.1
+
+
 def test_limit_of_a_tool_is_kept():
     h = Head([600.0], saved={"d5x_duese_grenze_t3": 500.0})
     h.duese.tries = 0
@@ -270,3 +282,23 @@ def test_next_print_tries_the_nozzle_again(printer):
     change(printer, 3)
     printer.start(3)
     assert not any(printer.ace.clogged)
+
+
+def test_retry_without_force_keeps_the_clogged_verdict():
+    """The first purge is clogged, the retry gets no samples: the nozzle must not count as free."""
+    h = Head([CLOGGED, CLOGGED, CLOGGED])
+    real = h.duese._mean
+    calls = []
+
+    def mean(start, end):
+        calls.append((start, end))
+        # 1 = rest, 2 = push of the first purge (clogged), 3 = push of the retry: no samples
+        return None if len(calls) >= 3 else real(start, end)
+
+    h.duese._mean = mean
+    result = h.purge()
+    assert "Freispülen 1 von 2" in h.said[0]
+    assert len(h.pushes) == 2
+    assert result is not None and result["verstopft"]
+    assert "DX_STATION_COUNT ADD=1" in h.scripts
+    assert h.duese.take() == 3
