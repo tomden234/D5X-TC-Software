@@ -77,5 +77,10 @@ cameras: K1=http://127.0.0.1/webcam/?action=snapshot, K2=http://127.0.0.1/webcam
 
 Während eines Drucks liegen die letzten 2 Minuten im Speicher (`seconds`, `data_hz` 10, `image_hz` 2). Bei Fehler, Abschaltung, Abbruch oder Pause werden sie gespeichert (`keep` 5, bloße Pausen fallen zuerst raus). Die App zeigt nach einem Fehler einen Kurzbericht und den Film mit Werten und Kurve, unter „Verlauf“ alle Aufnahmen. „Daten für den Twin“ lädt die Aufnahme zum Abspielen in 3D herunter.
 
-Grenzen: Kraft nur, wenn Klipper `load_cell.force_g` meldet, und dann mit 10 Werten je Sekunde. Der Speicherbedarf hängt von der Bildgröße der Kameras ab (2 Bilder je Sekunde und Kamera über 2 Minuten sind 240 Bilder je Kamera). Am echten Drucker noch nicht probiert. Test: `handy-app/test/test_flugschreiber.py`.
+Grenzen: Kraft nur, wenn Klipper eine Waage meldet (`load_cell_probe.force_g`), und dann mit 10 Werten je Sekunde, jeder über 0,5 s gemittelt. Der Speicherbedarf hängt von der Bildgröße der Kameras ab (2 Bilder je Sekunde und Kamera über 2 Minuten sind 240 Bilder je Kamera). Am echten Drucker noch nicht probiert. Test: `handy-app/test/test_flugschreiber.py`.
 
+### Stoß gespürt (ab 1.7.0)
+
+Der Anstoß-Wächter in Klipper (`d5x_anstoss.py`, Issue 147 Punkt 19) spürt eine unerwartete Kraft am Kopf und ruft `d5x_flug_stoss` auf. Der Flugschreiber speichert dann 1 s später die letzten 2 Minuten, **der Druck und die Aufzeichnung laufen weiter**. Die App zeigt eine Karte mit dem Kamerabild vom Stoß, „Ansehen“ öffnet den Film an dieser Stelle.
+
+Abschalten: „Nicht mehr warnen“ auf der Karte oder der Schalter unter „Mehr“ gilt am Drucker für alle Handys, mitgeschrieben wird weiter. Der Schalter „Stoß am Kopf gespürt“ in der Liste der Meldungen gilt nur für dieses Handy. Solange die Grenze nicht gemessen ist, steht das am Schalter und in jeder Meldung. Stöße fallen aus dem Speicher (`keep`) vor echten Fehlern heraus.

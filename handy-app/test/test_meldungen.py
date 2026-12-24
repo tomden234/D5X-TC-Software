@@ -194,7 +194,7 @@ def anlage(tmp_path_factory):
         Path(os.environ["D5X_MELDUNGEN_JSON"]).write_text(json.dumps(MESSUNG, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-ALLES = {"an": {e: True for e in ("complete", "error", "paused", "erste_schicht", "runout", "fehlererkennung", "gestartet", "cancelled", "offline", "wartung")}}
+ALLES = {"an": {e: True for e in ("complete", "error", "paused", "erste_schicht", "runout", "fehlererkennung", "stoss", "gestartet", "cancelled", "offline", "wartung")}}
 
 
 @pytest.fixture(scope="module")
@@ -276,6 +276,15 @@ def test_fehlererkennung(anlage, handy):
     assert m["knopf"] == "pause"
     c, j = anlage.push("aktion", {"code": m["code"]})
     assert c == 200 and anlage.zustand() == "paused"
+
+
+def test_stoss_warnt_mit_bild_und_druckt_weiter(anlage, handy):
+    anlage.drucken()
+    m = messen(anlage, "Stoß gespürt", "stoss", lambda: anlage.gcode("SIM STOSS 900"))
+    assert m["bild"] and "900 g" in m["text"] and "läuft weiter" in m["text"] and anlage.zustand() == "printing"
+    anlage.gcode("DX_ANSTOSS WARNEN=0"); t0 = time.time(); anlage.gcode("SIM STOSS 900"); time.sleep(3)
+    assert not [p for p in anlage.dienst.post if p["t"] > t0], "abgeschaltet heißt: keine Meldung"
+    anlage.gcode("DX_ANSTOSS WARNEN=1")
 
 
 def test_makro_ohne_pause(anlage, handy):
@@ -436,13 +445,13 @@ def test_qr_app_meldung_knopf_fenster(anlage, handy, browser):
     pc.wait_for_selector("#phones .line"); assert "Android-Handy" in pc.inner_text("#phones"); bild(pc, "pc_verbunden")
     pg.click("nav.unten button[data-id=mehr]"); pg.wait_for_selector("#ereig input")
     assert pg.locator("#ereig label").all_inner_texts() == ["Druck fertig", "Fehler / Not-Aus", "Pausiert, du musst was tun", "Erste Schicht fertig",
-                                                          "Filament leer", "Fehlererkennung (Kamera)", "Druck gestartet", "Abgebrochen", "Drucker nicht erreichbar", "Wartung fällig"]
-    assert pg.locator("#ereig input").evaluate_all("l => l.map(x => x.checked)") == [True] * 6 + [False] * 4
+                                                          "Filament leer", "Fehlererkennung (Kamera)", "Stoß am Kopf gespürt", "Druck gestartet", "Abgebrochen", "Drucker nicht erreichbar", "Wartung fällig"]
+    assert pg.locator("#ereig input").evaluate_all("l => l.map(x => x.checked)") == [True] * 7 + [False] * 4
     assert "auch wenn die App zu ist" in pg.inner_text("#mz")
     pg.locator("#ereig").scroll_into_view_if_needed(); bild(pg, "app_schalter")
     # ein Schalter in der App kommt beim Drucker an
     with pg.expect_response(lambda r: r.url.endswith("/push/aendern")) as r:
-        pg.locator("#ereig input").nth(6).check()
+        pg.locator("#ereig input").nth(7).check()
     assert r.value.status == 200
     pg.click("nav.unten button[data-id=uebersicht]")
 

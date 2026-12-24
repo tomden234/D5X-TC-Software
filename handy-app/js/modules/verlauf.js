@@ -36,7 +36,7 @@ async function flugListe(karte) {
   if (!fluege.length || !karte.isConnected) return;
   const box = h(`<div class="fl-liste"><h2>${t('flug.titel')}</h2></div>`);
   for (const f of fluege) {
-    const z = h(`<button><b>${esc(f.grund)}</b><small>${esc(flug.unterzeile(f))} · ${esc(new Date(f.zeit).toLocaleDateString(lang))} ${uhr(new Date(f.zeit))}</small></button>`);
+    const z = h(`<button><b>${esc(flug.titel(f))}</b><small>${esc(flug.unterzeile(f))} · ${esc(new Date(f.zeit).toLocaleDateString(lang))} ${uhr(new Date(f.zeit))}</small></button>`);
     z.onclick = () => flug.film(f.id);
     box.append(z);
   }

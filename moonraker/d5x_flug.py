@@ -6,6 +6,8 @@
 #   <data_path>/d5x_flug/<Zeit>/daten.json und bilder/<Kamera>_<nr>.jpg
 # Alle Werte und Bilder tragen dieselbe Zeit t in Sekunden bis zum Halt (negativ = davor).
 # Klipper kann selbst ausloesen: {action_call_remote_method("d5x_flug_ausloesen", grund="...")}
+# Der Anstoss-Waechter (Klipper-Modul d5x_anstoss) meldet einen Stoss mit d5x_flug_stoss: gespeichert wird kurz danach,
+# damit auch Bilder von nach dem Stoss dabei sind. Der Druck und die Aufzeichnung laufen weiter.
 # Installation: moonraker/components/d5x_flug.py, Abschnitt [d5x_flug]
 # Copyright (C) 2026  DTC (5X) - GPL-3.0
 import asyncio
@@ -21,6 +23,7 @@ from pathlib import Path
 
 ID = re.compile(r'^\d{8}-\d{6}(-\d+)?$')
 FEHLER_ZEILE = 'Fehlererkennung: '
+NACH_DEM_STOSS = 1.0  # s, dann erst speichern
 
 
 def parse_cameras(text):
@@ -55,7 +58,7 @@ def probe(t, status):
             'bett': runde((status.get('heater_bed') or {}).get('temperature'), 1),
             'schicht': (druck.get('info') or {}).get('current_layer'),
             'tempo': runde(bewegung.get('live_velocity'), 1),
-            'kraft': runde((status.get('load_cell') or {}).get('force_g'), 1),
+            'kraft': runde((status.get('load_cell_probe') or status.get('load_cell') or {}).get('force_g'), 1),
             'alarm': sorted(c for c, an in alarm.items() if an)}
 
 
@@ -79,16 +82,16 @@ def anstoss(proben, meldungen, sprung_g=50.0):
 
 
 def grund_text(art, status_text, meldungen):
-    if meldungen:
+    if meldungen and art != 'stoss':
         return meldungen[-1]['text']
     if status_text:
         return status_text
     return {'error': 'Fehler', 'shutdown': 'Klipper hat abgeschaltet', 'cancelled': 'Abbruch',
-            'paused': 'Pause', 'hand': 'Von Hand gespeichert'}.get(art, art)
+            'paused': 'Pause', 'hand': 'Von Hand gespeichert', 'stoss': 'Stoß gespürt'}.get(art, art)
 
 
 def aufraeumen(ordner, behalten):
-    """Aeltere Fluege loeschen. Blosse Pausen gehen zuerst, damit sie keinen Fehler verdraengen."""
+    """Aeltere Fluege loeschen. Blosse Pausen und Stoesse gehen zuerst, damit sie keinen Fehler verdraengen."""
     fluege = []
     for d in sorted(Path(ordner).iterdir()):
         if d.is_dir() and ID.match(d.name):
@@ -96,7 +99,7 @@ def aufraeumen(ordner, behalten):
                 art = json.loads((d / 'daten.json').read_text())['art']
             except (OSError, ValueError, KeyError):
                 art = ''
-            fluege.append((art not in ('paused', ''), d.name, d))
+            fluege.append((art not in ('paused', 'stoss', ''), d.name, d))
     fluege.sort()
     for _, _, d in fluege[:max(0, len(fluege) - behalten)]:
         shutil.rmtree(d, ignore_errors=True)
@@ -120,7 +123,8 @@ def schreiben(ordner, kopf, proben, bilder, meldungen, ende, behalten):
         datei = 'bilder/%s_%04d.jpg' % (cam, i)
         (ziel / datei).write_bytes(daten)
         listen[cam].append([rel(t), datei])
-    start = anstoss(proben, meldungen)
+    start = kopf.pop('stoss_t', None)
+    start = (rel(start), 'Anstoß-Wächter') if start is not None else anstoss(proben, meldungen)
     kopf = dict(kopf, id=ziel.name, grund=grund_text(kopf['art'], kopf.pop('status_text', ''), meldungen),
                 anstoss=start and {'t': start[0], 'quelle': start[1]},
                 von=min([p['t'] for p in proben] + [b[0] for liste in listen.values() for b in liste] + [0]),
@@ -156,6 +160,7 @@ class D5xFlug:
         self.server.register_endpoint('/server/d5x/flug/ausloesen', ['POST'], self._ausloesen)
         self.server.register_notification('d5x_flug:gespeichert', 'd5x_flug_gespeichert')
         self.server.register_remote_method('d5x_flug_ausloesen', self._remote)
+        self.server.register_remote_method('d5x_flug_stoss', self._stoss)
 
     # ---------- Aufzeichnen ----------
     def _now(self):
@@ -192,7 +197,7 @@ class D5xFlug:
         if self.objekte is None:
             da = await kapis.get_object_list()
             gesucht = ('motion_report', 'toolhead', 'heater_bed', 'print_stats', 'd5x_ace', 'd5x_fehlererkennung',
-                       'load_cell')
+                       'load_cell', 'load_cell_probe')
             self.objekte = {n: None for n in da if n in gesucht or re.match(r'^extruder\d*$', n)}
         status = await kapis.query_objects(self.objekte)
         if not self.running:
@@ -237,7 +242,7 @@ class D5xFlug:
         if self.running:
             await self.speichern('shutdown', '')
 
-    async def speichern(self, art, status_text='', weiter=False):
+    async def speichern(self, art, status_text='', weiter=False, **mehr):
         if not self.proben and not self.bilder:
             self.running = weiter and self.running
             return None
@@ -247,7 +252,7 @@ class D5xFlug:
             self.running = False
             self._leeren()
         kopf = {'art': art, 'status_text': status_text, 'datei': self.datei,
-                'zeit': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
+                'zeit': datetime.datetime.now().astimezone().isoformat(timespec='seconds'), **mehr}
         kopf = await self.server.get_event_loop().run_in_thread(
             schreiben, self.path, kopf, *inhalt, ende, self.keep)
         logging.info('d5x_flug: Flug %s gespeichert (%s)', kopf['id'], art)
@@ -256,6 +261,11 @@ class D5xFlug:
 
     async def _remote(self, grund=''):
         await self.speichern('hand', grund, weiter=True)
+
+    async def _stoss(self, grund='', vor_s=0., kraft_g=None):
+        t = self._now() - float(vor_s)
+        await asyncio.sleep(NACH_DEM_STOSS)
+        await self.speichern('stoss', grund, weiter=True, stoss_t=t, kraft_g=kraft_g)
 
     async def _ausloesen(self, web_request):
         kopf = await self.speichern('hand', web_request.get_str('grund', ''), weiter=True)

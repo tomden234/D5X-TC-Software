@@ -10,6 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,8 +35,23 @@ def test_anstoss_nur_aus_messwerten():
     assert d5x_flug.anstoss([zeile(-9)], [{"t": -4, "text": "x"}]) == (-4, "Meldung der Fehlererkennung")
 
 
+def test_stoss_behaelt_zeit_und_text(tmp_path):
+    proben = [{"t": 100.0 + i, "kraft": 10.0, "alarm": [], "schicht": 7} for i in range(5)]
+    alt = [{"t": 101.0, "text": "Fehlererkennung: alte Meldung"}]
+    kopf = d5x_flug.schreiben(tmp_path, {"art": "stoss", "status_text": "Stoß gespürt: T1, 900 g", "datei": "a.gcode", "stoss_t": 103.5,
+                                         "kraft_g": 900}, proben, [], alt, 105.0, 5)
+    assert kopf["anstoss"] == {"t": -1.5, "quelle": "Anstoß-Wächter"} and kopf["grund"] == "Stoß gespürt: T1, 900 g"
+    assert kopf["kraft_g"] == 900 and "stoss_t" not in kopf
+
+
+def test_kraft_kommt_aus_der_waage_im_kopf():
+    assert d5x_flug.probe(0, {"load_cell_probe": {"force_g": 12.34}})["kraft"] == 12.3
+    assert d5x_flug.probe(0, {"load_cell_probe": {"force_g": None}})["kraft"] is None
+    assert d5x_flug.probe(0, {})["kraft"] is None
+
+
 def test_pausen_verdraengen_keinen_fehler(tmp_path):
-    for i, art in enumerate(("error", "paused", "paused", "paused")):
+    for i, art in enumerate(("error", "paused", "stoss", "paused")):
         d = tmp_path / f"20261223-17000{i}"
         d.mkdir()
         (d / "daten.json").write_text(json.dumps({"art": art}))
@@ -61,8 +77,16 @@ def port():
     return p
 
 
-@pytest.mark.skipif(not MOONRAKER, reason="D5X_MOONRAKER fehlt")
-def test_ablauf_mit_echtem_moonraker(tmp_path):
+def bild(pg, name):
+    if os.environ.get("D5X_BILDER"):
+        pg.wait_for_timeout(6000)                                    # Einblendung unten ist dann weg
+        pg.screenshot(path=os.path.join(os.environ["D5X_BILDER"], name + ".png"))
+
+
+@pytest.fixture
+def anlage(tmp_path):
+    if not MOONRAKER:
+        pytest.skip("D5X_MOONRAKER fehlt")
     mr, web = port(), port()
     ziel = Path(MOONRAKER) / "moonraker" / "components" / "d5x_flug.py"
     ziel.write_bytes(KOMPONENTE.read_bytes())
@@ -98,25 +122,82 @@ def test_ablauf_mit_echtem_moonraker(tmp_path):
 
     try:
         warten(lambda: json.loads(ruf("/server/info"))["result"]["klippy_state"] == "ready", "Moonraker startet nicht")
-        assert fluege() == []
-        gcode("SDCARD_PRINT_FILE FILENAME=Halter.gcode")
-        time.sleep(6)
-        gcode("SIM ALARM K1")
-        time.sleep(1.5)
-        gcode("SIM ZEILE // Fehlererkennung: spaghetti (K1) - Pause")
-        gcode("SIM FEHLER Teil geloest")
-        f = warten(fluege, "kein Flug")[0]
-        daten = json.loads(ruf(f"/server/files/d5x_flug/{f['id']}/daten.json"))
-        assert f["art"] == "error" and f["grund"] == "Fehlererkennung: spaghetti (K1) - Pause"
-        assert f["anstoss"]["quelle"] == "Alarm K1" and -2.8 < f["anstoss"]["t"] < -0.8
-        assert -4.1 <= daten["von"] <= -3.4                         # nur die letzten `seconds`
-        for reihe in (daten["proben"], [{"t": t} for t, _ in daten["bilder"]["K1"]], [{"t": t} for t, _ in daten["bilder"]["K2"]]):
-            zeiten = [p["t"] for p in reihe]
-            assert zeiten == sorted(zeiten) and daten["von"] <= zeiten[0] < -3 and -1 < zeiten[-1] <= 0
-        assert len(daten["proben"]) >= 25 and len(daten["bilder"]["K1"]) >= 6
-        assert daten["proben"][-1]["x"] is not None and daten["proben"][-1]["werkzeug"] == 1
-        assert ruf(f"/server/files/d5x_flug/{f['id']}/{daten['bilder']['K1'][0][1]}")[:2] == b"\xff\xd8"
+        yield SimpleNamespace(ruf=ruf, gcode=gcode, fluege=fluege, warten=warten, basis=basis, app=f"http://127.0.0.1:{web}/dtc/")
     finally:
         sim.terminate()
         sim.wait(20)
         ziel.unlink(missing_ok=True)
+
+
+def test_ablauf_mit_echtem_moonraker(anlage):
+    ruf, gcode, fluege, warten = anlage.ruf, anlage.gcode, anlage.fluege, anlage.warten
+    assert fluege() == []
+    gcode("SDCARD_PRINT_FILE FILENAME=Halter.gcode")
+    time.sleep(6)
+    gcode("SIM STOSS 900")                                       # Anstoß-Wächter: Aufnahme mit Bild, der Druck läuft weiter
+    s = warten(fluege, "kein Flug nach dem Stoß")[0]
+    daten = json.loads(ruf(f"/server/files/d5x_flug/{s['id']}/daten.json"))
+    assert s["art"] == "stoss" and s["kraft_g"] == 900 and s["anstoss"]["quelle"] == "Anstoß-Wächter"
+    assert -1.9 < s["anstoss"]["t"] < -1.4
+    zeiten = [t for t, _ in daten["bilder"]["K1"]]
+    assert min(zeiten) < s["anstoss"]["t"] < max(zeiten), "Bilder von vor und nach dem Stoß"
+    assert json.loads(ruf("/printer/objects/query?print_stats"))["result"]["status"]["print_stats"]["state"] == "printing"
+    gcode("SIM ALARM K1")
+    time.sleep(1.5)
+    gcode("SIM ZEILE // Fehlererkennung: spaghetti (K1) - Pause")
+    gcode("SIM FEHLER Teil geloest")
+    f = warten(lambda: fluege() if len(fluege()) > 1 else None, "kein Flug")[0]
+    daten = json.loads(ruf(f"/server/files/d5x_flug/{f['id']}/daten.json"))
+    assert f["art"] == "error" and f["grund"] == "Fehlererkennung: spaghetti (K1) - Pause"
+    assert f["anstoss"]["quelle"] == "Alarm K1" and -2.8 < f["anstoss"]["t"] < -0.8
+    assert -4.1 <= daten["von"] <= -3.4                         # nur die letzten `seconds`
+    for reihe in (daten["proben"], [{"t": t} for t, _ in daten["bilder"]["K1"]], [{"t": t} for t, _ in daten["bilder"]["K2"]]):
+        zeiten = [p["t"] for p in reihe]
+        assert zeiten == sorted(zeiten) and daten["von"] <= zeiten[0] < -3 and -1 < zeiten[-1] <= 0
+    assert len(daten["proben"]) >= 25 and len(daten["bilder"]["K1"]) >= 6
+    assert daten["proben"][-1]["x"] is not None and daten["proben"][-1]["werkzeug"] == 1
+    assert ruf(f"/server/files/d5x_flug/{f['id']}/{daten['bilder']['K1'][0][1]}")[:2] == b"\xff\xd8"
+
+
+def test_stoss_karte_in_der_app(anlage):
+    """Bild 11B aus Issue 147: „Stoß gespürt“, Kamerabild, „Druck läuft weiter“, „Ansehen“, und die Warnung ist abschaltbar."""
+    from playwright.sync_api import sync_playwright
+    anlage.gcode("SDCARD_PRINT_FILE FILENAME=Halter.gcode")
+    with sync_playwright() as pw:
+        exe = os.environ.get("D5X_RENDER_BROWSER")
+        b = pw.chromium.launch(**({"executable_path": exe} if exe else {}))
+        ctx = b.new_context(viewport={"width": 384, "height": 824}, is_mobile=True, has_touch=True, locale="de-DE", service_workers="block")
+        ctx.add_init_script('localStorage.setItem("dtc_control_verbindung", JSON.stringify({base:"%s",gemerkt:true}))' % anlage.basis)
+        pg, fehler = ctx.new_page(), []
+        pg.on("pageerror", lambda e: fehler.append(str(e)))
+        pg.goto(anlage.app)
+        pg.wait_for_selector("#verb >> text=druckt", timeout=30000)
+        time.sleep(3)
+        anlage.gcode("SIM STOSS 900")
+        pg.wait_for_selector("#flug >> text=Stoß gespürt", timeout=10000)
+        text = pg.inner_text("#flug")
+        assert "Kraft 900 g" in text and "Der Druck läuft weiter" in text
+        pg.wait_for_function("document.querySelector('#flug img')?.naturalWidth > 0")
+        bild(pg, "stoss_karte")
+        pg.click("#flug >> text=Ansehen")
+        pg.wait_for_function("document.querySelector('.fl-buehne img')?.naturalWidth > 0")
+        assert "Zum Stoß" in pg.inner_text(".fl") and pg.inner_text(".fl output").startswith("−1,")
+        bild(pg, "stoss_film")
+        pg.click(".fl .ff-zu")
+        pg.click("#flug >> text=Nicht mehr warnen")
+        pg.wait_for_selector("#flug .fl-aus", state="detached")
+        pg.click("nav.unten button[data-id=mehr]")
+        schalter = pg.locator("#stossw input")
+        pg.wait_for_function("document.querySelector('#stossw input')?.checked === false")
+        assert "Grenze noch nicht gemessen" in pg.inner_text("#stossw")
+        schalter.scroll_into_view_if_needed()
+        bild(pg, "stoss_schalter")
+        anlage.gcode("SIM STOSS 900")
+        time.sleep(2.5)
+        assert len(anlage.fluege()) == 1, "abgeschaltet: keine neue Aufnahme"
+        schalter.click()
+        pg.wait_for_function("document.querySelector('#stossw input')?.checked === true")
+        time.sleep(1.5)
+        assert schalter.is_checked()
+        assert pg.inner_text("#verb").endswith("druckt") and not fehler
+        b.close()

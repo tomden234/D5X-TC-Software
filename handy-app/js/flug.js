@@ -1,6 +1,6 @@
 // Flugschreiber (Idee 5, Tom 23.12.): Kurzbericht (Bild a5C) und Film mit Werten und Kurve (Bild a5B).
 // Die Daten kommen von der Moonraker-Komponente d5x_flug; Bild, Werte und Kurve haben dieselbe Zeit t (s bis zum Halt).
-import {app, h, esc, t, zurueckFuer, zahl, uhr, dateiName, toast} from './core.js';
+import {app, h, esc, t, befehl, zurueckFuer, zahl, uhr, dateiName, toast} from './core.js';
 
 const WEG = 'dtc_control_flug_weg';
 const pfad = (id, datei) => `/server/files/d5x_flug/${id}/${datei}`;
@@ -18,10 +18,13 @@ export const meldenswert = f => !!f && (['error', 'shutdown', 'cancelled'].inclu
 export const sekunden = s => `${s < 0 ? '−' : ''}${zahl(Math.abs(Math.round(s * 10) / 10))} s`;
 export function unterzeile(f) {
   const teile = [];
-  if (f.anstoss) teile.push(t('flug.vorher', {s: Math.round(-f.anstoss.t)}));
+  if (f.art === 'stoss') {
+    if (f.kraft_g != null) teile.push(t('flug.w_kraft', {n: f.kraft_g}));
+  } else if (f.anstoss) teile.push(t('flug.vorher', {s: Math.round(-f.anstoss.t)}));
   if (f.schicht != null) teile.push(t('flug.schicht', {n: f.schicht}));
   return teile.join(', ') || uhr(new Date(f.zeit));
 }
+export const titel = f => (f.art === 'stoss' ? t('melde.stoss') : f.grund);
 // Letzter Eintrag bis t, sonst der erste
 export function beiZeit(reihe, zeit, von = e => e.t) {
   let treffer = reihe[0];
@@ -51,9 +54,13 @@ export async function karte(box) {
   if (box.dataset.id === f.id) return;
   box.dataset.id = f.id;
   box.innerHTML = `<div class="fl-bild"><img alt=""></div><button class="ff-zu" aria-label="${t('fenster.zu')}">✕</button>
-    <b>${esc(f.grund)}</b><span>${esc(unterzeile(f))}</span><button class="knopf k-pe">${t('flug.ansehen')}</button>`;
+    <b>${esc(titel(f))}</b><span>${esc(unterzeile(f))}${f.art === 'stoss' ? '. ' + esc(t('flug.laeuft_weiter')) : ''}</span>
+    <button class="knopf k-pe">${t(f.art === 'stoss' ? 'flug.stoss_ansehen' : 'flug.ansehen')}</button>
+    ${f.art === 'stoss' && (app.status.d5x_anstoss || {}).warnen ? `<button class="knopf k-grau fl-aus">${t('flug.nicht_warnen')}</button>` : ''}`;
   box.querySelector('.ff-zu').onclick = () => { localStorage.setItem(WEG, f.id); box.hidden = true; };
   box.querySelector('.knopf').onclick = () => film(f.id);
+  const aus = box.querySelector('.fl-aus');
+  if (aus) aus.onclick = async () => { if (await befehl(() => app.mr.gcode('DX_ANSTOSS WARNEN=0')) !== null) { aus.remove(); toast(t('flug.warnen_aus')); } };
   try {
     const d = await laden(f.id), reihe = d.bilder[Object.keys(d.bilder).sort()[0]];
     if (reihe) box.querySelector('img').src = await bildUrl(f.id, beiZeit(reihe, d.anstoss ? d.anstoss.t : 0, e => e[0])[1]);
@@ -82,7 +89,7 @@ export async function film(id) {
     <div class="fl-kameras">${kameras.map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>
     <div class="fl-zeit"><button class="fl-spiel" aria-label="${t('flug.spielen')}">▶</button>
       <input type="range" min="${von}" max="0" step="0.1" aria-label="${t('flug.zeit')}"><output></output></div>
-    <div class="zeile">${d.anstoss ? `<button class="knopf k-or fl-anstoss">${t('flug.anstoss')}</button>` : ''}
+    <div class="zeile">${d.anstoss ? `<button class="knopf k-or fl-anstoss">${t(d.art === 'stoss' ? 'flug.zum_stoss' : 'flug.anstoss')}</button>` : ''}
       <button class="knopf k-grau fl-daten">${t('flug.daten')}</button></div></div>`);
   document.body.append(el);
   let kamera = kameras[0], zeit = d.anstoss ? d.anstoss.t : von, takt = 0;

@@ -6,7 +6,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -172,7 +172,7 @@ export async function standbild(name = app.cam, breite = 480) {
 
 // Tom 21.12. (Vorschlag 09 A+B+C): Meldungen je Ereignis einstellbar, mit Nachtruhe; mit Kamerabild und Knöpfen in der Meldung.
 // Reihenfolge und „ab Werk“ nach Toms Wahl 2B (22.12.); dieselbe Liste steht im Sendedienst (dtc_push.py, EVENTS).
-const AB_WERK = {complete: true, error: true, paused: true, erste_schicht: true, runout: true, fehlererkennung: true,
+const AB_WERK = {complete: true, error: true, paused: true, erste_schicht: true, runout: true, fehlererkennung: true, stoss: true,
   gestartet: false, cancelled: false, offline: false, wartung: false};
 export const EREIGNISSE = Object.keys(AB_WERK);
 export function meldeEinst() {

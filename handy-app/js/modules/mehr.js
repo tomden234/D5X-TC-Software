@@ -28,6 +28,7 @@ export default {
       <section class="karte"><h2>${t('wartung.titel')}</h2><ul class="liste" id="wart"></ul></section>
       <section class="karte"><h2>${t('mehr.meldungen')}</h2><p id="mz">${esc(verbunden() || !mel ? zustandText() : '✓')}</p>
         <div class="ereignisse" id="ereig"></div>
+        <label class="schalter" id="stossw" hidden><input type="checkbox"> <span></span></label>
         <label class="schalter"><input type="checkbox" id="ruhe"> ${t('mehr.nachtruhe')}</label>
         <div class="zeile ruhezeit"><label>${t('mehr.von')} <input type="time" id="von"></label><label>${t('mehr.bis')} <input type="time" id="bis"></label></div>
         <div class="daumen" style="position:static;padding:0;background:none"><button class="k-grau" id="erlaube">${t('mehr.meldungen_an')}</button><button class="k-grau" id="test">${t('knopf.testmeldung')}</button></div></section>
@@ -67,6 +68,17 @@ export default {
   verlassen() { el = null; },
   status(st) {
     if (!el) return;
+    const w = st.d5x_anstoss, sw = el.querySelector('#stossw'), haken = sw.querySelector('input');      // gilt am Drucker, für alle Handys
+    sw.hidden = !w;
+    if (w) {
+      if (!haken.disabled) haken.checked = !!w.warnen;
+      sw.querySelector('span').textContent = t(w.gemessen ? 'mehr.stoss' : 'mehr.stoss_ungemessen', {n: Math.round(w.grenze_g)});
+      haken.onchange = async () => {
+        haken.disabled = true;                                  // bis der Drucker den neuen Stand meldet
+        await befehl(() => app.mr.gcode('DX_ANSTOSS WARNEN=' + (haken.checked ? 1 : 0)));
+        haken.disabled = false;
+      };
+    }
     const b = el.querySelector('#licht'), an = lichtAn(st);
     b.className = an ? 'k-or' : 'k-pe'; b.textContent = (an ? '💡 ' : '○ ') + t('knopf.licht') + ' – ' + t(an ? 'licht.an' : 'licht.aus');
   },
