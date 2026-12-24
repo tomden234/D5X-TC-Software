@@ -1,0 +1,226 @@
+{
+ "gut": {
+  "ende": {
+   "druck": "complete",
+   "meldung": null,
+   "verstopft": [],
+   "ersetzt": {},
+   "zuletzt_g": {
+    "T3": 265
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    -63.0,
+    -156.5,
+    520.3
+   ],
+   "druckzeit": 281.7
+  }
+ },
+ "aus": {
+  "ende": {
+   "druck": "complete",
+   "meldung": null,
+   "verstopft": [],
+   "ersetzt": {},
+   "zuletzt_g": {},
+   "duese_soll": 0.0,
+   "ort": [
+    -63.0,
+    -156.5,
+    520.2
+   ],
+   "druckzeit": 282.5
+  }
+ },
+ "ersatz": {
+  "ende": {
+   "druck": "complete",
+   "meldung": "T3 (ACE 1, Fach 4): Düse verstopft. T6 druckt mit dem gleichen Filament weiter.",
+   "verstopft": [
+    3
+   ],
+   "ersetzt": {
+    "T3": "T6"
+   },
+   "zuletzt_g": {
+    "T3": 2001,
+    "T6": 263
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    63.0,
+    -156.5,
+    520.3
+   ],
+   "druckzeit": 314.7
+  }
+ },
+ "freispuelen": {
+  "ende": {
+   "druck": "complete",
+   "meldung": null,
+   "verstopft": [],
+   "ersetzt": {},
+   "zuletzt_g": {
+    "T3": 383
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    -63.0,
+    -156.5,
+    520.2
+   ],
+   "druckzeit": 283.2
+  }
+ },
+ "ersatz_auch": {
+  "ende": {
+   "druck": "complete",
+   "meldung": "T6 (ACE 2, Fach 1): Düse verstopft. T8 druckt mit dem gleichen Filament weiter.",
+   "verstopft": [
+    3,
+    6
+   ],
+   "ersetzt": {
+    "T3": "T8",
+    "T6": "T8"
+   },
+   "zuletzt_g": {
+    "T3": 2003,
+    "T6": 2031,
+    "T8": 262
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    147.0,
+    -156.5,
+    520.2
+   ],
+   "druckzeit": 348.1
+  }
+ },
+ "halt": {
+  "pause": {
+   "druck": "paused",
+   "meldung": "T3 (ACE 1, Fach 4): Düse verstopft. Freispülen hat nicht geholfen, ein Ersatzwerkzeug mit gleichem Material, gleicher Farbe und gleicher Düse ist nicht da. Druck pausiert. Düse reinigen, dann Weiter drücken.",
+   "verstopft": [
+    3
+   ],
+   "ersetzt": {},
+   "zuletzt_g": {
+    "T3": 2002
+   },
+   "duese_soll": 150.0,
+   "ort": [
+    0.0,
+    150.0,
+    150.3
+   ],
+   "druckzeit": 239.9
+  },
+  "weiter_ohne_reinigen": {
+   "druck": "paused",
+   "meldung": "T3 (ACE 1, Fach 4): Düse verstopft. Freispülen hat nicht geholfen, ein Ersatzwerkzeug mit gleichem Material, gleicher Farbe und gleicher Düse ist nicht da. Druck pausiert. Düse reinigen, dann Weiter drücken.",
+   "verstopft": [
+    3
+   ],
+   "ersetzt": {},
+   "zuletzt_g": {
+    "T3": 2039
+   },
+   "duese_soll": 150.0,
+   "ort": [
+    0.0,
+    150.0,
+    150.3
+   ],
+   "druckzeit": 272.9
+  },
+  "ende": {
+   "druck": "complete",
+   "meldung": null,
+   "verstopft": [],
+   "ersetzt": {},
+   "zuletzt_g": {
+    "T3": 259
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    -63.0,
+    -156.5,
+    520.3
+   ],
+   "druckzeit": 360.4
+  }
+ },
+ "start": {
+  "ende": {
+   "druck": "complete",
+   "meldung": "T1 (ACE 1, Fach 2): Düse verstopft. T2 druckt mit dem gleichen Filament weiter.",
+   "verstopft": [
+    1
+   ],
+   "ersetzt": {
+    "T1": "T2"
+   },
+   "zuletzt_g": {
+    "T1": 2054,
+    "T2": 264,
+    "T3": 260
+   },
+   "duese_soll": 215.0,
+   "ort": [
+    -19.0,
+    29.0,
+    1.2
+   ],
+   "druckzeit": 298.5
+  }
+ },
+ "langsam": {
+  "ende": {
+   "druck": "complete",
+   "meldung": "T3 (ACE 1, Fach 4): Düse verstopft. T6 druckt mit dem gleichen Filament weiter.",
+   "verstopft": [
+    3
+   ],
+   "ersetzt": {
+    "T3": "T6"
+   },
+   "zuletzt_g": {
+    "T3": 1544,
+    "T6": 151
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    63.0,
+    -156.5,
+    520.2
+   ],
+   "druckzeit": 511.3
+  }
+ },
+ "waage_weg": {
+  "ende": {
+   "druck": "complete",
+   "meldung": "T3 (ACE 1, Fach 4): Düse verstopft. T6 druckt mit dem gleichen Filament weiter.",
+   "verstopft": [
+    3
+   ],
+   "ersetzt": {
+    "T3": "T6"
+   },
+   "zuletzt_g": {
+    "T3": 1114
+   },
+   "duese_soll": 0.0,
+   "ort": [
+    63.0,
+    -156.5,
+    520.0
+   ],
+   "druckzeit": 320.9
+  }
+ }
+}
