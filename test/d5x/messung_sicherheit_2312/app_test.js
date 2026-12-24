@@ -29,8 +29,8 @@ const t0 = Date.now(), log = s => console.log(((Date.now() - t0) / 1000).toFixed
   await up(); await si('notstopp'); await page.click('#modal [data-a="1"]'); await stopped(); await restart(); await measure('notstopp');
   await shot('02_bremse'); await judge();
 
-  await tab(1); await up(); await si('merken notaus'); await idle(); await si('sim notaus'); await page.waitForTimeout(800);
-  await si('abmelden'); await idle(); await si('sim start'); await measure('notaus');
+  await tab(1); await up(); await si('merken notaus'); await idle(); await si('sim notaus'); await stopped(); await shot('06_notaus');
+  await si('sim start'); await page.waitForTimeout(500); await restart(); await measure('notaus');
   await page.selectOption('[data-siv="stromlos"]', 'ja'); await judge();
 
   await tab(2);

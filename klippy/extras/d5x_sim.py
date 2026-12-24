@@ -147,6 +147,7 @@ class D5XSim:
         self.printer.lookup_object("gcode").register_command(
             "DX_SIM_FEHLER",
             self.cmd_DX_SIM_FEHLER,
+            when_not_ready=True,  # the green button is pressed after the stop
             desc="Simulation: Handgriff aus dem Sicherheitstest nachmachen",
         )
 
