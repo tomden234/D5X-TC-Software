@@ -309,7 +309,7 @@ function jobHtml() {
   const dir = ps.filename.includes('/') ? ps.filename.slice(0, ps.filename.lastIndexOf('/') + 1) : '';
   return `<div class="row">${th ? `<img class="thumb" src="server/files/gcodes/${path(dir + th.relative_path)}" alt="">` : ''}<b style="word-break:break-all;flex:1">${esc(ps.filename)}</b></div>
   <div class="row"><span class="big">${Math.floor(pr * 100)} %</span><span class="muted">${rest ? 'Rest ' + dur(rest) + ' · fertig ' + new Date(Date.now() + rest * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) + total : dur(ps.total_duration)}${layer}</span></div>
-  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${NACHT.line()}
+  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${NACHT.line()}${STROM.line()}
   <div class="row fill">${printing() ? `<button class="primary" data-job="${ps.state === 'paused' ? 'resume' : 'pause'}">${T(ps.state === 'paused' ? 'Weiter' : 'Pause')}</button><button class="danger" data-job="cancel">${T('Stopp')}</button>` : `<button class="primary" data-print="${esc(ps.filename)}">${T('Nochmal drucken')}</button>`}</div>`;
 }
 function toolsHtml() {
@@ -507,7 +507,7 @@ const PAGES = {
   Verlauf: {icon: '↺', async render() {
     main.innerHTML = card(T('Statistik'), '<div class="stats" id="stats"></div>') + `<div class="cols" style="margin-top:12px"><div class="col">${card('Druckstunden je Tag (14 Tage)', '<div class="chart" id="chart"></div>')}</div><div class="col" style="flex:1.5">${card(T('Letzte Drucke'), '<div class="scroll" id="hist">lädt …</div>')}</div></div>`;
     try {
-      const [tot, list, db] = await Promise.all([api('server/history/totals'), api('server/history/list?limit=100&order=desc'), api('server/database/item?namespace=dtc').catch(() => ({}))]);
+      const [tot, list, db] = await Promise.all([api('server/history/totals'), api('server/history/list?limit=100&order=desc'), api('server/database/item?namespace=dtc').catch(() => ({})), STROM.get()]);
       const t = tot.job_totals, jobs = list.jobs, done = jobs.filter(j => j.status === 'completed').length, ended = jobs.filter(j => j.status !== 'in_progress' && (j.status === 'completed' || j.print_duration >= 60)).length;   // jobs stopped within a minute are start-ups that never printed, not failed prints
       $('#stats').innerHTML = [[t.total_jobs | 0, 'Drucke'], [ended ? Math.round(done / ended * 100) + ' %' : '–', 'erfolgreich'], [dur(t.total_print_time), 'Druckzeit'], [(t.total_filament_used / 1000).toFixed(1) + ' m', 'Filament']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('');
       const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return d; });
@@ -520,7 +520,7 @@ const PAGES = {
 
   Maschine: {icon: '⚙', file: null, async render() {
     main.innerHTML = `<div class="cols"><div class="col">${card(T('Neustart'), `<div class="row fill"><button data-sys="printer/restart">Klipper</button><button data-sys="printer/firmware_restart">Firmware</button></div><div class="row fill" style="margin-top:8px"><button data-sys="machine/reboot">Rechner neu</button><button class="danger" data-sys="machine/shutdown">${T('Ausschalten')}</button></div>`)}
-      ${card(T('System'), 'lädt …', 'sys')}${card(T('Protokolle'), '<div class="row fill"><a class="btn" href="server/files/klippy.log" download>klippy.log</a><a class="btn" href="server/files/moonraker.log" download>moonraker.log</a></div><p class="muted">Experten-Ansicht (Mainsail) läuft auf Port <a href="" id="mainsail">81</a>.</p>')}</div>
+      ${card(T('System'), 'lädt …', 'sys')}${card('Stromzähler', STROM.card(), 'strom')}${card(T('Protokolle'), '<div class="row fill"><a class="btn" href="server/files/klippy.log" download>klippy.log</a><a class="btn" href="server/files/moonraker.log" download>moonraker.log</a></div><p class="muted">Experten-Ansicht (Mainsail) läuft auf Port <a href="" id="mainsail">81</a>.</p>')}</div>
       <div class="col" style="flex:1.8">${card(T('Konfiguration'), '<div id="cfg">lädt …</div>')}</div></div>`;
     $('#mainsail').href = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8110/' : `http://${location.hostname}:81/`;
     this.list(); this.update(true);
@@ -552,6 +552,7 @@ const PAGES = {
       } catch (e) { toast('Nicht gespeichert: ' + e.message, true); }
     };
   }, at: 0, async update(now) {
+    html($('#strom'), STROM.card());
     if (!now && Date.now() - this.at < 5000) return; this.at = Date.now();
     try {
       const [st, info] = await Promise.all([api('machine/proc_stats'), api('server/info')]);
@@ -582,7 +583,7 @@ const PAGES = {
 function historyTable(jobs, db = {}) {
   const photos = db.foto || {};
   const result = {completed: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], in_progress: ['druckt', 'ok'], klippy_disconnect: ['unterbrochen', 'warn'], klippy_shutdown: ['Klipper-Fehler', 'bad'], interrupted: ['unterbrochen', 'warn']};
-  return jobs.length ? '<table>' + jobs.map(j => { const [t, c] = result[j.status] || [j.status, 'bad']; const img = photos[j.job_id]; return `<tr>${img && img.startsWith('data:image/jpeg;base64,') ? `<td><img src="${esc(img)}" alt="" style="width:80px;border-radius:6px;display:block"></td>` : '<td></td>'}<td class="muted">${day(j.start_time)}</td><td style="word-break:break-all">${esc(j.filename)}</td><td><span class="pill ${c}">${T(t)}</span></td><td>${dur(j.print_duration > 30 ? j.print_duration : j.total_duration)}</td><td>${j.exists ? `<button data-print="${esc(j.filename)}" title="${T('Nochmal drucken')}">↻</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<p class="muted">noch keine Drucke</p>';
+  return jobs.length ? '<table>' + jobs.map(j => { const [t, c] = result[j.status] || [j.status, 'bad']; const img = photos[j.job_id]; return `<tr>${img && img.startsWith('data:image/jpeg;base64,') ? `<td><img src="${esc(img)}" alt="" style="width:80px;border-radius:6px;display:block"></td>` : '<td></td>'}<td class="muted">${day(j.start_time)}</td><td style="word-break:break-all">${esc(j.filename)}</td><td><span class="pill ${c}">${T(t)}</span></td><td>${dur(j.print_duration > 30 ? j.print_duration : j.total_duration)}</td>${STROM.now?.eingerichtet ? `<td>${STROM.of(j)}</td>` : ''}<td>${j.exists ? `<button data-print="${esc(j.filename)}" title="${T('Nochmal drucken')}">↻</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<p class="muted">noch keine Drucke</p>';
 }
 
 // ------------------------------------------------------------------ events
