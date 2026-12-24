@@ -5,6 +5,7 @@ import importlib
 import pathlib
 import re
 import sys
+import types
 
 import jinja2
 import pytest
@@ -185,3 +186,23 @@ def test_bed_goes_off_after_the_time(state, target, off):
     }
     out = macro("delayed_gcode _DX_BETT_AUS").render(printer=printer)
     assert ("M140 S0" in out) is off
+
+
+@pytest.mark.parametrize(
+    "found, known, asked",
+    [(None, False, True), (3, False, True), (3, True, False)],
+)
+def test_empty_head_is_known_afterwards(found, known, asked):
+    """Head answered as empty (WERKZEUG=-1) while the kinematics do not know the tool: after an aborted tool change
+    and DX_RETTEN there was no restart, the saved place still names the old tool. Else the next change refuses."""
+    ran = []
+    resume = object.__new__(
+        importlib.import_module("extras.d5x_resume").D5XResume
+    )
+    resume.found = {"tool": found}
+    resume.tools = types.SimpleNamespace(tool_known=known)
+    resume.cmd_DX_RESUME_TOOL(
+        types.SimpleNamespace(get_int=lambda *a, **k: -1, run_script=ran.append)
+    )
+    assert ("D5X_SET_TOOL T=0" in ran) is asked
+    assert ran[-1] == "SAVE_VARIABLE VARIABLE=dx_tool_docked VALUE=1"

@@ -1522,7 +1522,9 @@ class D5XResume:
         t = gcmd.get_int("T", minval=-1, maxval=9)
         run = gcmd.run_script
         if t < 0:
-            if self.found["tool"] is None:
+            # also without a restart (DX_RETTEN): the head may have become
+            # unknown after the place was saved
+            if self.found["tool"] is None or not self.tools.tool_known:
                 run("D5X_SET_TOOL T=0")
             run("SAVE_VARIABLE VARIABLE=dx_tool_docked VALUE=1")
         else:
