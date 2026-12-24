@@ -88,7 +88,7 @@ aside{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px;bor
 .lightch{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
 .lightch button{font:inherit;font-size:13px;padding:5px 0;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
 .lightch button.on{background:#ffd54a;border-color:#e0b400;color:#222}
-#lamps{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+#lamps{display:none}   /* the lamp positions are assumed: the dots hung in the air (Tom, 23.12.) */
 #lamps i{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#9aa0a6;border:2px solid #fff;box-shadow:0 0 0 1px #0005;font-style:normal;font-size:10px;font-weight:700;line-height:22px;text-align:center;color:#fff}
 #lamps i.on{background:#ffd54a;color:#222;box-shadow:0 0 14px 6px #ffd54acc}
 .temps{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
@@ -516,9 +516,10 @@ function covers(box, a, b, pad) {       // does the line a..b pass the box (grow
 const SIGHT_PAD = 14, SIGHT_STOP = 55;   // mm: margin around the line of sight; the line ends this far before the head centre,
                                         // so parts beside or below the head (not in front of it) stay as they are
 let sightT = 0;
-function sightStep(e, tcp, on) {        // fades the covering frame parts out and in again (0.2 s)
+function sightStep(e, tcp, on, tip = false) {        // fades the covering frame parts out and in again (0.2 s)
   if (!model) return; const now = performance.now(), dt = Math.min(0.25, (now - sightT) / 1000); sightT = now;
-  const c = [tcp[0], tcp[1], tcp[2] + 45], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - SIGHT_STOP / Math.max(len, 1));
+  // view "Kopf" looks at the nozzle tip: there the line of sight ends just before the tip
+  const c = [tcp[0], tcp[1], tcp[2] + (tip ? 3 : 45)], len = Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), f = Math.max(0, 1 - (tip ? 20 : SIGHT_STOP) / Math.max(len, 1));
   const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
   for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; }
   const K = model.kin;                    // parked tools: box around the dock (nozzle at the bottom, inlet about 200 mm higher)
@@ -832,39 +833,53 @@ async function loadFollow(key) {
   } catch (x) { retry = performance.now() + 700; }
   loading = '';
 }
-let glide = null, shownTool = -1, poseBuf = [], poseOff = null, posePolling = false, poseGeneration = null, poseRate = 1, poseHist = [];
-let poseCursor = null, resumeSpeed = null, renderedPath = null, pathFault = null;
+let glide = null, shownTool = -1, poseBuf = [], posePolling = false, poseGeneration = null, poseRate = 1, poseHist = [];
+let poseCursor = null, poseSeen = 0, resumeSpeed = null, renderedPath = null, pathFault = null;
 async function posePoll() {      // ~30 head positions a second from the motor steps (see /phantom/pose)
   try {
+    const sent = performance.now() / 1000;
     const response = await fetch('/phantom/pose?since=' + (poseBuf.length ? poseBuf[poseBuf.length - 1][0] : 0), {cache: 'no-store'});
     if (!response.ok) return;
     const r = await response.json();
     if (r.generation !== poseGeneration) {
-      poseGeneration = r.generation; poseBuf = []; poseOff = null; poseCursor = null; renderedPath = null; pathFault = null;
+      poseGeneration = r.generation; poseBuf = []; poseHist = []; poseCursor = null; renderedPath = null; pathFault = null;
     }
     if (last?.klippy === 'ready' && r.now != null && (r.s.length || poseBuf.length)) {
-      poseSync(performance.now() / 1000, r.now);
+      // the answer belongs to the moment just after the request left, however late the page gets round to it (while it
+      // loads the model and the job the answer can wait a second)
+      poseSync(sent + Math.min((performance.now() / 1000 - sent) / 2, 0.05), r.now, r.rate);
       for (const p of r.s) if (!poseBuf.length || p[0] > poseBuf[poseBuf.length - 1][0]) poseBuf.push([...p.slice(0, 6), r.key]);
-      const lim = poseBuf[poseBuf.length - 1][0] - 2 * poseRate; while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
+      const lim = poseBuf[poseBuf.length - 1][0] - 3 * Math.max(...poseHist.map(h => h[2])); while (poseBuf.length && poseBuf[0][0] < lim) poseBuf.shift();
     }
   } catch (x) { }
   finally { setTimeout(posePoll, 80); }
 }
-// The simulated printer's clock can run faster than this PC's (5x): measure how fast, over the last 2 seconds
-// (23.12.: a fixed 1x clock fell minutes behind, the head jumped and the drawing stopped with "Positionsabweichung").
-function poseSync(t, now) {
-  if (poseOff == null) { poseHist = []; poseRate = last?.time_scale || 1; }
-  poseHist.push([t, now]); while (poseHist.length > 2 && t - poseHist[0][0] > 2) poseHist.shift();
-  const [t0, n0] = poseHist[0]; if (t - t0 > 0.5) poseRate = Math.max(1, Math.min(12, (now - n0) / (t - t0)));
-  poseOff = [t, now];
+// The simulated printer's clock can run faster than this PC's (5x, 20x). How fast and what time it is there comes from
+// the twin server (24.12.: measured here from the arrival of the answers it was up to 1.8x too fast while the page was
+// loading, so the picture raced, stood and jumped). Here only the middle of the last answers is taken.
+function poseSync(t, now, rate) {
+  poseRate = rate > 0 ? rate : 1;
+  poseHist.push([t, now, poseRate]); while (poseHist.length > 2 && t - poseHist[0][0] > 3) poseHist.shift();
 }
-function poseAt(dt) {
-  if (poseOff == null || poseBuf.length < 2) return null;
-  // Render behind the motor clock so ordinary VM stalls still leave two real
-  // samples to interpolate. Clock corrections cannot rewind the drawing.
-  const k0 = poseRate, goal = poseOff[1] + (Math.min(performance.now() / 1000 - poseOff[0], 0.5) - 0.75) * k0, b = poseBuf;
-  if (poseCursor == null || goal - poseCursor > 3 * k0) poseCursor = goal;
-  else poseCursor += dt * k0 * Math.max(0, Math.min(1.25, 1 + (goal - poseCursor) / k0 / 2));   // never rewinds
+function poseAt() {
+  if (!poseHist.length || poseBuf.length < 2) return null;
+  // The picture shows the printer 0.75 real seconds ago, so ordinary VM stalls still leave two real samples to
+  // interpolate. When the factor changes (1x, 5x, 20x) the part before the change is still shown at the old speed:
+  // nothing is skipped. It runs at the printer's rate, corrects itself by at most 10 % and never rewinds.
+  const tn = performance.now() / 1000, b = poseBuf, at0 = Math.min(tn - 0.75, poseHist[poseHist.length - 1][0] - 0.25);
+  let h = 0; while (h < poseHist.length - 1 && poseHist[h + 1][0] <= at0) h++;
+  const k0 = poseHist[h][2];
+  const guesses = poseHist.filter(x => Math.abs(x[0] - poseHist[h][0]) <= 0.5 && x[2] === k0).map(([t0, n0]) => n0 + (at0 - t0) * k0).sort((x, y) => x - y);
+  let goal = guesses[guesses.length >> 1];
+  if (h + 1 < poseHist.length && poseHist[h + 1][0] > at0) goal = Math.min(goal, poseHist[h + 1][1]);   // time only runs forward
+  // real time since the last picture, not the capped frame time: after a blocked page the picture is where it belongs
+  const dt = poseCursor == null ? 0 : Math.max(0, tn - poseSeen);
+  poseSeen = tn;
+  if (poseCursor == null || goal - poseCursor > 1.0 * k0 || poseCursor - goal > 3 * k0) poseCursor = goal;
+  else poseCursor += dt * k0 * (1 + Math.max(-0.1, Math.min(0.1, (goal - poseCursor) / k0 / 2)));
+  // before a change to a slower factor the picture must not run past the printer at the old, fast rate (20x -> 1x)
+  const slower = poseHist.slice(h + 1).find(x => x[2] < 0.9 * k0);
+  if (slower) poseCursor = Math.min(poseCursor, slower[1]);
   const tq = poseCursor;
   if (tq - b[b.length - 1][0] > 0.2 * k0) return null;
   const at = p => ({p: p.slice(1, 4), tool: p[4], path: p[5], key: p[6]});
@@ -931,6 +946,18 @@ function timedPath(sample, nozzle) {
         frac = Math.min(1, Math.max(0, direction.reduce((sum, d, j) => sum + (nozzle[j] - data[i + j]) * d, 0) / lengthSq));
       }
     }
+    // The printer can report an active line that is some hundred lines behind the motors (Benchy at 5x, 23.12.:
+    // 6..30 mm off, the drawing stood still). Take the next line the head is really on; machine Z differs from
+    // the file by the Z offset of the bed touch.
+    if (gap > 3) for (let a = Math.max(0, active - 50); a < Math.min(part.n, active + 4000); a++) {
+      const i = a * 8, d = [0, 1, 2].map(j => data[i + 3 + j] - data[i + j]), l = d[0] * d[0] + d[1] * d[1];
+      if (!(l > 0)) continue;
+      const pr = Math.min(1, Math.max(0, ((sample.p[0] - data[i]) * d[0] + (sample.p[1] - data[i + 1]) * d[1]) / l));
+      if (Math.hypot(data[i] + pr * d[0] - sample.p[0], data[i + 1] + pr * d[1] - sample.p[1]) < 0.7 && Math.abs(data[i + 2] + pr * d[2] - sample.p[2]) < 0.6) {
+        pathFault = null;
+        return renderedPath = prior && (a < prior.seg || a === prior.seg && pr < prior.frac) ? prior : {key: sample.key, job, seg: a, frac: pr};
+      }
+    }
     if (gap < Infinity) {
       // At 5x the head passes long ways between two samples, the interpolated point cuts the corner: only a measured
       // sample that is away from its own line is a real deviation.
@@ -960,13 +987,13 @@ function stepTowardPose(from, to, dt, maxSpeed) {
 function followSample(dt) {
   if (!posePolling) { posePolling = true; posePoll(); }
   if (last.klippy !== 'ready') {
-    poseBuf = []; poseOff = null; poseCursor = null; resumeSpeed = 0;
+    poseBuf = []; poseHist = []; poseCursor = null; resumeSpeed = 0;
     shownTool = last.tool ?? shownTool;
     const path = renderedPath?.key === last.key ? renderedPath : null;
     return {p: glide || last.held_tcp || model?.kin.refTcp || IDLE, tool: shownTool,
       seg: path?.seg ?? -1, frac: path?.frac ?? 1, step: 0, speed: 0, kind: 0, t: 0};
   }
-  const exact = poseAt(dt);
+  const exact = poseAt();
   if (exact) {
     const limit = (last.state === 'printing' ? 1000 : 330) * poseRate;
     if (resumeSpeed !== null) resumeSpeed = Math.min(limit, resumeSpeed + 2000 * Math.min(dt, 0.025));
@@ -1026,17 +1053,21 @@ function layerList(L) { let cur = '–'; return L.steps.map(s => { const m = /Sc
 // ------------------------------------------------------------------ playback clock: runs here, corrected by the server
 const clock = {t: 0, rate: 20, paused: false, err: 0, epoch: -1, snap: true, last: 0, end: 0, running: false};
 function clockSync(s, rtt) {
+  clockStep();                                                       // bring the clock to this moment first
   const halted = s.halted !== undefined ? s.halted : s.paused;       // while parking the print is paused but moves
   const moving = !halted && (s.state === 'printing' || s.state === 'complete' || s.manual) && s.t < s.duration;
   const rate = s.play_rate || s.time_scale;
-  const target = s.t + (moving ? rate * rtt / 2 : 0), err = target - clock.t;
+  // s.t is the time just after the request left; a page busy with loading reads the answer much later (24.12.)
+  const target = s.t + (moving ? rate * Math.max(0, rtt - Math.min(rtt / 2, 0.05)) : 0), err = target - clock.t;
   const jumped = clock.snap || s.epoch !== clock.epoch || !moving || Math.abs(err) > Math.max(0.5 * rate, 0.5);
   clock.rate = rate; clock.running = moving; clock.paused = s.paused; clock.epoch = s.epoch; clock.end = s.duration;
   if (jumped) { clock.t = target; clock.err = 0; clock.snap = false; } else clock.err = err;
 }
-function clockStep(dt) {
+// Real time since the last step, not the capped frame time: after a blocked page the clock is where it belongs.
+function clockStep() {
+  const now = performance.now(), dt = clock.last ? (now - clock.last) / 1000 : 0; clock.last = now;
   if (!clock.running) return;
-  const fix = clock.err * Math.min(1, dt * 1.5);       // glide towards the server time, never backwards
+  const most = 0.1 * dt * clock.rate, fix = Math.max(-most, Math.min(most, clock.err * dt * 1.5));   // at most 10 % faster or slower
   clock.err -= fix; clock.t = Math.min(clock.end, clock.t + Math.max(0, dt * clock.rate + fix));
 }
 // ------------------------------------------------------------------ server
@@ -1185,12 +1216,13 @@ const PRESETS = {
   prozess: {tgt: [-10, -160, 340], dist: 1620, yaw: -1.30, pitch: 0.26},
   docks: {tgt: [0, -280, 560], dist: 620, yaw: 1.88, pitch: -0.06},
   station: {tgt: [-175, -170, 40], dist: 420, yaw: 1.2, pitch: 0.42},     // Frage 8: Station CAD v21 Bau 7 (vorher Lage v18 bei y -285)
-  kopf: {tgt: null, dist: 520, yaw: -1.25, pitch: 0.30}};
+  kopf: {tgt: null, dist: 130, yaw: -1.25, pitch: 0.08}};    // tgt null: the nozzle tip itself; flat, else the head hides it (Tom 24.12.)
 const cam = {tgt: [0, -40, 115], dist: 960, yaw: -1.32, pitch: 0.50};
 let view = 'auto', gliding = true, autoWant = 'bett';
 const isView = v => v === 'auto' || (v !== 'prozess' && Object.prototype.hasOwnProperty.call(PRESETS, v));
 function showView(v) { document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('camsel').value = v; }
-function setView(v) { if (!isView(v) && v !== 'prozess') v = 'auto'; view = v; gliding = true; showView(v); }
+let headOff = null;                 // view "Kopf": what is left of the glide from the last view to the nozzle, mm
+function setView(v) { if (!isView(v) && v !== 'prozess') v = 'auto'; view = v; gliding = true; headOff = null; showView(v); }
 function chooseView(v) { setView(v); store.set('d5x.view', view); }     // the user's setting, kept across reloads
 $('views').addEventListener('click', e => { const v = e.target.dataset.v; if (v) chooseView(v); });
 $('camsel').onchange = e => chooseView(e.target.value);
@@ -1213,15 +1245,19 @@ function camStep(dt, tcp, s) {
   if (!gliding && view !== 'kopf') return;
   const name = view === 'auto' ? autoView(s) : view, p = PRESETS[name];
   const k = 1 - Math.exp(-dt * 3.5), narrow = Math.max(1, 1.15 / Math.max(0.3, cv.clientWidth / Math.max(1, cv.clientHeight)));
-  const tgt = p.tgt || [tcp[0], tcp[1], tcp[2] + 70];
-  for (let i = 0; i < 3; i++) cam.tgt[i] += (tgt[i] - cam.tgt[i]) * (name === 'kopf' ? 1 - Math.exp(-dt * 8) : k);
+  const tgt = p.tgt || tcp;
+  if (name === 'kopf') {      // the nozzle tip stays exactly in the middle at any speed; only the glide there is soft
+    headOff = headOff || cam.tgt.map((v, i) => v - tgt[i]);
+    headOff = headOff.map(v => v * Math.exp(-dt * 6));
+    cam.tgt = tgt.map((v, i) => v + headOff[i]);
+  } else for (let i = 0; i < 3; i++) cam.tgt[i] += (tgt[i] - cam.tgt[i]) * k;
   if (!gliding) return;
   let dy = p.yaw - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   cam.yaw += dy * k; cam.pitch += (p.pitch - cam.pitch) * k; cam.dist += (p.dist * narrow - cam.dist) * k;
   if (view !== 'auto' && Math.abs(dy) < 0.002 && Math.abs(p.dist * narrow - cam.dist) < 1 && Math.abs(tgt[2] - cam.tgt[2]) < 0.5) gliding = false;
 }
 function eye() { const cp = Math.cos(cam.pitch); return [cam.tgt[0] + cam.dist * cp * Math.cos(cam.yaw), cam.tgt[1] + cam.dist * cp * Math.sin(cam.yaw), cam.tgt[2] + cam.dist * Math.sin(cam.pitch)]; }
-function hands() { if (view !== 'kopf') { gliding = false; view = 'frei'; showView(view); } }      // moved by hand: not saved
+function hands() { gliding = false; if (view !== 'kopf') { view = 'frei'; showView(view); } }      // moved by hand: not saved; "Kopf" keeps following
 function pan(dx, dy) { const s = cam.dist * 0.0012, r = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0];
   const u = [-Math.sin(cam.pitch) * Math.cos(cam.yaw), -Math.sin(cam.pitch) * Math.sin(cam.yaw), Math.cos(cam.pitch)];
   for (let i = 0; i < 3; i++) cam.tgt[i] += (-dx * r[i] + dy * u[i]) * s; }
@@ -1353,7 +1389,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.VP, false, VP); gl.uniform3fv(P.u.eye, e);
     const vis = {frame: $('showFrame').checked, equipment: $('showEquip').checked};
     let tools = [], glass = [], faint = [];
-    if (shell) sightStep(e, tcp, view !== 'gesamt');      // Tom 20.12.: in every view that looks at the head, everything in the way fades
+    if (shell) sightStep(e, tcp, view !== 'gesamt', view === 'kopf');      // Tom 20.12.: in every view that looks at the head, everything in the way fades
     if (packs) {
       gl.enable(gl.CULL_FACE);                                       // closed bodies: the faces turned away are not drawn (a tenth faster)
       gl.useProgram(PK.p); gl.uniformMatrix4fv(PK.u.VP, false, VP); gl.uniform3fv(PK.u.eye, e); gl.uniform3f(PK.u.tint, 0.5, 0.5, 0.5); gl.uniform1f(PK.u.grey, 0);
@@ -1445,7 +1481,7 @@ function scene(VP, e, tcp, carried, s, shell) {
         gl.uniform3fv(PP.u.TC, colors.slice(0, NT).flatMap(hex)); if (OPTIK_A) { gl.uniform1fv(PP.u.TW, TOOL_W); gl.uniform1f(PP.u.LH, part.lh || 0.25); } drawLines(lo, VP, !bend && !free && !FV.some(v => v.k === 'cut')); }
     }
     if (faint.length) { gl.useProgram(P.p); blendOn(); for (const b of faint) draw(b, b.Mo || M.I, [b.col[0], b.col[1], b.col[2], 1 - 0.9 * b.hide]); blendOff(); }
-    if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], dark ? 0.07 : 0.10]); blendOff(); }
+    if (shell && $('showShell').checked) { gl.useProgram(P.p); blendOn(); for (const b of glass) draw(b, M.I, [b.col[0], b.col[1], b.col[2], b.mat !== 'glass' ? 1 : dark ? 0.07 : 0.10]); blendOff(); }
   }
 }
 // ------------------------------------------------------------------ simulated cameras K1..K3 (same scene, other eye points)
@@ -1556,7 +1592,7 @@ function frame(tn) {
     frameDue = Math.max(frameDue + FRAME_MS, tn);
   }
   const dt = tPrev === null ? 0 : Math.min(0.25, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
-  clockStep(dt); smStep(Math.min(dt, 0.1));
+  clockStep(); smStep(Math.min(dt, 0.1));
   const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
@@ -1620,7 +1656,7 @@ startModel();
 // window and in a hidden frame (animation frames are held back there).
 function renderOnly() {
   const tn = performance.now(), dt = tPrev === null ? 0 : Math.min(0.5, Math.max(0, (tn - tPrev) / 1000)); tPrev = tn;
-  clockStep(dt);
+  clockStep();
   const s = last && last.follow ? followSample(dt) : tl && last && last.key === tl.key ? timelineAt(tl, clock.t) : null;
   const tcp = s ? s.p : (last && last.tcp) || IDLE, carried = s ? s.tool : (last && last.tool !== undefined ? last.tool : -1);
   shown = {tcp, tool: carried, s};
