@@ -8,6 +8,7 @@
 import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 from d5x_testlib import ROOT, make_geometry_v15
@@ -111,7 +112,10 @@ def test_joints_match_twin_v15(env):
     from d5x_twin import Kinematics, load_machine
     from d5x_twin.transforms import EZ
 
-    kin = Kinematics(load_machine())
+    # since CAD v23 the twin's default machine is v23; the v15/v21 joints
+    # these defaults belong to are kept in d5x_machine_v21.json
+    old = Path(d5x_twin.__file__).parent / "data" / "d5x_machine_v21.json"
+    kin = Kinematics(load_machine(old if old.exists() else None))
     geo = env["geo"]
     rng = random.Random(1)
     worst = 0.0
