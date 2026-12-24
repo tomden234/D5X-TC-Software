@@ -51,7 +51,7 @@ const check = (ok, s) => { if (!ok) throw new Error(s); log('ok: ' + s); };
   await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(1200);
   check((await page.textContent('#abarms')).includes('Zuerst Turm A prüfen'), 'Hinweis auf Turm A');
   await page.evaluate(() => { main.scrollTop = 0; }); await shot('01_seite');
-  await ab('urteil 1'); await page.waitForTimeout(300); check((await page.textContent('#modal')).includes('2 Werte'), 'fragt nach, weil 2 Werte fehlen'); await page.click('#modal [data-a="1"]'); await page.waitForTimeout(500);
+  await ab('urteil 1'); await page.waitForTimeout(300); check((await page.textContent('#modal')).includes('12 Werte'), 'fragt nach, weil 12 Werte fehlen'); await page.click('#modal [data-a="1"]'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForSelector('#ab .abnoz'); await page.waitForTimeout(1500);
   check(await page.evaluate(() => AB.urteil?.ok && Object.keys(AB.werte).length) === 23, 'nach dem Neuladen alles da');
   log(await load(() => ab('pdf'), 'blatt.pdf'));

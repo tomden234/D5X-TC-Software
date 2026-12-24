@@ -42,7 +42,7 @@ function siImport() {
   const all = P.d5x_sicherheit?.ergebnisse; if (!all || !siLoaded) return;
   let change = false;
   for (const [key, e] of Object.entries(all)) {
-    if (SI.gesehen[key] === e.t) continue;
+    if (SI.gesehen[key] === e.t || !SI_TESTS.some(t => t.werte.some(w => w[0] === key))) continue;   // warm, geber: see abnahme.js
     SI.gesehen[key] = e.t; change = true;
     const base = {t: e.t, name: SI.name};
     if (e.durchgefallen) siPut(key, {...base, text: 'Schutz hat NICHT abgeschaltet', schlecht: true});
