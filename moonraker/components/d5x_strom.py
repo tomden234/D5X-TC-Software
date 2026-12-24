@@ -1,10 +1,12 @@
 # DTC (5X): energy per print from a plug with a meter (Issue 147, point 21)
 #
-# Reads a Shelly Plug S Gen3 in the home network (RPC of Gen2 and later) and keeps the kWh of every print.
+# Reads a Shelly Plug M Gen3 in the home network (RPC of Gen2 and later) and keeps the kWh of every print.
 # The plug also has a switch, and the printer PC hangs behind it. Therefore:
 #   - this component has no command that switches the plug. Do not add the plug to [power] of Moonraker either.
 #   - the button on the plug is detached from the relay, "auto off" is switched off, after a power cut the plug is on
-#   - what else could switch it off is reported: Shelly cloud, schedules, no password, load close to the limit
+#   - what else could switch it off by accident is reported: schedules, no password, load close to the limit
+# Tom wants to switch it himself in the Shelly app or Home Assistant (24.12.2026). That cannot be locked from here,
+# also not during a print.
 #
 #   GET /server/d5x/strom
 #
@@ -29,8 +31,8 @@ import urllib.request
 logger = logging.getLogger(__name__)
 
 NAMESPACE = "d5x_strom"
-LIMIT_W = 2500.0  # Shelly Plug S Gen3: 2500 W, 12 A, resistive load
-WARN_W = 2300.0
+LIMIT_W = 3000.0  # Shelly Plug M Gen3: 3000 W, 13 A, resistive load
+WARN_W = 2850.0  # printer with both ACE: 2612 W, at 253 V in the grid 2790 W
 POLL_S = 2.0
 RETRY_S = 20.0
 CHECK_S = 600.0  # is the plug still set up safely?
@@ -44,7 +46,6 @@ ALLOWED = (
     "Switch.SetConfig",
     "PLUGS_UI.GetConfig",
     "PLUGS_UI.SetConfig",
-    "Cloud.GetConfig",
     "Schedule.List",
 )
 SAFE = {"initial_state": "on", "auto_off": False}
@@ -124,8 +125,6 @@ class Plug:
             still.append("Taste an der Steckdose ist nicht gesperrt")
         if not self.call("Shelly.GetDeviceInfo").get("auth_en"):
             still.append("Steckdose hat kein Passwort: jeder im WLAN kann sie ausschalten")  # fmt: skip
-        if self.call("Cloud.GetConfig").get("enable"):
-            still.append("Shelly-Cloud ist an: die Shelly-App kann von außen ausschalten")  # fmt: skip
         if any(j.get("enable") for j in self.call("Schedule.List")["jobs"]):
             still.append("In der Steckdose ist ein Zeitplan aktiv")
         return still

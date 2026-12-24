@@ -1,4 +1,4 @@
-"""Nachgebaute Shelly Plug S Gen3 für Tests: RPC über HTTP mit Passwort (Digest, SHA-256), Zähler, Taste, Überlast.
+"""Nachgebaute Shelly Plug M Gen3 für Tests: RPC über HTTP mit Passwort (Digest, SHA-256), Zähler, Taste, Überlast.
 Nachgebaut nach https://shelly-api-docs.shelly.cloud/gen2/ (Switch, PLUGS_UI, Authentication). Kein echtes Gerät."""
 
 import hashlib
@@ -17,10 +17,10 @@ class Steckdose:
     def __init__(self, port=0, password="", watt=0.0, zaehler=1234.5):
         self.password, self.watt, self.wh = password, watt, zaehler
         self.an, self.errors, self.gerufen = True, [], []
-        # as it comes out of the box: button switches, off after a power cut, cloud on
-        self.switch = {"id": 0, "initial_state": "off", "auto_off": True, "auto_off_delay": 60.0, "power_limit": 2500}  # fmt: skip
+        # as it comes out of the box: button switches, off after a power cut
+        self.switch = {"id": 0, "initial_state": "off", "auto_off": True, "auto_off_delay": 60.0, "power_limit": 3000}  # fmt: skip
         self.ui = {"controls": {"switch:0": {"in_mode": "momentary"}}}
-        self.cloud, self.plaene, self.stur = True, [], False
+        self.plaene, self.stur = [], False
         self.t = time.monotonic()
         self.lock = threading.Lock()
         plug = self
@@ -30,7 +30,7 @@ class Steckdose:
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 if plug.password and not plug.darf(self):
                     self.send_response(401)
-                    self.send_header("WWW-Authenticate", 'Digest qop="auth", realm="shellyplugsg3-test", nonce="60dc2c6b", algorithm=SHA-256')  # fmt: skip
+                    self.send_header("WWW-Authenticate", 'Digest qop="auth", realm="shellyplugmg3-test", nonce="60dc2c6b", algorithm=SHA-256')  # fmt: skip
                     self.end_headers()
                     return
                 r = json.loads(body)
@@ -56,7 +56,7 @@ class Steckdose:
         f = dict(re.findall(r'(\w+)="?([^",]+)"?', a))
         if not f:
             return False
-        ha1 = h("admin:shellyplugsg3-test:" + self.password)
+        ha1 = h("admin:shellyplugmg3-test:" + self.password)
         ha2 = h("%s:%s" % (r.command, r.path))
         return f["nonce"] == "60dc2c6b" and f["response"] == h(":".join((ha1, f["nonce"], f["nc"], f["cnonce"], "auth", ha2)))  # fmt: skip
 
@@ -89,9 +89,7 @@ class Steckdose:
                     self.ui = params["config"]
                 return {"restart_required": False}
             if method == "Shelly.GetDeviceInfo":
-                return {"id": "shellyplugsg3-test", "gen": 3, "auth_en": bool(self.password)}  # fmt: skip
-            if method == "Cloud.GetConfig":
-                return {"enable": self.cloud}
+                return {"id": "shellyplugmg3-test", "gen": 3, "auth_en": bool(self.password)}  # fmt: skip
             if method == "Schedule.List":
                 return {"jobs": self.plaene, "rev": 1}
             if method in ("Switch.Set", "Switch.Toggle"):

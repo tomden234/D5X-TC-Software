@@ -44,7 +44,6 @@ def test_switching_off_is_closed(plug):
     plug.taste()
     assert plug.an is False  # out of the box the button switches
     plug.taste()
-    plug.cloud = False
     assert p.secure() == []
     assert plug.switch["auto_off"] is False
     assert plug.switch["initial_state"] == "on"
@@ -74,7 +73,7 @@ def test_open_points_are_reported():
         text = " ".join(connect(s, "").secure())
     finally:
         s.ende()
-    for word in ("Timer", "Taste", "Passwort", "Cloud", "Zeitplan"):
+    for word in ("Timer", "Taste", "Passwort", "Zeitplan"):
         assert word in text
 
 
@@ -116,9 +115,9 @@ def test_load_table():
     """the table in ANSCHLUSS.md, rated values of the electrics v24 (#155)"""
     bed, chamber, supply, pc, ace = 850, 330, 736, 36, 330
     text = (ROOT / "deploy/d5x/ANSCHLUSS.md").read_text()
-    for n, ok in ((0, True), (1, True), (2, False)):
+    for n in (0, 1, 2):
         w = bed + chamber + supply + pc + n * ace
         assert f"{w} W, {w / 230:.1f} A".replace(".", ",") in text
-        assert (w < st.LIMIT_W) is ok
-    high = bed * (253 / 230) ** 2 + chamber + supply + pc + ace
-    assert f"{high:.0f} W" in text and high < st.LIMIT_W
+        assert w < st.WARN_W
+    high = bed * (253 / 230) ** 2 + chamber + supply + pc + 2 * ace
+    assert f"{high:.0f} W" in text and high < st.WARN_W < st.LIMIT_W
