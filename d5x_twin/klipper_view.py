@@ -43,6 +43,36 @@ BED_R = 205.0
 
 
 
+# The printer clock as the twin sees it (24.12., Tom: the picture jumped and ran too fast right after loading). Rate and
+# "now" are worked out HERE, from the times at which the motor samples arrive; before, the page measured the rate from
+# the arrival of its own requests, and those come late while the page is still loading the model and the job.
+RATE_WINDOW, RATE_MIN_SPAN, NOW_WINDOW = 3.0, 1.0, 1.5     # s
+
+
+def clock_add(history: list, mono: float, t: float) -> None:
+    """Keeps (arrival, machine time) of the last RATE_WINDOW seconds."""
+    history.append((mono, t))
+    while len(history) > 2 and mono - history[0][0] > RATE_WINDOW:
+        history.pop(0)
+
+
+def clock_rate(history: list, nominal: float) -> float:
+    """Machine seconds per real second. nominal = the playback factor that was set (Zeitraffer), else 1: it counts while
+    there is less than a second of samples and while the measurement is within 15 % of it, so that 1x is exactly 1x."""
+    if len(history) < 2 or history[-1][0] - history[0][0] < RATE_MIN_SPAN:
+        return nominal
+    measured = (history[-1][1] - history[0][1]) / (history[-1][0] - history[0][0])
+    if abs(measured - nominal) <= 0.15 * nominal:
+        return nominal
+    return min(200.0, max(0.2, measured))
+
+
+def clock_now(history: list, mono: float, rate: float) -> float:
+    """Machine time now, from the samples that came with little delay (80 % of the predictions lie below)."""
+    guesses = sorted(t + rate * (mono - m) for m, t in history if history[-1][0] - m <= NOW_WINDOW)
+    return guesses[int(0.8 * (len(guesses) - 1))]
+
+
 _REST: dict = {}
 
 
@@ -481,7 +511,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     # Head position about 30 times a second from the motor step history (printer side: /instant/posestream),
     # so the twin moves smoothly and also follows single tower moves (calibration). Kept for 2 seconds.
-    poses = {"s": [], "off": None, "last": None, "generation": 0}
+    poses = {"s": [], "clock": [], "last": None, "generation": 0}
     fast = {"x": 1.0, "base": None}     # time factor of the simulation
 
     def pose_reader():
@@ -504,13 +534,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                             if s[-1][0] - t <= 0.25:
                                 continue
                             s = poses["s"] = []
-                            poses["off"] = None
+                            poses["clock"] = []
                             poses["generation"] += 1
-                        off = time.monotonic() - t
-                        poses["off"] = off if poses["off"] is None else min(off, poses["off"] + 0.002)
+                        clock_add(poses["clock"], time.monotonic(), t)
                         s.append((t, x, y, z, sample_tool, toolpath_clock))
                         poses["last"] = (time.monotonic(), s[-1])
-                        while s and s[0][0] < t - 20.0:     # machine seconds: 2 real ones even at 10x
+                        while s and s[0][0] < t - max(20.0, 4.0 * fast["x"]):  # at least 4 real seconds at any factor
                             s.pop(0)
             except (OSError, ValueError):
                 pass
@@ -520,11 +549,12 @@ def create_app(moonraker: str, data_dir: Path, port: int):
 
     @app.get("/phantom/pose")
     def pose(since: float = 0.0):
-        s, off = list(poses["s"]), poses["off"]
+        s, history = list(poses["s"]), list(poses["clock"])
         generation = poses["generation"]
-        if not s or off is None:
+        if not s or not history:
             return {"now": None, "s": [], "generation": generation}
-        now = time.monotonic() - off
+        rate = clock_rate(history, fast["x"] if fast.get("zeit") else 1.0)
+        now = clock_now(history, time.monotonic(), rate)
         s = [p for p in s if p[0] > since]      # only what the page does not have yet
         jobs = klipper.jobs
         job = next(iter(jobs), None)
@@ -535,7 +565,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                  if p[5] is not None else p for p in s]
         else:
             s = [p[:5] for p in s]
-        return {"now": now, "s": s, "generation": generation, "key": job}
+        return {"now": now, "rate": rate, "s": s, "generation": generation, "key": job}
 
     # Fast replay of a print file (1x..100x) in the twin only: Klipper and the printer are not touched.
     rep: dict = {}
@@ -743,6 +773,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
         if urllib.parse.urlsplit(klipper.url).hostname not in ("127.0.0.1", "localhost"):
             raise HTTPException(403, "Tempo nur für den simulierten Drucker auf diesem PC")
         x = max(1.0, min(200.0, x))
+        changed = x != fast["x"]
         fast["x"] = x
         # Tom 21.12. (Issue 43): 5x makes only the time 5x faster. With the Zeitraffer of the simulation (klipper
         # deploy/d5x/sim/zeitraffer.c) the virtual boards and Klipper run on one clock X times as fast: heaters,
@@ -752,6 +783,8 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 fast["zeit"] = True
                 instant("speed?x=1")         # a speed factor left from before the Zeitraffer
             heat_fast(0.0)
+            if changed:
+                poses["clock"] = []          # the samples of the old factor say nothing about the new one
             return {"ok": True, "time_scale": x, "zeitraffer": True}
         fast["zeit"] = False
         if instant("speed?x=%g" % x) is None:
