@@ -1,5 +1,6 @@
 """Quiet night mode (Issue 147, point 20): clock, hand, finish times. The real run: messung_nacht_2312."""
 
+import asyncio
 import importlib.util
 import json
 import subprocess
@@ -9,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import jinja2
+import moonraker_nachbau
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,7 +86,7 @@ class Printer:
             if nm.same(self.f, change[0]):
                 self.f = change[1]
             self.sp.seen(self.f, self.t)
-            self.sp.sent(self.t)
+            self.sp.sent(self.t, self.f)
 
     def run(self, quiet, n=5):
         for _ in range(n):
@@ -121,7 +123,7 @@ def test_speed_by_hand_while_the_command_waits():
     p.sp.sending = p.sp.next(1.0, True)
     p.sp.seen(1.24, 1.0)
     p.f, p.t = 1.24, 100.0
-    p.sp.sent(p.t)
+    p.sp.sent(p.t, p.f)
     assert p.run(True, 10) == 124 and p.run(False, 10) == 124
 
 
@@ -205,3 +207,110 @@ def test_two_plans_of_one_file(tmp_path):
         day, night, 1.0, (42.0, 0.0), 30.0, 0.0, day.blocks[1][1]
     )
     assert sum(s[0] for s in rest) < 0.7 * day.plan[-1]
+
+
+class Klipper(moonraker_nachbau.Server):
+    """Speed and pause as Klipper has them, and the macro DX_TEMPO_WENN"""
+
+    factor, paused = 1.0, False
+
+    async def run_gcode(self, text):
+        await asyncio.sleep(0)
+        old, new = (float(w.split("=")[1]) / 100 for w in text.split()[1:])
+        if nm.same(self.factor, old) and not self.paused:
+            self.factor = new
+
+    async def query_objects(self, objects):
+        return {"gcode_move": {"speed_factor": self.factor}}
+
+
+class Night:
+    """The component with a clock that is set by hand"""
+
+    def __init__(self):
+        self.k = Klipper()
+        base = moonraker_nachbau.load("d5x_nacht").D5XNacht
+        self.n = type("D5XNacht", (base,), {"night": self})(self.k)
+        self.dark, self.t = False, 0.0
+
+    def at(self, now):
+        return self.dark, now + 3600.0
+
+    def tell(self, state=None, file="a.gcode"):
+        ps = {} if state is None else {"print_stats": {"state": state, "filename": file}}  # fmt: skip
+        self.n._status({**ps, "gcode_move": {"speed_factor": self.k.factor}}, 0)
+
+    async def run(self, seconds=15):
+        for _ in range(seconds):
+            self.t += 1.0
+            self.n._tick(self.t + 1e9)
+            for _ in range(5):
+                await asyncio.sleep(0)
+            self.tell()
+        return round(self.k.factor * 100)
+
+
+def test_reset_after_the_print_is_repeated():
+    """Klipper still counts as paused when the print ends: the reset does nothing at first. The next print must not
+    begin with 50 % and count these as set by hand."""
+
+    async def go():
+        n = Night()
+        n.dark = True
+        n.tell("printing")
+        assert await n.run() == 50
+        n.k.paused = True
+        n.tell("cancelled")
+        assert await n.run(3) == 50
+        n.k.paused = False
+        assert await n.run() == 100
+        n.dark = False
+        n.tell("printing", "b.gcode")
+        assert await n.run() == 100 and not n.n.speed.hand
+
+    asyncio.run(go())
+
+
+def test_next_print_begins_before_the_reset():
+    async def go():
+        n = Night()
+        n.dark = True
+        n.tell("printing")
+        await n.run()
+        n.k.paused = True
+        n.tell("complete")
+        await n.run(3)
+        n.k.paused, n.dark = False, False
+        n.tell("printing", "b.gcode")
+        assert not n.n.speed.hand
+        assert await n.run() == 100
+
+    asyncio.run(go())
+
+
+def test_command_that_meets_a_pause():
+    """the night ends, the command waits behind a macro, and then somebody pauses"""
+
+    async def go():
+        n = Night()
+        n.dark = True
+        n.tell("printing")
+        assert await n.run() == 50
+        n.dark, n.k.paused = False, True
+        assert await n.run(2) == 50
+        n.tell("paused")
+        await n.run(3)
+        n.k.paused = False
+        n.tell("printing")
+        assert await n.run() == 100 and not n.n.speed.hand
+
+    asyncio.run(go())
+
+
+def test_answer_counts_for_the_same_file_again():
+    s = nm.Speed()
+    s.begin("a.gcode", 1.0, True)
+    s.begin("a.gcode", 1.0, False)
+    assert s.choice is False
+    s.begin("a.gcode", 1.0)  # Moonraker came back
+    assert s.choice is False
