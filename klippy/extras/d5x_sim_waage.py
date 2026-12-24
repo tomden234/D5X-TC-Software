@@ -9,7 +9,9 @@
 # The samples that the real load cell sends 500 times a second come from Kraftmodell below: weight, noise, slow drift,
 # the up and down of the head, and the pressure of the filament in the nozzle. DX_SIM_STOSS GRAMM=900 [MS=40] [NACH=0]
 # is a knock against the head. DX_SIM_DUESE T=3 FAKTOR=50 [FREI_NACH=8] clogs a nozzle: it lets FAKTOR times less through,
-# FREI_NACH mm of pushed filament clear it again, after STUMM_NACH mm the load cell sends nothing any more. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
+# FREI_NACH mm of pushed filament clear it again, after STUMM_NACH mm the load cell sends nothing any more.
+# DX_SIM_DUESE T=3 PA=0.05 TEMPO=20 sets the right pressure advance and the highest flow of a nozzle, that is what
+# DX_DRUCKAUSGLEICH has to find. All numbers are assumed; the pressure curve is the one that INDX_auto_PA
 # (github.com/oliv2776/INDX_auto_PA) shows for an INDX head.
 #
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
@@ -31,15 +33,32 @@ NACHLAUF = 0.06  # s: samples are sent so long after their moment (smoothing nee
 FEIN = 0.004  # s, step of the pressure calculation
 
 
+# tool -> (right pressure advance in s, highest flow in mm3/s, force compared with a 0.5 nozzle)
+DUESEN = {
+    0: (0.060, 9.0, 1.7),
+    1: (0.040, 24.0, 1.0),
+    2: (0.036, 27.0, 1.0),
+    3: (0.044, 22.0, 1.0),
+    6: (0.048, 30.0, 1.0),
+    7: (0.031, 25.0, 1.0),
+    8: (0.053, 20.0, 1.0),
+    9: (0.024, 45.0, 0.6),
+}
+
+
 class Kraftmodell:
     """Force at the head from the moves that Klipper queues.
 
     Filament: the motor pushes v (with pressure advance, smoothed like Klipper does it), the nozzle lets q through, the
     rest compresses the filament: ds/dt = v - q, q = s / traegheit. The force is DRUCK_G * (q in mm3/s)^DRUCK_EXP,
-    and it lowers the reading of an INDX head. A clogged nozzle lets less through at the same pressure."""
+    and it lowers the reading of an INDX head. A clogged nozzle lets less through at the same pressure. Above the highest
+    flow the filament does not melt fast enough: the force grows faster and gets unsteady."""
 
     DRUCK_G = 59.0
     DRUCK_EXP = 0.6
+    ZU_KALT = 2.0  # more force above the highest flow
+    FLATTERN = 0.8  # and its swing
+    VERZUG_S = 0.003  # the load cell shows the force so late
     MASSE_G = 250.0  # hangs on the load cell and is moved with the head
     RAUSCHEN_G = 15.0
     DRIFT_G, DRIFT_S = 60.0, 300.0
@@ -49,9 +68,7 @@ class Kraftmodell:
 
     def __init__(self, printer):
         self.printer = printer
-        self.traegheit = (
-            0.04  # s: the right pressure advance of the simulated nozzle
-        )
+        self.duesen = dict(DUESEN)
         self.weg = (
             collections.deque()
         )  # (time, duration, speed, acceleration, z part)
@@ -118,26 +135,48 @@ class Kraftmodell:
         pa = self.stepper.pressure_advance
         halb = max(FEIN, self.stepper.pressure_advance_smooth_time / 2.0)
         self.stoesse = [s for s in self.stoesse if s[0] + s[1] > von - 1.0]
+        traegheit, tempo, schwer = self.duesen.get(werkzeug, (0.04, 24.0, 1.0))
         proben, t, naechste = [], von, von
         while t < bis:
             # the pressure advance part is a position (pa * v): smoothed over 2 * halb, its speed is a difference
-            v = self._motor(e_zeiten, t, pa)[0]
+            mitte = t + FEIN / 2.0
+            v = self._motor(e_zeiten, mitte, pa)[0]
+            if self._bei(self.vorschub, e_zeiten, t) is not self._bei(
+                self.vorschub, e_zeiten, t + FEIN
+            ):  # the speed changes within this step: its mean
+                v = (
+                    sum(
+                        self._motor(e_zeiten, t + (i + 0.5) * FEIN / 16, pa)[0]
+                        for i in range(16)
+                    )
+                    / 16.0
+                )
             v += (
-                self._motor(e_zeiten, t + halb, pa)[1]
-                - self._motor(e_zeiten, t - halb, pa)[1]
+                self._motor(e_zeiten, mitte + halb, pa)[1]
+                - self._motor(e_zeiten, mitte - halb, pa)[1]
             ) / (2.0 * halb)
             zu = self.zu.get(werkzeug)
-            druck = max(0.0, self.gestaucht) / self.traegheit
-            durch = druck / zu[0] if zu else druck
+            druck = max(0.0, self.gestaucht) / traegheit
             if zu:
                 zu[1] -= max(0.0, v) * FEIN
                 zu[2] -= max(0.0, v) * FEIN
                 if zu[1] <= 0.0:
                     del self.zu[werkzeug]
-            self.gestaucht = max(-1.0, self.gestaucht + (v - durch) * FEIN)
+            # exactly for a constant v in this step
+            leer = traegheit * (zu[0] if zu else 1.0)
+            self.gestaucht = max(
+                -1.0,
+                v * leer + (self.gestaucht - v * leer) * math.exp(-FEIN / leer),
+            )
             if t >= naechste:
                 naechste += abstand
-                kraft = self.DRUCK_G * (druck * FILAMENT_MM2) ** self.DRUCK_EXP
+                fluss = druck * FILAMENT_MM2
+                kraft = schwer * self.DRUCK_G * fluss**self.DRUCK_EXP
+                kommt = fluss / (zu[0] if zu else 1.0)
+                drueber = max(0.0, kommt / tempo - 1.0)
+                kraft *= 1.0 + drueber * (
+                    self.ZU_KALT + self.zufall.gauss(0.0, self.FLATTERN)
+                )
                 g = NULLPUNKT + gewicht - min(kraft, self.RUTSCHT_G)
                 m = self._bei(self.weg, w_zeiten, t)
                 if m is not None:
@@ -149,7 +188,7 @@ class Kraftmodell:
                     for a, dauer, gramm in self.stoesse
                     if a <= t < a + dauer
                 )
-                proben.append((t, g))
+                proben.append((t + self.VERZUG_S, g))
             t += FEIN
         return proben
 
@@ -216,6 +255,18 @@ class D5XSimWaage:
 
     def cmd_duese(self, gcmd):
         tool = gcmd.get_int("T", minval=0, maxval=9)
+        pa, tempo, schwer = self.modell.duesen.get(tool, (0.04, 24.0, 1.0))
+        neu = (
+            gcmd.get_float("PA", pa, above=0.0),
+            gcmd.get_float("TEMPO", tempo, above=0.0),
+            schwer,
+        )
+        if neu != (pa, tempo, schwer):
+            self.modell.duesen[tool] = neu
+            gcmd.respond_info(
+                "d5x_sim_waage: T%d PA %.3f TEMPO %.0f" % ((tool,) + neu[:2])
+            )
+            return
         faktor = gcmd.get_float("FAKTOR", 50.0, minval=1.0)
         frei = gcmd.get_float("FREI_NACH", 1e9, above=0.0)
         stumm = gcmd.get_float("STUMM_NACH", 1e9, above=0.0)

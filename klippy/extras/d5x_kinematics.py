@@ -553,6 +553,7 @@ class D5XKinematicsModule:
             self.gcode.run_script_from_command(
                 "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,)
             )
+        self.printer.send_event("d5x:tool_changed")
         if tool == PEN_TOOL and self.pen_heater is not None:
             self.pen_heater.set_temp(
                 0.0

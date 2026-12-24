@@ -1,0 +1,217 @@
+{
+ "messen": {
+  "minuten": 23.7,
+  "ergebnis": {
+   "T1": "T1 PLA: Druckausgleich 0.040 s, Höchsttempo 23 mm³/s (darüber: die Kraft steigt zu stark), 1.1 g",
+   "T0": "T0 PLA: Druckausgleich 0.057 s, Höchsttempo 9 mm³/s (darüber: die Kraft wird unruhig), 0.4 g",
+   "T2": "T2 PLA: Druckausgleich 0.037 s, Höchsttempo 25 mm³/s (darüber: die Kraft steigt zu stark), 1.2 g",
+   "T3": "T3 PLA: Druckausgleich 0.043 s, Höchsttempo 21 mm³/s (darüber: die Kraft steigt zu stark), 0.9 g",
+   "T6": "T6 PLA: Druckausgleich 0.048 s, Höchsttempo 27 mm³/s (darüber: die Kraft steigt zu stark), 1.3 g",
+   "T7": "T7 PLA: Druckausgleich 0.029 s, Höchsttempo 25 mm³/s (darüber: die Kraft wird unruhig), 1.1 g",
+   "T8": "T8 PLA: Druckausgleich 0.054 s, Höchsttempo 18 mm³/s (darüber: die Kraft steigt zu stark), 0.8 g",
+   "T9": "T9 PLA: Druckausgleich 0.024 s, Höchsttempo 41 mm³/s (darüber: die Kraft steigt zu stark), 2.0 g"
+  },
+  "duese_soll_am_ende": 0.0,
+  "messplatz": [
+   [
+    -200,
+    -149,
+    35
+   ],
+   [
+    -199,
+    -149,
+    35
+   ],
+   [
+    -198,
+    -149,
+    35
+   ],
+   [
+    -197,
+    -149,
+    35
+   ]
+  ],
+  "vergleich": {
+   "T0": {
+    "pa_wahr": 0.06,
+    "pa_gemessen": 0.0569,
+    "tempo_wahr": 9.0,
+    "tempo_gemessen": 8.8
+   },
+   "T1": {
+    "pa_wahr": 0.04,
+    "pa_gemessen": 0.0399,
+    "tempo_wahr": 24.0,
+    "tempo_gemessen": 22.9
+   },
+   "T2": {
+    "pa_wahr": 0.036,
+    "pa_gemessen": 0.037,
+    "tempo_wahr": 27.0,
+    "tempo_gemessen": 25.1
+   },
+   "T3": {
+    "pa_wahr": 0.044,
+    "pa_gemessen": 0.0428,
+    "tempo_wahr": 22.0,
+    "tempo_gemessen": 20.7
+   },
+   "T6": {
+    "pa_wahr": 0.048,
+    "pa_gemessen": 0.0483,
+    "tempo_wahr": 30.0,
+    "tempo_gemessen": 27.3
+   },
+   "T7": {
+    "pa_wahr": 0.031,
+    "pa_gemessen": 0.029,
+    "tempo_wahr": 25.0,
+    "tempo_gemessen": 25.1
+   },
+   "T8": {
+    "pa_wahr": 0.053,
+    "pa_gemessen": 0.054,
+    "tempo_wahr": 20.0,
+    "tempo_gemessen": 18.4
+   },
+   "T9": {
+    "pa_wahr": 0.024,
+    "pa_gemessen": 0.0242,
+    "tempo_wahr": 45.0,
+    "tempo_gemessen": 41.0
+   }
+  }
+ },
+ "wechsel": {
+  "minuten": 6.1,
+  "ergebnis": {
+   "T1": "T1 PLA: Druckausgleich 0.040 s, Höchsttempo 23 mm³/s (darüber: die Kraft wird unruhig), 1.0 g",
+   "T3": "T3 PLA: Druckausgleich 0.042 s, Höchsttempo 21 mm³/s (darüber: die Kraft steigt zu stark), 0.9 g"
+  },
+  "duese_soll_am_ende": 0.0,
+  "messplatz": [
+   [
+    -199,
+    -149,
+    35
+   ],
+   [
+    -198,
+    -149,
+    35
+   ]
+  ],
+  "vergleich": {
+   "T1": {
+    "pa_wahr": 0.04,
+    "pa_gemessen": 0.0403,
+    "tempo_wahr": 24.0,
+    "tempo_gemessen": 22.9
+   },
+   "T3": {
+    "pa_wahr": 0.044,
+    "pa_gemessen": 0.0419,
+    "tempo_wahr": 22.0,
+    "tempo_gemessen": 20.7
+   }
+  },
+  "druck": "complete",
+  "gilt_beim_druck": {
+   "T3": [
+    0.0419
+   ],
+   "T1": [
+    0.0403
+   ]
+  }
+ },
+ "v24": {
+  "minuten": 23.6,
+  "ergebnis": {
+   "T1": "T1 PLA: Druckausgleich 0.038 s, Höchsttempo 23 mm³/s (darüber: die Kraft wird unruhig), 1.0 g",
+   "T0": "T0 PLA: Druckausgleich 0.058 s, Höchsttempo 9 mm³/s (darüber: die Kraft wird unruhig), 0.4 g",
+   "T2": "T2 PLA: Druckausgleich 0.037 s, Höchsttempo 25 mm³/s (darüber: die Kraft steigt zu stark), 1.2 g",
+   "T3": "T3 PLA: Druckausgleich 0.042 s, Höchsttempo 21 mm³/s (darüber: die Kraft steigt zu stark), 0.9 g",
+   "T6": "T6 PLA: Druckausgleich 0.048 s, Höchsttempo 27 mm³/s (darüber: die Kraft steigt zu stark), 1.3 g",
+   "T7": "T7 PLA: Druckausgleich 0.031 s, Höchsttempo 23 mm³/s (darüber: die Kraft steigt zu stark), 1.1 g",
+   "T8": "T8 PLA: Druckausgleich 0.052 s, Höchsttempo 18 mm³/s (darüber: die Kraft steigt zu stark), 0.8 g",
+   "T9": "T9 PLA: Druckausgleich 0.025 s, Höchsttempo 41 mm³/s (darüber: die Kraft steigt zu stark), 2.0 g"
+  },
+  "duese_soll_am_ende": 0.0,
+  "messplatz": [
+   [
+    -200,
+    -149,
+    35
+   ],
+   [
+    -199,
+    -149,
+    35
+   ],
+   [
+    -198,
+    -149,
+    35
+   ],
+   [
+    -197,
+    -149,
+    35
+   ]
+  ],
+  "vergleich": {
+   "T0": {
+    "pa_wahr": 0.06,
+    "pa_gemessen": 0.0576,
+    "tempo_wahr": 9.0,
+    "tempo_gemessen": 8.8
+   },
+   "T1": {
+    "pa_wahr": 0.04,
+    "pa_gemessen": 0.0385,
+    "tempo_wahr": 24.0,
+    "tempo_gemessen": 22.9
+   },
+   "T2": {
+    "pa_wahr": 0.036,
+    "pa_gemessen": 0.0369,
+    "tempo_wahr": 27.0,
+    "tempo_gemessen": 25.1
+   },
+   "T3": {
+    "pa_wahr": 0.044,
+    "pa_gemessen": 0.0415,
+    "tempo_wahr": 22.0,
+    "tempo_gemessen": 20.7
+   },
+   "T6": {
+    "pa_wahr": 0.048,
+    "pa_gemessen": 0.0484,
+    "tempo_wahr": 30.0,
+    "tempo_gemessen": 27.3
+   },
+   "T7": {
+    "pa_wahr": 0.031,
+    "pa_gemessen": 0.0307,
+    "tempo_wahr": 25.0,
+    "tempo_gemessen": 22.9
+   },
+   "T8": {
+    "pa_wahr": 0.053,
+    "pa_gemessen": 0.052,
+    "tempo_wahr": 20.0,
+    "tempo_gemessen": 18.4
+   },
+   "T9": {
+    "pa_wahr": 0.024,
+    "pa_gemessen": 0.0254,
+    "tempo_wahr": 45.0,
+    "tempo_gemessen": 41.0
+   }
+  }
+ }
+}
