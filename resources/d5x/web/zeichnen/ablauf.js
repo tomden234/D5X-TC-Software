@@ -174,7 +174,7 @@
     var l = $("sf-liste"); l.textContent = "";
     function punkt(text, ok) { var li = document.createElement("li"); li.textContent = text; li.className = ok ? "ok" : "pruefen"; l.appendChild(li); }
     punkt(info.blatt, info.blattOk);
-    punkt("Stift in T5: " + info.stiftName, false);
+    punkt("Stift in Dock T9: " + info.stiftName, false);
     if (info.wechsel.length > 1) punkt((info.wechsel.length - 1) + "× Stift wechseln: " + info.wechsel.join(" → ") + " (Pause, dann Weiter)", false);
     var steckt = $("sf-stift");   // ask every time: a missing pen means a plot in the air
     steckt.checked = false; $("sf-starten").disabled = true;

@@ -119,7 +119,7 @@ function kameraBilder([cx, cy, grad]) {
   const s = (await befehle("send"))[0];
   pruefe("send mit confirmed", !!s && s.confirmed === true && /\.gcode$/.test(s.name), s && s.name);
   const g = s ? s.gcode : "";
-  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
+  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START STIFT=9 PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
   await pg.evaluate(() => window.D5XDraw.gesendet(true, "gestartet")); await warte(300);
   pruefe("Ansicht beim Zeichnen", await pg.isVisible("#ansicht-live"));
   await pg.evaluate(kameraBilder, [40, -25, 14]);
@@ -169,7 +169,7 @@ function kameraBilder([cx, cy, grad]) {
   await frei.click("#weiter"); await frei.waitForTimeout(800); await frei.click("#weiter"); await frei.waitForTimeout(800);
   await frei.click("#senden"); await frei.waitForTimeout(400);
   const liste = await frei.textContent("#sf-liste");
-  pruefe("Startfenster nennt die erste Farbe", /Stift in T5: (Cyan|Magenta|Schwarz)/.test(liste), liste);
+  pruefe("Startfenster nennt die erste Farbe", /Stift in Dock T9: (Cyan|Magenta|Schwarz)/.test(liste), liste);
 
   await browser.close();
   pruefe("keine JS-Fehler", !fehler.length, fehler.slice(0, 5));

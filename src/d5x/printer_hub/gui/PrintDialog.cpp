@@ -33,9 +33,6 @@ namespace gui {
 
 namespace {
 
-constexpr int PEN_DOCK   = 5; // T5 carries the pen, T4 stays empty (Tom's occupancy)
-constexpr int DOCK_COUNT = 10;
-
 struct Card
 {
     int      dock;
@@ -143,13 +140,13 @@ void PrintDialog::init()
     auto *head  = new wxStaticText(this, wxID_ANY, tr("Tools"));
     head->SetFont(::Label::Head_13);
     right->Add(head, 0, wxBOTTOM, FromDIP(6));
-    auto *grid = new wxGridSizer(2, 5, FromDIP(8), FromDIP(8));
+    auto *grid = new wxGridSizer(2, 4, FromDIP(8), FromDIP(8));
     const auto *nozzles = wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
     const auto *colours = wxGetApp().preset_bundle->project_config.option<ConfigOptionStrings>("filament_colour");
     m_docks.clear();
-    for (int dock = 0; dock < DOCK_COUNT; ++dock) {
+    for (const int dock : D5X::print_docks) {
         const int slot = D5X::slot_for_dock(dock);
-        Card      card{dock, tr(dock == PEN_DOCK ? "pen" : "empty"), dock == PEN_DOCK ? wxColour("#222222") : wxColour(), false};
+        Card      card{dock, tr("empty"), wxColour(), false};
         if (slot >= 0) {
             if (nozzles != nullptr && slot < int(nozzles->values.size()))
                 card.nozzle = wxString::Format("%g", nozzles->values[slot]);

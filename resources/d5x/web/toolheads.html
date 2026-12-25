@@ -223,7 +223,7 @@ td:first-child{overflow-wrap:anywhere}
   }
 
   // ---- names ----
-  // Dock layout (Tom 2026-12-15): extruder 0..7 = dock T0-T3, T6-T9; T4 empty swap place, T5 pen.
+  // Dock layout (Tom 2026-12-15): extruder 0..7 = dock T0-T3, T6-T9; there are no docks T4, T5 (CAD v24); Klipper calls the pen T5.
   function dk(i) { return i < 4 ? i : i + 2; }
   function dkx(n) { return n === 8 ? 4 : n === 9 ? 5 : dk(n); } // internal id (8 swap, 9 pen) -> dock number
   function T(id) { return "T" + dk(id - 1); } // filament id (1-based) -> tool name
@@ -355,13 +355,14 @@ td:first-child{overflow-wrap:anywhere}
   }
 
   function gotoTool(n) {
-    ask("T" + dkx(n) + " anfahren?", "Der Drucker wechselt auf T" + dkx(n) + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: dkx(n) }); });
+    var was = n === 9 ? "den Stift" : "T" + dkx(n);
+    ask(n === 9 ? "Stift anfahren?" : was + " anfahren?", "Der Drucker wechselt auf " + was + ", wenn er gerade nichts druckt. Beim Druck wird der Wechsel abgelehnt.", function () { send("goto_tool", { tool: dkx(n) }); });
   }
   function penCard() {
     return el("div", { class: "card" },
-      el("div", { class: "head" }, el("div", { class: "name", text: "T5" }), el("div", { class: "sub", text: "Stift im Dock" })),
-      el("p", { class: "lead", text: "Zum Zeichnen hängst du den Stift von Hand in dieses Dock. Kein Filament, keine Heizung." }),
-      el("div", { class: "go" }, button("T5 anfahren …", "primary", function () { gotoTool(9); })));
+      el("div", { class: "head" }, el("div", { class: "name", text: "Stift" }), el("div", { class: "sub", text: "steckt in Dock T9" })),
+      el("p", { class: "lead", text: "Zum Zeichnen steckst du den Stift von Hand in Dock T9. Kein Filament, keine Heizung." }),
+      el("div", { class: "go" }, button("Stift anfahren …", "primary", function () { gotoTool(9); })));
   }
 
   // The person's own list of pens, kept in this slicer only.

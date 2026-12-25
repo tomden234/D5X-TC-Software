@@ -4,7 +4,8 @@
 (function (root) {
   "use strict";
 
-  var PEN_TOOL = 5;   // dock T5 pen, T4 empty, nozzles T0-T3 and T6-T9 (Tom 2026-12-15)
+  var PEN_TOOL = 5;   // Klipper's logical pen tool; CAD v24 has no dock T5, the pen sits in one of the 8 docks
+  var PEN_DOCK = 9;   // the dock it is put into by hand
   var R_MAX = 200;    // mm, drawing must stay inside this circle around the bed centre
 
   // RGBA bytes (any size) -> grey image {w, h, g: Float32Array 0..1}; transparent = white paper (alpha over white, then Pillow's "L")
@@ -716,7 +717,7 @@
     opt = opt || {};
     var v = opt.v || 60, vl = opt.v_leer || 150, name = String(opt.name || "plot").replace(/[\r\n;]/g, " ");
     var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
-      "D5X_PLOT_START" + area(P), "G90", "M204 S1500"];
+      "D5X_PLOT_START STIFT=" + PEN_DOCK + area(P), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0];
     P.forEach(function (q) {
       sl += dist(cur, q[0]);
@@ -753,7 +754,7 @@
     var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen",
       "; Linienzüge: " + alle.length + ", Stifte: " + layers.length,
       "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
-      "D5X_PLOT_START" + area(alle), "G90", "M204 S1500"];
+      "D5X_PLOT_START STIFT=" + PEN_DOCK + area(alle), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
     layers.forEach(function (lage, n) {
       var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = stiftHoehen(st);
