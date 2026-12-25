@@ -80,6 +80,8 @@ def read_geometry_params(cfg):
     D = d5xg.DEFAULTS
     p = {}
     p["tower_angles"] = _floatlist(cfg, "tower_angles", D["tower_angles"], 3)
+    if cfg.get("joint_angles", None) is not None:
+        p["joint_angles"] = _floatlist(cfg, "joint_angles", None, 3)
     p["towers_center"] = _floatlist(cfg, "towers_center", D["towers_center"], 2)
     p["tower_radius_extra"] = _floatlist(
         cfg, "tower_radius_extra", D["tower_radius_extra"], 3

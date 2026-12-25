@@ -212,11 +212,14 @@ def carriage_xy(params):
     rc = params["carriage_joint_radius"]
     pc = params["carriage_joint_tangential_offset"]
     angles = params["tower_angles"]
+    # v24: the towers are turned, the ball axes of the carriage joints are not (tangential offset direction)
+    axes = params.get("joint_angles") or angles
     out = []
     for k in range(6):
         phi = math.radians(angles[k // 2])
         ux, uy = math.cos(phi), math.sin(phi)
-        tx, ty = -uy, ux
+        psi = math.radians(axes[k // 2])
+        tx, ty = -math.sin(psi), math.cos(psi)
         s = -1.0 if k % 2 == 0 else 1.0
         cx, cy = params.get("towers_center", (0.0, 0.0))
         r = rc + params.get("tower_radius_extra", (0.0, 0.0, 0.0))[k // 2]

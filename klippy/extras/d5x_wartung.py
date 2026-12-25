@@ -281,6 +281,9 @@ class D5XWartung:
         var = getattr(macro, "variables", {})
         try:
             xs = [float(v) for v in var["dock_xs"]]
+            slot = int(self._saved("d5x_pen_slot", -1))
+            if tool == 5 and int(var.get("pen_default", -1)) >= 0 and slot >= 0:
+                return slot
             x = float(self._saved("d5x_dock_t%d_x" % (tool,), xs[tool]))
             dock = min(range(len(xs)), key=lambda k: abs(xs[k] - x))
         except (KeyError, ValueError, IndexError):
