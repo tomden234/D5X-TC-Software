@@ -59,7 +59,7 @@
     "carriage_joint_tangential_offset": 34.5,
     "arm_length": 465.0,
     "arm_tube_diameter": 10.0,
-    "arm_angle_max": 68.0,
+    "arm_angle_max": 74.0,
     "carriage_z_min": 382.0,
     "carriage_z_max": 1139.0,
     "joint_plane_height": 164.0,
@@ -127,7 +127,8 @@
     "head_tilt_enabled": false,
     "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
     "carriages": 3,
-    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints"
+    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints",
+    "arm_angle_max_note": "74 deg (Tom 25.12.2026) for the outer docks (72,7 deg); joint strength at 74 deg still to be checked before the real printer"
   },
   "bed": {
     "kinematics": "fixed",
