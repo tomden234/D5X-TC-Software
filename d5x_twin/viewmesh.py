@@ -274,7 +274,9 @@ def build_stick(kin) -> bytes:
     cone.apply_translation((0, 0, 30))
     col.add(("tool", "filament", -1), np.asarray(cone.vertices, np.float32), np.asarray(cone.faces))
     for t in kin.m.raw["tools"]:
-        d = t["dock"]
+        d = t.get("dock")
+        if not d:
+            continue
         box = trimesh.creation.box((30, 8, 50))
         box.apply_translation((d["x"], d["y"] - 28, d["z_tip"] + 45))
         col.add(("docks", "dark", -1), np.asarray(box.vertices, np.float32), np.asarray(box.faces))
@@ -289,7 +291,7 @@ def geometry_info(kin) -> dict:
     return {"P": m.P[:, :2].tolist(), "B": m.B[:, :2].tolist(), "h": m.h, "L": m.L, "arms": list(m.arm_names),
             "refTcp": ref.head.tcp.tolist(), "refZc": ref.head.zc.tolist(), "refBw": ref.head.Bw.tolist(),
             "refArm": ref.head.arm.tolist(), "printR": m.bed_print_r,
-            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] for t in m.raw["tools"]],
+            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] if "dock" in t else None for t in m.raw["tools"]],
             "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T4, T5 only on demand
             "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]],           # nozzle / empty (T4) / pen (T5)
             "station": (m.raw.get("cleaning_station") or {}).get("path", [])}
@@ -420,7 +422,7 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
     cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
-    if cad not in ("v15", "v18", "v20", "v21", "v23"):
+    if cad not in ("v15", "v18", "v20", "v21", "v23", "v24"):
         return build_stick(kin)
     fn = cache / f"view_{cad}_{VERSION}.bin"
     machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header

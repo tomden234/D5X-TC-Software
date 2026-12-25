@@ -58,7 +58,7 @@ def shape(mesh):
 def inspect(cache):
     kin = Kinematics(load_machine())
     ref = reference_state(kin)
-    docks = [[t["dock"][k] for k in ("x", "y", "z_tip")] for t in kin.m.raw["tools"]]
+    docks = [[t["dock"][k] for k in ("x", "y", "z_tip")] for t in kin.m.raw["tools"] if "dock" in t]
     groups = {}
     for part, mesh in meshes(cache):
         name = part["name"]

@@ -17,7 +17,8 @@ DATA = resources.files("d5x_twin") / "data"
 def default_machine_path() -> Path:
     # an older CAD forced by D5X_TWIN_CAD also needs its geometry: v23 moved towers, arms and docks
     old = os.environ.get("D5X_TWIN_CAD") in ("v21", "v20", "v18", "v15")
-    return Path(str(DATA / ("d5x_machine_v21.json" if old else "d5x_machine.json")))
+    v23 = os.environ.get("D5X_TWIN_CAD") == "v23"
+    return Path(str(DATA / ("d5x_machine_v23.json" if v23 else "d5x_machine_v21.json" if old else "d5x_machine.json")))
 
 
 def schema_path(name: str = "schema.json") -> Path:
@@ -83,7 +84,9 @@ class Machine:
         for name in self.arm_names:              # A1 = tower A, s = -1; A2 = tower A, s = +1
             phi = math.radians(self.tower_angle[name[0]])
             u = np.array([math.cos(phi), math.sin(phi), 0.0])
-            t = np.array([-u[1], u[0], 0.0])
+            # v24: towers A and B are turned (220/320 deg), the ball axes of their joints stay at 210/330
+            psi = math.radians(float(towers[name[0]].get("joint_angle", self.tower_angle[name[0]])))
+            t = np.array([-math.sin(psi), math.cos(psi), 0.0])
             s = -1.0 if name[1] == "1" else 1.0
             P.append(np.array([ctr[0], ctr[1], 0.0]) + radius[name[0]] * u + s * pc * t)
         self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
