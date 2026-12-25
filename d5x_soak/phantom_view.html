@@ -532,7 +532,7 @@ function sightStep(e, tcp, on, tip = false) {        // fades the covering frame
   const to = [e[0] + (c[0] - e[0]) * f, e[1] + (c[1] - e[1]) * f, e[2] + (c[2] - e[2]) * f], k = 1 - Math.exp(-dt * 12);
   for (const b of model.list) if (b.box) { const want = on && covers(b.box, e, to, SIGHT_PAD) ? 1 : 0; b.hide += (want - b.hide) * k; if (Math.abs(want - b.hide) < 0.01) b.hide = want; }
   const K = model.kin;                    // parked tools: box around the dock (nozzle at the bottom, inlet about 200 mm higher)
-  for (let i = 0; K && i < K.docks.length; i++) { const d = K.docks[i], box = {lo: [d[0] - 22, d[1] - 60, d[2] - 5], hi: [d[0] + 22, d[1] + 30, d[2] + 210]};
+  for (let i = 0; K && i < K.docks.length; i++) { const d = K.docks[i]; if (!d) continue; const box = {lo: [d[0] - 22, d[1] - 60, d[2] - 5], hi: [d[0] + 22, d[1] + 30, d[2] + 210]};
     const want = on && covers(box, e, to, SIGHT_PAD) ? 1 : 0; toolHide[i] = (toolHide[i] || 0) + (want - (toolHide[i] || 0)) * k; if (Math.abs(want - toolHide[i]) < 0.01) toolHide[i] = want; } }
 const toolHide = [];
 let lightModel = SOFT, modelBusy = false;        // which model is shown or being fetched
@@ -1357,7 +1357,7 @@ function placeLabels(VP, carried) {
   // the docks do not move: nothing to do while the view stands still (moving 10 labels cost a fifth of a picture in software rendering)
   const key = on + '|' + W + '|' + H + '|' + carried + '|' + (cam.dist > 1100) + '|' + (cam.dist < 2200);
   if (key === labelKey && sameView(VP, labelVP, W, H)) return; labelKey = key; labelVP = VP;
-  [...$('labels').children].forEach((el, i) => { const d = model.kin.docks[i], p = [d[0], d[1], d[2] + 128];
+  [...$('labels').children].forEach((el, i) => { const d = model.kin.docks[i]; if (!d) { el.style.display = 'none'; return; } const p = [d[0], d[1], d[2] + 128];
     const c = [0, 1, 3].map(r => VP[r] * p[0] + VP[4 + r] * p[1] + VP[8 + r] * p[2] + VP[12 + r]);
     const x = (c[0] / c[2] * 0.5 + 0.5) * W, y = (0.5 - c[1] / c[2] * 0.5) * H;
     const vis = on && c[2] > 0 && x > 0 && x < W && y > 16 && y < H && cam.dist < 2200;
@@ -1422,6 +1422,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       for (const a in packs.arm) all(packs.arm[a], armMatrix(K, sol, +a));
       for (let i = 0; i < K.docks.length && packs.tool; i++) {       // tools: as below, one call each
         const at = i === carried ? tcp : K.docks[i], kind = (K.kind && K.kind[i]) || 'nozzle';
+        if (!at) continue;
         if (kind === 'empty' && i !== carried) continue;
         const off = kind !== 'nozzle' || !colors[i];
         gl.uniform3fv(PK.u.tint, hex(off ? '#8a8a8a' : colors[i])); gl.uniform1f(PK.u.grey, off ? 1 : 0);
@@ -1446,6 +1447,7 @@ function scene(VP, e, tcp, carried, s, shell) {
     // tools: one on the head (if any), the others in their docks, in the colour of their filament
     for (let i = 0; i < (packs ? 0 : K.docks.length); i++) {
       const at = i === carried ? tcp : K.docks[i];
+      if (!at) continue;
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
       const kind = (K.kind && K.kind[i]) || 'nozzle';                      // Tom 15.12.: T4 empty dock, T5 pen (grey)

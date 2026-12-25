@@ -42,7 +42,8 @@ WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
 DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63"]   # T0-T9 (CAD v18: 10 Docks)
 N_TOOLS = len(DEFAULT_COLORS)
-NOZZLES = (0, 1, 2, 3, 6, 7, 8, 9)
+NOZZLES = (0, 1, 2, 3, 4, 5, 6, 7)
+PEN = 8          # the pen has no T number and no dock of its own, internally it is tool 8 (like Klipper)
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
@@ -169,7 +170,7 @@ class Builder:
         m = kin.m
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
-        self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"]}
+        self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"] if "dock" in t}
         # T4 (empty) and T5 (pen) are inactive for nozzle operations,
         # never by "T=ALL" checks or the self test
         self.active = sorted(int(t["index"]) for t in m.raw["tools"] if t.get("active", True))

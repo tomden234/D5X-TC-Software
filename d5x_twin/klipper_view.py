@@ -186,7 +186,7 @@ def parse_toolpath(text: str, object_ranges=None):
     pos, e, tool, rel_e, rows, offsets, at = [0.0, 0.0, 0.0], 0.0, 0, False, [], [], 0
     colours = None
     object_name, object_start = None, 0
-    pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of tool T5
+    pen_down, pen_rows = False, 0      # pen plot (tab Zeichnen): moves with PEN_DOWN draw ink lines of the pen (tool 8)
     for line in text.splitlines(keepends=True):
         at += len(line.encode("utf-8"))
         if line.startswith("; filament_colour ="):
@@ -205,7 +205,7 @@ def parse_toolpath(text: str, object_ranges=None):
         elif re.fullmatch(r"T[0-9]", cmd):
             tool = int(cmd[1])
         elif cmd in ("D5X_PLOT_START", "DX_PLOT_START"):
-            tool, pen_down, pos[2] = 5, False, 3.0
+            tool, pen_down, pos[2] = 8, False, 3.0
         elif cmd == "PEN_DOWN":
             pen_down, pos[2] = True, PEN_Z
         elif cmd in ("PEN_UP", "D5X_PLOT_ENDE", "DX_PLOT_ENDE"):
@@ -223,7 +223,7 @@ def parse_toolpath(text: str, object_ranges=None):
             new = [word.get(a, pos[i]) for i, a in enumerate("XYZ")]
             if pen_down:
                 if new[:2] != pos[:2]:
-                    rows.append((*pos[:2], PEN_Z, *new[:2], PEN_Z, len(rows), 5))
+                    rows.append((*pos[:2], PEN_Z, *new[:2], PEN_Z, len(rows), 8))
                     offsets.append(at)
                     pen_rows += 1
                 pos = [new[0], new[1], PEN_Z]
@@ -906,7 +906,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             key, seg, colours, excluded = None, -1, None, []
         job_kind = ""
         if key and len(path[0]):
-            job_kind = "plot" if bool((path[0][:, 7] == 5).any()) else "print"
+            job_kind = "plot" if bool((path[0][:, 7] == 8).any()) else "print"
         heat = [("extruder", "T%d" % tool if tool >= 0 else "", tool if tool >= 0 else None), ("heater_bed", "Bett", None),
                 ("heater_generic chamber", "Kammer", None)]
         temps = [{"name": k, "label": lab, "tool": t, "active": k == "extruder" and tool >= 0,
@@ -947,7 +947,7 @@ def create_app(moonraker: str, data_dir: Path, port: int):
                 activity = "Düse %s %.0f °C (jetzt %.0f °C)" % (verb, target, current)
             else:
                 activity = messages.get(step, "Bereitet den Filamentrückzug vor")
-        elif (state == "printing" and tool == 5 and path is not None and len(path[0])
+        elif (state == "printing" and tool == 8 and path is not None and len(path[0])
               and seg >= int((path[0][:, 7] == 4).sum())):
             # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
             arr = path[0]
