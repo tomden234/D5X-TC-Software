@@ -67,7 +67,7 @@ MachineNominal MachineNominal::builtin()
     m.cad_revision   = "v21 Bau 7";
     m.source         = "built-in copy of I1 (CAD v21 Bau 7)";
     for (int t = 0; t < dock_count; ++t) {
-        constexpr double x[dock_count] = {-147, -105, -63, -21, -189, 189, 21, 63, 105, 147}; // CAD v23: T4 and T5 at the ends
+        constexpr double x[dock_count] = {-147, -105, -63, -21, -189, 189, 21, 63, 105, 147}; // CAD v24: T4 and T5 have no dock, their values are unused
         m.docks[t].tip    = {x[t], -271.0, 510.0};
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
@@ -101,16 +101,18 @@ Result<MachineNominal> MachineNominal::from_json(const json &i1)
         int found = 0;
         for (const auto &t : i1["tools"]) {
             const int idx = t.value("index", -1);
-            if (idx < 0 || idx >= dock_count || seen[idx] || !t.contains("dock"))
+            if (idx < 0 || idx >= dock_count || seen[idx] || (is_nozzle_dock(idx) && !t.contains("dock")))
                 return R::failure(ErrorKind::protocol, "Invalid or duplicate dock in I1");
             seen[idx] = true;
+            if (!is_nozzle_dock(idx))
+                continue;
             const json &d       = t["dock"];
             m.docks[idx].tip    = {d.value("x", 0.0), d.value("y", 0.0), d.value("z_tip", 0.0)};
             m.docks[idx].source = "I1 tools[" + std::to_string(idx) + "].dock" + (d.contains("source") ? " (" + d.value("source", "") + ")" : "");
             ++found;
         }
-        if (found != dock_count)
-            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 10 docks");
+        if (found != static_cast<int>(nozzle_docks.size()))
+            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 8 docks");
         return R::success(std::move(m));
     } catch (const std::exception &e) {
         return R::failure(ErrorKind::protocol, std::string("I1 not readable: ") + e.what());
