@@ -53,13 +53,8 @@ Getestet in der Cloud (Linux): pytest tests/d5x (147 ok, 8 übersprungen), Purpo
 Zeichnen-Tests in Node und Browser, update_machine --check, Seiten toolheads/hub laden ohne JS-Fehler.
 Nicht gebaut: alle C++-Teile mit Oberfläche und `PrintConfig.cpp`.
 
-Offen am Laptop:
-1. Windows-Bau. Schlägt er fehl, zuerst `src/libslic3r/PrintConfig.cpp` und `ToolheadsBridge.cpp` ansehen.
-2. Danach den Ordnerlink `build/src/Release/resources` wieder auf `resources/` setzen (zeigt bis dahin auf
-   `build/resources-35abc`).
-3. Slicer und Klipper (Zweig `klipper-v24`, ab 2bab8364, `deploy/d5x/nummern_t07.py`) nur zusammen einspielen.
-4. Im Slicer prüfen: ein altes Projekt öffnen und slicen (nur T0-T7 im G-Code), Werkzeuge-Reiter, Zeichnen.
+Eingespielt am Laptop (26.12.): Windows-Bau von 4c2c2671 ohne Fehler, zusammen mit `klipper-v24`. pytest tests/d5x 149 ok,
+Hub-Test 406, Zeichnen-Tests grün. Rückweg: `build/src/Release/OrcaSlicer.dll.vor-v24` zurückkopieren und
+`build/src/Release/resources` auf `build/resources-35abc` setzen.
 
-5. Stift-Leiste (Werkzeuge-Reiter, Variante B): solange der Drucker den Stift in einem Dock vermerkt, steht oben
-   „Stift steckt in Dock T…“ mit dem Knopf „Düse ist wieder drin“ (`DX_PEN_SLOT SLOT=-1 CONFIRM=1`, mit Rückfrage).
-   Am Drucker noch nicht getestet.
+Offen (in der Oberfläche noch ungeprüft): altes Projekt öffnen und slicen, Werkzeuge-Reiter mit Knopf, Zeichnen.
