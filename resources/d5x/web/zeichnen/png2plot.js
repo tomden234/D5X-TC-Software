@@ -967,15 +967,15 @@
       var cur = [], ph = 0, xf = x0;
       while (xf <= x1) {
         var xi = Math.min(x1 - 1, Math.max(x0, Math.floor(xf))), fx = Math.max(0, Math.min(1, xf - xi));
-        var d = kurve(rowS[xi] * (1 - fx) + rowS[xi + 1] * fx);
-        var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
+        var d = Math.max(0, Math.min(1, rowS[xi] * (1 - fx) + rowS[xi + 1] * fx)), t2 = kurve(d);
+        var freq = (0.25 + 1.15 * Math.pow(t2, 1.55)) * (2 * Math.PI / per);
         var step = Math.min(0.55, 0.78 / Math.max(0.5, freq));
         ph += freq * step;
         if (cur.length === 0 ? d < weiss : d < weiss * 0.65) {
           if (cur.length > 1) out.push(cur);
           cur = [];
         } else {
-          var yy = Math.max(y0min, Math.min(y1, y0 + Math.sin(ph) * amp * Math.pow(d, 1.15)));
+          var yy = Math.max(y0min, Math.min(y1, y0 + Math.sin(ph) * amp * Math.pow(t2, 1.15)));
           cur.push([xf, yy]);
         }
         xf += step;
@@ -1021,15 +1021,15 @@
         t += Math.max(0.8, ab * 0.45) / Math.max(r, 1.5);
         continue;
       }
-      var d = kurve(0.5 * dmAt(px, py) + 0.25 * dmAt(px + dr * ct, py + dr * st) + 0.25 * dmAt(px - dr * ct, py - dr * st));
-      var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
+      var d = 0.5 * dmAt(px, py) + 0.25 * dmAt(px + dr * ct, py + dr * st) + 0.25 * dmAt(px - dr * ct, py - dr * st), t2 = kurve(d);
+      var freq = (0.25 + 1.15 * Math.pow(t2, 1.55)) * (2 * Math.PI / per);
       var ds = Math.min(0.65, 0.82 / Math.max(0.5, freq));
       ph += freq * ds;
       if (cur.length === 0 ? d < weiss : d < weiss * 0.65) {
         if (cur.length > 1) out.push(cur);
         cur = [];
       } else {
-        var a = Math.sin(ph) * amp * Math.pow(d, 1.15);
+        var a = Math.sin(ph) * amp * Math.pow(t2, 1.15);
         if (r + a < 0.2) a = 0.2 - r;
         cur.push([Math.max(x0, Math.min(x1, px + a * ct)), Math.max(y0, Math.min(y1, py + a * st))]);
       }
