@@ -1,6 +1,7 @@
 // Rettungs-Knopf im Browser mit nachgestelltem Drucker: in handy-app/ `python3 -m http.server 8765` starten,
 // dann `node test/rettung_browser.js` (braucht playwright). Bilder landen im Temp-Ordner oder in $RT_BILDER.
 const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
 const APP = 'http://127.0.0.1:8765/index.html';
 const rettung = {datei: 'Majoras_Maske.gcode', art: 'fehler', gut_min: 1, gut_max: 319, schichten: 799,
   zeit_s: Array.from({length: 319}, (_, i) => Math.round(78480 * (i + 1) / 319))};
@@ -14,6 +15,7 @@ const sent = [];
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({viewport: {width: 412, height: 892}, deviceScaleFactor: +process.env.DSF || 1, locale: 'de-DE'});
+  p.setDefaultTimeout(8000);
   const fehler = [];
   p.on('pageerror', e => fehler.push(e.message));
   let ws;
@@ -38,10 +40,10 @@ const sent = [];
   });
   await p.goto(APP);
   const shot = n => p.screenshot({path: `${process.env.RT_BILDER || require('os').tmpdir()}/${n}.png`});
-  await p.waitForSelector('.ff', {timeout: 8000});
-  await p.waitForSelector('.ff-retten:not([hidden])');
+  await p.waitForSelector('#alarm:not([hidden])', {timeout: 8000});
+  await p.waitForSelector('#alarm-retten:not([hidden])');
   await shot('1_fehler');
-  await p.click('.ff-retten');
+  await p.click('#alarm-retten');
   await p.click('[data-k=fest][data-v="1"]');
   await p.click('[data-k=frei][data-v="1"]');
   await shot('2_schauen');
@@ -56,13 +58,17 @@ const sent = [];
   await p.click('dialog button[value=ja]');
   await p.waitForTimeout(800);
   console.log('gesendet:', sent.join(' | '));
-  // Karte auf der Startseite, Weg B mit losem Teil
+  assert(sent.includes('DX_WEITERDRUCKEN GUT=200'));
+  // Fehleransicht schließen und die Karte auf der Startseite für Weg B öffnen.
+  await p.click('#alarm-zu');
   await p.click('#rettung');
   await p.click('[data-k=fest][data-v="0"]');
   await p.click('[data-k=frei][data-v="1"]');
   console.log('rat:', await p.textContent('.rt-rat b'));
   await p.click('.rt-rat');
-  console.log('weiter-knopf bei losem Teil:', await p.$$eval('[data-a=weiter]', x => x.length));
+  const weiter = await p.$$eval('[data-a=weiter]', x => x.length);
+  console.log('weiter-knopf bei losem Teil:', weiter);
+  assert.equal(weiter, 0);
   await p.fill('#rt-regler', '200');
   await p.click('[data-a=rest]');
   await p.waitForSelector('dialog', {timeout: 5000});
@@ -71,7 +77,10 @@ const sent = [];
   await p.click('dialog button[value=ja]');
   await p.waitForSelector('.startdialog', {timeout: 5000});
   console.log('startdialog:', await p.textContent('.startdialog h3'));
+  assert.equal(await p.textContent('.startdialog h3'), 'Majoras_Maske_rest_ab_201.gcode');
+  assert(sent.includes('DX_REST_DATEI GUT=200'));
   console.log('gesendet:', sent.join(' | '));
   console.log('seitenfehler:', fehler.join(' ; ') || 'keine');
+  assert.deepEqual(fehler, []);
   await b.close();
 })().catch(e => { console.error('FEHLER', e.message.split('\n').slice(0, 4).join('\n')); process.exit(1); });

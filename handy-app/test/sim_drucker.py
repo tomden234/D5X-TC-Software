@@ -33,9 +33,9 @@ from PIL import Image, ImageDraw
 APP = Path(__file__).resolve().parents[1]
 DAUER = 11520.0          # 3 h 12 min je Druck
 SCHICHTEN = 800
-TOOLS = [0, 1, 2, 3, 6, 7, 8, 9]
-FARBEN = ["#E8ECEE", "#F2B705", "#D9283F", "#159E8C", "#5B6670", "#141414", "#F08C32", "#8250B9", "#5BAE6A", "#C9CCCE"]
-DUESEN = [0.25, 0.5, 0.5, 0.5, None, None, 0.5, 0.5, 0.5, 1.0]
+TOOLS = list(range(8))
+FARBEN = ["#E8ECEE", "#F2B705", "#D9283F", "#159E8C", "#5B6670", "#141414", "#F08C32", "#8250B9"]
+DUESEN = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0]
 
 
 def hex6(c):
@@ -92,9 +92,9 @@ class Klippy:
             "output_pin licht_ring": {"value": 0.6 if self.licht else 0.0},
             "output_pin licht_decke": {"value": 0.6 if self.licht else 0.0},
             "d5x_kinematics": {"tool": self.werkzeug, "tool_known": True},
-            "d5x_ace": {"active_head": self.werkzeug, "pen_tool": 5, "empty_tools": [4], "empty": [False] * 10,
-                        "heads": [{"color": hex6(FARBEN[i]), "material": "" if i in (4, 5) else "PLA",
-                                   "nozzle": DUESEN[i], "remaining_g": None} for i in range(10)], "alert": self.ace},
+            "d5x_ace": {"active_head": self.werkzeug, "empty": [False] * len(TOOLS),
+                        "heads": [{"color": hex6(FARBEN[i]), "material": "PLA",
+                                   "nozzle": DUESEN[i], "remaining_g": None} for i in TOOLS], "alert": self.ace},
             "d5x_fehlererkennung": {"last_event": self.kamera, "alarm": {"K1": self.alarm}},
             "motion_report": {"live_position": [round(60 * math.cos(time.time()), 2), round(60 * math.sin(time.time()), 2),
                                                 round(10 + p * 100, 2), 0], "live_velocity": 60.0 if an else 0.0},
@@ -399,15 +399,15 @@ async def los(args):
     for u in ("comms", "config", "gcodes", "logs", "database"):
         (daten / u).mkdir(parents=True, exist_ok=True)
     gcodes = daten / "gcodes"
-    gcode_datei(gcodes / "Majoras_Maske.gcode", maske(), DAUER, [0, 1, 2, 3, 6, 7, 8, 9])
+    gcode_datei(gcodes / "Majoras_Maske.gcode", maske(), DAUER, TOOLS)
     gcode_datei(gcodes / "Halter.gcode", wuerfel((59, 178, 176, 255)), 2700, [1])
     gcode_datei(gcodes / "Benchy.gcode", wuerfel((240, 140, 58, 255)), 3600, [2, 3])
-    gcode_datei(gcodes / "Logo_Zeichnung.gcode", wuerfel((225, 230, 232, 255)), 420, [5])
+    gcode_datei(gcodes / "Logo_Zeichnung.gcode", wuerfel((225, 230, 232, 255)), 420, [])
     for i, n in enumerate(("Logo_Zeichnung", "Benchy", "Halter", "Majoras_Maske")):     # Reihenfolge: Maske zuletzt
         os.utime(gcodes / f"{n}.gcode", (time.time() - 3600 * (3 - i),) * 2)
 
     konfig = KONFIG.format(mr=args.mr_port, web=args.web_port, daten=daten, cors="".join(f"  {c}\n" for c in args.cors))
-    for nr, name in enumerate(("Uebersicht", "Docks", "Erste Schicht", "Station"), 1):
+    for nr, name in enumerate(("Uebersicht", "Bett", "Erste Schicht", "Docks"), 1):
         konfig += (f"\n[webcam K{nr} {name}]\nstream_url: http://127.0.0.1:{args.web_port}/cam/K{nr}/stream\n"
                    f"snapshot_url: http://127.0.0.1:{args.web_port}/cam/K{nr}/snapshot\ntarget_fps: 2\n")
     for zusatz in args.konfig:

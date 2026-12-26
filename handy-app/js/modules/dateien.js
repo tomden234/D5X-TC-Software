@@ -23,7 +23,7 @@ export async function drucken(datei, opt) {
   beschaeftigt = true;
   try { await starten(datei, opt); } finally { beschaeftigt = false; }
 }
-async function starten(datei, {jobId = null} = {}) {
+async function starten(datei, {jobId = null, bettGeprueft = false} = {}) {
   // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
   const l = lage(), wh = (app.status && app.status.webhooks) || {};
   if (app.alt) return toast(t('zustand.offline'), 'warn');       // ohne Verbindung ist der Stand alt: nichts starten
@@ -33,7 +33,7 @@ async function starten(datei, {jobId = null} = {}) {
     if (/404|not found|does not exist/i.test(e.message)) return toast(t('start.datei_weg', {datei}), 'warn');
   }
   const d = h(`<dialog class="startdialog"><h3>${esc(datei)}</h3>
-    <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t('start.bett_leer')}</p>
+    <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t(bettGeprueft ? 'start.bett_geprueft' : 'start.bett_leer')}</p>
     <ul class="werkzeuge" id="wzl"><li>${t('start.pruefe')}</li></ul>
     <div class="zeile"><button class="knopf k-grau" value="nein">${t('knopf.abbrechen')}</button><button class="knopf k-pe" value="ja">${t('knopf.starten')}</button></div></dialog>`);
   document.body.append(d); d.showModal();
@@ -46,6 +46,8 @@ async function starten(datei, {jobId = null} = {}) {
     d.querySelector('#wzl').replaceChildren(h(`<li>${t('start.keine_daten')}</li>`)));
   const ok = await new Promise(res => { d.querySelectorAll('.zeile button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { res(d.returnValue === 'ja'); d.remove(); }; });
   if (!ok) return;
+  if (app.alt) return toast(t('zustand.offline'));
+  if (lage().drucken || lage().pause) return toast(t('start.laeuft', {datei: lage().datei}));
   try {
     await app.mr.start(datei);
     if (jobId) { await befehl(() => app.mr.queueDelete(jobId)); ladeQueue(); }   // gestartet: raus aus der Warteschlange
@@ -55,7 +57,7 @@ async function starten(datei, {jobId = null} = {}) {
 
 // Werkzeuge des Drucks und Filament: aus den Metadaten (referenced_tools, Filamentmenge) und dem ACE-Stand (leer, Restmenge)
 export function startPruefung(m, st) {
-  const ace = (st && st.d5x_ace) || {}, heads = ace.heads || [], leer = ace.empty || [], stift = ace.pen_tool ?? 5, ohne = ace.empty_tools || [4];
+  const ace = (st && st.d5x_ace) || {}, heads = ace.heads || [], leer = ace.empty || [], stift = ace.pen_tool, ohne = ace.empty_tools || [];
   const tools = (m.referenced_tools || []).map(Number).filter(Number.isInteger);
   const out = [];
   if (!tools.length) out.push({text: t('start.werkzeuge_unbekannt')});

@@ -187,73 +187,14 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .blatt { width: 100%; max-width: 360px; display: block; margin: 12px auto 6px; border-radius: 6px; box-shadow: var(--schatten); background: #fff; }
 .werte { font-size: 13px; color: var(--leise); text-align: center; }
 
-/* Übersicht kompakt (Tom, Issue 43): passt bei 412×915 ohne Scrollen,
-   Pause/Stopp steht unter der Werkzeugzeile statt darüber. */
-.ueb .karte { padding: 12px; margin-bottom: 10px; }
-.ueb .kam { aspect-ratio: 21 / 9; }
-.ueb .kamwahl { margin-top: 8px; }
-.ueb .kamwahl button { flex-direction: row; gap: 5px; }
-.ueb .datei { margin-top: 6px; }
-.ueb .fort .pz { font-size: 36px; }
-.ueb .balken { margin: 8px 0 2px; }
-.ueb .tempo { margin-top: 8px; }
-.ueb .tempo .wahl button { padding: 3px 2px; min-height: 44px; }
-.ueb .tempo .wahl b { font-size: 15px; }
-.ueb .kachel { padding: 7px 10px; }
-.ueb .kachel b { font-size: 17px; }
-.ueb .kurve { height: 56px; margin-top: 8px; }
-.ueb .werkzeugzeile { margin-top: 4px; }
-.ueb .daumen { padding: 6px 0 2px; }
-.ueb .daumen button { min-height: 50px; }
-.liste li button.aus, .vkachel button.aus { opacity: .45; }   /* B2: antippbar, die App sagt beim Tippen warum es nicht geht */
-
-/* ---------- Tom 22.12.: Startseite E, alles ohne Scrollen (S23 Ultra) ---------- */
+.liste li button.aus, .vkachel button.aus { opacity: .45; }
 .altband { margin: 0 12px 8px; padding: 8px 12px; border-radius: 12px; background: #F08C3A22; color: var(--orange-2); font-weight: 600; font-size: 14px; }
-.ueb.alt > *:not(#naechste) { opacity: .65; }
-.ueb > * { margin: 0 0 7px; }
-.ueb > .karte { padding: 9px 12px; }
-.ueb .modell { display: flex; align-items: center; gap: 12px; }
-.ueb .modell img { width: 46px; height: 46px; border-radius: 10px; background: var(--balken); object-fit: contain; flex: none; }
-.ueb .modell div { min-width: 0; }
-.ueb .modell b, .ueb .modell small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ueb .modell small { color: var(--leise); font-size: 13px; }
-.ueb .kam { aspect-ratio: 2 / 1; background-size: cover; background-position: center; }
-.ueb .kamk .kamwahl { display: none; }
-.ueb .fort { justify-content: space-between; align-items: center; }
-.ueb .fort .rest { text-align: right; line-height: 1.3; }
-.ueb .balken { margin: 6px 0 1px; height: 8px; }
-.ueb .kacheln { gap: 7px; }
-.ueb .kachel { padding: 5px 10px; line-height: 1.25; white-space: nowrap; overflow: hidden; }
-.ueb .kachel em { font-size: 11.5px; }
-.wzr { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.wzk { background: var(--balken); border-radius: 12px; padding: 4px 0 3px; min-height: 46px; display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 5px; line-height: 1.15; }
-.wzk .farbe { width: 15px; height: 15px; }
-.wzk b { font-size: 13px; font-weight: 600; }
-.wzk small { grid-column: 1 / -1; font-size: 11.5px; color: var(--leise); }
-.wzk.an { box-shadow: inset 0 0 0 2px var(--petrol-2); }
-.wzk.spuleleer { box-shadow: inset 0 0 0 2px var(--orange); }
-#kamreihe .kamwahl { margin: 0; gap: 6px; }
-#kamreihe .kamwahl button { flex-direction: row; gap: 4px; min-height: 44px; }
-#kamreihe .kamwahl button small { display: none; }
-#kamreihe .kamwahl button.licht small { display: inline; font-size: 13px; opacity: 1; }
-#kamreihe .kamwahl button.licht { flex: 1.5; }
-#kamreihe .kamwahl button.licht.an { background: #F6C343; color: #1D2223; }
-.ueb .daumen { padding: 4px 0 2px; margin: 0 0 7px; }
-.ueb .daumen button { min-height: 48px; }
-.ueb .kopfz { font-size: 19px; margin: 2px 2px 7px; }
-.ueb .dzeile { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin-bottom: 7px; }
-.dzeile img { width: 48px; height: 48px; border-radius: 10px; background: var(--balken); object-fit: contain; flex: none; }
-.dzeile .info { flex: 1; min-width: 0; }
-.dzeile .info b, .dzeile .info small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dzeile .info small { color: var(--leise); font-size: 13px; }
-.dzeile button { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; font-weight: 650; }
 .schlange ul { list-style: none; margin: 0 0 12px; padding: 0; }
 .schlange li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; min-height: 52px; border: 1px solid var(--linie); border-left: 5px solid #6B7676; border-radius: 12px; margin-bottom: 6px; }
 .schlange li.laeuft { border-left-color: #2E9E5B; } .schlange li.naechste { border-left-color: var(--orange); }
 .schlange li b { flex: none; width: 104px; font-size: 14px; }
 .schlange li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schlange li button { min-height: 44px; min-width: 44px; border-radius: 10px; }
-/* ---------- Paket S (Tom 22.12., 3C): Fehlerfenster von unten, orange Kante ---------- */
 .ff-grund { position: fixed; inset: 0; z-index: 25; background: #000a; display: flex; align-items: flex-end; justify-content: center; }
 .ff { position: relative; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; background: var(--karte); border-top: 4px solid var(--orange); border-radius: 26px 26px 0 0;
   padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px #0006; animation: ff-auf .22s ease-out; }
@@ -261,11 +202,8 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 @media (prefers-reduced-motion: reduce) { .ff { animation: none; } }
 .ff h2 { margin: 0 44px 4px 0; font-size: 20px; }
 .ff p { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-.ff .ff-tun { color: var(--leise); margin: 4px 0 12px; }
-.ff-bild { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; margin-bottom: 14px; background: #0d1213; }
-.ff-zu { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 12px; background: none; color: var(--leise); font-size: 18px; }
-.ff .zeile { display: flex; gap: 10px; }
 .ff .knopf { font-size: 15.5px; padding: 0 6px; }
+.ff-zu { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 12px; background: none; color: var(--leise); font-size: 18px; }
 .koppeln .meldung { margin-bottom: 12px; }
 /* 2B: Schalter wie im Bild, Text links */
 .ereignisse .schalter { justify-content: space-between; flex-direction: row-reverse; border-top: 1px solid var(--linie); }
@@ -277,7 +215,6 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .ereignisse .schalter input:focus-visible { outline: 3px solid var(--petrol-2); outline-offset: 2px; }
 
 /* Rettungs-Knopf (Idee 7): zwei Fragen, dann Regler */
-.ff-retten { width: 100%; margin-bottom: 10px; }
 .rt-karte { width: 100%; margin-bottom: 12px; }
 .rt h2 { margin-bottom: 12px; }
 .rt .knopf { width: 100%; min-height: 52px; margin-top: 10px; }
@@ -326,3 +263,136 @@ button.werkzeugzeile { width: 100%; background: none; padding: 6px 0; text-align
 .fl-liste { margin-top: 14px; }
 .fl-liste button { display: block; width: 100%; text-align: left; background: var(--balken); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
 .fl-liste small { display: block; color: var(--leise); }
+
+/* B2 · Kamera zuerst */
+header.kopf { min-height: 64px; padding-block: 10px; }
+nav.unten button { min-height: 61px; justify-content: center; }
+.b2, .werkzeugseite { display: flex; flex-direction: column; gap: 12px; }
+.b2 > *, .werkzeugseite > * { margin: 0; min-width: 0; }
+.b2 .karte, .werkzeugseite .karte { margin: 0; }
+.b2.alt > .karte { opacity: .78; }
+.b2 h2, .werkzeugseite .karte h2 { color: var(--text); font-weight: 700; margin: 0 0 8px; }
+.b2 h3 { margin: 4px 0 3px; font-size: 15px; }
+.b2 .hilfe, .dockleiste small, .kopfwerkzeug small, .stifthinweis p { font-size: 13px; color: var(--leise); margin: 0; }
+.b2-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.b2-knopf, .b2-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; min-width: 44px; border-radius: 12px; padding: 0 10px; font-size: 14px; font-weight: 700;
+}
+.b2-knopf:not(.k-pe):not(.k-rot) { background: var(--balken); }
+.b2-link { background: none; color: var(--petrol); padding: 0; white-space: nowrap; font-size: 13px; }
+.b2-link .b2-icon { width: 17px; height: 17px; }
+.b2-camkarte { padding: 10px; }
+.b2-camkarte .kam { aspect-ratio: auto; height: clamp(150px, 26.1dvh, 239px); background-size: cover; background-position: center; }
+.ueb:not(.b2-druckt) .b2-camkarte .kam { height: clamp(150px, 24.5dvh, 224px); }
+.b2-werkzeugknopfe { display: flex; align-items: center; gap: 8px; flex: none; }
+.b2-werkzeugknopfe .voll { color: var(--petrol); }
+.b2-knopf.licht:not(.an) { color: #684806; background: #F9EAC1; }
+.b2-knopf.licht.an { color: #1D2223; background: #F6C343; }
+.b2 .telemetrie { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 8px; }
+.telemetrie .fort, .bettblick { display: flex; flex: 1; align-items: center; gap: 12px; }
+.telemetrie .pz { font-size: clamp(32px, 10.4vw, 43px); letter-spacing: -.045em; white-space: nowrap; }
+.telemetrie .rest, .bettblick { line-height: 1.25; }
+.telemetrie small { display: block; font-size: 12px; color: var(--leise); }
+.bettblick > .b2-icon { color: var(--petrol); }
+.b2 #kamreihe { display: flex; gap: 5px; margin-top: 8px; }
+.b2 #kamreihe .kamwahl { display: flex; flex: 1; flex-wrap: wrap; gap: 5px; margin: 0; min-width: 0; }
+.b2 #kamreihe .kamwahl:empty { display: none; }
+.b2 .kamwahl button { flex-direction: row; gap: 3px; min-width: 44px; padding-inline: 5px; }
+.b2 .kamwahl button[data-k="K1"] { flex-grow: 1.25; }
+.b2 .kamwahl button[data-k="K3"] { flex-grow: .75; }
+.b2 .kamwahl button b { font-size: 12px; }
+.b2 .kamwahl button small { font-size: 11px; }
+.b2 .kamwahl button[data-k="K3"] small { display: none; }
+.b2 #kamera-untere-wahl #kamreihe { margin-top: 0; }
+.b2 .balken { margin: 7px 0 0; height: 8px; }
+.live-auftrag { margin: 10px 0 1px; }
+.auftragzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.auftragzeile h2, .auftragzeile b { min-width: 0; overflow-wrap: anywhere; }
+.live-auftrag b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.auftragzeile small { color: var(--leise); font-size: 12px; flex: none; }
+.b2 #regelung { padding: 10px 14px 6px; }
+.b2 .kacheln { gap: 7px; }
+.b2 .kachel { min-height: 63px; min-width: 0; padding: 7px 8px; line-height: 1.2; }
+.b2 .kachel small { font-size: 11px; }
+.b2 .kachel b { display: block; font-size: 17px; margin: 2px 0; white-space: nowrap; }
+.b2 .tempo { margin-top: 4px; }
+.b2 .tempo .wahl { gap: 6px; }
+.b2 .tempo .wahl b { font-size: 13px; }
+.b2 .werkzeugzeile { margin-top: 5px; border-top: 1px solid var(--linie); gap: 7px; font-size: 14px; }
+.b2 .werkzeugzeile .farbe { width: 12px; height: 12px; }
+.b2-aktionen { display: grid; justify-items: end; gap: 8px; }
+.b2-aktionen .daumen {
+  position: static; background: none; padding: 0; width: 100%; gap: 8px;
+  display: grid; grid-template-columns: 1fr 1.3fr;
+}
+.b2-aktionen .daumen button {
+  min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 15px; padding: 4px 6px; overflow-wrap: anywhere;
+}
+.b2-aktionen .daumen .weiter-laeuft { font-size: 13px; }
+.b2 .b2-notaus { color: var(--rot); background: color-mix(in srgb, var(--rot) 6%, var(--karte)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rot) 24%, var(--karte)); }
+.b2-notaus .b2-icon { width: 16px; height: 16px; }
+.b2 #naechste .b2-kartenkopf { margin-block: -7px 4px; }
+.b2-kartenkopf, .startzeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.b2 .b2-kartenkopf h2 { margin: 0; }
+.b2-kartenkopf small { font-size: 12px; color: var(--leise); }
+.startzeile { margin-top: 8px; }
+.startzeile label { min-height: 44px; display: flex; align-items: center; gap: 8px; flex: 1; font-weight: 650; font-size: 14px; }
+.startzeile input { width: 20px; height: 20px; accent-color: var(--petrol); }
+.dzeile { display: flex; align-items: center; gap: 9px; }
+.dzeile .info { flex: 1; min-width: 0; }
+.dzeile b, .dzeile small { display: block; overflow-wrap: anywhere; }
+.dzeile small { color: var(--leise); font-size: 13px; }
+.dzeile small:empty { display: none; }
+.dateisymbol, .reihennummer, .werkzeugemblem {
+  display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--petrol) 10%, var(--karte)); color: var(--petrol); border-radius: 12px;
+}
+.dateisymbol { width: 52px; height: 52px; overflow: hidden; }
+.dateisymbol img { width: 100%; height: 100%; object-fit: contain; }
+.b2 .dzeile button { min-height: 44px; min-width: 44px; border-radius: 12px; padding-inline: 10px; }
+.reihennummer { width: 28px; height: 28px; font-size: 13px; font-weight: 700; }
+.b2 #queue-liste { margin: 6px 0 0; padding: 0; list-style: none; }
+.b2 #queue-liste li + li, #letzte-liste .dzeile + .dzeile { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--linie); }
+.modell-daten { display: flex; align-items: center; gap: 10px; }
+.modell-daten img { width: 46px; height: 46px; object-fit: contain; border-radius: 10px; background: var(--balken); }
+.bereichstitel, .dockleiste, .kopfwerkzeug, .stifthinweis { display: flex; align-items: center; gap: 8px; }
+.bereichstitel h2 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
+#dockbild .kam { height: clamp(145px, 22.3dvh, 204px); }
+.dockleiste { justify-content: space-between; margin-top: 7px; font-size: 13px; }
+.dockplan { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+.dock { display: grid; justify-items: center; align-content: center; min-height: 65px; padding: 4px 0; border-radius: 10px; background: var(--balken); line-height: 1.22; }
+.dock.an { box-shadow: inset 0 0 0 2px var(--petrol-2); background: color-mix(in srgb, var(--petrol) 12%, var(--karte)); }
+.dock b { font-size: 12px; }
+.dock small { font-size: 10px; color: var(--leise); text-align: center; }
+.dockform { height: 20px; color: var(--werkzeugfarbe); }
+.dockform svg { width: 16px; height: 16px; fill: currentColor; stroke: var(--karte); stroke-width: 1; }
+.kopfwerkzeug { background: color-mix(in srgb, var(--petrol) 9%, var(--karte)); }
+.werkzeugemblem { width: 42px; height: 42px; background: var(--karte); }
+.kopfwerkzeug .temperatur { margin-left: auto; }
+.kopfwerkzeug small { display: block; }
+.werkzeugseite .kopfwerkzeug h2, .werkzeugseite .stifthinweis h2 { margin: 0; }
+.stifthinweis { align-items: flex-start; }
+.stifthinweis > .b2-icon { color: var(--petrol); }
+.warnkarte { box-shadow: var(--schatten), inset 0 4px 0 var(--orange); }
+.alarmkopf { display: flex; align-items: center; gap: 6px; margin: -5px 0 0; }
+.alarmkopf [role=status] { color: color-mix(in srgb, var(--orange) 35%, var(--text)); font-size: 13px; font-weight: 750; }
+.alarmkopf [role=status]::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin-right: 6px; }
+.alarmkopf time { color: var(--leise); font-size: 12px; margin-left: auto; }
+.b2 .alarmkopf button { background: transparent; padding: 0; }
+.b2 #alarm-grund { margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.b2 .ruecklauf h2 { margin-bottom: 2px; }
+.rueck-modus { display: flex; flex-wrap: nowrap; padding: 4px; margin: 8px 0; background: var(--balken); border-radius: 13px; }
+.rueck-modus button { flex: 1; padding-block: 0; font-size: 13px; }
+.rueck-modus button.an { background: var(--karte); color: var(--petrol); }
+.ruecklauf .kam { height: clamp(155px, 27.2dvh, 249px); aspect-ratio: auto; }
+.ruecklauf .kam .voll.b2-knopf { background: #0008; }
+.rueckbild img { cursor: zoom-in; }
+.ruecklauf .rueck-regler { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.rueck-regler button { color: var(--petrol); }
+.rueck-regler .rueck-loop[aria-pressed="false"] { color: var(--leise); }
+.rueck-zeit { position: relative; flex: 1; min-width: 0; min-height: 44px; }
+.rueck-zeit input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; padding: 0 0 14px; accent-color: var(--petrol); cursor: pointer; }
+.rueck-marken { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; pointer-events: none; font-size: 11px; color: var(--leise); }
+.b2 #alarm-auftrag h2 { margin-bottom: 4px; }
+.b2 #mehrk .kurve { height: 56px; }

@@ -6,7 +6,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -50,6 +50,35 @@ export async function befehl(fn) {
   try { return await fn(); } catch (e) { if (e.message !== 'login') toast(t('fehler.befehl', {e: kurz(e.message)})); return null; }
 }
 
+let notausOffen = false;
+export async function notaus() {
+  if (notausOffen) return;
+  notausOffen = true;
+  try {
+    if (!await frage(t('frage.notaus1'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
+    if (!await frage(t('frage.notaus2'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
+    if (await befehl(() => app.mr.emergencyStop()) !== null) toast(t('melde.notaus'));
+  } finally { notausOffen = false; }
+}
+
+const symbole = {
+  voll: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>',
+  licht: '<path d="M9 18h6m-5 3h4m-5-6c0-2-3-3-3-7a6 6 0 0 1 12 0c0 4-3 5-3 7"/>',
+  kamera: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/>',
+  zurueck: '<path d="m13 5-7 7 7 7m-7-7h14"/>',
+  weiter: '<path d="m9 6 6 6-6 6"/>',
+  datei: '<path d="M6 2h8l4 4v16H6zM14 2v4h4"/>',
+  spielen: '<path d="m8 5 12 7-12 7z"/>',
+  pause: '<path d="M9 5v14m6-14v14"/>',
+  stopp: '<rect x="6" y="6" width="12" height="12" rx="1"/>',
+  warnung: '<path d="M12 3 2 21h20zM12 9v5m0 3v.1"/>',
+  schleife: '<path d="M4 10V7h15m-4-4 4 4-4 4M20 14v3H5m4-4-4 4 4 4"/>',
+  duese: '<path d="M5 3h14v9l-5 4v3l-2 2-2-2v-3l-5-4z"/>',
+  stift: '<path d="m4 20 4-1L19 8l-3-3L5 16z"/>',
+  temp: '<path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0zM12 10v7"/>',
+};
+export const symbol = name => `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true">${symbole[name]}</svg>`;
+
 // Kennzahlen aus dem Status (Phantom und echter Drucker liefern dieselben Moonraker-Objekte)
 export function lage(st = app.status) {
   const ps = st.print_stats || {}, vs = st.virtual_sdcard || {}, wh = st.webhooks || {};
@@ -67,16 +96,16 @@ export function lage(st = app.status) {
   const ace = st.d5x_ace || {}, kin = st.d5x_kinematics;
   const docked = Number(st.save_variables?.variables?.dx_tool_docked) === 1;
   const held = zustand === 'printing' && !!(st.d5x_instant || {}).hold;      // Pause über den Sofort-Weg: Kopf steht, Klipper druckt formal weiter
-  let werkzeug = ace.active_head !== undefined ? ace.active_head : (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10));
+  let werkzeug = ace.active_head ?? (st.toolhead?.extruder ? (kopf === 'extruder' ? 0 : parseInt(kopf.replace('extruder', ''), 10)) : -1);
   if (kin && (kin.tool_known === false || docked)) werkzeug = -1;          // Kalico (D5X-Klipper): Kopf leer oder unbekannt
   else if (kin && Number.isInteger(kin.tool)) werkzeug = kin.tool;
   return {zustand, p, rest, dur, datei: ps.filename || '', schicht: info.current_layer, schichten: info.total_layer,
           meldung: ps.message || (st.display_status || {}).message || '', kopf, werkzeug, drucken: zustand === 'printing' && !held, pause: zustand === 'paused' || held};
 }
-// Werkzeug am Kopf ist eine Düse (nicht Stift T5, nicht leeres Dock T4, nicht "kein Werkzeug"): nur dann ist die Kopfheizung bedienbar.
+// Die Belegung für Stift und leere Docks kommt ausschließlich vom Drucker.
 export function kopfHeizbar(st = app.status, l = lage(st)) {
   const a = st.d5x_ace || {};
-  return l.werkzeug >= 0 && l.werkzeug !== (a.pen_tool ?? 5) && !(a.empty_tools ?? [4]).includes(l.werkzeug);
+  return l.werkzeug >= 0 && l.werkzeug !== a.pen_tool && !(a.empty_tools || []).includes(l.werkzeug);
 }
 export function heizer(st = app.status) {
   const l = lage(st), e = st[l.kopf] || st.extruder || {}, ok = kopfHeizbar(st, l);
@@ -146,8 +175,9 @@ export function halten(btn, fn, ms = 1000) {
   btn.classList.add('halten');
   const ab = () => { clearTimeout(tm); tm = null; btn.classList.remove('haelt'); };
   btn.addEventListener('pointerdown', e => {
-    if (btn.disabled) return; e.preventDefault(); btn.style.setProperty('--halten', ms + 'ms'); btn.classList.add('haelt');
-    tm = setTimeout(() => { tm = null; btn.classList.remove('haelt'); fn(); }, ms);
+    if (btn.disabled || !e.isPrimary || e.button !== 0) return;
+    e.preventDefault(); btn.style.setProperty('--halten', ms + 'ms'); btn.classList.add('haelt');
+    tm = setTimeout(() => { ab(); if (!btn.disabled && btn.isConnected) fn(); }, ms);
   });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, ab));
   btn.addEventListener('click', e => { if (!tm) toast(t('knopf.halten_hinweis')); e.preventDefault(); });

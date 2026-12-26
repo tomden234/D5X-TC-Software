@@ -22,14 +22,14 @@ const TAB = {werkzeuge: 'uebersicht', verlauf: 'dateien', zeichnen: 'dateien'};
 app.module = MODULE;
 
 // ------------------------------------------------------------------ Meldungen (über die App selbst)
-const melde = {letzt: null, ace: null, fe: null, schicht: null, offlineSeit: 0, offlineGemeldet: false};
+const melde = {letzt: null, ace: null, fe: null, alarm: null, schicht: null, offlineSeit: 0, offlineGemeldet: false};
 function pruefeMeldungen(st) {
   const l = lage(st), name = t('app.drucker');
   if (melde.letzt && melde.letzt !== l.zustand && ['paused', 'cancelled', 'error', 'complete', 'shutdown'].includes(l.zustand)) {
     const key = l.zustand === 'shutdown' ? 'notaus' : l.zustand, datei = l.datei;
     // Kamerabild vom Moment (Fehler 10 B, Meldung mit Bild 09 C, Kachel im Verlauf 11 B)
     standbild().then(bild => {
-      if (['error', 'shutdown', 'cancelled'].includes(l.zustand) && bild) app.fehlerbild = {bild, zeit: Date.now()};
+      if (['error', 'shutdown', 'cancelled'].includes(l.zustand) && bild && lage().zustand === l.zustand) app.fehlerbild = {bild, zeit: Date.now()};
       if (['complete', 'cancelled', 'error'].includes(l.zustand)) endbildMerken(datei, bild);
       melden(`${name}: ${t('melde.' + key)}`, l.meldung || datei, l.zustand === 'shutdown' ? 'error' : l.zustand, {bild, knoepfe: false});
     });
@@ -52,6 +52,15 @@ function pruefeMeldungen(st) {
     if (melde.fe !== null) fenster.fund(fe.last_event);
     melde.fe = fe.last_event;
   } else if (fe && melde.fe === null) melde.fe = '';
+  if (fe && !fe.last_event) {
+    const alarm = Object.keys(fe.alarm || {}).filter(k => fe.alarm[k]).sort().join(', ');
+    if (alarm && melde.alarm !== null && !melde.alarm && fe.last_action === 'warn') {
+      const text = t('b2.kamera_alarm', {k: alarm});
+      standbild().then(bild => melden(`${name}: ${t('melde.fund')}`, text, 'fehlererkennung', {bild, knoepfe: true}));
+      fenster.fund(text);
+    }
+    melde.alarm = alarm;
+  }
 }
 // Text eines Makros („Tür offen“, „Spule reicht nicht“): d5x_komfort schickt ihn an alle offenen Apps
 function makroMeldung(a) {
@@ -212,14 +221,21 @@ function verbinden() {
   app.mr.addEventListener('alert', e => makroMeldung(e.detail));
   app.mr.addEventListener('files', dateienNeu);            // neue Datei vom Slicer: Listen sofort aktualisieren
   app.mr.addEventListener('history', dateienNeu);
+  app.mr.addEventListener('flug', e => fenster.flugGespeichert(e.detail));
   app.mr.addEventListener('status', e => {
     const warAlt = !!app.alt;
     app.status = e.detail; app.alt = null; letztLive = Date.now();
-    kopfZeigen(); pruefeMeldungen(e.detail); fenster.pruefen(); ladeMeta(); merken();
+    kopfZeigen(); fenster.pruefen(); pruefeMeldungen(e.detail); ladeMeta(); merken();
     if (app.aktiv && app.aktiv.status) app.aktiv.status(e.detail, warAlt);
   });
   app.mr.connect();
 }
+let letzterVorfall;
+window.addEventListener('dtc-fehler', () => {
+  const v = fenster.aktuell();
+  if (v && v !== letzterVorfall && app.aktiv?.id !== 'uebersicht' && !document.querySelector('dialog[open]')) zeige('uebersicht');
+  letzterVorfall = v;
+});
 
 async function start() {
   if (koppelSeite(start)) return;                       // geöffnet über den QR-Code „Handy verbinden“

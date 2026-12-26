@@ -35,21 +35,34 @@ def lade_hoch(base, name, text="G28\nG1 X0 Y0 Z5 F3000\n"):
     urllib.request.urlopen(req, timeout=30).read()
 
 
-# ------------------------------------------------------------------ 10 Werkzeuge, Temperatur-Grenzen
-def test_zehn_werkzeuge_stift_und_leer(page):
+# ------------------------------------------------------------------ Dockplan, Druckerbelegung und Temperatur-Grenzen
+def test_dockplan_und_gemeldete_belegung(page):
     gehe(page, "werkzeuge")
-    page.wait_for_selector(".wz >> nth=9")
-    assert page.locator(".wz").count() == 10
-    assert "T0–T9" in page.locator(".karte h2").first.inner_text()
-    t4, t5 = page.locator(".wz[data-t='4']").inner_text(), page.locator(".wz[data-t='5']").inner_text()
-    assert "Stift" in t5 and "keine Heizung" in t5 and "°C" not in t5           # T5 = Stift
-    assert "kein Werkzeug" in t4 and "°C" not in t4                              # T4 = leeres Dock
-    assert "°C" in page.locator(".wz[data-t='0']").inner_text()                  # T0 = Düse
-    page.click(".wz[data-t='4']")
-    page.wait_for_selector(".toast:has-text('T4: kein Werkzeug')", timeout=3000)
-    page.click(".wz[data-t='5']")
-    page.wait_for_selector(".toast:has-text('T5 ist der Stift')", timeout=3000)
-    assert page.locator("dialog").count() == 0                     # kein Temperatur-Dialog für den Stift
+    page.wait_for_selector("#dockbild img[src*='/K4/']")
+    page.wait_for_selector(".dockplan .dock >> nth=7")
+    ace = page.evaluate("""async () => {
+      const {app} = await import('./js/core.js');
+      return app.status.d5x_ace || {};
+    }""")
+    kacheln = page.locator(".wz")
+    assert page.locator(".dockplan .dock").count() == kacheln.count() >= 8
+    for i, mm in enumerate(("0,25", "0,5", "0,5", "0,5", "0,5", "0,5", "0,5", "1,0")):
+        kopf = (ace.get("heads") or [])
+        if i not in ace.get("empty_tools", []) and i != ace.get("pen_tool") and not (i < len(kopf) and kopf[i].get("nozzle")):
+            assert f"{mm} mm" in page.locator(".dockplan .dock").nth(i).inner_text()
+    for i in ace.get("empty_tools", []):
+        leer = page.locator(f".wz[data-t='{i}']")
+        assert "kein Werkzeug" in leer.inner_text() and "°C" not in leer.inner_text()
+        leer.click()
+        page.wait_for_selector(f".toast:has-text('T{i}: kein Werkzeug')", timeout=3000)
+    if ace.get("pen_tool", -1) >= 0:
+        i = ace["pen_tool"]
+        stift = page.locator(f".wz[data-t='{i}']")
+        assert "Stift" in stift.inner_text() and "keine Heizung" in stift.inner_text() and "°C" not in stift.inner_text()
+        stift.click()
+        page.wait_for_selector(f".toast:has-text('T{i} ist der Stift')", timeout=3000)
+    assert "°C" in page.locator(".wz[data-t='0']").inner_text()
+    assert page.locator("dialog").count() == 0
     shot(page, "08_werkzeuge_10.png")
 
 
@@ -82,9 +95,9 @@ def test_ein_licht_knopf(page):
     gehe(page, "mehr")
     assert page.locator("#kanaele").count() == 0
     gehe(page, "uebersicht")
-    page.wait_for_selector("#kamreihe .licht")
+    page.wait_for_selector(".lichtplatz .licht")
     assert page.locator("button.licht").count() == 1
-    page.click("#kamreihe .licht")
+    page.click(".lichtplatz .licht")
     page.wait_for_timeout(500)
     assert any("script=LICHT_UMSCHALTEN" in g for g in gesendet)
 
@@ -124,29 +137,29 @@ def test_kamera_offline_markiert_und_verbindet_selbst_neu(page):
     kamera_gross(page)
     page.wait_for_selector(".kamwahl button:has-text('K3')", timeout=20000)
     page.click(".kamwahl button:has-text('K3')")
-    page.wait_for_selector(".kam.offline", timeout=10000)
-    assert "offline" in page.locator(".kam .leer").inner_text()
+    page.wait_for_selector("#kambox .kam.offline", timeout=10000)
+    assert "offline" in page.locator("#kambox .kam .leer").inner_text()
     assert "aus" in page.locator(".kamwahl button:has-text('K3')").get_attribute("class")
     shot(page, "10_kamera_offline.png")
     page.click(".kamwahl button:has-text('K2')")                      # die anderen Kameras laufen weiter
-    page.wait_for_function("document.querySelector('.kam img').src.includes('/K2/') && document.querySelector('.kam img').naturalWidth > 0", timeout=60000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').src.includes('/K2/') && document.querySelector('#kambox .kam img').naturalWidth > 0", timeout=60000)
     assert "aus" in page.locator(".kamwahl button:has-text('K3')").get_attribute("class")
     page.click(".kamwahl button:has-text('K3')")
-    page.wait_for_selector(".kam.offline", timeout=10000)
+    page.wait_for_selector("#kambox .kam.offline", timeout=10000)
     page.unroute("**/webcam/K3/stream*")                               # Kamera wieder da: ohne Tippen neu verbunden
-    page.wait_for_function("document.querySelector('.kam img').src.includes('/K3/') && document.querySelector('.kam img').naturalWidth > 0"
-                           " && !document.querySelector('.kam').classList.contains('offline')", timeout=40000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').src.includes('/K3/') && document.querySelector('#kambox .kam img').naturalWidth > 0"
+                           " && !document.querySelector('#kambox .kam').classList.contains('offline')", timeout=40000)
     page.wait_for_function("!document.querySelector('.kamwahl button.an').classList.contains('aus')", timeout=5000)
 
 
 def test_stream_pausiert_im_hintergrund(page):
     kamera_gross(page)
     page.click(".kamwahl button:has-text('K2')")
-    page.wait_for_function("document.querySelector('.kam img').src.includes('/stream')", timeout=10000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').src.includes('/stream')", timeout=10000)
     page.evaluate("Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
-    assert page.evaluate("document.querySelector('.kam img').getAttribute('src')") == "data:,"
+    assert page.evaluate("document.querySelector('#kambox .kam img').getAttribute('src')") == "data:,"
     page.evaluate("Object.defineProperty(document, 'hidden', {value: false, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
-    page.wait_for_function("document.querySelector('.kam img').src.includes('/stream')", timeout=5000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').src.includes('/stream')", timeout=5000)
 
 
 # ------------------------------------------------------------------ Tippflächen, Kontrast

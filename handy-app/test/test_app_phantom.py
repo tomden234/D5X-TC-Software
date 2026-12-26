@@ -82,7 +82,8 @@ def shot(pg, name):
 
 def test_verbindet_ohne_eingabe_und_zeigt_bereit(page):
     assert page.locator("header h1").inner_text() == "DTC (5X)"
-    assert "Bereit" in page.locator("#zst").inner_text() or "Fertig" in page.locator("#zst").inner_text()
+    assert page.locator("#verb").inner_text() in ("bereit", "fertig")
+    assert page.locator("#naechste").is_visible()
     assert page.locator("#temps .kachel").count() >= 2
     assert not page.errors
 
@@ -92,36 +93,36 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
     page.wait_for_selector("text=demo_app.gcode")
     page.click("li:has-text('demo_app.gcode') button.k-pe")
     page.click("dialog button[value=ja]")
-    page.wait_for_selector("#zst.printing", state="attached", timeout=30000)
+    page.wait_for_selector("#verb.an >> text=druckt", timeout=30000)
     page.wait_for_function("parseInt(document.querySelector('#pz').textContent) >= 1", timeout=120000)
-    assert "demo app" in page.locator("#mname").inner_text()
+    assert page.locator("#mname").inner_text() == "demo_app.gcode"
     # Restzeit braucht Dauer > 0 oder die Schätzung aus der Datei: kurz warten statt sofort prüfen (wackelte bei genau 1 %)
     page.wait_for_function("document.querySelector('#rest').textContent.includes('Noch')", timeout=20000)
-    assert page.locator("#wzr .wzk.an b").inner_text().startswith("T")
+    assert page.locator("#werkzeug-kopf").inner_text().startswith("T")
     page.wait_for_timeout(1500)
     shot(page, "01_uebersicht_druck.png")
     page.click("#pause")
-    page.wait_for_selector("#zst.paused", state="attached", timeout=30000)
+    page.wait_for_selector("#pause >> text=Fortsetzen", state="attached", timeout=30000)
     assert page.locator("#pause").inner_text() == "Fortsetzen"
     page.wait_for_timeout(2600)          # Schutz vor Doppeltipp: Der Knopf nimmt 2,5 s lang keinen zweiten Tipp an
     page.click("#pause")
-    page.wait_for_selector("#zst.printing", state="attached", timeout=30000)
+    page.wait_for_selector("#verb.an >> text=druckt", timeout=30000)
 
 
 def test_kamera_livestream_und_umschalter(page, phantom):
     gehe(page, "uebersicht")
     page.wait_for_selector(".kamwahl button:not(.licht):has-text('K4')", timeout=20000)
-    names = page.locator(".kamwahl button:not(.licht)").all_inner_texts()
+    names = page.locator(".kamwahl button[data-k] b").all_inner_texts()
     assert names == ["K1", "K2", "K3", "K4"]
     page.click(".kamwahl button:not(.licht):has-text('K4')")
-    src = page.locator(".kam img").get_attribute("src")
+    src = page.locator("#kambox .kam img").get_attribute("src")
     assert "/webcam/K4/stream" in src
-    page.wait_for_function("document.querySelector('.kam img').naturalWidth > 0", timeout=60000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').naturalWidth > 0", timeout=60000)
     shot(page, "02_kamera_K4.png")
     page.click(".kamwahl button:not(.licht):has-text('K2')")
-    page.wait_for_function("document.querySelector('.kam img').naturalWidth > 0 && document.querySelector('.kam img').src.includes('/K2/')", timeout=60000)
+    page.wait_for_function("document.querySelector('#kambox .kam img').naturalWidth > 0 && document.querySelector('#kambox .kam img').src.includes('/K2/')", timeout=60000)
     page.wait_for_timeout(2500)
-    assert page.locator(".kam .leer").is_hidden()
+    assert page.locator("#kambox .kam .leer").is_hidden()
     shot(page, "03_kamera_K2.png")
     out = APP / "test" / "bilder"                          # Vorschaubilder der neuen Kamerastellen (Kamera-Paket)
     for k in ("K1", "K2", "K3", "K4"):
@@ -136,8 +137,13 @@ def test_werkzeuge_und_temperatur(page, phantom):
         pass                                             # es läuft ein Druck: dann ist schon ein Werkzeug am Kopf
     gehe(page, "werkzeuge")
     page.wait_for_selector(".wz.an", timeout=20000)
-    page.wait_for_selector(".wz >> nth=9")
-    assert page.locator(".wz").count() == 10 and page.locator(".wz.an").count() == 1
+    anzahl = page.evaluate("""async () => {
+      const {app} = await import('./js/core.js');
+      return Math.max(8, app.status.d5x_ace?.heads?.length || 0,
+        ...Object.keys(app.status).filter(k => /^extruder[0-9]+$/.test(k)).map(k => Number(k.slice(8)) + 1));
+    }""")
+    assert page.locator(".wz").count() == anzahl and page.locator(".wz.an").count() == 1
+    assert page.locator(".dockplan .dock").count() == anzahl and page.locator(".dockplan .dock.an").count() == 1
     shot(page, "04_werkzeuge.png")
     page.click(".wz[data-t='6']")
     page.fill("dialog input", "190")
@@ -183,19 +189,19 @@ def test_stopp_halten_und_verlauf(page):
     page.locator("#ereig label:has-text('Abgebrochen') input").check()
     # Start a fresh print once any earlier job has finished.
     gehe(page, "uebersicht")
-    page.wait_for_selector("#zst.standby, #zst.complete, #zst.cancelled", state="attached", timeout=120000)
+    page.wait_for_function("/^(bereit|fertig|abgebrochen)$/.test(document.querySelector('#verb').textContent)", timeout=120000)
     gehe(page, "dateien")
     page.click("li:has-text('demo_app.gcode') button.k-pe")
     page.click("dialog button[value=ja]")
-    page.wait_for_selector("#zst.printing", state="attached", timeout=30000)
+    page.wait_for_selector("#verb.an >> text=druckt", timeout=30000)
     # Stopp nur durch 1 s Halten (Tom 21.12., Vorschlag 05 B): kurzes Tippen stoppt nicht, zeigt nur den Hinweis
     page.click("#stopp")
     page.wait_for_selector(".toast:has-text('halten')", timeout=3000)
     page.wait_for_timeout(1000)
-    assert page.locator("#zst").get_attribute("class").endswith("printing")
+    assert page.locator("#verb").inner_text() == "druckt"
     box = page.locator("#stopp").bounding_box()
     page.mouse.move(box["x"] + 20, box["y"] + 20); page.mouse.down(); page.wait_for_timeout(1200); page.mouse.up()
-    page.wait_for_selector("#zst.cancelled, #zst.standby", state="attached", timeout=30000)
+    page.wait_for_function("/^(abgebrochen|bereit)$/.test(document.querySelector('#verb').textContent)", timeout=30000)
     page.wait_for_function("window.__meldungen.some(m => m.titel.includes('abgebrochen'))", timeout=10000)
     gehe(page, "verlauf")
     page.wait_for_selector(".vkachel:has-text('demo_app.gcode')", timeout=10000)

@@ -1,6 +1,6 @@
 // Mehr: Licht, NOT-AUS (doppelt bestätigt), Wartung (19 A+B), Meldungen je Ereignis mit Nachtruhe (09 B), Sprache, Verbindung.
 // Hell/dunkel folgt der Handy-Einstellung (16 B), darum keine Wahl mehr hier.
-import {app, h, esc, t, frage, befehl, lichtAn, melden, toast, VERSION, EREIGNISSE, meldeEinst} from '../core.js';
+import {app, h, esc, t, frage, befehl, lichtAn, melden, notaus, VERSION, EREIGNISSE, meldeEinst} from '../core.js';
 import {liste as wartungsListe} from './wartung.js';
 import {setLang, lang} from '../i18n.js';
 import {abgleichen, abmelden, verbunden, zustandText} from '../push.js';
@@ -48,11 +48,7 @@ export default {
     ruhe.onchange = () => { e.ruhe = ruhe.checked; sichern(); }; von.onchange = () => { e.von = von.value; sichern(); }; bis.onchange = () => { e.bis = bis.value; sichern(); };
     el.querySelector('#sp').append(wahl('spw', [['de', 'Deutsch'], ['en', 'English']], lang, v => { setLang(v); location.reload(); }));
     el.querySelector('#licht').onclick = () => befehl(() => app.mr.gcode('LICHT_UMSCHALTEN'));
-    el.querySelector('#notaus').onclick = async () => {
-      if (!await frage(t('frage.notaus1'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
-      if (!await frage(t('frage.notaus2'), {ja: t('knopf.notaus'), klasse: 'k-rot'})) return;
-      if (await befehl(() => app.mr.emergencyStop()) !== null) toast(t('melde.notaus'));
-    };
+    el.querySelector('#notaus').onclick = notaus;
     el.querySelector('#erlaube').onclick = async () => {
       localStorage.removeItem('dtc_control_meldungen');
       if (verbunden()) await befehl(() => abgleichen(true));

@@ -81,7 +81,7 @@ def tab(pg, name):
 def test_neue_datei_vom_slicer_erscheint_ohne_neuladen(page, sim):
     page.wait_for_selector("#naechste .dzeile")
     hochladen(sim, "Neu_Start.gcode")
-    page.wait_for_selector("#naechste >> text=Neu Start", timeout=8000)
+    page.wait_for_selector("#naechste >> text=Neu_Start.gcode", timeout=8000)
     tab(page, "dateien"); page.wait_for_selector("li[data-name]")
     page.fill("#such", "neu")
     hochladen(sim, "Neu_Liste.gcode")
@@ -91,12 +91,12 @@ def test_neue_datei_vom_slicer_erscheint_ohne_neuladen(page, sim):
 
 
 def test_zurueck_taste_schliesst_vollbild_und_unterseite(page):
-    page.click("#kambox .voll"); page.wait_for_selector(".vollbild")
+    page.click("#vollplatz .voll"); page.wait_for_selector(".vollbild")
     page.go_back(); page.wait_for_selector(".vollbild", state="detached")
     tab(page, "dateien"); page.wait_for_selector("#such")
     page.click("[data-geh=verlauf]"); page.go_back()
     page.wait_for_selector("#kambox")
-    page.click("#kambox .voll"); page.click(".vollbild .zu")             # selbst geschlossen: kein Rest im Zurück-Stapel
+    page.click("#vollplatz .voll"); page.click(".vollbild .zu")             # selbst geschlossen: kein Rest im Zurück-Stapel
     tab(page, "mehr"); tab(page, "uebersicht"); tab(page, "kamera"); page.go_back()
     page.wait_for_selector("#kambox")
     assert "/dtc/" in page.url

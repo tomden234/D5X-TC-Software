@@ -76,6 +76,7 @@ def test_zurueck_in_die_app_fragt_sofort_nach(netz):
 
 def halten(pg, wahl, s=0.8):
     """Finger bleibt liegen, während mindestens ein Status ankommt."""
+    pg.locator(wahl).evaluate("e => e.scrollIntoView({block: 'center'})")        # nicht hinter der Tab-Leiste
     k = pg.locator(wahl).element_handle().bounding_box()
     pg.mouse.move(k["x"] + k["width"] / 2, k["y"] + k["height"] / 2)
     pg.mouse.down(); pg.wait_for_timeout(s * 1000); pg.mouse.up()
@@ -86,7 +87,7 @@ def test_tipps_gehen_beim_drucken_nicht_verloren(netz, sim):
     for _ in range(3):
         halten(pg, "#temps button >> nth=1")
         pg.wait_for_selector("dialog", timeout=2000); pg.click("dialog button[value=nein]")
-        halten(pg, "#wzr button >> nth=2")
+        halten(pg, "#zu-werkzeugen")
         pg.wait_for_selector("#wzr.raster", timeout=2000)
         halten(pg, ".wz[data-t='1']")
         pg.wait_for_selector("dialog", timeout=2000); pg.click("dialog button[value=nein]")
@@ -108,7 +109,7 @@ def test_doppeltipp_auf_pause_setzt_nicht_fort(netz, wo):
     pg = netz["page"]
     knopf = "#pause"
     if wo == "vollbild":
-        pg.click("#kambox .voll"); knopf = ".vb-pause"
+        pg.click("#vollplatz .voll"); knopf = ".vb-pause"
         pg.evaluate("document.querySelector('.vb-leiste').hidden = false")
     pg.wait_for_timeout(2600)
     pg.locator(knopf).tap()
@@ -129,8 +130,8 @@ def test_nach_abbruch_ist_die_bedienung_gesperrt_stopp_bleibt(netz):
     assert pg.locator("#pause").is_disabled()
     assert pg.locator("#temps button >> nth=1").is_disabled()
     assert pg.locator("#stopp").is_enabled()
-    pg.click("#kambox .voll"); assert pg.locator(".vb-pause").is_disabled(); pg.click(".vollbild .zu")
-    pg.click("#wzr button >> nth=1"); pg.click(".wz[data-t='1']")
+    pg.click("#vollplatz .voll"); assert pg.locator(".vb-pause").is_disabled(); pg.click(".vollbild .zu")
+    pg.click("#zu-werkzeugen"); pg.click(".wz[data-t='1']")
     pg.wait_for_timeout(500)
     assert pg.locator("dialog").count() == 0
 
@@ -148,8 +149,11 @@ def test_nach_abbruch_startet_keine_datei(netz, sim):
 def test_weiter_im_fehlerfenster_ohne_verbindung_sendet_nichts(netz, sim):
     pg = netz["page"]
     urllib.request.urlopen(urllib.request.Request(sim["mr"] + "/printer/print/pause", method="POST")).read()
-    pg.wait_for_selector(".ff [data-a=weiter]", timeout=15000)
+    pg.wait_for_selector("#alarm:not([hidden])", timeout=15000)
+    pg.wait_for_selector("#pause >> text=Fortsetzen")
     abbrechen(netz)
-    pg.locator(".ff [data-a=weiter]").tap()
+    assert pg.locator("#pause").is_disabled()
+    k = pg.locator("#pause").bounding_box()
+    pg.touchscreen.tap(k["x"] + k["width"] / 2, k["y"] + k["height"] / 2)
     pg.wait_for_timeout(1000)
     assert not [p for p in netz["posts"] if "resume" in p or "on=0" in p], netz["posts"]
