@@ -45,7 +45,7 @@
     function hat(x) { return a.indexOf(x) >= 0; }
     function mal(k) { if (o[k] != null) o[k] = Math.round(o[k] * f * 1000) / 1000; }
     if (hat("wellen") || hat("spirale") || hat("punkte")) { mal("wabstand"); mal("wperiode"); }
-    if (hat("schraffur") || hat("fluss")) mal("abstand");
+    if (hat("schraffur") || hat("fluss") || hat("meister")) mal("abstand");
     if (hat("kreuzstich")) mal("zelle");
     if (hat("kritzel")) mal("ink");
     if (hat("xdog") && !hat("fluss") && !hat("schraffur")) mal("xeps");
@@ -54,7 +54,7 @@
   // which style value the second slider of step 2 changes
   function zweitDef() {
     var s = stilInfo(); if (s && S.ZWEIT[s.id]) return S.ZWEIT[s.id];
-    var a = st.o.arten, folge = [["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
+    var a = st.o.arten, folge = [["meister", "meister"], ["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
     for (var i = 0; i < folge.length; i++) if (a.indexOf(folge[i][0]) >= 0) return S.ZWEIT[folge[i][1]];
     return null;
   }
@@ -217,7 +217,7 @@
     var img = P.grau(x.getImageData(0, 0, w, h).data, w, h);
     var o = S.optionen(s.id, st.dichte, st.auto, { kontrast: st.o.tonk || 0 });
     o.wabstand *= 0.6; o.wperiode *= 0.6; o.abstand = Math.max(2, o.abstand * 0.7); o.zelle = Math.max(3, o.zelle * 0.6);
-    o.fleck = Math.min(o.fleck, 1); o.minlen *= 0.5; o.ink *= 2; o.kmax_pts = 25000; o.skal = 1;
+    o.fleck = Math.min(o.fleck, 1); o.minlen *= 0.5; o.ink *= 2; o.kmax_pts = 25000; o.skal = 1; o._daumen = true;
     var linien = P.linienPlus(img, optionenFuer(o));
     var ziel = document.querySelector('#streifen button[data-stil="' + s.id + '"] canvas'); if (!ziel) return;
     var z = ziel.getContext("2d"), k = Math.min(ziel.width / w, ziel.height / h), ox = (ziel.width - w * k) / 2, oy = (ziel.height - h * k) / 2;
@@ -419,7 +419,8 @@
       lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk,
+      mdetail: o.mdetail, mhintergrund: o.mhintergrund, _daumen: o._daumen };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;

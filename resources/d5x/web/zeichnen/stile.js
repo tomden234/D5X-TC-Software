@@ -11,8 +11,9 @@
     fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Wellenlinien, dunkel = stärkere Wellen.",
     spirale: "Eine Spirale von der Mitte nach außen, dunkel = stärkere Wellen. Sehr wenige Stiftheber.",
     punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam.",
-    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche." };
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich" };
+    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche.",
+    meister: "Kombiniert scharfe Konturen, formfolgende Gravur, zarte Gesichtspunkte und ruhigen Hintergrund." };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich", meister: "Meisterzeichnung" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
@@ -28,6 +29,10 @@
     ["kmax", "Schrittlänge", 2, 8, 0.5, " px"], ["kspread", "Wackeligkeit", 15, 90, 5, "°"], ["kflow", "Strich folgt Formen", 0, 1, 0.05, ""], ["kedge", "Kanten betonen", 0, 0.6, 0.05, ""],
     ["kequal", "Kontrast ausgleichen", 0, 1, 0.05, ""], ["khi", "Papierweiß ab Anteil", 0.8, 1, 0.01, ""], ["kstop", "Fertig bei Restton", 0.01, 0.1, 0.005, ""], ["kmax_pts", "Höchstzahl Schritte", 50000, 3000000, 50000, ""]];
   var PRESETS = {
+    meister: { name: "Meisterzeichnung (kombiniert)", hilfe: "Kombiniert gestochen scharfe Konturen, feine formfolgende Gravurlinien, zarte Punkte in Gesichtern und ruhigen Hintergrund — wie eine Meisterfederzeichnung.",
+      o: { arten: ["meister"], auto: true, detail: 920, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 0,
+        verbinden: 1.5, rund: 1, rund2: 0, tol: 0.28, abstand: 4.8, winkel: 38, stufen: 3, kreuz: true, hell: 0.20, dunkel: 0.88, luecke: 1, hweich: 0.8, invert: false,
+        xsig: 1.05, xeps: 0.048, fluss_r: 3, mdetail: 0.70, mhintergrund: 0.35 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
         verbinden: 2, rund: 1, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 3, kreuz: true, hell: 0.75, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
@@ -82,12 +87,13 @@
       o: { arten: ["kontur", "schraffur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1.5, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 4, minlen: 6,
         verbinden: 0, rund: 0, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 4, kreuz: true, hell: 0.9, dunkel: 0.2, luecke: 2, hweich: 1.5, invert: false } }
   };
-  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } if (o.wabstand == null) { o.wabstand = 6; o.wamp = 0.45; o.wperiode = 6; o.wweiss = 0.06; } if (o.punktgroesse == null) o.punktgroesse = 0.18; if (o.zelle == null) { o.zelle = 10.2; o.kstufen = 4; } if (o.tonk == null) o.tonk = 0; });
+  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } if (o.wabstand == null) { o.wabstand = 6; o.wamp = 0.45; o.wperiode = 6; o.wweiss = 0.06; } if (o.punktgroesse == null) o.punktgroesse = 0.18; if (o.zelle == null) { o.zelle = 10.2; o.kstufen = 4; } if (o.tonk == null) o.tonk = 0; if (o.mdetail == null) o.mdetail = 0.7; if (o.mhintergrund == null) o.mhintergrund = 0.35; });
 
-  // ---------- styles of step 2: Tom picked C E F H O (Kreuzschraffur, Kupferstich, Spirale, Punkte, Kreuzstich);
+  // ---------- styles of step 2: Tom picked C E F H O (Kreuzschraffur, Kupferstich, Spirale, Punkte, Kreuzstich) + Meisterzeichnung;
   // Strich, Wellen and Kritzel stay behind "Mehr". "Empfohlen" is the automatic choice by the picture. ----------
   var STILE = [
     { id: "auto", name: "Empfohlen", preset: null },
+    { id: "meister", name: "Meisterzeichnung", preset: "meister" },
     { id: "schraffur", name: "Kreuzschraffur", preset: "tonwerte" },
     { id: "kupfer", name: "Kupferstich", preset: "kupfer" },
     { id: "spirale", name: "Spirale", preset: "spirale" },
@@ -110,6 +116,7 @@
 
   // second slider per style: [option key, label, min, max, step, unit] - unit "%" shows percent
   var ZWEIT = {
+    meister: ["mdetail", "Detailschärfe", 0.3, 1.0, 0.05, "%"],
     schraffur: ["winkel", "Winkel", 0, 175, 5, "°"],
     kupfer: ["fluss_r", "Formtreue", 2, 8, 1, ""],
     spirale: ["wamp", "Wellenhöhe", 0.1, 0.5, 0.01, "%"],
@@ -130,6 +137,7 @@
     }
     if (s.id === "schraffur") o.abstand = rund(o.abstand * f);
     if (s.id === "kupfer") o.abstand = rund(o.abstand * f);
+    if (s.id === "meister") o.abstand = rund(o.abstand * f);
     if (s.id === "kreuzstich") o.zelle = rund(o.zelle * f);
     if (s.id === "strich") { o.xeps = rund(o.xeps * f); o.fleck = Math.round(o.fleck * f); o.minlen = rund(o.minlen * f); }
     if (s.id === "kritzel") o.ink = rund(o.ink * f);
