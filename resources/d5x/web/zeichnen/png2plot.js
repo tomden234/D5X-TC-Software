@@ -776,7 +776,7 @@
 
   // Thin, coherent edges with hysteresis. The coarse gradient discounts cloth grain,
   // and a weak edge only survives if it leads into a strong one.
-  function fotoKanten(g, w, h, o, akzent, kurz) {
+  function fotoKanten(g, w, h, o, akzent, kurz, motiv) {
     var v = richtungsfeld(g, w, h, Math.max(1, o.xsig || 1), 2, true), n = g.length;
     var gl = weich(g, w, h, Math.max(2, (o.xsig || 1) * 2));
     var m = new Float32Array(n), maske = new Uint8Array(n), stark = [];
@@ -791,6 +791,7 @@
       var klar = Math.hypot(v.xx[i] - v.yy[i], 2 * v.xy[i]) / (v.xx[i] + v.yy[i] + 1e-7);
       var schattendetail = 1 + (akzent ? 0.34 : 0.76) * (1 - gl[i]) ** 3;
       m[i] = (0.62 * grad + 0.58 * Math.max(0, grob)) * (0.48 + 0.52 * klar) * schattendetail;
+      if (motiv) m[i] *= 0.33 + 0.89 * motiv[i];
     }
     for (y = randY; y < h - randY; y++) for (x = randX; x < w - randX; x++) {
       i = y * w + x;
@@ -841,10 +842,10 @@
 
   // Parallel streams follow the dominant tangent at two spatial scales. Each
   // layer has its own angle and clearance, so crosshatching builds up in shadows.
-  function fotoSchraffur(g, w, h, o, kupfer) {
+  function fotoSchraffur(g, w, h, o, kupfer, fuehrung) {
     var radius = Math.max(2, o.fluss_r || 3), n = g.length, seite = Math.max(w, h);
-    var fein = richtungsfeld(g, w, h, 1, radius);
-    var grob = richtungsfeld(g, w, h, Math.max(2, seite / 145), radius * 2.2);
+    var fein = richtungsfeld(fuehrung || g, w, h, 1, radius);
+    var grob = richtungsfeld(fuehrung || g, w, h, Math.max(2, seite / 145), radius * 2.2);
     var ab = Math.max(1.75, seite / 260, (o.abstand || 4) * (kupfer ? 1 : 0.63));
     var u = new Float32Array(n), v = new Float32Array(n), out = [];
     var basis = (o.winkel == null ? 45 : o.winkel) * Math.PI / 180;
@@ -1332,6 +1333,75 @@
     return glaetten(out, 1);
   }
 
+  // Self-guided local linear filter. Low-variance grain is smoothed while
+  // the linear fit passes the location and contrast of strong edges through.
+  function kantenSchonend(g, w, h, radius) {
+    var mittel = weich(g, w, h, radius);
+    var quadrat = weich(Float32Array.from(g, function (v) { return v * v; }), w, h, radius);
+    var a = new Float32Array(g.length), b = new Float32Array(g.length);
+    for (var i = 0; i < g.length; i++) {
+      var varianz = Math.max(0, quadrat[i] - mittel[i] * mittel[i]);
+      a[i] = varianz / (varianz + 0.0011);
+      b[i] = mittel[i] * (1 - a[i]);
+    }
+    a = weich(a, w, h, radius); b = weich(b, w, h, radius);
+    return Float32Array.from(g, function (v, i) { return a[i] * v + b[i]; });
+  }
+
+  // Side samples follow broad lighting gradients across a natural background.
+  // Local contrast preserves salient features even in a low-key photograph.
+  function zeichengewicht(g, w, h) {
+    var seite = Math.max(w, h);
+    var lokal = weich(g, w, h, Math.max(2, seite * 0.018));
+    var grob = weich(g, w, h, Math.max(4, seite * 0.056));
+    var gewicht = new Float32Array(g.length);
+    var links = Math.floor(w * 0.045), rechts = w - links - 1;
+    for (var y = 0, i = 0; y < h; y++) {
+      var amRandLinks = grob[y * w + links], amRandRechts = grob[y * w + rechts];
+      for (var x = 0; x < w; x++, i++) {
+        var u = x / Math.max(1, w - 1), v = y / Math.max(1, h - 1);
+        var kontrast = Math.abs(lokal[i] - ((1 - u) * amRandLinks + u * amRandRechts));
+        var struktur = Math.abs(g[i] - grob[i]);
+        var mitte = Math.sin(Math.PI * u) ** 0.85 * Math.sin(Math.PI * (0.16 + 0.68 * v));
+        gewicht[i] = einheit(0.17 + 0.31 * mitte + 1.60 * kontrast + 1.75 * struktur);
+      }
+    }
+    return weich(gewicht, w, h, Math.max(2, seite * 0.011));
+  }
+
+  function meisterzeichnung(quelle, ton, w, h, o) {
+    var seite = Math.max(w, h);
+    var abstand = Math.max(seite / 255, (o.abstand || 6.6) * seite / (o.detail || seite));
+    var glatt = kantenSchonend(quelle, w, h, Math.max(1, seite / 510));
+    var motiv = zeichengewicht(glatt, w, h);
+    var kanten = fotoKanten(glatt, w, h, o, false, false, motiv);
+    var schraffurton = new Float32Array(ton.length), punkte = new Float32Array(ton.length), kritzelton = new Float32Array(ton.length);
+    var weichTon = weich(ton, w, h, o.hweich == null ? 1 : o.hweich);
+    var form = weich(glatt, w, h, Math.max(2, seite * 0.012));
+    for (var i = 0; i < ton.length; i++) {
+      var d = 1 - weichTon[i];
+      var gewichtet = d * (0.20 + 0.91 * motiv[i]);
+      var textur = einheit(Math.abs(glatt[i] - form[i]) * 6);
+      // Hatching carries the continuous tone. Points soften its approach in
+      // midtones, and a little scribble ink belongs to textured deep shadows.
+      schraffurton[i] = 1 - einheit(gewichtet);
+      punkte[i] = 1 - einheit(3 * Math.max(0, gewichtet - 0.12) * Math.max(0, 0.66 - gewichtet) * (0.58 + 0.52 * textur));
+      kritzelton[i] = 1 - einheit((gewichtet - 0.53) * (0.30 + 2.05 * textur));
+    }
+    var rr = Math.max(0, Math.min(0.4, o.rand || 0));
+    if (rr) {
+      bildrandWeiss(schraffurton, w, h, rr);
+      bildrandWeiss(punkte, w, h, rr);
+      bildrandWeiss(kritzelton, w, h, rr);
+    }
+    var schraffur = fotoSchraffur(schraffurton, w, h, Object.assign({}, o, {
+      abstand: abstand, minlen: Math.max(7, seite * 0.0105), fmax: seite * 0.040
+    }), false, glatt);
+    var kritzel = fotoKritzel(kritzelton, w, h, { ink: 0.86, kedge: 0, kgamma: 1.35, kspread: 29 });
+    var stippen = fotoPunkte(punkte, w, h, { wabstand: abstand * 1.52, punktgroesse: 0.085, wweiss: 0.057 }, []);
+    return kanten.concat(schraffur, kritzel, stippen);
+  }
+
   function bildrandWeiss(g, w, h, frac) {
     var bx = Math.round(frac * w), by = Math.round(frac * h);
     for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
@@ -1389,6 +1459,7 @@
     if (o.fototon && o.auto && arten.some(function (a) { return a === "wellen" || a === "spirale" || a === "kreuzstich"; })) {
       roh = roh.concat(fotoKanten(quelle, w, h, o, true));
     }
+    if (arten.indexOf("meister") >= 0) roh = roh.concat(meisterzeichnung(quelle, g, w, h, o));
     if (arten.indexOf("kritzel") >= 0) roh = roh.concat(o.fototon ? fotoKritzel(g, w, h, o, quelle) : kritzel(g, w, h, o));
     if (arten.indexOf("wellen") >= 0) roh = roh.concat(o.fototon ? fotoWellen(g, w, h, o, false) : wellen(g, w, h, o));
     if (arten.indexOf("spirale") >= 0) roh = roh.concat(o.fototon ? fotoWellen(g, w, h, o, true) : spirale(g, w, h, o));

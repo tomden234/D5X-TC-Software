@@ -39,17 +39,18 @@ const WEB = path.join(__dirname, "..");
         const g = z.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, z.width, z.height);
         g.strokeStyle = "#111"; g.lineWidth = 0.4 * px; g.lineCap = g.lineJoin = "round";
         const ox = (bw - w * k) / 2, oy = (bh - h * k) / 2;
-        let weg = 0;
+        const mm = P.platzieren(linien, [h, w], w * k, 0, 0, 0);
+        const plot = P.schaetzen(mm.length < 12000 ? P.reihenfolge(mm) : mm);
         for (const l of linien) {
           g.beginPath(); g.moveTo((ox + l[0][0] * k) * px, (oy + l[0][1] * k) * px);
-          for (let i = 1; i < l.length; i++) { g.lineTo((ox + l[i][0] * k) * px, (oy + l[i][1] * k) * px); weg += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) * k; }
+          for (let i = 1; i < l.length; i++) g.lineTo((ox + l[i][0] * k) * px, (oy + l[i][1] * k) * px);
           g.stroke();
         }
-        return { png: z.toDataURL("image/png"), striche: linien.length, meter: Math.round(weg / 100) / 10, rechnen: Math.round(rechnen * 10) / 10 };
+        return { png: z.toDataURL("image/png"), striche: linien.length, meter: Math.round(plot.zeichenweg_mm / 100) / 10, plot_min: Math.round(plot.minuten * 10) / 10, rechnen: Math.round(rechnen * 100) / 100 };
       }, { url, stil });
       const name = datei.replace(/\.\w+$/, "") + "__" + stil;
       fs.writeFileSync(path.join(OUT, name + ".png"), Buffer.from(r.png.split(",")[1], "base64"));
-      zeiten[name] = { striche: r.striche, meter: r.meter, rechnen_s: r.rechnen };
+      zeiten[name] = { striche: r.striche, meter: r.meter, plot_min: r.plot_min, rechnen_s: r.rechnen };
       console.log(name, JSON.stringify(zeiten[name]));
     }
   }

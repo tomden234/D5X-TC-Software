@@ -136,8 +136,8 @@
   }
   // Fine settings: cards fold, and only what the chosen line types need is shown
   var zu = { r_bild: true, r_linien: true };
-  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen", "spirale", "punkte"] };
-  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss"], winkel: ["schraffur", "fluss"] };
+  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss", "meister"], r_wellen: ["wellen", "spirale", "punkte"] };
+  var SLIDER_ART = { xsig: ["xdog", "meister"], xeps: ["xdog", "meister"], fluss_r: ["fluss", "meister"], abstand: ["schraffur", "fluss", "meister"], winkel: ["schraffur", "fluss", "meister"] };
   function kartenAnordnen() {
     var tab = $("fein"), a = st.o.arten;
     function braucht(l) { return l.some(function (x) { return a.indexOf(x) >= 0; }); }

@@ -11,8 +11,9 @@
     fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Linien, die sich in den Schatten wellen und verdichten.",
     spirale: "Spiralbahnen von der Mitte nach außen, dichter und welliger in den Schatten.",
     punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam.",
-    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche." };
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich" };
+    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche.",
+    meister: "Klare Motivkonturen, formfolgende Schraffur und feine Tonakzente." };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich", meister: "Meisterzeichnung" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
@@ -28,6 +29,11 @@
     ["kmax", "Schrittlänge", 2, 8, 0.5, " px"], ["kspread", "Wackeligkeit", 15, 90, 5, "°"], ["kflow", "Strich folgt Formen", 0, 1, 0.05, ""], ["kedge", "Kanten betonen", 0, 0.6, 0.05, ""],
     ["kequal", "Kontrast ausgleichen", 0, 1, 0.05, ""], ["khi", "Papierweiß ab Anteil", 0.8, 1, 0.01, ""], ["kstop", "Fertig bei Restton", 0.01, 0.1, 0.005, ""], ["kmax_pts", "Höchstzahl Schritte", 50000, 3000000, 50000, ""]];
   var PRESETS = {
+    meister: { name: "Meisterzeichnung", hilfe: "Scharfe Konturen, formfolgende Linien und abgestufte Schatten. Ruhige Flächen treten zurück.",
+      o: { arten: ["meister"], auto: true, fototon: true, detail: 1050, skal: 1, lokal: 0.035, schwauto: true, schwelle: 0.5,
+        weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0, verbinden: 0, rund: 1, rund2: 0, tol: 0.36,
+        abstand: 10, winkel: 43, stufen: 2, kreuz: true, hell: 0.16, dunkel: 0.55, luecke: 0, hweich: 1, invert: false,
+        xsig: 1, xeps: 0.031, fluss_r: 4 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
         verbinden: 2, rund: 1, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 3, kreuz: true, hell: 0.75, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
@@ -88,6 +94,7 @@
   // Strich, Wellen and Kritzel stay behind "Mehr". "Empfohlen" is the automatic choice by the picture. ----------
   var STILE = [
     { id: "auto", name: "Empfohlen", preset: null },
+    { id: "meister", name: "Meisterzeichnung", preset: "meister" },
     { id: "schraffur", name: "Kreuzschraffur", preset: "tonwerte" },
     { id: "kupfer", name: "Kupferstich", preset: "kupfer" },
     { id: "spirale", name: "Spirale", preset: "spirale" },
@@ -128,7 +135,7 @@
     if (s.id === "wellen" || s.id === "spirale" || s.id === "punkte") {
       o.wabstand = rund(o.wabstand * f); o.wperiode = rund(o.wperiode * f);
     }
-    if (s.id === "schraffur") o.abstand = rund(o.abstand * f);
+    if (s.id === "schraffur" || s.id === "meister") o.abstand = rund(o.abstand * f);
     if (s.id === "kupfer") o.abstand = rund(o.abstand * f);
     if (s.id === "kreuzstich") o.zelle = rund(o.zelle * f);
     if (s.id === "strich") { o.xeps = rund(o.xeps * f); o.fleck = Math.round(o.fleck * f); o.minlen = rund(o.minlen * f); }
