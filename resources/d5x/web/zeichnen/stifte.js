@@ -4,7 +4,7 @@
   "use strict";
 
   // breite = line width in mm, tempo = drawing speed mm/s, spitze = how far the pen tip stands below the nozzle plane
-  // of T5, druck = how far below the first contact with the paper it draws (the spring gives way), both in mm.
+  // of the pen, druck = how far below the first contact with the paper it draws (the spring gives way), both in mm.
   // Start values from the holder design (not printed yet): the real ones are measured with the pen in the holder.
   var STANDARD = [
     { id: "kuli", name: "Kugelschreiber", farbe: "#141414", breite: 0.4, tempo: 60, spitze: 1.5, druck: 1.0 },

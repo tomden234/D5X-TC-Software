@@ -735,7 +735,7 @@ void ToolheadsBridge::swap_printer_docks(int a, int b)
 // A tool change on request ("T2"), only while the printer is idle.
 void ToolheadsBridge::goto_tool(int tool)
 {
-    if (tool < 0 || tool > 9)
+    if (tool < 0 || tool > 8) // 8 = the pen, it has no T number
         return;
     const PrinterAddress printer = printer_address();
     if (printer.url.empty())
@@ -757,7 +757,7 @@ void ToolheadsBridge::goto_tool(int tool)
             state = q.value["status"]["print_stats"]["state"].get<std::string>();
         if (state == "printing" || state == "paused")
             return {"goto_busy", "warn", {{"tool", tool}}};
-        const auto r = client.gcode("T" + std::to_string(tool));
+        const auto r = client.gcode(tool == 8 ? std::string("DX_PEN_HOLEN") : "T" + std::to_string(tool));
         if (r.ok)
             return {"goto_done", "info", {{"tool", tool}}};
         return {"goto_failed", "error", {{"tool", tool}, {"detail", r.message}}};

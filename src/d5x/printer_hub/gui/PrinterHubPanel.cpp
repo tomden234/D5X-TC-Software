@@ -688,7 +688,7 @@ std::string http_text(Http &&http, const std::string &api_key)
     return out;
 }
 
-// Spoolman through Moonraker: the macros T0..T3, T6..T9 carry the id of their spool (variable spool_id, as Mainsail sets it).
+// Spoolman through Moonraker: the macros T0..T7 carry the id of their spool (variable spool_id, as Mainsail sets it).
 void merge_spoolman(Toolheads::SpoolMap &spools, const std::map<int, double> &used_g, std::string host, const std::string &api_key)
 {
     if (host.empty())

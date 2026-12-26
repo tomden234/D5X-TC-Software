@@ -53,8 +53,8 @@
     svg.appendChild(S("path", { d: "M-210 0H210M0 -210V210", stroke: "var(--org)", "stroke-opacity": .25 }));
     svg.appendChild(S("text", { x: 0, y: -190, "text-anchor": "middle", "font-size": 14, fill: "var(--tx3)", text: "hinten" }));
     svg.appendChild(S("text", { x: 0, y: 229, "text-anchor": "middle", "font-size": 14, fill: "var(--tx3)", text: "vorn (Docks)" }));
-    // towers of CAD v20: A 210°, B 330°, C 90°
-    [["A", 210], ["B", 330], ["C", 90]].forEach(function (t) {
+    // towers of CAD v24: A 220°, B 320°, C 90°
+    [["A", 220], ["B", 320], ["C", 90]].forEach(function (t) {
       var x = 236 * Math.cos(t[1] * Math.PI / 180), y = -236 * Math.sin(t[1] * Math.PI / 180);
       svg.appendChild(S("g", { transform: "translate(" + x + "," + y + ")" }, S("rect", { x: -15, y: -15, width: 30, height: 30, rx: 5, fill: "var(--tx2)" }), S("text", { y: 5, "text-anchor": "middle", fill: "var(--card)", "font-size": 15, "font-weight": 700, text: t[0] })));
     });

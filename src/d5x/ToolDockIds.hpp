@@ -1,13 +1,15 @@
-// Physical nozzle docks of the DTC (5X). Filament slots stay contiguous inside the slicer.
+// Physical nozzle docks of the DTC (5X), CAD v24: T0..T7 from the left. Filament slot n (1..8) is dock T<n-1>.
+// The pen has no T number, it is put by hand into one of the docks.
 #pragma once
 #include <array>
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 namespace Slic3r::D5X {
 
 inline constexpr std::string_view printer_model = "DTC (5X)";
-inline constexpr std::array<int, 8> print_docks{{0, 1, 2, 3, 6, 7, 8, 9}};
+inline constexpr std::array<int, 8> print_docks{{0, 1, 2, 3, 4, 5, 6, 7}};
 
 // True for the printer model of the DTC (5X) system profiles. Older user presets of the same printer still
 // carry "D5X..." or "DTC" as printer_model, so those count as well. (The profiles were renamed from "D5X"
@@ -33,6 +35,28 @@ inline constexpr int slot_for_dock(int dock)
         if (print_docks[slot] == dock)
             return static_cast<int>(slot);
     return -1;
+}
+
+// Saved presets and 3mf projects from the ten-dock layout (nozzles in T0-T3 and T6-T9) carry start and tool
+// change G-code that adds 2 to the slot from the fifth head on. Rewrites exactly those template fragments to the
+// eight-dock numbering; tool numbers somebody typed by hand stay as they are. Returns true when changed.
+inline bool upgrade_dock_gcode(std::string &gcode)
+{
+    bool changed = false;
+    auto replace = [&gcode, &changed](const std::string &from, const std::string &to) {
+        for (std::size_t at = gcode.find(from); at != std::string::npos; at = gcode.find(from, at + to.size())) {
+            gcode.replace(at, from.size(), to);
+            changed = true;
+        }
+    };
+    for (const std::string name : {"initial_tool", "next_extruder"})
+        replace("{if " + name + " < 4}{" + name + "}{else}{" + name + " + 2}{endif}", "{" + name + "}");
+    for (int slot = 4; slot < 8; ++slot) {
+        const std::string n = std::to_string(slot);
+        replace("{if is_extruder_used[" + n + "] and initial_tool != " + n + "}," + std::to_string(slot + 2) + "{endif}",
+                "{if is_extruder_used[" + n + "] and initial_tool != " + n + "}," + n + "{endif}");
+    }
+    return changed;
 }
 
 } // namespace Slic3r::D5X

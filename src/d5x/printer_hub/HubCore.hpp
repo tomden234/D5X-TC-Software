@@ -20,7 +20,7 @@ namespace D5X {
 namespace hub {
 
 // Physical dock numbers. Orca stores only the eight filament slots.
-inline constexpr int dock_count = 10;
+inline constexpr int dock_count = 8;
 inline constexpr auto nozzle_docks = print_docks;
 inline constexpr bool is_nozzle_dock(long long t)
 {
@@ -123,7 +123,7 @@ struct ObjectNames
     std::string bed_outer{"heater_generic bed_outer"};
     std::string chamber{"heater_generic chamber"};
     std::array<std::string, dock_count> tools{{"extruder", "extruder1", "extruder2", "extruder3",
-                                      "extruder4", "extruder5", "extruder6", "extruder7", "extruder8", "extruder9"}};
+                                      "extruder4", "extruder5", "extruder6", "extruder7"}};
 
     // All objects the hub subscribes to (Moonraker ignores names Klipper does not know).
     std::vector<std::string> subscription() const;

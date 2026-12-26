@@ -259,7 +259,7 @@ Rgb8 ColorToolsDialog::filament_color(int id) const
 
 std::string ColorToolsDialog::filament_label(int id) const
 {
-    // Filament n sits in slot n-1; the label is the physical dock (T0-T3, T6-T9; T4 empty, T5 pen).
+    // Filament n sits in slot n-1; the label is the physical dock T<n-1>.
     if (is_tool(id)) {
         const int dock = dock_for_slot(id - 1);
         return "T" + std::to_string(dock >= 0 ? dock : id - 1);

@@ -36,13 +36,29 @@ Firmware-Tests test/d5x laufen unter Windows nicht (fcntl fehlt).
 - Duesenbelegung uneinheitlich: d5x-jetzt und wip-purpose nutzen den 10.12. (T9 Stift), Profil/Test-G-Code den 15.12. (T5 Stift, T9 1,0).
 - Entscheiden, ob die Sicherungszweige nach main / klipper-configs uebernommen werden.
 
-## Offen: CAD v24 Fassung 4 (Zweig claude/v24-slicer)
+## CAD v24 Fassung 4 (Zweig claude/v24-slicer), Stand 26.12.2026
 
-Fertig: Docks ohne T4/T5 (Anteach, Druckdialog, Profiltexte), Stift in Dock T9 (Zwischenstand, wird durch T0-T7 ersetzt). Zeichnen-Tests und Hub-Test (401/0, vor der Druckdialog-Änderung) waren grün.
+Fertig (nicht in Toms Slicer eingespielt, kein Windows-Bau):
+- Düsen überall T0-T7: T0 0,25, T1-T6 0,5, T7 1,0. Filament n = Dock T(n-1).
+- Profile 01.00.17.04. Alte Start-/Wechsel-G-Codes aus gespeicherten Profilen und 3mf-Projekten werden beim Laden
+  umgerechnet (`upgrade_dock_gcode`). Von Hand in G-Code getippte Werkzeugnummern bleiben, wie sie sind.
+- `d5x_anteach.json` aus dem Zehn-Dock-Stand wird umgerechnet; angelernte Dock-Plätze gelten als nicht angelernt
+  (wie in Klipper), Werkzeugversätze bleiben, die alte Datei liegt daneben als `.t0t9.bak`.
+- Stift ohne T-Nummer: Zeichnen schreibt `D5X_PLOT_START STIFT=7`, "Stift anfahren" sendet `DX_PEN_HOLEN`,
+  Klipper-Werkzeug 8 heißt "Stift". `DX_PEN_SLOT ... CONFIRM=1` schreibt der Slicer nie selbst.
+- `d5x_machine.json` + schema.json von `twin-cad-v24` (2df08a37). Der Slicer nutzt nur `towers[].angle`
+  (220/320/90, Lage der Türme), nicht `joint_angle`.
 
-Fehlt, ohne Laptop machbar:
-- Düsen überall T0-T7 (alt T6→T4, T7→T5, T8→T6, T9→T7; T0 0,25, T1-T6 0,5, T7 1,0): `src/d5x/ToolDockIds.hpp` (print_docks), dock_count 10→8 (HubCore, Anteach, SafeMotion), AnteachDialog, Web (hub, toolheads.html, zeichnen), Profile (Version anheben), Doku, Tests.
-- Stift: keine T-Nummer mehr, `D5X_PLOT_START STIFT=<1-7>`, Standard 7. Platz frei nur `DX_PEN_SLOT SLOT=-1 CONFIRM=1`, das schreibt der Slicer nie selbst.
-- `resources/d5x/machine/d5x_machine.json` + schema.json von Zweig `twin-cad-v24` (ab 5387809add) übernehmen, dann `python src/d5x/tools/update_machine.py --check`. Winkel prüfen (towers angle / joint_angle).
+Getestet in der Cloud (Linux): pytest tests/d5x (147 ok, 8 übersprungen), Purpose-Tests (49 + 61), Hub-Test (406),
+Zeichnen-Tests in Node und Browser, update_machine --check, Seiten toolheads/hub laden ohne JS-Fehler.
+Nicht gebaut: alle C++-Teile mit Oberfläche und `PrintConfig.cpp`.
 
-Nur am Laptop: Windows-Bau, Einspielen (nur zusammen mit dem Twin). Danach den Ordnerlink `build/src/Release/resources` wieder auf `resources/` setzen; er zeigt bis dahin auf den alten Stand `build/resources-35abc`.
+Offen am Laptop:
+1. Windows-Bau. Schlägt er fehl, zuerst `src/libslic3r/PrintConfig.cpp` und `ToolheadsBridge.cpp` ansehen.
+2. Danach den Ordnerlink `build/src/Release/resources` wieder auf `resources/` setzen (zeigt bis dahin auf
+   `build/resources-35abc`).
+3. Slicer und Klipper (Zweig `klipper-v24`, ab 2bab8364, `deploy/d5x/nummern_t07.py`) nur zusammen einspielen.
+4. Im Slicer prüfen: ein altes Projekt öffnen und slicen (nur T0-T7 im G-Code), Werkzeuge-Reiter, Zeichnen.
+
+Offen (braucht Tom): In Klipper bleibt nach dem Zeichnen der Stift in Dock T7 vermerkt, T7 (1,0) ist gesperrt, bis
+`DX_PEN_SLOT SLOT=-1 CONFIRM=1` gesendet wird. Ein Knopf dafür fehlt noch (erst 3 Vorschläge zeigen).

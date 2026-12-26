@@ -28,7 +28,7 @@
       });
       return rows;
     });
-    return W.card("Werkzeuge", "tool", H.t(v, "span", { "class": "sm" }, function () { var a = D.activeTool(); return a === null ? "–" : a < 0 ? "Kopf leer" : "T" + a + " aktiv"; }), list);
+    return W.card("Werkzeuge", "tool", H.t(v, "span", { "class": "sm" }, function () { var a = D.activeTool(); return a === null ? "–" : a < 0 ? "Kopf leer" : D.toolName(a) + " aktiv"; }), list);
   }
   function tiltText() { var a = D.val("d5x_kinematics", "bed_angles"); return a ? H.de(a[0], 1) + "° / " + H.de(a[1], 1) + "°" : "–"; }
   function headTilt() {
@@ -236,7 +236,7 @@
       ["Fertig um", function () { var f = D.finishAt(); return f ? H.clock(f) + " Uhr" : "–"; }],
       ["Filament verbraucht", function () { var f = H.num(D.val("print_stats", "filament_used")); return f === null || D.printState() === "standby" ? "–" : H.unit(f / 1000, 2, "m"); }],
       ["Spülungen (Zähler)", function () { var s = D.station(); return s.count === null ? "–" : s.count + " Pellets"; }],
-      ["Aktives Werkzeug", function () { var t = D.activeTool(); if (t === null) return "–"; if (t < 0) return "keins"; var x = D.tool(t); return "T" + t + (x.type ? " " + x.type : ""); }]
+      ["Aktives Werkzeug", function () { var t = D.activeTool(); if (t === null) return "–"; if (t < 0) return "keins"; var x = D.tool(t); return D.toolName(t) + (x.type ? " " + x.type : ""); }]
     ])));
     var factors = W.card("Geschwindigkeit und Fluss", "refresh", null, W.bd(factorRow(v, "Geschwindigkeit", "speed_factor", "M220", 50, 200), factorRow(v, "Fluss", "extrude_factor", "M221", 80, 120),
       H.t(v, "div", { "class": "hint" }, function () { return D.connected() && !D.has("gcode_move") ? "Der Drucker meldet diese Werte nicht (gcode_move fehlt)." : ""; })));

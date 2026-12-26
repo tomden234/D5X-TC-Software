@@ -1,4 +1,4 @@
-// D5X print dialog (Tom 22.12., choice B): tool row T0-T9 with colour and nozzle, time-lapse and calibration
+// D5X print dialog (Tom 22.12., choice B): tool row T0-T7 with colour and nozzle, time-lapse and calibration
 // switches, "Upload only" / "Print". While the printer prints, "Print" queues the job.
 #pragma once
 

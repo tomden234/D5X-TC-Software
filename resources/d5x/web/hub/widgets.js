@@ -195,7 +195,7 @@
       return el("div", { "class": "trow" }, H.ic("thermo"), H.t(v, "span", { "class": "grow ell" }, labelFn), H.t(v, "b", { style: "font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap" }, function () { return W.temp(key); }), W.tin(v, key));
     }
     return W.card("Temperaturen", "thermo", null, [
-      row(function () { var t = D.activeTool(); return "Kopf · " + (t === null ? "–" : t < 0 ? "leer" : "T" + t); }, "noz"),
+      row(function () { var t = D.activeTool(); return "Kopf · " + (t === null ? "–" : t < 0 ? "leer" : D.toolName(t)); }, "noz"),
       row(function () { return "Bett innen"; }, "bedI"), row(function () { return "Bett außen"; }, "bedA"), row(function () { return "Kammer"; }, "cham"),
       el("div", { "class": "trow" }, H.ic("drop"), el("span", { "class": "grow", text: "Filamentbox" }), H.t(v, "span", { "class": "muted", style: "text-align:right" }, W.boxText))
     ]);

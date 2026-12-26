@@ -147,8 +147,10 @@
     return Array.isArray(p) && H.num(p[0]) !== null ? p : null;
   };
   D.homed = function () { var h = D.val("toolhead", "homed_axes"); return h === null ? null : /x/i.test(h) && /y/i.test(h) && /z/i.test(h); };
-  D.nozzleDocks = [0, 1, 2, 3, 6, 7, 8, 9];
-  // tool on the head: 0..9, -1 = empty, null = unknown
+  D.nozzleDocks = [0, 1, 2, 3, 4, 5, 6, 7];
+  // Klipper counts the pen as tool 8 (no T number); it is never heated
+  D.toolName = function (t) { return t === 8 ? "Stift" : "T" + t; };
+  // tool on the head: 0..7, 8 = pen, -1 = empty, null = unknown
   D.activeTool = function () {
     var known = D.val("d5x_kinematics", "tool_known");
     var saved = D.val("save_variables", "variables") || {};
@@ -294,7 +296,7 @@
     if (key === "bedI") return "Bett innen";
     if (key === "bedA") return "Bett außen";
     if (key === "cham") return "Kammer";
-    if (key === "noz") { var t = D.activeTool(); return t === null || t < 0 ? "Düse" : "Düse T" + t; }
+    if (key === "noz") { var t = D.activeTool(); return t === null || t < 0 || t === 8 ? "Düse" : "Düse T" + t; }
     return "Düse T" + key;
   };
   D.changeTool = function (t) {

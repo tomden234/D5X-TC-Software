@@ -1,7 +1,7 @@
-; DTC (5X) Beispiel fuer d5x_tool_events (von Hand, Aufgabe 4 JETZT2): 2 Farben, Support + Interface, Pause, M600, T8/T9
+; DTC (5X) Beispiel fuer d5x_tool_events (von Hand, Aufgabe 4 JETZT2): 2 Farben, Support + Interface, Pause, M600, T6/T7
 ; estimated printing time (normal mode) = 1h 0m 0s
 T1 ; Orca waehlt den ersten Kopf vor dem Start-G-Code
-PRINT_START TOOL=1 TOOLS=1,2,8 BED=60 CHAMBER=0
+PRINT_START TOOL=1 TOOLS=1,2,6 BED=60 CHAMBER=0
 G90
 M73 P0 R60
 ;LAYER_CHANGE
@@ -36,11 +36,11 @@ G90
 ;LAYER_CHANGE
 ;Z:0.8
 G1 Z0.8
-T8
+T6
 NOZZLE_XY_CHECK
 M73 P50 R30
 PAUSE
-T9 ; Reserve
+T7 ; Reserve
 D5X_TOOL HEAT=1 T=3
 M73 P90 R6
 ;LAYER_CHANGE

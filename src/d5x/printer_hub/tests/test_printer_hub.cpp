@@ -13,6 +13,7 @@
 #include "d5x/printer_hub/TwinClient.hpp"
 
 #include <sstream>
+#include <boost/filesystem/fstream.hpp>
 #include <boost/asio.hpp>
 #include <boost/filesystem.hpp>
 
@@ -261,7 +262,7 @@ static void test_machine_and_data()
 
     AnteachData d = AnteachData::defaults(m);
     CHECK(d.points.size() == 16);
-    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 63.0);
+    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 147.0);
     CHECK(d.find("purge") && d.find("wiper_start") && d.find("wiper_end") && d.find("cal_ref"));
     CHECK(d.save_variables().empty());
     CHECK(d.teach("dock_t3", {-20.62, -270.91, 510.30}, 3, "2026-12-02T23:00:00"));
@@ -271,19 +272,19 @@ static void test_machine_and_data()
     CHECK(!d.find("purge")->nominal_assumed);
     d.teach("purge", {-20.1, -245.0, 25.2}, 3, "t");
     d.teach_tool(0, {0.0, 0.0, 10.0}, "t");
-    CHECK(!d.find("dock_t4") && !d.find("dock_t5"));
-    CHECK(d.find("dock_t8") && d.find("dock_t9")->nominal[0] == 147.0);
-    d.teach_tool(5, {0, 0, 0}, "t");
-    CHECK(!d.tool_offset(5));
-    d.teach_tool(9, {0.4, -0.2, 10.3}, "t");
+    CHECK(d.find("dock_t4") && d.find("dock_t5")->nominal[0] == 63.0);
+    CHECK(!d.find("dock_t8") && !d.find("dock_t9"));
+    d.teach_tool(8, {0, 0, 0}, "t");
+    CHECK(!d.tool_offset(8));
+    d.teach_tool(7, {0.4, -0.2, 10.3}, "t");
     CHECK(!d.tool_offset(1).has_value());
-    auto off = d.tool_offset(9);
+    auto off = d.tool_offset(7);
     CHECK(off.has_value() && std::abs((*off)[0] - 0.4) < 1e-9 && std::abs((*off)[2] - 0.3) < 1e-9);
     auto sv = d.save_variables();
     std::map<std::string, double> svm(sv.begin(), sv.end());
     CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -20.62);
     CHECK(svm.count("d5x_prime_z") && svm["d5x_prime_z"] == 25.2);
-    CHECK(svm.count("d5x_tool_offset_t9_y") && svm["d5x_tool_offset_t9_y"] == -0.2);
+    CHECK(svm.count("d5x_tool_offset_t7_y") && svm["d5x_tool_offset_t7_y"] == -0.2);
     CHECK(svm.count("d5x_tool_offset_t0_x") && svm["d5x_tool_offset_t0_x"] == 0.0);
     CHECK(!svm.count("d5x_dock_t0_x"));
     const std::string script = d.save_variables_script();
@@ -306,6 +307,35 @@ static void test_machine_and_data()
     auto file = AnteachData::load(path);
     CHECK(file.ok && file.value.taught_count() == 2);
     boost::filesystem::remove(path);
+}
+
+// A file of the ten-dock layout: T6..T9 become T4..T7, taught dock places are dropped, tool offsets stay, the old file is kept.
+static void test_ten_dock_file()
+{
+    auto point = [](int tool, double x) {
+        return json{{"id", "dock_t" + std::to_string(tool)}, {"kind", "dock"}, {"tool", tool}, {"taught", true},
+                    {"taught_with_tool", tool}, {"position", json::array({x, -271.0, 510.0})}};
+    };
+    const json old = {{"schema", "d5x_anteach"}, {"reference_tool", 0},
+                      {"points", json::array({point(3, -21.5), point(5, 189.0), point(6, 21.5), point(8, 105.5), point(9, 147.5)})},
+                      {"tool_offsets", json::array({json{{"tool", 9}, {"measured", true}, {"position", json::array({1.0, 2.0, 3.0})}}})}};
+    const std::string path = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("d5x_anteach_%%%%%%.json")).string();
+    {
+        boost::filesystem::ofstream f(path);
+        f << old.dump();
+    }
+    auto file = AnteachData::load(path);
+    CHECK(file.ok);
+    AnteachData &d = file.value;
+    CHECK(d.taught_count() == 0);
+    CHECK(d.find("dock_t3") && d.find("dock_t7") && !d.find("dock_t8") && !d.find("dock_t9"));
+    CHECK(d.tool_offsets[7].measured && d.tool_offsets[7].position[2] == 3.0);
+    CHECK(boost::filesystem::exists(path + ".t0t9.bak"));
+    CHECK(d.save(path).ok);
+    auto again = AnteachData::load(path);
+    CHECK(again.ok && again.value.save_variables() == d.save_variables());
+    boost::filesystem::remove(path);
+    boost::filesystem::remove(path + ".t0t9.bak");
 }
 
 static void test_planning()
@@ -648,8 +678,8 @@ static void test_bridge_messages()
     OpenCommand o;
     CHECK(parse_open(json{{"what", "anteach"}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "anteach"}, {"tool", 7}}, o) && o.tool == 7);
-    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == 8);
-    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 5}}, o) && o.tool == -1);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 5}}, o) && o.tool == 5);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "service"}, {"service", "soak"}}, o) && o.service == "soak");
     CHECK(parse_open(json{{"what", "service"}, {"service", "rm"}}, o) && o.service.empty());
     CHECK(!parse_open(json{{"what", "shell"}}, o));
@@ -854,6 +884,7 @@ int main()
     test_moonraker_client();
     test_guard();
     test_machine_and_data();
+    test_ten_dock_file();
     test_planning();
     test_classify();
     test_scripts();

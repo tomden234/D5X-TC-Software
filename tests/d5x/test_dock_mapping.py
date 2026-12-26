@@ -12,7 +12,7 @@ def test_all_mixed_nozzle_transitions(tmp_path):
     mixed = json.loads(Path(gen["MIXED"]).read_text(encoding="utf-8"))
     nozzles = list(map(float, mixed["nozzle_diameter"]))
     assert nozzles == [0.25] + [0.5] * 6 + [1.0]
-    docks = [0, 1, 2, 3, 6, 7, 8, 9]
+    docks = [0, 1, 2, 3, 4, 5, 6, 7]
     for i, first in enumerate(docks):
         for j, second in enumerate(docks):
             slots = [i] if i == j else [i, j]

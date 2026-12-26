@@ -83,7 +83,7 @@ struct MotionBundle
 };
 
 const char *STEP_NAMES[AnteachDialog::S_COUNT] = {"Safety and dry run",        "Homing",          "Head 0 deg, bed in park pose",
-                                                  "Docks T0-T3 / T6-T9",               "Prime station: purge", "Prime station: silicone wiper",
+                                                  "Docks T0-T7",               "Prime station: purge", "Prime station: silicone wiper",
                                                   "Tool offsets",              "Check all points", "Save"};
 
 const char *STEP_TEXT[AnteachDialog::S_COUNT] = {
@@ -101,7 +101,7 @@ const char *STEP_TEXT[AnteachDialog::S_COUNT] = {
     "Move to the reference mark, align the nozzle of the mounted tool and take it over for this tool. Change the tool "
     "at the printer and repeat for every tool. Offsets are relative to the reference tool T0.",
     "Checks every point (taught, else nominal) in the digital twin without moving.",
-    "Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T3 / T6-T9 "
+    "Save the points as d5x_anteach.json and send them to Klipper as SAVE_VARIABLE (read by the macros T0-T7 "
     "and _PRIME_STATION).",
 };
 

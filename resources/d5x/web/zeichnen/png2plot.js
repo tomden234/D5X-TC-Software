@@ -1,11 +1,10 @@
-// D5XSlicer (DTC) - tab "Zeichnen": picture -> pen lines in mm -> G-code for the pen tool T5. License: AGPL-3.0.
+// D5XSlicer (DTC) - tab "Zeichnen": picture -> pen lines in mm -> G-code for the pen. License: AGPL-3.0.
 // Port of png2plot.py (numpy + Pillow) and of the G-code part of svg2gcode.py (stiftmodul, JETZT2).
 // No DOM here: the page hands in a grey image (0 = black, 1 = white), so node can test it (tests/png2plot.test.js).
 (function (root) {
   "use strict";
 
-  var PEN_TOOL = 5;   // Klipper's logical pen tool; CAD v24 has no dock T5, the pen sits in one of the 8 docks
-  var PEN_DOCK = 9;   // the dock it is put into by hand
+  var PEN_DOCK = 7;   // CAD v24: the pen has no T number, it is put by hand into this dock (Klipper allows 1-7)
   var R_MAX = 200;    // mm, drawing must stay inside this circle around the bed centre
 
   // RGBA bytes (any size) -> grey image {w, h, g: Float32Array 0..1}; transparent = white paper (alpha over white, then Pillow's "L")
@@ -705,7 +704,7 @@
     return x0 === Infinity ? "" : " PRINT_MIN=" + x0.toFixed(1) + "," + y0.toFixed(1) + " PRINT_MAX=" + x1.toFixed(1) + "," + y1.toFixed(1);
   }
 
-  // G-code as svg2gcode.py writes it, for the pen tool T5 (macros of d5x_pen.cfg: D5X_PLOT_START fetches T5)
+  // G-code as svg2gcode.py writes it, for the pen (macros of d5x_pen.cfg: D5X_PLOT_START STIFT=<dock> fetches it)
   // plotting time estimate (same formula as the G-code): draw path / speed + travel / speed + pen lifts
   function schaetzen(P, opt) {
     opt = opt || {}; var v = opt.v || 60, vl = opt.v_leer || 150, sd = 0, sl = 0, cur = [0, 0], i;
@@ -716,7 +715,7 @@
   function gcode(P, opt) {
     opt = opt || {};
     var v = opt.v || 60, vl = opt.v_leer || 150, name = String(opt.name || "plot").replace(/[\r\n;]/g, " ");
-    var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
+    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + PEN_DOCK + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
       "D5X_PLOT_START STIFT=" + PEN_DOCK + area(P), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0];
     P.forEach(function (q) {
@@ -735,7 +734,7 @@
   // (PAUSE parks the head at the back), the person changes the pen and presses "Weiter" (RESUME).
   // The pen heights are set per pen through the macro variables of d5x_pen.cfg. Z is the height of the nozzle plane
   // above the paper (Klipper adds the measured paper height, paper_offset); the tip stands "spitze" below it and draws
-  // "druck" below the paper. The nozzle plane never goes below the paper. T5 has no heater: no temperature command.
+  // "druck" below the paper. The nozzle plane never goes below the paper. The pen has no heater: no temperature command.
   function stiftHoehen(st) {
     var spitze = st.spitze == null ? 1.5 : st.spitze, druck = st.druck == null ? 1 : st.druck;
     function r(v) { return Math.round(v * 100) / 100; }
@@ -751,7 +750,7 @@
     // Travel height for the whole file: the highest of all pens, set before D5X_PLOT_START (which already lifts the
     // pen) and kept at every pen change (RESUME returns to the height saved with the pen used before).
     var oben = Math.max.apply(null, layers.map(function (l) { return stiftHoehen(l.stift || {}).oben; }));
-    var L = ["; DTC Plot '" + name + "' - Stift-Werkzeug T" + PEN_TOOL + ", erzeugt im Slicer-Tab Zeichnen",
+    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + PEN_DOCK + ", erzeugt im Slicer-Tab Zeichnen",
       "; Linienzüge: " + alle.length + ", Stifte: " + layers.length,
       "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
       "D5X_PLOT_START STIFT=" + PEN_DOCK + area(alle), "G90", "M204 S1500"];
@@ -780,7 +779,7 @@
     return { text: L.join("\n") + "\n", linienzuege: alle.length, zeichenweg_mm: Math.round(sd * 10) / 10, leerweg_mm: Math.round(sl * 10) / 10, minuten: min };
   }
 
-  var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_TOOL: PEN_TOOL, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
+  var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_DOCK: PEN_DOCK, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
     vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;

@@ -10,7 +10,7 @@
     { id: "K3", role: "Erste Schicht" },
     { id: "K4", role: "Werkzeugbahnhof" }
   ];
-  var TOOLS = [0, 1, 2, 3, 6, 7, 8, 9];
+  var TOOLS = [0, 1, 2, 3, 4, 5, 6, 7];
   // machine calibration (06.12.2026): towers on top, nozzle on the bed, mesh. script = Klipper macro (d5x_calibrate.cfg)
   var MACH = [
     { id: "t1", title: "Turm 1 oben", help: "Wagen 1 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=1", button: "Antasten",
@@ -207,7 +207,7 @@
     var grid = el("div", { class: "dxc-tools" });
     TOOLS.forEach(function (t) { ui.tool[t] = toolCard(t); grid.appendChild(ui.tool[t].card); });
     ui.run = runPanel();
-    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T3 / T6–T9" }),
+    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T7" }),
       el("div", { class: "dxc-row dxc-bar" }, ui.home, ui.measureSel, ui.measureAll, ui.all, ui.none, ui.homeNote),
       ui.run.card, grid);
     root.appendChild(ui.tools);

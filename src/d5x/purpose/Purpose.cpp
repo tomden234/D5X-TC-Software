@@ -74,7 +74,7 @@ const char *option_key(Kind k)
 }
 
 namespace {
-// Orca only counts extruders. The empty dock T4 and pen T5 have no filament.
+// Orca only counts extruders; a dock without a slot has no filament.
 constexpr int filament_id(int dock)
 {
     return slot_for_dock(dock) + 1;
@@ -84,16 +84,10 @@ constexpr int filament_id(int dock)
 std::vector<Head> default_heads()
 {
     std::vector<Head> heads;
-    for (int dock = 0; dock < 10; ++dock) {
-        if (dock == 4 || dock == 5)
-            heads.push_back({dock, 0.0, dock == 5 ? "PEN" : "", "#000000", false});
-        else
-            heads.push_back({dock, dock == 0 ? 0.25 : dock == 9 ? 1.0 : 0.5, "PLA", "#FFFFFF", true});
-    }
+    for (int dock = 0; dock < 8; ++dock)
+        heads.push_back({dock, dock == 0 ? 0.25 : dock == 7 ? 1.0 : 0.5, "PLA", "#FFFFFF", true});
     return heads;
 }
-
-std::vector<Head> default_heads_10() { return default_heads(); }
 
 std::optional<int> nearest_head(const std::vector<Head> &heads, double nozzle, const std::string &material, const std::string &colour,
                                 bool prefer_small)

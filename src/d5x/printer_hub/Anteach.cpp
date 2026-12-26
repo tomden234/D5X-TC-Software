@@ -64,10 +64,10 @@ MachineNominal MachineNominal::builtin()
     MachineNominal m;
     m.schema_version = "1.2.0";
     m.machine        = "DTC";
-    m.cad_revision   = "v21 Bau 7";
-    m.source         = "built-in copy of I1 (CAD v21 Bau 7)";
+    m.cad_revision   = "v24 Fassung 4";
+    m.source         = "built-in copy of I1 (CAD v24 Fassung 4)";
     for (int t = 0; t < dock_count; ++t) {
-        constexpr double x[dock_count] = {-147, -105, -63, -21, -189, 189, 21, 63, 105, 147}; // CAD v24: T4 and T5 have no dock, their values are unused
+        constexpr double x[dock_count] = {-147, -105, -63, -21, 21, 63, 105, 147}; // CAD v24: T0..T7 from the left
         m.docks[t].tip    = {x[t], -271.0, 510.0};
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
@@ -112,7 +112,7 @@ Result<MachineNominal> MachineNominal::from_json(const json &i1)
             ++found;
         }
         if (found != static_cast<int>(nozzle_docks.size()))
-            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 8 docks");
+            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of " + std::to_string(dock_count) + " docks");
         return R::success(std::move(m));
     } catch (const std::exception &e) {
         return R::failure(ErrorKind::protocol, std::string("I1 not readable: ") + e.what());
@@ -324,12 +324,56 @@ json AnteachData::to_json() const
     return j;
 }
 
-Result<AnteachData> AnteachData::from_json(const json &j)
+namespace {
+// The ten-dock layout (nozzles in T0-T3 and T6-T9) is recognised by its points for dock T8/T9.
+bool is_ten_dock_file(const json &j)
+{
+    if (j.contains("points") && j["points"].is_array())
+        for (const auto &q : j["points"]) {
+            const std::string id = q.value("id", "");
+            if (id == "dock_t8" || id == "dock_t9")
+                return true;
+        }
+    return false;
+}
+
+// Same physical head, new number: T6..T9 become T4..T7. T4 and T5 had no nozzle and drop out (-1).
+// Taught dock places belong to the old machine (Klipper drops them too); tool offsets stay with their head.
+int from_ten_docks(int t) { return t >= 6 && t <= 9 ? t - 2 : (t == 4 || t == 5) ? -1 : t; }
+
+json upgrade_dock_numbers(json j)
+{
+    json points = json::array();
+    for (auto q : j["points"]) {
+        if (q.value("kind", "") == "dock" || q.value("id", "").rfind("dock_t", 0) == 0) {
+            const int t = from_ten_docks(q.value("tool", -1));
+            if (t < 0)
+                continue;
+            q["tool"]   = t;
+            q["taught"] = false;
+            q["id"]   = "dock_t" + std::to_string(t);
+        }
+        if (q.contains("taught_with_tool"))
+            q["taught_with_tool"] = from_ten_docks(q.value("taught_with_tool", -1));
+        points.push_back(std::move(q));
+    }
+    j["points"] = std::move(points);
+    if (j.contains("reference_tool"))
+        j["reference_tool"] = from_ten_docks(j.value("reference_tool", 0));
+    if (j.contains("tool_offsets") && j["tool_offsets"].is_array())
+        for (auto &o : j["tool_offsets"])
+            o["tool"] = from_ten_docks(o.value("tool", -1));
+    return j;
+}
+} // namespace
+
+Result<AnteachData> AnteachData::from_json(const json &file)
 {
     using R = Result<AnteachData>;
     try {
-        if (j.value("schema", "") != SCHEMA)
+        if (file.value("schema", "") != SCHEMA)
             return R::failure(ErrorKind::protocol, "not a d5x_anteach file");
+        const json j      = is_ten_dock_file(file) ? upgrade_dock_numbers(file) : file;
         AnteachData d     = defaults(MachineNominal::builtin());
         d.created         = j.value("created", d.created);
         d.updated         = j.value("updated", d.updated);
@@ -423,7 +467,11 @@ Result<AnteachData> AnteachData::load(const std::string &path)
         boost::nowide::ifstream f(path);
         if (!f)
             return Result<AnteachData>::failure(ErrorKind::bad_url, "cannot open " + path);
-        return from_json(json::parse(f));
+        const json j = json::parse(f);
+        f.close();
+        if (is_ten_dock_file(j)) // keep the old file once, the next save overwrites it
+            boost::filesystem::copy_file(path, path + ".t0t9.bak", boost::filesystem::copy_options::skip_existing);
+        return from_json(j);
     } catch (const std::exception &e) {
         return Result<AnteachData>::failure(ErrorKind::protocol, std::string("cannot read ") + path + ": " + e.what());
     }

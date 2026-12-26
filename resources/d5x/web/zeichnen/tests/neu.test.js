@@ -28,7 +28,7 @@ assert.deepStrictEqual(P.stiftHoehen({ spitze: 1.5, druck: 1 }), { unten: 0.5, o
 assert.deepStrictEqual(P.stiftHoehen({ spitze: 0, druck: 2 }), { unten: 0, oben: 3 });
 const stifte = F.liste([]);
 const g = P.gcodeStifte([{ lines: [[[0, 0], [10, 0]]], stift: stifte[0], titel: "Cyan" }, { lines: [[[0, 5], [10, 5]]], stift: stifte[1], titel: "Schwarz" }], { name: "t" });
-assert(!/\bM10[49]\b|SET_HEATER/.test(g.text), "T5 never heats");
+assert(!/\bM10[49]\b|SET_HEATER/.test(g.text), "the pen never heats");
 assert.strictEqual((g.text.match(/^PAUSE$/gm) || []).length, 1);
 assert(g.text.indexOf("PEN_UP\nM117 Stift wechseln: Schwarz") > 0 && /D5X_PLOT_START[\s\S]*D5X_PLOT_ENDE/.test(g.text), "pen change and frame");
 assert.throws(() => P.gcodeStifte([], {}));

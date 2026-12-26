@@ -45,9 +45,9 @@ MACHINE = "DTC (5X) 0.4 nozzle"
 MACHINE_MIXED = "DTC (5X) Mixed nozzles"      # AP11: different nozzles per tool (tests/d5x/test_multinozzle_profiles.py)
 MACHINE_MODEL = "DTC (5X)"
 TOOLS = 8
-# slicer extruder 1..8 = dock T0-T3, T6-T9 (T4 empty, T5 pen), written out in the G-code templates
-DOCKS = [0, 1, 2, 3, 6, 7, 8, 9]
-DOCK_EXPR = "{{if {0} < 4}}{{{0}}}{{else}}{{{0} + 2}}{{endif}}"
+# slicer extruder 1..8 = dock T0..T7 (CAD v24), written into the G-code templates
+DOCKS = list(range(8))
+DOCK_EXPR = "{{{0}}}"
 BED_MAX_TEMP = 120          # KONTEXT.md / AP1 prompt: heated bed up to 120 C (not part of I1)
 PROCESS_LAYER_HEIGHTS = {"0.12mm Fine @DTC (5X)": 0.12, "0.20mm Standard @DTC (5X)": 0.20,
                          "0.28mm Extra Draft @DTC (5X)": 0.28}
@@ -443,7 +443,7 @@ def start_values(**overrides):
     used = [False] * TOOLS
     used[0] = used[3] = True
     temps = [220, 200, 200, 255, 200, 200, 200, 200]
-    values = {"total_layer_count": 250, "bed_temperature_initial_layer_single": 55,
+    values = {"year": 2026, "month": 12, "day": 25, "total_layer_count": 250, "bed_temperature_initial_layer_single": 55,
               "overall_chamber_temperature": 0, "initial_tool": 0, "first_layer_temperature": temps,
               "is_extruder_used": used, "first_layer_print_min": [-40.5, -35.2],
               "first_layer_print_max": [40.5, 35.2],
@@ -461,9 +461,9 @@ def print_start_line(machine, **overrides):
 def test_rendered_start_gcode(machine):
     # The example of docs/d5x/KLIPPER_MAKROS.md: PLA on T0, PETG on T3.
     assert print_start_line(machine) == ("PRINT_START BED=55 CHAMBER=0 EXTRUDER=220 TOOL=0 TOOLS=0,3 "
-                                         "PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2")
+                                         "PRINT_MIN=-40.5,-35.2 PRINT_MAX=40.5,35.2 DATE=20261225")
     last = print_start_line(machine, initial_tool=7, is_extruder_used=[False] * 7 + [True])
-    assert " TOOL=9 TOOLS=9 " in last
+    assert " TOOL=7 TOOLS=7 " in last
     # AP13: one tool only = primed in the start G-code; with more tools the change G-code does it.
     assert "D5X_PRIME_STATION" not in render_template(machine["machine_start_gcode"], start_values())
     one = render_template(machine["machine_start_gcode"], start_values(is_extruder_used=[True] + [False] * 7))
@@ -474,7 +474,7 @@ def test_rendered_start_gcode(machine):
     rendered = render_template(machine["layer_change_gcode"], {"layer_num": 4, "layer_z": 1.0})
     assert "SET_PRINT_STATS_INFO CURRENT_LAYER=5" in rendered
     rendered = render_template(machine["change_filament_gcode"], change_values(0, 4))
-    assert gcode_lines(rendered) == ["T6", "D5X_PRIME_STATION TOOL=6 TEMP=215 MM3=10.5 TYPE=PETG"]
+    assert gcode_lines(rendered) == ["T4", "D5X_PRIME_STATION TOOL=4 TEMP=215 MM3=10.5 TYPE=PETG"]
 
 
 # ------------------------------------------------------------------------------------------------

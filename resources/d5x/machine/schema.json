@@ -122,6 +122,9 @@
           "rail_radius": {
             "type": "number"
           },
+          "joint_angle": {
+            "type": "number"
+          },
           "joint_radius": {
             "type": "number",
             "exclusiveMinimum": 0

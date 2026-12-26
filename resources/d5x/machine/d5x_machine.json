@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "DTC",
-  "cad_revision": "v23, Stand 22.12.2026 (04_CAD/D5X-TC_v23_Stand_2212): kleinerer Rahmen, Arme 465, Dockreihe y -271, T4/T5 aussen",
+  "cad_revision": "v24 Fassung 4, Stand 24.12.2026 (04_CAD/D5X-TC_v24_Fassung4_2412): Tuerme 220/320/90, 8 Docks",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -22,25 +22,29 @@
   "towers": [
     {
       "name": "A",
-      "angle": 210.0,
-      "axis_radius": 357.0,
-      "rail_radius": 337.0
+      "angle": 220.0,
+      "joint_angle": 210.0,
+      "joint_radius": 237.0,
+      "axis_radius": 354.0,
+      "rail_radius": 334.0
     },
     {
       "name": "B",
-      "angle": 330.0,
-      "axis_radius": 357.0,
-      "rail_radius": 337.0
+      "angle": 320.0,
+      "joint_angle": 330.0,
+      "joint_radius": 237.0,
+      "axis_radius": 354.0,
+      "rail_radius": 334.0
     },
     {
       "name": "C",
       "angle": 90.0,
-      "joint_radius": 230.5,
-      "axis_radius": 362.5,
-      "rail_radius": 342.5
+      "joint_radius": 202.6,
+      "axis_radius": 319.6,
+      "rail_radius": 299.6
     }
   ],
-  "towers_source": "CAD v23 (22.12.2026), v23_Faktenblatt: Turmradius 357, Turmmitte y -17,5, Turm C zusaetzlich 5,5 nach hinten, Gelenkachse 132 vor dem Turm",
+  "towers_source": "CAD v24 Fassung 4 (24.12.2026), v24_Faktenblatt und SOFTWARE_v24_fuer_Tom: Turmursprung A/B (+-271,2 / -214,2), C (0 / 333), Gelenkachse 117 vor dem Turm",
   "hexapod": {
     "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
     "arm_names": [
@@ -51,44 +55,44 @@
       "C1",
       "C2"
     ],
-    "carriage_joint_radius": 225.0,
-    "carriage_joint_tangential_offset": 40.0,
+    "carriage_joint_radius": 237.0,
+    "carriage_joint_tangential_offset": 34.5,
     "arm_length": 465.0,
     "arm_tube_diameter": 10.0,
-    "arm_angle_max": 68.0,
-    "carriage_z_min": 378.0,
+    "arm_angle_max": 74.0,
+    "carriage_z_min": 382.0,
     "carriage_z_max": 1139.0,
     "joint_plane_height": 164.0,
     "effector_joints": [
       {
         "name": "A1",
-        "x": -63.30127,
-        "y": 39.641016
+        "x": -56.22,
+        "y": 32.381
       },
       {
         "name": "A2",
-        "x": -23.30127,
-        "y": -29.641016
+        "x": -21.72,
+        "y": -27.376
       },
       {
         "name": "B1",
-        "x": 23.30127,
-        "y": -29.641016
+        "x": 21.72,
+        "y": -27.376
       },
       {
         "name": "B2",
-        "x": 63.30127,
-        "y": 39.641016
+        "x": 56.22,
+        "y": 32.381
       },
       {
         "name": "C1",
-        "x": 40.0,
-        "y": 80.0
+        "x": 34.5,
+        "y": 68.0
       },
       {
         "name": "C2",
-        "x": -40.0,
-        "y": 80.0
+        "x": -34.5,
+        "y": 68.0
       }
     ],
     "effector_cone_limit": 57.0,
@@ -123,7 +127,8 @@
     "head_tilt_enabled": false,
     "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
     "carriages": 3,
-    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints"
+    "effector_cone_note": "CAD v15 design poses need 55.1 deg at the ball joints of the head (DIN 71803 ball studs with printed cups); limit 57 deg, to be checked on the real joints",
+    "arm_angle_max_note": "74 deg (Tom 25.12.2026) for the outer docks (72,7 deg); joint strength at 74 deg still to be checked before the real printer"
   },
   "bed": {
     "kinematics": "fixed",
@@ -164,7 +169,7 @@
         "x": -147.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       },
       "role": "Duese 0,25 (Tom 15.12.2026)"
     },
@@ -182,7 +187,7 @@
         "x": -105.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
@@ -199,7 +204,7 @@
         "x": -63.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
@@ -216,52 +221,12 @@
         "x": -21.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
       "index": 4,
       "name": "T4",
-      "active": false,
-      "kind": "empty",
-      "role": "leer, Tauschplatz (Tom 15.12.2026, endgueltig)",
-      "offset": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "assumed": true,
-      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
-      "dock": {
-        "x": -189.0,
-        "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
-      }
-    },
-    {
-      "index": 5,
-      "name": "T5",
-      "active": false,
-      "kind": "pen",
-      "role": "Stift (kein Filament, keine Heizung; Tom 15.12.2026: T5 = Stift)",
-      "offset": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "assumed": true,
-      "source": "INDX tools share one nozzle position by design; real offsets come from calibration (anteach, AP2)",
-      "dock": {
-        "x": 189.0,
-        "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
-      }
-    },
-    {
-      "index": 6,
-      "name": "T6",
       "offset": [
         0.0,
         0.0,
@@ -273,12 +238,12 @@
         "x": 21.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
-      "index": 7,
-      "name": "T7",
+      "index": 5,
+      "name": "T5",
       "offset": [
         0.0,
         0.0,
@@ -290,13 +255,13 @@
         "x": 63.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
-      "index": 8,
-      "name": "T8",
-      "role": "Duese 0,5 (Tom 15.12.2026)",
+      "index": 6,
+      "name": "T6",
+      "role": "Duese 0,5",
       "offset": [
         0.0,
         0.0,
@@ -308,13 +273,13 @@
         "x": 105.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     },
     {
-      "index": 9,
-      "name": "T9",
-      "role": "Duese 1,0 (Tom 15.12.2026)",
+      "index": 7,
+      "name": "T7",
+      "role": "Duese 1,0 (Tom 25.12.2026)",
       "offset": [
         0.0,
         0.0,
@@ -326,24 +291,24 @@
         "x": 147.0,
         "y": -271.0,
         "z_tip": 510.0,
-        "source": "CAD v23 (22.12.2026), v23_Faktenblatt: Dockplaetze von links T4 T0 T1 T2 T3 T6 T7 T8 T9 T5"
+        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
       }
     }
   ],
   "docks": {
-    "count": 10,
+    "count": 8,
     "pitch": 42.0,
     "y_row": -271.0,
     "z_tip": 510.0,
     "safe_dx": 125.0,
-    "source": "CAD v23 (22.12.2026), v23_Faktenblatt: 10 Docks, Teilung 42, Reihe gerade"
+    "source": "CAD v24 Fassung 4: 8 Docks T0-T7, Teilung 42; der Stift wird von Hand in ein Dock gesteckt (Tom 25.12.2026)"
   },
   "chamber": {
     "temperature_max": 55.0,
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "04_CAD/D5X-TC_v23_Stand_2212/STEP/step_teile",
+    "step_dir": "04_CAD/D5X-TC_v24_Fassung4_2412/STEP/step_teile",
     "reference_pose": {
       "tcp": [
         0.0,
@@ -359,12 +324,12 @@
         0.0
       ],
       "tool": 2,
-      "source": "v23: Werkzeug am Kopf, TCP (0,0,250)"
+      "source": "v24: Werkzeug am Kopf, TCP (0,0,250)"
     },
     "linear_deflection": 0.3,
     "clearance_min": 2.0,
     "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
-    "step_file": "../DTC-5X_v23_Gesamt.step"
+    "step_file": "../DTC-5X_v24_Gesamt.step"
   },
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
@@ -512,7 +477,7 @@
   },
   "towers_center": [
     0.0,
-    -17.5
+    13.4
   ],
   "cleaning_station": {
     "center": [
