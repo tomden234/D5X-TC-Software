@@ -389,6 +389,11 @@ json ToolheadsBridge::state()
                     {"dirty", bundle().printers.current_is_dirty()},
                     {"d5x", printer_model() == "DTC (5X)"},
                     {"toolCount", tools}};
+    if (printer_model() == "DTC (5X)")
+        poll_pen_slot();
+    else
+        m_pen_slot = -1;
+    s["penSlot"] = m_pen_slot;
 
     const auto nozzle_types = vector_entries(printer_config(), "nozzle_type");
     const auto min_heights  = vector_entries(printer_config(), "min_layer_height");
@@ -548,6 +553,8 @@ void ToolheadsBridge::handle(const json &m)
             swap_printer_docks(m.at("a").get<int>(), m.at("b").get<int>());
         else if (cmd == "goto_tool")
             goto_tool(tool);
+        else if (cmd == "remove_pen")
+            remove_pen();
         else if (cmd == "set_role")
             set_role(m.at("key").get<std::string>(), tool);
         else if (cmd == "set_option")
@@ -707,6 +714,65 @@ template<class Work> void ToolheadsBridge::ask_printer(Work work)
             self->notify(answer.code, answer.kind, answer.args);
         });
     }).detach();
+}
+
+void ToolheadsBridge::poll_pen_slot()
+{
+    const PrinterAddress printer = printer_address();
+    if (printer.url != m_pen_url) {
+        m_pen_url    = printer.url;
+        m_pen_slot   = -1;
+        m_pen_polled = {};
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (printer.url.empty() || m_pen_polling || now - m_pen_polled < std::chrono::seconds(5))
+        return;
+    m_pen_polling = true;
+    m_pen_polled  = now;
+    // Not ask_printer(): a question in the background must not hold back the person's commands.
+    std::thread([printer, alive = std::weak_ptr<bool>(m_alive), self = this] {
+        int slot = -1; // unreachable or no saved value: show nothing
+        try {
+            hub::Timeouts to;
+            to.connect = std::chrono::seconds(2);
+            to.request = std::chrono::seconds(4);
+            hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{printer.url, printer.key}, to);
+            const auto           q = client.query({"save_variables"});
+            if (q.ok)
+                slot = q.value.value(json::json_pointer("/status/save_variables/variables/d5x_pen_slot"), -1);
+        } catch (const std::exception &e) {
+            BOOST_LOG_TRIVIAL(warning) << "D5X toolheads pen dock: " << e.what();
+        }
+        GUI::wxGetApp().CallAfter([slot, url = printer.url, alive, self] {
+            if (alive.expired())
+                return; // the tab is gone
+            self->m_pen_polling = false;
+            if (url == self->m_pen_url)
+                self->m_pen_slot = slot;
+        });
+    }).detach();
+}
+
+void ToolheadsBridge::remove_pen()
+{
+    const PrinterAddress printer = printer_address();
+    const int            slot    = m_pen_slot;
+    if (printer.url.empty() || slot < 0)
+        return;
+    if (m_printer_busy)
+        return notify("printer_waiting", "warn");
+    ask_printer([printer, slot]() -> PrinterAnswer {
+        hub::Timeouts to;
+        to.connect = std::chrono::seconds(2);
+        to.request = std::chrono::seconds(4);
+        to.gcode   = std::chrono::seconds(15);
+        hub::MoonrakerClient client(hub::make_default_http(), hub::Endpoint{printer.url, printer.key}, to);
+        // CONFIRM=1: the page asked the person first; the printer refuses while printing or when the head carries the pen.
+        const auto r = client.gcode("DX_PEN_SLOT SLOT=-1 CONFIRM=1");
+        if (r.ok)
+            return {"pen_removed", "info", {{"tool", slot}}};
+        return {"pen_remove_failed", "error", {{"tool", slot}, {"detail", r.message}}};
+    });
 }
 
 void ToolheadsBridge::swap_printer_docks(int a, int b)

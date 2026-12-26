@@ -60,5 +60,6 @@ Offen am Laptop:
 3. Slicer und Klipper (Zweig `klipper-v24`, ab 2bab8364, `deploy/d5x/nummern_t07.py`) nur zusammen einspielen.
 4. Im Slicer prüfen: ein altes Projekt öffnen und slicen (nur T0-T7 im G-Code), Werkzeuge-Reiter, Zeichnen.
 
-Offen (braucht Tom): In Klipper bleibt nach dem Zeichnen der Stift in Dock T7 vermerkt, T7 (1,0) ist gesperrt, bis
-`DX_PEN_SLOT SLOT=-1 CONFIRM=1` gesendet wird. Ein Knopf dafür fehlt noch (erst 3 Vorschläge zeigen).
+5. Stift-Leiste (Werkzeuge-Reiter, Variante B): solange der Drucker den Stift in einem Dock vermerkt, steht oben
+   „Stift steckt in Dock T…“ mit dem Knopf „Düse ist wieder drin“ (`DX_PEN_SLOT SLOT=-1 CONFIRM=1`, mit Rückfrage).
+   Am Drucker noch nicht getestet.

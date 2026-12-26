@@ -485,6 +485,17 @@ td:first-child{overflow-wrap:anywhere}
     s.appendChild(svg("path", { d: "M34 120 q-12 -30 8 -52", fill: "none", stroke: "#8f84c9", "stroke-width": 4, "stroke-linecap": "round" }));
     return s;
   }
+  // While the pen sits in a dock (the printer says which), that dock's nozzle is not in the machine.
+  function penBar() {
+    var n = state.penSlot, t = state.tools[n];
+    if (!(n >= 0) || !t) return null;
+    return el("div", { class: "warnbar", role: "alert", style: "display:flex;gap:12px;align-items:center;justify-content:space-between" },
+      el("div", {}, el("b", { text: "Stift steckt in Dock T" + n }), el("div", { text: "T" + n + " (" + fmt(t.nozzle) + " mm) ist bis dahin gesperrt." })),
+      button("Düse ist wieder drin", "primary", function () {
+        ask("Düse T" + n + " wieder drin?", "Nur bestätigen, wenn der Stift draußen ist und die Düse T" + n + " wieder im Dock steckt.", function () { send("remove_pen"); });
+      }));
+  }
+
   function dock() {
     if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
     var box = el("div", { class: "dock" });
@@ -532,7 +543,7 @@ td:first-child{overflow-wrap:anywhere}
     });
     var body = ui.tab === "pens"
       ? el("div", {}, el("div", { class: "two" }, p.d5x ? penCard() : null, penList()))
-      : el("div", {}, warnBar(), dock(),
+      : el("div", {}, penBar(), warnBar(), dock(),
           el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),
@@ -787,6 +798,8 @@ td:first-child{overflow-wrap:anywhere}
     save_failed: function () { return "Die Spulendaten konnten nicht gespeichert werden."; },
     printer_waiting: function () { return "Der Drucker arbeitet noch am letzten Befehl. Bitte warten, bis die Antwort da ist."; },
     printer_failed: function (a) { return "Der Befehl an den Drucker ist fehlgeschlagen: " + (a.detail || "keine Antwort"); },
+    pen_removed: function (a) { return "Stift ausgetragen, T" + a.tool + " ist wieder frei."; },
+    pen_remove_failed: function (a) { return "Der Drucker hat T" + a.tool + " nicht freigegeben: " + (a.detail || "keine Antwort"); },
     goto_done: function (a) { return toolName(a.tool) + " angefahren."; },
     goto_busy: function (a) { return "Der Drucker druckt gerade, " + toolName(a.tool) + " wird nicht angefahren."; },
     goto_no_printer: function () { return "Kein Drucker eingetragen."; },
