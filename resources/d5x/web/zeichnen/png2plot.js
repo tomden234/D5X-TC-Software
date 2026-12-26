@@ -106,15 +106,24 @@
 
   function vereinfachen(l, tol) {
     if (tol == null) tol = 0.8;
-    if (l.length < 3) return l.slice();
-    var a = l[0], b = l[l.length - 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), imax = 0, dmax = -1;
-    for (var i = 1; i < l.length - 1; i++) {
-      var d = len > 1e-12 ? Math.abs(dx * (a[1] - l[i][1]) - dy * (a[0] - l[i][0])) / len : Math.hypot(l[i][0] - a[0], l[i][1] - a[1]);
-      if (d > dmax) { dmax = d; imax = i; }
+    if (l.length < 3 || tol < 0) return l.slice();
+    var tol2 = tol * tol, behalten = new Uint8Array(l.length), offen = [0, l.length - 1];
+    behalten[0] = behalten[l.length - 1] = 1;
+    while (offen.length) {
+      var ende = offen.pop(), start = offen.pop(), a = l[start], b = l[ende];
+      var dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy, max = tol2, ix = start;
+      for (var i = start + 1; i < ende; i++) {
+        var x = l[i][0] - a[0], y = l[i][1] - a[1];
+        var t = len2 > 0 ? Math.max(0, Math.min(1, (x * dx + y * dy) / len2)) : 0;
+        var ex = x - t * dx, ey = y - t * dy, d2 = ex * ex + ey * ey;
+        if (d2 > max) { max = d2; ix = i; }
+      }
+      if (ix !== start) {
+        behalten[ix] = 1;
+        offen.push(start, ix, ix, ende);
+      }
     }
-    if (dmax <= tol) return [a, b];
-    var left = vereinfachen(l.slice(0, imax + 1), tol), right = vereinfachen(l.slice(imax), tol);
-    return left.slice(0, -1).concat(right);
+    return l.filter(function (_, i) { return behalten[i]; });
   }
 
   // hatching: per level k the pixels with darkness (1-g) > (k+1)/(stufen+1), parallel lines at winkel + k*180/stufen,
@@ -333,8 +342,8 @@
 
   function laenge(l) { var s = 0; for (var i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; }
 
-  // join line ends that are closer than `gap` pixels (greedy, nearest first)
-  function verbinden(L, gap) {
+  // Join close line ends, shortest first. A predicate may supply a waypoint.
+  function verbinden(L, gap, darf) {
     if (!(gap > 0) || L.length < 2) return L;
     var cell = Math.max(1, gap), grid = {}, i, e;
     function key(x, y) { return Math.floor(x / cell) + "," + Math.floor(y / cell); }
@@ -351,21 +360,32 @@
         for (var c = 0; c < cl.length; c++) {
           var o = cl[c]; if (o[0] <= i) continue;
           var d = Math.hypot(o[2][0] - q[0], o[2][1] - q[1]);
-          if (d <= gap) cand.push([d, i, e, o[0], o[1]]);
+          if (d > gap) continue;
+          var bruecke = darf ? darf(q, o[2], d) : true;
+          if (!bruecke) continue;
+          var weg = bruecke === true ? d : dist(q, bruecke) + dist(bruecke, o[2]);
+          cand.push([weg, i, e, o[0], o[1], bruecke]);
         }
       }
     }
     cand.sort(function (a, b) { return a[0] - b[0]; });
-    cand.forEach(function (c) { if (!link[c[1]][c[2]] && !link[c[3]][c[4]]) { link[c[1]][c[2]] = [c[3], c[4]]; link[c[3]][c[4]] = [c[1], c[2]]; } });
+    cand.forEach(function (c) {
+      if (!link[c[1]][c[2]] && !link[c[3]][c[4]]) {
+        var ueber = c[5] === true ? null : c[5];
+        link[c[1]][c[2]] = [c[3], c[4], ueber];
+        link[c[3]][c[4]] = [c[1], c[2], ueber];
+      }
+    });
     var seen = new Uint8Array(L.length), out = [];
     function lauf(i0, entry) {
       var pts = [], cur = i0, en = entry;
       while (cur !== undefined && !seen[cur]) {
         seen[cur] = 1;
         var l = en === 0 ? L[cur] : L[cur].slice().reverse();
-        pts = pts.concat(pts.length ? l.slice(0) : l);
+        for (var p of l) pts.push(p);
         var nx = link[cur][1 - en];
-        if (!nx) break;
+        if (!nx || seen[nx[0]]) break;
+        if (nx[2]) pts.push(nx[2]);
         cur = nx[0]; en = nx[1];
       }
       return pts;
@@ -647,46 +667,737 @@
     return out;
   }
 
+  function einheit(v) { return Math.max(0, Math.min(1, v)); }
+
+  // Adjust the middle tones without laying ink into areas of pure white paper.
+  function fotoKontrast(g, k) {
+    var c = Math.pow(2, k / 30);
+    for (var i = 0; i < g.length; i++) {
+      g[i] = g[i] < 0.5 ? 0.5 * Math.pow(2 * g[i], c) : 1 - 0.5 * Math.pow(2 - 2 * g[i], c);
+    }
+  }
+
+  function probe(g, w, h, x, y) {
+    x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y));
+    var ix = Math.floor(x), iy = Math.floor(y), i = iy * w + ix;
+    var dx = ix + 1 < w ? 1 : 0, dy = iy + 1 < h ? w : 0;
+    var a = g[i] + (g[i + dx] - g[i]) * (x - ix);
+    var b = g[i + dy] + (g[i + dy + dx] - g[i + dy]) * (x - ix);
+    return a + (b - a) * (y - iy);
+  }
+
+  function zufall(seed) {
+    return function () {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+
+  // Keep the large light/shadow shapes. Two bands of local contrast recover small features
+  // without turning every darker-than-neighbour pixel into a black line.
+  function fotoTon(g, w, h, o) {
+    if (!o.auto) return new Float32Array(g);
+    var hist = new Uint32Array(256), n = g.length, i, sum = 0, lo = 0, hi = 255;
+    var istKritzel = o.arten && o.arten.indexOf("kritzel") >= 0;
+    var weiss = istKritzel && o.khi != null ? o.khi : 0.992;
+    for (i = 0; i < n; i++) hist[Math.round(einheit(g[i]) * 255)]++;
+    while (lo < 255 && sum + hist[lo] < n * 0.02) sum += hist[lo++];
+    sum = 0;
+    while (hi > lo && sum + hist[hi] < n * (1 - weiss)) sum += hist[hi--];
+    var mitte = 0, bisMitte = 0;
+    while (mitte < 255 && bisMitte + hist[mitte] < n / 2) bisMitte += hist[mitte++];
+    var span = Math.max(0.52, (hi - lo) / 255), schwarz = (hi + lo) / 510 - span / 2;
+    var median = einheit((mitte / 255 - schwarz) / span);
+    // Lift detail in low-key photographs before increasing the ink contrast.
+    var belichtung = Math.max(0.46, Math.min(1.34, median * 1.45 / Math.max(0.02, 1 - median)));
+    var spreizung = einheit((hi - lo) / 105);
+    var ausgleich = istKritzel ? einheit(o.kequal || 0) : 0, verteilung = new Float32Array(256);
+    if (ausgleich) {
+      sum = 0;
+      for (i = 0; i < 256; i++) {
+        verteilung[i] = (sum + hist[i] / 2) / n;
+        sum += hist[i];
+      }
+    }
+    var fein = weich(g, w, h, o.weich == null ? 1 : o.weich);
+    var mittel = o.lokal ? weich(g, w, h, Math.max(2, Math.max(w, h) * 0.009)) : fein;
+    var grob = o.lokal ? weich(g, w, h, Math.max(4, Math.max(w, h) * o.lokal)) : fein;
+    var ton = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var v = einheit((fein[i] - schwarz) / span);
+      v /= v + (1 - v) * belichtung;
+      var kontrast = 0.95 * (fein[i] - mittel[i]) + 0.84 * (mittel[i] - grob[i]);
+      v = einheit(spreizung * v + (1 - spreizung) * fein[i] + kontrast);
+      if (ausgleich) v += ausgleich * (verteilung[Math.round(einheit(fein[i]) * 255)] - v);
+      // An S-curve keeps shadows distinct and puts clean paper back into the lights.
+      v += 0.95 * v * (1 - v) * (2 * v - 1);
+      ton[i] = einheit(Math.max((fein[i] - 0.975) / 0.025, v));
+    }
+    return ton;
+  }
+
+  // Skeletonise thin ink marks on white paper. Filled silhouettes still need
+  // their outlines, and thinning their wide interiors is unnecessarily costly.
+  function linienvorlage(g, w, h) {
+    var hell = 0, mittel = 0, dunkel = 0, kern = 0;
+    var r = Math.max(3, Math.round(Math.max(w, h) * 0.009));
+    for (var i = 0; i < g.length; i += 5) {
+      if (g[i] >= 0.93) hell++;
+      else if (g[i] > 0.22) mittel++;
+      else {
+        dunkel++;
+        var x = i % w, y = Math.floor(i / w);
+        if (x >= r && y >= r && x < w - r && y < h - r &&
+            g[i - r] < 0.22 && g[i + r] < 0.22 && g[i - r * w] < 0.22 && g[i + r * w] < 0.22) kern++;
+      }
+    }
+    var n = Math.ceil(g.length / 5);
+    return hell > n * 0.69 && mittel < n * 0.13 && kern <= dunkel * 0.33;
+  }
+
+  // Principal gradient direction and its coherence, in doubled-angle form.
+  function richtungsfeld(g, w, h, sigma, radius, gradienten) {
+    var n = g.length, radiusKlein = Math.floor(sigma), anteil = sigma - radiusKlein;
+    var gl = weich(g, w, h, radiusKlein);
+    if (anteil) {
+      var gl2 = weich(g, w, h, radiusKlein + 1);
+      gl = Float32Array.from(gl, function (v, i) { return v + anteil * (gl2[i] - v); });
+    }
+    var gx = gradienten ? new Float32Array(n) : null, gy = gradienten ? new Float32Array(n) : null;
+    var xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n);
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+      var i = y * w + x;
+      var dx = (gl[i + 1] - gl[i - 1]) / 2, dy = (gl[i + w] - gl[i - w]) / 2;
+      if (gradienten) { gx[i] = dx; gy[i] = dy; }
+      xx[i] = dx * dx; yy[i] = dy * dy; xy[i] = dx * dy;
+    }
+    return { gx: gx, gy: gy, xx: weich(xx, w, h, radius), yy: weich(yy, w, h, radius), xy: weich(xy, w, h, radius) };
+  }
+
+  // Thin, coherent edges with hysteresis. The coarse gradient discounts cloth grain,
+  // and a weak edge only survives if it leads into a strong one.
+  function fotoKanten(g, w, h, o, akzent, kurz) {
+    var v = richtungsfeld(g, w, h, Math.max(1, o.xsig || 1), 2, true), n = g.length;
+    var gl = weich(g, w, h, Math.max(2, (o.xsig || 1) * 2));
+    var m = new Float32Array(n), maske = new Uint8Array(n), stark = [];
+    var schwelle = Math.max(0.012, 0.012 + (o.xeps == null ? 0.04 : o.xeps) * 0.58) * (akzent ? 1.50 : 1);
+    var randX = Math.max(2, Math.round(w * (o.rand || 0))), randY = Math.max(2, Math.round(h * (o.rand || 0)));
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+      var i = y * w + x, dx = v.gx[i], dy = v.gy[i], grad = Math.hypot(dx, dy);
+      if (grad < 1e-6) continue;
+      var grob = ((gl[i + 1] - gl[i - 1]) * dx + (gl[i + w] - gl[i - w]) * dy) / (2 * grad);
+      var klar = Math.hypot(v.xx[i] - v.yy[i], 2 * v.xy[i]) / (v.xx[i] + v.yy[i] + 1e-7);
+      var schattendetail = 1 + (akzent ? 0.34 : 0.76) * (1 - gl[i]) ** 3;
+      m[i] = (0.62 * grad + 0.58 * Math.max(0, grob)) * (0.48 + 0.52 * klar) * schattendetail;
+    }
+    for (y = randY; y < h - randY; y++) for (x = randX; x < w - randX; x++) {
+      i = y * w + x;
+      var s = m[i];
+      if (s < schwelle * 0.43) continue;
+      var a = Math.atan2(v.gy[i], v.gx[i]), nx = Math.cos(a), ny = Math.sin(a);
+      if (s < probe(m, w, h, x + nx, y + ny) || s <= probe(m, w, h, x - nx, y - ny)) continue;
+      maske[i] = s >= schwelle ? 2 : 1;
+      if (maske[i] === 2) stark.push(i);
+    }
+    for (var k = 0; k < stark.length; k++) {
+      i = stark[k];
+      for (var d = 0; d < NB.length; d++) {
+        var j = i + NB[d][0] + NB[d][1] * w;
+        if (maske[j] === 1) { maske[j] = 2; stark.push(j); }
+      }
+    }
+    for (i = 0; i < n; i++) maske[i] = maske[i] === 2 ? 1 : 0;
+    var min = akzent ? Math.max(4, Math.max(w, h) * (kurz ? 0.0065 : 0.013)) : Math.max(o.fleck || 0, o.minlen || 0, 3.5);
+    return pixel_zu_linien({ w: w, h: h, b: maske }).filter(function (l) {
+      return laenge(l) >= min && (!o.rand || !randgerade(l, w, h));
+    }).map(function (l) {
+      // Fit the peak of the gradient to subpixel coordinates along its normal.
+      var fein = l.map(function (p) {
+        var i = p[1] * w + p[0], dx = v.gx[i], dy = v.gy[i], grad = Math.hypot(dx, dy);
+        if (!grad) return p;
+        var nx = dx / grad, ny = dy / grad;
+        var a = probe(m, w, h, p[0] - nx, p[1] - ny), b = probe(m, w, h, p[0] + nx, p[1] + ny);
+        var peak = 2 * m[i] - a - b;
+        var t = peak > 1e-6 ? Math.max(-0.5, Math.min(0.5, (b - a) / (2 * peak))) : 0;
+        return [p[0] + t * nx, p[1] + t * ny];
+      });
+      return glaetten(fein, o.rund == null ? 1 : o.rund);
+    });
+  }
+
+  // Very straight lines near a side of the crop read as a frame.
+  function randgerade(l, w, h) {
+    var a = l[0], b = l[l.length - 1];
+    for (var achse = 0; achse < 2; achse++) {
+      var quer = achse ? h : w, laengs = achse ? w : h, andere = 1 - achse;
+      var mitte = (a[achse] + b[achse]) / 2, strecke = Math.abs(b[andere] - a[andere]);
+      if (strecke < laengs * 0.13 || Math.min(mitte, quer - 1 - mitte) > quer * 0.079) continue;
+      if (l.every(function (p) { return Math.abs(p[achse] - mitte) < Math.max(2, quer * 0.005); })) return true;
+    }
+    return false;
+  }
+
+  // Parallel streams follow the dominant tangent at two spatial scales. Each
+  // layer has its own angle and clearance, so crosshatching builds up in shadows.
+  function fotoSchraffur(g, w, h, o, kupfer) {
+    var radius = Math.max(2, o.fluss_r || 3), n = g.length, seite = Math.max(w, h);
+    var fein = richtungsfeld(g, w, h, 1, radius);
+    var grob = richtungsfeld(g, w, h, Math.max(2, seite / 145), radius * 2.2);
+    var ab = Math.max(1.75, seite / 260, (o.abstand || 4) * (kupfer ? 1 : 0.63));
+    var u = new Float32Array(n), v = new Float32Array(n), out = [];
+    var basis = (o.winkel == null ? 45 : o.winkel) * Math.PI / 180;
+    for (var y = 0, i = 0; y < h; y++) for (var x = 0; x < w; x++, i++) {
+      var gf = 0.69 / (0.00009 + fein.xx[i] + fein.yy[i]);
+      var gg = 0.95 / (0.000028 + grob.xx[i] + grob.yy[i]);
+      var a = basis + 0.12 * Math.sin(x / 47 + y / 84) + 0.14 * Math.sin(y / 51 - x / 75);
+      var stabil = kupfer ? 0.21 : 0.40;
+      u[i] = Math.cos(2 * a) * stabil - (fein.xx[i] - fein.yy[i]) * gf - (grob.xx[i] - grob.yy[i]) * gg;
+      v[i] = Math.sin(2 * a) * stabil - 2 * (fein.xy[i] * gf + grob.xy[i] * gg);
+    }
+    var rnd = zufall(128097 + Math.round((o.versatz || 0) * 15739));
+    var kandidaten = [];
+    var raster = Math.max(2, Math.floor(seite / 450));
+    for (y = 1; y < h - 1; y += raster) for (x = 1; x < w - 1; x += raster) kandidaten.push(y * w + x);
+    for (i = kandidaten.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd() * (i + 1)), tmp = kandidaten[i];
+      kandidaten[i] = kandidaten[j]; kandidaten[j] = tmp;
+    }
+    var lagen = kupfer ? 2 : Math.max(1, o.stufen || 3);
+    var hell = kupfer ? 0.14 : (o.hell == null ? 0.14 : o.hell);
+    var dunkel = kupfer ? 0.66 : (o.dunkel == null ? 0.82 : o.dunkel);
+    var max = Math.min(115, Math.max(16, o.fmax || (kupfer ? 52 : 64)));
+    var min = Math.max(o.minlen || 0, kupfer ? 13 : 14), ds = 1.25;
+    var luecke = kupfer ? 0 : (o.luecke == null ? 1 : o.luecke);
+    for (var lage = 0; lage < lagen; lage++) {
+      var occ = new Uint8Array(n), f = lage / Math.max(1, lagen - 1), linien = [];
+      var grenze = hell + (dunkel - hell) * Math.pow(f, 0.78);
+      var dreh = kupfer ? lage * 0.84 :
+        (o.kreuz ? (lage % 2) * 1.37 + Math.floor(lage / 2) * 0.54 : lage * (o.dreh || 0) * Math.PI / 180);
+      function richtung(px, py) {
+        return 0.5 * Math.atan2(probe(v, w, h, px, py), probe(u, w, h, px, py)) + dreh;
+      }
+      function arm(sx, sy, vx, vy, laengeMax, schwelle) {
+        var pfad = [], px = sx, py = sy, drehung = 0, bis = 0;
+        for (var schritt = 0; schritt < laengeMax; schritt++) {
+          var a = richtung(px + vx * ds / 2, py + vy * ds / 2);
+          var dx = Math.cos(a), dy = Math.sin(a);
+          var dot = vx * dx + vy * dy;
+          if (dot < 0) { dx = -dx; dy = -dy; dot = -dot; }
+          if (dot < 0.54) break;
+          drehung += vx * dy - vy * dx;
+          if (Math.abs(drehung) > 2.55) break;
+          px += dx * ds; py += dy * ds; vx = dx; vy = dy;
+          if (px < 0 || py < 0 || px > w - 1 || py > h - 1) break;
+          var idx = Math.round(py) * w + Math.round(px);
+          if (occ[idx] || g[idx] >= 0.975) break;
+          if (1 - g[idx] >= schwelle) bis = pfad.length + 1;
+          else if ((pfad.length + 1 - bis) * ds > luecke) break;
+          pfad.push([px, py]);
+        }
+        pfad.length = bis;
+        return pfad;
+      }
+      for (var k of kandidaten) {
+        if (occ[k]) continue;
+        var d = 1 - g[k], schwelle = grenze + (rnd() - 0.5) * 0.10;
+        if (d < Math.max(0.055, schwelle)) continue;
+        var sx = k % w + (rnd() - 0.5), sy = Math.floor(k / w) + (rnd() - 0.5);
+        var a = richtung(sx, sy), dx = Math.cos(a), dy = Math.sin(a);
+        var budget = Math.ceil(max * (0.65 + 0.7 * rnd()) / ds);
+        var abbruch = Math.max(0.04, schwelle - 0.042);
+        var links = arm(sx, sy, -dx, -dy, budget, abbruch), rechts = arm(sx, sy, dx, dy, budget, abbruch);
+        if ((links.length + rechts.length) * ds < min) continue;
+        var linie = links.reverse().concat([[sx, sy]], rechts);
+        linien.push(linie);
+        for (var p of linie) {
+          x = Math.round(p[0]); y = Math.round(p[1]); var position = y * w + x;
+          // Spacing changes along a stroke. The first lines in a tone band
+          // lie far apart, and subsequent shadows fill the space between them.
+          var deckung = einheit(1 - g[position] / Math.max(0.045, 1 - grenze));
+          var r = Math.max(1.1, ab * (0.70 + (lage ? 1.55 : 2.30) * Math.pow(1 - deckung, 1.72)));
+          var ir = Math.floor(r);
+          for (var iy = Math.max(0, y - ir); iy <= Math.min(h - 1, y + ir); iy++) {
+            var hy = Math.floor(Math.sqrt(r * r - (iy - y) ** 2));
+            occ.fill(1, iy * w + Math.max(0, x - hy), iy * w + Math.min(w, x + hy + 1));
+          }
+        }
+      }
+      out = out.concat(verbinden(linien, Math.min(3.2, ab * 0.88), function (a, b) {
+        return 1 - probe(g, w, h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2) > Math.max(0.55, grenze);
+      }));
+    }
+    return out;
+  }
+
+  // Interleave sparse highlight carriers with two carriers for darker tones.
+  // Modulating their wave keeps the tone continuous between the three densities.
+  function fotoWellen(g, w, h, o, istSpirale) {
+    var raster = Math.max(2.35, (o.wabstand || 6) * 0.88);
+    var ab = Math.max(raster, Math.max(w, h) / 235), per = Math.max(2, o.wperiode || 6) * ab / raster;
+    var amp = (o.wamp == null ? 0.45 : o.wamp) * ab * 1.37, weiss = o.wweiss == null ? 0.06 : o.wweiss;
+    var ds = 0.55, out = [], g2 = weich(g, w, h, 1);
+    var schwellen = [weiss + 0.019, Math.max(weiss + 0.09, 0.32), 0.64];
+    var lauf = [], bis = 0, phase = 0, weg = 0, versatz = 0;
+    function ende(lage) {
+      if (!lauf.length) return;
+      lauf.length = bis;
+      if (bis * ds >= ab * (lage ? 2.7 : 1.6)) out.push(lauf);
+      lauf = []; bis = 0;
+    }
+    function punkt(x, y, nx, ny, lage) {
+      weg += ds;
+      if (x < 0 || y < 0 || x > w - 1 || y > h - 1) { ende(lage); return; }
+      var d = 1 - probe(g2, w, h, x, y);
+      phase += ds * (0.52 + 1.03 * d * d) * Math.PI * 2 / per;
+      var schwelle = schwellen[lage];
+      if (lage) schwelle += 0.12 * Math.sin(weg / (ab * 10) + versatz);
+      var an = d >= schwelle - (bis ? 0.045 : 0);
+      if (!an && (!bis || d <= weiss * 0.45 || (lauf.length - bis) * ds >= 1.25 * ab)) {
+        ende(lage);
+        return;
+      }
+      var a = Math.sin(phase) * amp * Math.pow(d, 1.60);
+      lauf.push([Math.max(0, Math.min(w - 1, x + a * nx)), Math.max(0, Math.min(h - 1, y + a * ny))]);
+      if (an) bis = lauf.length;
+    }
+    if (istSpirale) {
+      var cx = (w - 1) / 2, cy = (h - 1) / 2, max = Math.hypot(cx, cy), b = 3 * ab / (2 * Math.PI);
+      for (var lage = 0; lage < schwellen.length; lage++) {
+        phase = versatz = lage * 2.399963; weg = 0;
+        var start = (lage + (o.versatz || 0)) * ab;
+        for (var t = 0, r = start; r <= max; t += ds / Math.hypot(r, b), r = b * t + start) {
+          var dx = Math.cos(t), dy = Math.sin(t);
+          punkt(cx + r * dx, cy + r * dy, dx, dy, lage);
+        }
+        ende(lage);
+      }
+    } else {
+      for (var y = ab / 2 + (o.versatz || 0) * ab, row = 0; y < h; y += ab, row++) {
+        phase = versatz = row * 2.399963; weg = 0;
+        var lage = row % 3;
+        for (var x = 0; x <= w - 1; x += ds) punkt(x, y, 0, 1, lage);
+        ende(lage);
+      }
+    }
+    return out;
+  }
+
+  // Variable-distance dart throwing. The spatial grid limits tests to neighbours.
+  // Selected contours also get dots, so a thin lid or nostril can survive the
+  // larger point spacing used for broad areas of tone.
+  function fotoPunkte(g, w, h, o, kanten) {
+    // Bound the density of candidate cells independently of image resolution.
+    // In a dark image, about half those cells can hold a dot with this spacing.
+    var ab = Math.max(2.15, (o.wabstand || 6) * 0.84, Math.sqrt(w * h / 26000));
+    var weiss = o.wweiss == null ? 0.06 : o.wweiss;
+    var groesse = o.punktgroesse == null ? 0.12 : o.punktgroesse;
+    var rnd = zufall(141027 + (o.seed || 0)), out = [];
+    var nx = Math.ceil(w / ab), ny = Math.ceil(h / ab), gitter = new Array(nx * ny);
+    var gl = weich(g, w, h, Math.max(2, 0.9 * ab));
+    function setze(x, y, d, platz) {
+      var r = ab * groesse * (0.50 + 3.10 * Math.pow(d, 1.32));
+      if (x - r < 0 || y - r < 0 || x + r > w - 1 || y + r > h - 1) return;
+      for (var iy = Math.max(0, Math.floor((y - platz) / ab)); iy <= Math.min(ny - 1, Math.floor((y + platz) / ab)); iy++) {
+        for (var ix = Math.max(0, Math.floor((x - platz) / ab)); ix <= Math.min(nx - 1, Math.floor((x + platz) / ab)); ix++) {
+          var fach = gitter[iy * nx + ix];
+          if (!fach) continue;
+          for (var p of fach) {
+            var min = Math.min(platz, p[2]);
+            if ((p[0] - x) ** 2 + (p[1] - y) ** 2 < min * min) return;
+          }
+        }
+      }
+      var idx = Math.floor(y / ab) * nx + Math.floor(x / ab);
+      if (!gitter[idx]) gitter[idx] = [];
+      gitter[idx].push([x, y, platz]);
+      // The short dash uses the round tip as a dot. An inwards turn closes the
+      // centre of a larger dot with a single pen-down motion.
+      if (r < 0.49) out.push([[x - r * 0.36, y], [x + r * 0.36, y]]);
+      else {
+        var b = r * 0.88, a = b * 0.62;
+        out.push([[x + b, y], [x + a, y - a], [x - a, y - a], [x - b, y],
+          [x - a, y + a], [x + a, y + a], [x + b * 0.46, y], [x - b * 0.46, y]]);
+      }
+    }
+    function ton(x, y) {
+      var v = probe(g, w, h, x, y), detail = Math.max(0, probe(gl, w, h, x, y) - v);
+      return einheit((1 - v - weiss + detail * 0.62) / Math.max(0.1, 1 - weiss));
+    }
+    var budget = 0.115 * w * h / (ab * ab);
+    // Keep fine contours in the lights ahead of long boundaries in the shadows.
+    var akzente = kanten.map(function (l) {
+      var p = l[Math.floor(l.length / 2)], d = ton(p[0], p[1]);
+      return { linie: l, prio: Math.min(l.length, ab * 7) * (1.45 - d) };
+    });
+    akzente.sort(function (a, b) { return b.prio - a.prio; });
+    for (var akzent of akzente) {
+      if (out.length >= budget) break;
+      var linie = akzent.linie, rest = rnd() * ab * 0.63;
+      for (var k = 1; k < linie.length && out.length < budget; k++) {
+        var p = linie[k - 1], q = linie[k], len = dist(p, q);
+        for (; rest < len && out.length < budget; rest += ab * 0.67) {
+          var f = rest / len, x = p[0] + f * (q[0] - p[0]), y = p[1] + f * (q[1] - p[1]);
+          var d = ton(x, y);
+          setze(x, y, 0.34 + 0.55 * d, ab * 0.69);
+        }
+        rest -= len;
+      }
+    }
+    var versuche = Math.ceil(5.5 * w * h / (ab * ab));
+    for (var i = 0; i < versuche; i++) {
+      x = rnd() * (w - 1); y = rnd() * (h - 1);
+      d = ton(x, y);
+      if (d < 0.035 || rnd() > (d + 0.16)) continue;
+      setze(x, y, d, ab / Math.sqrt(Math.max(0.085, Math.pow(d, 1.05))));
+    }
+    // A close travel order is needed even when there are too many points for
+    // the UI's nearest-neighbour pass.
+    out.sort(function (a, b) {
+      var ra = Math.floor(a[0][1] / ab), rb = Math.floor(b[0][1] / ab);
+      return ra - rb || (ra % 2 ? b[0][0] - a[0][0] : a[0][0] - b[0][0]);
+    });
+    return out;
+  }
+
+  // Each stitch uses lattice vertices, so touching stitches can share a pen-down
+  // path. Pair the odd endpoints through a virtual vertex and split the Euler tour there.
+  function fotoKreuzstich(g, w, h, o) {
+    var c = Math.max(3, o.zelle || 7, Math.max(w, h) / 115), stufen = Math.max(1, Math.min(4, o.kstufen || 3));
+    var weiss = o.wweiss == null ? 0.06 : o.wweiss, out = [], v = ((o.versatz || 0) % 1) * c;
+    var gl = weich(g, w, h, Math.max(1, c * 0.22));
+    var muster = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    var spalten = Math.floor((w - 1 + v) / c), zeilen = Math.floor((h - 1 + v) / c);
+    var stride = 2 * spalten + 1, virtuell = stride * (2 * zeilen + 1);
+    var nachbarn = new Array(virtuell + 1), ziel = [], knoten = [];
+    function arm(a, b) {
+      if (!nachbarn[a]) { nachbarn[a] = []; knoten.push(a); }
+      if (!nachbarn[b]) { nachbarn[b] = []; knoten.push(b); }
+      nachbarn[a].push(ziel.length);
+      nachbarn[b].push(ziel.length + 1);
+      ziel.push(b, a);
+    }
+    for (var row = 0; row < zeilen; row++) for (var col = 0; col < spalten; col++) {
+      var x = col * c - v, y = row * c - v;
+      if (x < 0 || y < 0) continue;
+      var d = einheit((1 - probe(gl, w, h, x + c / 2, y + c / 2) - weiss) / Math.max(0.1, 1 - weiss));
+      var s = Math.min(stufen, Math.floor(Math.pow(d, 1.62) * stufen + (muster[(row & 3) * 4 + (col & 3)] + 0.5) / 16));
+      if (!s) continue;
+      var oben = 2 * row * stride + 2 * col, unten = oben + 2 * stride, mitte = oben + stride + 1;
+      if (s === 1) {
+        if ((row + Math.floor(col / 2) + Math.floor(row / 2)) % 2) arm(oben, unten + 2);
+        else arm(unten, oben + 2);
+      } else {
+        arm(oben, mitte); arm(mitte, unten + 2);
+        arm(unten, mitte); arm(mitte, oben + 2);
+        if (s >= 3) { arm(oben + 1, mitte); arm(mitte, unten + 1); }
+        if (s >= 4) { arm(mitte - 1, mitte); arm(mitte, mitte + 1); }
+      }
+    }
+    knoten.slice().forEach(function (k) { if (nachbarn[k].length % 2) arm(k, virtuell); });
+    var benutzt = new Uint8Array(ziel.length / 2);
+    function zeichne(start) {
+      var stapel = [start], tour = [];
+      while (stapel.length) {
+        var k = stapel[stapel.length - 1], arme = nachbarn[k];
+        while (arme.length && benutzt[arme[arme.length - 1] >> 1]) arme.pop();
+        if (arme.length) {
+          var a = arme.pop();
+          benutzt[a >> 1] = 1;
+          stapel.push(ziel[a]);
+        } else tour.push(stapel.pop());
+      }
+      var pfad = [];
+      for (var i = 0; i < tour.length; i++) {
+        k = tour[i];
+        if (k === virtuell) {
+          if (pfad.length > 1) out.push(pfad);
+          pfad = [];
+        } else pfad.push([(k % stride) * c / 2 - v, Math.floor(k / stride) * c / 2 - v]);
+      }
+      if (pfad.length > 1) out.push(pfad);
+    }
+    if (nachbarn[virtuell]) zeichne(virtuell);
+    knoten.forEach(function (k) { if (nachbarn[k].length) zeichne(k); });
+    return out;
+  }
+
+  function hilbert(x, y, groesse) {
+    var index = 0;
+    for (var s = groesse / 2; s >= 1; s /= 2) {
+      var rx = (x & s) ? 1 : 0, ry = (y & s) ? 1 : 0;
+      index += s * s * ((3 * rx) ^ ry);
+      if (!ry) {
+        if (rx) { x = s - 1 - x; y = s - 1 - y; }
+        var tmp = x; x = y; y = tmp;
+      }
+    }
+    return index;
+  }
+
+  // Sparse, tone-weighted waypoints give the pen room to draw broad curves.
+  // Hilbert order and a local 2-opt pass keep the route close to the motif.
+  function fotoKritzel(g, w, h, o, quelle) {
+    var rnd = zufall(784121 + (o.seed || 0)), tintenmenge = Math.max(0.03, o.ink || 0.23);
+    var ab = Math.max(o.kmin || 1.4, (2.5 + 8.0 * Math.sqrt(tintenmenge)) * Math.sqrt((o.kpen || 2) / 2));
+    var max = Math.max(2, o.kmax_pts || 300000);
+    ab = Math.max(ab, Math.max(w, h) / 180, Math.sqrt(w * h / max));
+    var raster = ab / 2, dim = 1;
+    while (dim * raster < Math.max(w, h)) dim *= 2;
+    var punkte = [], gamma = Math.max(1.0, (o.kgamma || 1.8) * 0.73);
+    var streuung = einheit((o.kspread || 40) / 90), jitter = 0.37 + streuung * 0.54;
+    var kante = (o.kedge == null ? 0.25 : o.kedge) * (1.25 + (o.kunsharp == null ? 0.8 : o.kunsharp));
+    var gl = kante > 0 ? weich(g, w, h, Math.max(2, ab * 0.67)) : g;
+    var papier = Math.max(0.035, Math.min(0.2, (o.kthr || 0.18) * 0.55));
+    var rest = Math.max(0, (o.kstop || 0.03) - 0.03);
+    for (var y = ab / 2; y + ab / 2 <= h; y += ab) for (var x = ab / 2; x + ab / 2 <= w; x += ab) {
+      var px = x + (rnd() - 0.5) * ab * jitter, py = y + (rnd() - 0.5) * ab * jitter;
+      if (px > w - 1 || py > h - 1) continue;
+      var ton = probe(g, w, h, px, py);
+      var detail = probe(gl, w, h, px, py) - ton;
+      // Anchor an occasional waypoint on a narrow dark detail at subcell scale.
+      for (var k = 0; k < 2; k++) {
+        var nx = x + (rnd() - 0.5) * ab, ny = y + (rnd() - 0.5) * ab;
+        if (nx > w - 1 || ny > h - 1) continue;
+        var grau = probe(g, w, h, nx, ny), akzent = probe(gl, w, h, nx, ny) - grau;
+        if (akzent > Math.max(0.075, detail + 0.037)) { px = nx; py = ny; ton = grau; detail = akzent; }
+      }
+      var dunkel = einheit((1 - ton - papier) / (1 - papier) + kante * Math.max(0, detail));
+      if (rnd() < (Math.pow(dunkel, gamma) - rest) / (1 - rest)) {
+        einreihen([[px, py]]);
+      }
+    }
+    function einreihen(pfad) {
+      var p = pfad[Math.floor(pfad.length / 2)];
+      punkte.push({ pfad: pfad, ord: hilbert(Math.floor(p[0] / raster), Math.floor(p[1] / raster), dim) });
+    }
+    if (o.auto && kante > 0) {
+      // Preserve small eyes, mouths and object edges as part of the tour. In
+      // dense shadows the loops already supply enough ink to mark the form.
+      var kanten = fotoKanten(quelle, w, h, o, true), budget = w * h / 60 * Math.min(1.7, kante / 0.51);
+      var stueck = Math.max(7, Math.round(2.6 * ab));
+      kanten.sort(function (a, b) { return b.length - a.length; });
+      for (var linie of kanten) {
+        for (var j = 0; j < linie.length - 1 && budget > 0; j += stueck) {
+          var ende = Math.min(linie.length - 1, j + stueck);
+          if (ende - j < 4) continue;
+          var mitte = linie[(j + ende) >> 1], ton = probe(g, w, h, mitte[0], mitte[1]);
+          if (ton < 0.27 || ton > 0.96) continue;
+          var teil = linie.slice(j, ende + 1);
+          budget -= laenge(teil);
+          einreihen(vereinfachen(teil, 0.29).map(function (p) { return [p[0], p[1], 1]; }));
+        }
+        if (budget <= 0) break;
+      }
+    }
+    punkte.sort(function (a, b) { return a.ord - b.ord; });
+    var tour = punkte.map(function (p) { return p.pfad; }), n = tour.length;
+    function letzte(pfad) { return pfad[pfad.length - 1]; }
+    for (var i = 1; i < n; i++) {
+      var prev = letzte(tour[i - 1]), pfad = tour[i];
+      if (dist(prev, pfad[0]) > dist(prev, letzte(pfad))) pfad.reverse();
+    }
+    var fenster = Math.max(4, Math.min(18, Math.round((o.kmax || 4) * 2.5)));
+    var formtreue = o.kflow == null ? 0.7 : o.kflow;
+    function kosten(a, b) {
+      var len = dist(a, b);
+      if (!formtreue || len < ab * 0.85) return len;
+      var x = b[0] - a[0], y = b[1] - a[1];
+      var quer = Math.max(probe(g, w, h, a[0] + x * 0.33, a[1] + y * 0.33),
+        probe(g, w, h, a[0] + x * 0.67, a[1] + y * 0.67));
+      return len * (1 + formtreue * 3.8 * Math.max(0, quer - 0.58));
+    }
+    for (var pass = 0; pass < 2; pass++) for (i = 0; i < n - 3; i++) {
+      var beste = i, ersparnis = 0.14 * ab, a = letzte(tour[i]), b = tour[i + 1][0], alt = kosten(a, b);
+      for (var j = i + 2; j < Math.min(n - 1, i + fenster); j++) {
+        var c = letzte(tour[j]), d = tour[j + 1][0], diff = alt + kosten(c, d) - kosten(a, c) - kosten(b, d);
+        if (diff > ersparnis) { beste = j; ersparnis = diff; }
+      }
+      for (var l = i + 1, r = beste; l < r; l++, r--) {
+        var tmp = tour[l]; tour[l] = tour[r]; tour[r] = tmp;
+      }
+      for (l = i + 1; l <= beste; l++) tour[l].reverse();
+    }
+    function darf(a, b, len) {
+      var hell = 0, schritt = 0.41 * ab, proben = Math.ceil(len / schritt);
+      var max = a[2] || b[2] ? 2 : 3;
+      for (var j = 1; j < proben; j++) {
+        var f = j / proben;
+        if (probe(g, w, h, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f) > 0.91) {
+          if (++hell >= max) return false;
+        } else hell = 0;
+      }
+      return true;
+    }
+    function schattenweg(a, b) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), n = Math.ceil(len / (ab * 0.55));
+      var summe = 0;
+      for (var j = 1; j < n; j++) {
+        var f = j / n, ton = probe(g, w, h, a[0] + dx * f, a[1] + dy * f);
+        if (ton > 0.75) return Infinity;
+        summe += ton;
+      }
+      return len * (1 + summe / n);
+    }
+    function bruecke(a, b, len) {
+      if (len <= ab * 8 && darf(a, b, len)) return true;
+      if (schattenweg(a, b) < Infinity) return true;
+      // A bend can go around a light patch and avoid another pen lift.
+      var dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
+      var x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      var beste = false, kosten = Infinity;
+      var r = Math.min(ab * 4, len * 0.46);
+      for (var k = -2; k <= 2; k++) {
+        if (!k) continue;
+        var p = [x - dy * k * r / 2, y + dx * k * r / 2];
+        if (p[0] < 0 || p[1] < 0 || p[0] > w - 1 || p[1] > h - 1 || probe(g, w, h, p[0], p[1]) > 0.65) continue;
+        var wert = schattenweg(a, p) + schattenweg(p, b);
+        if (wert < kosten) { beste = p; kosten = wert; }
+      }
+      return beste;
+    }
+    var out = [], lauf = [];
+    for (i = 0; i < n; i++) {
+      var naechste = tour[i];
+      if (lauf.length) {
+        a = letzte(lauf); b = naechste[0];
+        if (!darf(a, b, dist(a, b))) {
+          if (lauf.length > 1) out.push(lauf);
+          lauf = [];
+        }
+      }
+      for (var p of naechste) lauf.push(p);
+    }
+    if (lauf.length > 1) out.push(lauf);
+    return verbinden(out, ab * 15, bruecke).map(function (linie) {
+      return kritzelKurve(linie, g, w, h, ab, streuung, rnd() * Math.PI * 2);
+    });
+  }
+
+  // Round the carrier with quadratic splines. An elliptical motion over that
+  // curve makes elongated loops in the shadows and tapers out near the paper.
+  function kritzelKurve(linie, g, w, h, ab, streuung, phase) {
+    var p = linie[0], out = [[p[0], p[1]]], lx = p[0], ly = p[1];
+    var ux = 1, uy = 0, d = 0, weg = 0, sigma = phase;
+    var schritt = Math.max(0.60, ab / 8);
+    function punkt(x, y, akzent) {
+      var dx = x - lx, dy = y - ly, len = Math.hypot(dx, dy);
+      if (len < 1e-6) return;
+      lx = x; ly = y; weg += len;
+      var f = (ux * dx + uy * dy < 0 ? -1 : 1) / len;
+      ux = 0.91 * ux + 0.09 * dx * f;
+      uy = 0.91 * uy + 0.09 * dy * f;
+      var norm = Math.hypot(ux, uy);
+      ux /= norm; uy /= norm;
+      var ton = 1 - probe(g, w, h, x, y);
+      d += 0.27 * (ton - d);
+      phase += len / ab * (1.96 + 1.45 * d + 0.40 * Math.sin(weg / (ab * 8) + sigma));
+      var radius = ab * Math.pow(d, 1.39) * (0.67 + 0.42 * streuung) * (1 - 0.93 * akzent);
+      radius *= 1 + 0.27 * einheit((d - 0.58) / 0.30);
+      var a = Math.sin(phase) * radius * (1.31 + 0.23 * Math.sin(weg / (ab * 4.1)));
+      var b = Math.cos(phase) * radius * (0.66 + 0.17 * Math.cos(weg / (ab * 5.2)));
+      dx = a * ux - b * uy; dy = a * uy + b * ux;
+      var frei = einheit((1 - probe(g, w, h, x + dx, y + dy) - 0.04) * 8);
+      var einlauf = Math.min(1, weg / ab, frei);
+      var px = Math.max(0, Math.min(w - 1, x + dx * einlauf));
+      var py = Math.max(0, Math.min(h - 1, y + dy * einlauf));
+      out.push([px, py]);
+    }
+    function gerade(a, b) {
+      var n = Math.ceil(dist(a, b) / schritt);
+      for (var j = 1; j <= n; j++) {
+        var t = j / n;
+        punkt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+          (1 - t) * (a[2] || 0) + t * (b[2] || 0));
+      }
+    }
+    for (var i = 1; i < linie.length - 1; i++) {
+      var a = linie[i - 1], b = linie[i], c = linie[i + 1];
+      var links = Math.min(0.5, 1.05 * ab / (dist(a, b) || 1)), rechts = Math.min(0.5, 1.05 * ab / (dist(b, c) || 1));
+      var akzent = b[2] || 0;
+      if (akzent) { links *= 0.3; rechts *= 0.3; }
+      var ein = [b[0] + links * (a[0] - b[0]), b[1] + links * (a[1] - b[1]), akzent];
+      var aus = [b[0] + rechts * (c[0] - b[0]), b[1] + rechts * (c[1] - b[1]), akzent];
+      gerade(p, ein);
+      var n = Math.ceil((dist(ein, b) + dist(b, aus)) / schritt);
+      for (var j = 1; j <= n; j++) {
+        var t = j / n, f = 1 - t;
+        punkt(f * f * ein[0] + 2 * t * f * b[0] + t * t * aus[0],
+          f * f * ein[1] + 2 * t * f * b[1] + t * t * aus[1], akzent);
+      }
+      p = aus;
+    }
+    gerade(p, linie[linie.length - 1]);
+    return glaetten(out, 1);
+  }
+
+  function bildrandWeiss(g, w, h, frac) {
+    var bx = Math.round(frac * w), by = Math.round(frac * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      if (x < bx || x >= w - bx || y < by || y >= h - by) g[y * w + x] = 1;
+    }
+  }
+
   function linienPlus1(img, o) {
     o = o || {};
     var w = img.w, h = img.h, g = new Float32Array(img.g), i, arten = o.arten && o.arten.length ? o.arten : ["kontur"];
     if (o.invert) for (i = 0; i < g.length; i++) g[i] = 1 - g[i];
     var rr = Math.max(0, Math.min(0.4, o.rand || 0));
-    if (rr > 0) {
-      var bx = Math.round(rr * w), by = Math.round(rr * h);
-      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (x < bx || x >= w - bx || y < by || y >= h - by) g[y * w + x] = 1;
-    }
-    if (o.lokal) {
+    var quelle = g;
+    if (o.fototon) g = fotoTon(quelle, w, h, o);
+    if (rr > 0) bildrandWeiss(g, w, h, rr);
+    if (o.lokal && !o.fototon) {
       var bg = weich(g, w, h, Math.max(2, Math.round(o.lokal * Math.max(w, h))));
       for (i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 1 - Math.max(0, bg[i] - g[i]) * (o.kontrast || 2.2)));
     }
-    if (o.auto) kontrastAuto(g);
-    if (o.tonk) tonKontrast(g, o.tonk);
-    if (o.rahmen) g = rahmenWeg(g, w, h, o.rahmen, 0.5);
-    var wl = weich(g, w, h, o.weich == null ? 1 : o.weich), s = o.schwelle == null ? otsu(wl) : o.schwelle, roh = [];
-    if (arten.indexOf("mittellinie") >= 0) {
+    if (o.auto && !o.fototon) kontrastAuto(g);
+    if (o.tonk) {
+      if (o.fototon) {
+        quelle = new Float32Array(quelle);
+        fotoKontrast(g, o.tonk);
+        fotoKontrast(quelle, o.tonk);
+      } else tonKontrast(g, o.tonk);
+    }
+    if (o.rahmen) {
+      g = rahmenWeg(g, w, h, o.rahmen, 0.5);
+      if (o.fototon) quelle = rahmenWeg(quelle, w, h, o.rahmen, 0.5);
+    }
+    var vorlage = o.fototon && arten.length === 1 && arten[0] === "xdog" && linienvorlage(quelle, w, h);
+    if (vorlage && rr > 0) bildrandWeiss(quelle, w, h, rr);
+    var mittellinie = arten.indexOf("mittellinie") >= 0, kontur = arten.indexOf("kontur") >= 0, roh = [];
+    var wl, s;
+    if (mittellinie || kontur || vorlage) {
+      wl = weich(vorlage ? quelle : g, w, h, o.weich == null ? 1 : o.weich);
+      s = o.schwelle == null ? otsu(wl) : o.schwelle;
+    }
+    if (mittellinie || vorlage) {
       var m = entflecken(dunkel({ w: w, h: h, g: wl }, s), o.fleck == null ? 0 : o.fleck);
       roh = roh.concat(pixel_zu_linien(skelett(m)).map(function (l) { return glaetten(l, o.rund == null ? 0 : o.rund); }));
     }
-    if (arten.indexOf("kontur") >= 0) {
+    if (kontur) {
       var kk = konturen(wl, w, h, s), fl = o.fleck || 0;
       roh = roh.concat(kk.filter(function (l) { return l.length >= 4 && laenge(l) >= Math.max(3, fl / 2); }));
     }
-    if (arten.indexOf("xdog") >= 0) {
+    if (!vorlage && o.fototon && arten.indexOf("xdog") >= 0) roh = roh.concat(fotoKanten(quelle, w, h, o, false));
+    else if (!vorlage && arten.indexOf("xdog") >= 0) {
       (o.xmulti ? [1, 2, 3] : [o.xsig == null ? 1 : o.xsig]).forEach(function (sg, ix) {
         var xm = entflecken(xdogMaske(g, w, h, sg, ix === 0 ? (o.xeps == null ? 0 : o.xeps) : (o.xeps == null ? 0 : o.xeps) * 0.6), o.fleck == null ? 0 : o.fleck);
         roh = roh.concat(pixel_zu_linien(skelett(xm)).map(function (l) { return glaetten(l, o.rund == null ? 0 : o.rund); }));
       });
     }
-    if (arten.indexOf("kritzel") >= 0) roh = roh.concat(kritzel(g, w, h, o));
-    if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
-    if (arten.indexOf("spirale") >= 0) roh = roh.concat(spirale(g, w, h, o));
-    if (arten.indexOf("punkte") >= 0) roh = roh.concat(punkte(g, w, h, o));
-    if (arten.indexOf("kreuzstich") >= 0) roh = roh.concat(kreuzstich(g, w, h, o));
-    if (arten.indexOf("fluss") >= 0) roh = roh.concat(fluss(g, w, h, o));
+    if (o.fototon && o.auto && arten.some(function (a) { return a === "wellen" || a === "spirale" || a === "kreuzstich"; })) {
+      roh = roh.concat(fotoKanten(quelle, w, h, o, true));
+    }
+    if (arten.indexOf("kritzel") >= 0) roh = roh.concat(o.fototon ? fotoKritzel(g, w, h, o, quelle) : kritzel(g, w, h, o));
+    if (arten.indexOf("wellen") >= 0) roh = roh.concat(o.fototon ? fotoWellen(g, w, h, o, false) : wellen(g, w, h, o));
+    if (arten.indexOf("spirale") >= 0) roh = roh.concat(o.fototon ? fotoWellen(g, w, h, o, true) : spirale(g, w, h, o));
+    if (arten.indexOf("punkte") >= 0) {
+      roh = roh.concat(o.fototon ? fotoPunkte(g, w, h, o, o.auto ? fotoKanten(quelle, w, h, o, true, true) : []) : punkte(g, w, h, o));
+    }
+    if (arten.indexOf("kreuzstich") >= 0) roh = roh.concat(o.fototon ? fotoKreuzstich(g, w, h, o) : kreuzstich(g, w, h, o));
+    if (arten.indexOf("fluss") >= 0) roh = roh.concat(o.fototon ? fotoSchraffur(g, w, h, o, true) : fluss(g, w, h, o));
     if (arten.indexOf("schraffur") >= 0) {
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
-      roh = roh.concat(schraffur2(hg, w, h, o));
+      roh = roh.concat(o.fototon ? fotoSchraffur(hg, w, h, o) : schraffur2(hg, w, h, o));
     }
     var tol = o.tol == null ? 0.8 : o.tol;
     var L = roh.map(function (l) { return vereinfachen(l, tol); });

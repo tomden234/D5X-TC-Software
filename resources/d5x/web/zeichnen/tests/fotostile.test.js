@@ -1,0 +1,141 @@
+"use strict";
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const P = require("../png2plot.js");
+const S = require("../stile.js");
+
+function bild(w, h, helligkeit) {
+  const g = Float32Array.from({ length: w * h }, (_, i) => helligkeit(i % w, Math.floor(i / w)));
+  return { w, h, g };
+}
+
+function rechnen(stil, img, zusatz = {}) {
+  const o = { ...S.optionen(stil, S.DICHTE_STANDARD), ...zusatz };
+  if (o.schwauto) delete o.schwelle;
+  return P.linienPlus(img, o);
+}
+
+function segmente(linien, f) {
+  for (const linie of linien) {
+    for (let i = 1; i < linie.length; i++) {
+      const [x, y] = linie[i - 1], [xx, yy] = linie[i];
+      f(x, y, xx, yy, Math.hypot(xx - x, yy - y));
+    }
+  }
+}
+
+test("Fotostile lassen weißes Papier frei und staffeln die Tonwerte", () => {
+  const weiss = bild(240, 180, () => 1);
+  const flaechen = bild(240, 180, x => x < 80 ? 0.87 : x < 160 ? 0.48 : 0.12);
+  for (const { id, preset } of S.STILE) {
+    if (!preset) continue;
+    assert.deepEqual(rechnen(id, weiss, { tonk: -45 }), [], id);
+    if (id === "strich") continue;
+
+    const linien = rechnen(id, flaechen);
+    for (const linie of linien) {
+      assert(linie.every(([x, y]) => x >= 0 && x < flaechen.w && y >= 0 && y < flaechen.h), id);
+    }
+    const weg = [0, 0, 0];
+    segmente(linien, (x, y, xx, yy, len) => {
+      const mitte = (x + xx) / 2;
+      if (mitte % 80 > 12 && mitte % 80 < 68 && Math.min(y, yy) > 10 && Math.max(y, yy) < 170) {
+        weg[Math.floor(mitte / 80)] += len;
+      }
+    });
+    assert(weg[0] < weg[1] && weg[1] < weg[2], id + " " + weg);
+  }
+});
+
+test("dunkle Kreuzstichflächen behalten alle Stiche in wenigen Linienzügen", () => {
+  const c = 10;
+  const linien = rechnen("kreuzstich", bild(91, 91, () => 0), { zelle: c, kstufen: 3 });
+  let weg = 0;
+  segmente(linien, (x, y, xx, yy, len) => { weg += len; });
+  assert(Math.abs(weg - 9 * 9 * c * (2 * Math.SQRT2 + 1)) < 1e-6);
+  assert(linien.length < 9 * 9);
+  assert.deepEqual(P.vereinfachen([[0, 0], [4, 0], [1, 0]], 0.4), [[0, 0], [4, 0], [1, 0]]);
+});
+
+test("einfarbige Kritzel sind durchgehend, weit getrennte Motive bleiben getrennt", () => {
+  assert.equal(rechnen("kritzel", bild(240, 180, () => 0), { rand: 0 }).length, 1);
+  const inseln = bild(240, 180, (x, y) => {
+    const links = (x - 55) ** 2 + (y - 90) ** 2 < 45 ** 2;
+    const rechts = (x - 185) ** 2 + (y - 90) ** 2 < 38 ** 2;
+    return links || rechts ? 0 : 1;
+  });
+  const linien = rechnen("kritzel", inseln);
+  assert(linien.some(l => l[0][0] < 102) && linien.some(l => l[0][0] > 145));
+  assert(linien.every(l => l.every(([x]) => x < 108) || l.every(([x]) => x > 138)));
+});
+
+test("Strichvorlagen behalten Mittellinien und gefüllte Formen ihren Umriss", () => {
+  const vorlage = bild(120, 120, (x, y) => x >= 58 && x <= 62 && y > 15 && y < 104 ? 0 : 1);
+  const linien = rechnen("strich", vorlage);
+  assert.equal(linien.length, 1);
+  assert(linien[0].every(([x]) => Math.abs(x - 60) <= 1));
+
+  const flaeche = bild(240, 180, (x, y) => x > 80 && x < 160 && y > 45 && y < 135 ? 0 : 1);
+  const umriss = rechnen("strich", flaeche);
+  assert(umriss.length > 0);
+  assert(umriss.every(l => l.every(([x, y]) => x < 84 || x > 156 || y < 49 || y > 131)));
+});
+
+test("Wellen und Spiralen ziehen lange Bahnen durch ein helles Motiv", () => {
+  const img = bild(320, 220, x => x > 72 && x < 248 ? 0.79 : 1);
+  for (const id of ["wellen", "spirale"]) {
+    const linien = rechnen(id, img, { auto: false });
+    let lang = 0, gesamt = 0;
+    for (const linie of linien) {
+      let weg = 0;
+      segmente([linie], (x, y, xx, yy, len) => {
+        assert(x >= 69 && x <= 251 && xx >= 69 && xx <= 251, id);
+        weg += len;
+      });
+      if (weg > 75) lang += weg;
+      gesamt += weg;
+    }
+    assert(gesamt > 0 && lang / gesamt > 0.65, id);
+  }
+});
+
+test("Schraffuren folgen einer gekrümmten Tonfläche", () => {
+  const img = bild(320, 260, (x, y) => Math.min(0.96, 0.18 + Math.abs(Math.hypot(x - 160, y - 130) - 73) * 0.014));
+  for (const [id, art] of [["schraffur", "schraffur"], ["kupfer", "fluss"]]) {
+    const linien = rechnen(id, img, { auto: false, arten: [art] });
+    let gekruemmt = 0;
+    for (const linie of linien) {
+      let weg = 0;
+      segmente([linie], (x, y, xx, yy, len) => { weg += len; });
+      const [x, y] = linie[0], [xx, yy] = linie.at(-1);
+      if (weg - Math.hypot(xx - x, yy - y) > 0.5) gekruemmt++;
+    }
+    assert(gekruemmt > linien.length / 6, id);
+  }
+});
+
+test("Strich erkennt Konturen in Schatten und entfernt einen geraden Bildrand", () => {
+  const img = bild(280, 200, (x, y) => {
+    if (x < 18) return 0.42;
+    return (x - 147) ** 2 + (y - 104) ** 2 < 43 ** 2 ? 0.13 : 0.25;
+  });
+  const linien = rechnen("strich", img);
+  let weg = 0;
+  segmente(linien, (x, y, xx, yy, len) => {
+    assert(x > 70 && xx > 70);
+    weg += len;
+  });
+  assert(weg > 200);
+});
+
+test("Die Kritzelkurve bleibt durchgehend und erzeugt wenige abrupte Kehrtwenden", () => {
+  const linien = rechnen("kritzel", bild(240, 180, () => 0.15), { rand: 0 });
+  assert.equal(linien.length, 1);
+  const linie = linien[0];
+  let kehren = 0;
+  for (let i = 1; i < linie.length - 1; i++) {
+    const [x, y] = linie[i - 1], [xx, yy] = linie[i], [xxx, yyy] = linie[i + 1];
+    if ((xx - x) * (xxx - xx) + (yy - y) * (yyy - yy) < 0) kehren++;
+  }
+  assert(kehren < linie.length / 10);
+});

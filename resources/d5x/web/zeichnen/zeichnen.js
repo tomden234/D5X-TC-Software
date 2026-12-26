@@ -416,7 +416,7 @@
   function optionenFuer(o) {
     return { arten: o.arten, invert: o.invert, rand: o.rand, rahmen: o.rahmen ? o.rahmenlaenge : 0, weich: o.weich, hweich: o.hweich,
       schwelle: o.schwauto ? undefined : o.schwelle, fleck: o.fleck, rund: o.rund, rund2: o.rund2, tol: o.tol, verbinden: o.verbinden, minlen: o.minlen,
-      lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
+      lokal: o.lokal, fototon: o.fototon, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
       wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk };
@@ -888,13 +888,19 @@
     if (!text) return;
     var d; try { d = JSON.parse(text); } catch (e) { return; }
     if (!d || !d.o || !d.o.arten) return;
-    var alt = st.o, neu = {}; Object.keys(alt).forEach(function (k) { neu[k] = alt[k]; });
-    Object.keys(d.o).forEach(function (k) { neu[k] = d.o[k]; });
-    st.o = neu; st.preset = d.preset && S.PRESETS[d.preset] ? d.preset : null; if (d.zu) zu = d.zu;
     // settings of the first assistant: modus auto | xdog | wellen | eigen
     var stil = d.stil || { auto: "auto", xdog: "strich", wellen: "wellen", eigen: "eigen" }[d.modus];
-    if (S.stil(stil) || stil === "eigen") st.stil = stil;
+    var s = S.stil(stil);
+    if (s || stil === "eigen") st.stil = stil;
     if (isFinite(d.dichte)) st.dichte = Math.max(0, Math.min(100, +d.dichte));
+    var neu = Object.assign({}, st.o, { fototon: false }, d.o);
+    // Migrate built-in styles to the new spacing and tone settings, keeping the
+    // main sliders. Older custom settings keep their original drawing method.
+    if (d.o.fototon == null && s && s.preset && S.PRESETS[s.preset].o.fototon) {
+      var z = S.ZWEIT[s.id];
+      neu = S.optionen(s.id, st.dichte, st.auto, { zweit: z ? d.o[z[0]] : null, kontrast: d.o.tonk });
+    }
+    st.o = neu; st.preset = d.preset && S.PRESETS[d.preset] ? d.preset : null; if (d.zu) zu = d.zu;
     st.mehr = !!d.mehr || !!(S.stil(st.stil) && S.stil(st.stil).mehr);
     if (d.farbe === "drei" || d.farbe === "eins") st.farbe = d.farbe;
     if (Array.isArray(d.farben) && d.farben.length === 3) st.farben = d.farben.map(function (f) { return F.farbe(f).id; });

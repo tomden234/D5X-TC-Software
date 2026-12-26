@@ -7,20 +7,20 @@
   var HILFE = { kontur: "Umrisse aller dunklen Flächen (dicke Striche werden doppelt gezogen).",
     mittellinie: "Eine Linie in der Mitte jedes Strichs, gut für Schrift und Strichzeichnungen.",
     schraffur: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen übereinander.",
-    xdog: "Feine Linien an allen Kanten, für Strichbilder und Logos.", kritzel: "Eine wandernde Linie, dunkel = viele Striche.",
-    fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Wellenlinien, dunkel = stärkere Wellen.",
-    spirale: "Eine Spirale von der Mitte nach außen, dunkel = stärkere Wellen. Sehr wenige Stiftheber.",
+    xdog: "Feine Formkanten für Fotos, Zeichnungen und Logos.", kritzel: "Zusammenhängende Kritzelstriche, dicht in den Schatten.",
+    fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Linien, die sich in den Schatten wellen und verdichten.",
+    spirale: "Spiralbahnen von der Mitte nach außen, dichter und welliger in den Schatten.",
     punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam.",
     kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche." };
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich" };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
     r_linien: [["fleck", "Flecken entfernen", 0, 60, 1, " px"], ["minlen", "Mindestlänge", 0, 60, 1, " px"], ["verbinden", "Lücken schließen", 0, 8, 0.5, " px"],
       ["rund", "Rundung Mittellinie", 0, 4, 1, ""], ["tol", "Glättung", 0, 3, 0.1, ""],
-      ["xsig", "Feine Linien: Weichheit", 1, 3, 1, ""], ["xeps", "Feine Linien: Schwelle", -0.05, 0.3, 0.01, ""], ["fluss_r", "Flow: Formtreue", 2, 8, 1, ""]],
-    r_schraffur: [["abstand", "Abstand", 2, 12, 0.5, " px"], ["winkel", "Winkel", 0, 175, 5, "°"], ["stufen", "Stufen", 1, 6, 1, ""],
-      ["hell", "Hellste Stelle", 0.3, 1, 0.01, ""], ["dunkel", "Dunkelste Stufe", 0.05, 0.8, 0.01, ""], ["luecke", "Lücke überbrücken", 0, 8, 1, " px"]]
+      ["xsig", "Feine Linien: Weichheit", 1, 3, 0.1, ""], ["xeps", "Feine Linien: Schwelle", -0.05, 0.3, 0.01, ""], ["fluss_r", "Flow: Formtreue", 2, 8, 1, ""]],
+    r_schraffur: [["abstand", "Abstand", 2, 18, 0.5, " px"], ["winkel", "Winkel", 0, 175, 5, "°"], ["stufen", "Stufen", 1, 6, 1, ""],
+      ["hell", "Hellste Stelle", 0.10, 1, 0.01, ""], ["dunkel", "Dunkelste Stufe", 0.05, 1, 0.01, ""], ["luecke", "Lücke überbrücken", 0, 8, 1, " px"]]
   };
   REGLER.r_wellen = [["wabstand", "Zeilenabstand", 3, 16, 0.5, " px"], ["wamp", "Wellenhöhe (Anteil vom Abstand)", 0.1, 0.5, 0.01, ""],
     ["wperiode", "Wellenlänge", 2, 16, 0.5, " px"], ["wweiss", "Papierweiß ab (Stift hebt)", 0, 0.3, 0.01, ""]];
@@ -37,29 +37,29 @@
     umriss: { name: "Umrisse", hilfe: "Umrisse aller dunklen Flächen.",
       o: { arten: ["kontur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
-    kritzel: { name: "Kritzel-Zeichnung (eine durchgehende Linie)", hilfe: "Ein Stift wandert wild über das Blatt: dunkle Stellen bekommen viele Striche, helle wenige. Wie eine Federzeichnung aus Kritzeln. Dauert lange.",
-      o: { arten: ["kritzel"], auto: false, detail: 900, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 3,
+    kritzel: { name: "Kritzel-Zeichnung", hilfe: "Fließende Schleifen und kurze Motivkonturen bilden einen langen Strich. In Schatten liegen die Schleifen dichter.",
+      o: { arten: ["kritzel"], auto: true, detail: 900, skal: 1, lokal: 0.035, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.01, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 3,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.4, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3,
-        ink: 0.35, kpen: 2, kgamma: 1.8, kmin: 1.5, kmax: 4, kspread: 40, kflow: 0.7, kedge: 0.25, kthr: 0.18, kstop: 0.03, kmax_pts: 1000000, kequal: 0, khi: 0.99, kunsharp: 0.8 } },
-    spirale: { name: "Spirale", hilfe: "Eine Spirale von der Mitte nach außen; in dunklen Stellen wellt sie stärker, auf weißem Papier hebt der Stift. Sehr wenige Stiftheber.",
-      o: { arten: ["spirale"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        ink: 0.26, kpen: 2, kgamma: 1.8, kmin: 1.5, kmax: 4, kspread: 45, kflow: 0.7, kedge: 0.25, kthr: 0.18, kstop: 0.03, kmax_pts: 1000000, kequal: 0, khi: 0.995, kunsharp: 0.8, fototon: true } },
+    spirale: { name: "Spirale", hilfe: "Mehrere Spiralbahnen greifen ineinander. In den Lichtern reicht eine Bahn, in den Schatten kommen weitere hinzu.",
+      o: { arten: ["spirale"], auto: true, detail: 560, skal: 1, lokal: 0.035, schwauto: false, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 5, wamp: 0.45, wperiode: 5, wweiss: 0.06 } },
-    punkte: { name: "Punkte", hilfe: "Punkte, in dunklen Stellen dichter. Jeder Punkt ist ein kleiner Kreis, viele Stiftheber: langsam.",
-      o: { arten: ["punkte"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        wabstand: 6, wamp: 0.45, wperiode: 6.4, wweiss: 0.045, fototon: true } },
+    punkte: { name: "Punkte", hilfe: "In Schatten liegen größere Punkte dichter beieinander. Kleine Punkte zeichnen feine Kanten. Viele Stiftheber.",
+      o: { arten: ["punkte"], auto: true, detail: 620, skal: 1, lokal: 0.035, schwauto: false, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.08 } },
+        wabstand: 7.3, wamp: 0.45, wperiode: 6, wweiss: 0.045, punktgroesse: 0.14, xeps: 0.028, fototon: true } },
     kreuzstich: { name: "Kreuzstich", hilfe: "Kleine Kästchen wie beim Sticken: je dunkler, desto mehr Stiche.",
-      o: { arten: ["kreuzstich"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+      o: { arten: ["kreuzstich"], auto: true, detail: 560, skal: 1, lokal: 0.035, schwauto: false, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        zelle: 10, kstufen: 3, wweiss: 0.12 } },
-    wellen: { name: "Wellenlinien", hilfe: "Waagrechte Zeilen, die in dunklen Stellen stärker und enger wellen; auf weißem Papier hebt der Stift. Wenige Stiftheber, schnell.",
-      o: { arten: ["wellen"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        zelle: 9.2, kstufen: 3, wweiss: 0.05, fototon: true } },
+    wellen: { name: "Wellenlinien", hilfe: "Waagrechte Bahnen mit Platz für helle Stellen. In Schatten stehen sie enger und wellen stärker.",
+      o: { arten: ["wellen"], auto: true, detail: 560, skal: 1, lokal: 0.035, schwauto: false, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.06 } },
-    strichbild: { name: "Strichbild: feine Linien (XDoG)", hilfe: "Für Zeichnungen, Schrift und Logos: feine Linien an allen Kanten (XDoG), ohne Schraffur. Wählt der Assistent bei wenig Mitteltönen.",
-      o: { arten: ["xdog"], hoch: true, auto: true, detail: 900, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
-        verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
+        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.045, fototon: true } },
+    strichbild: { name: "Strichbild: feine Linien", hilfe: "Zeichnet die Formkanten eines Fotos oder folgt den Mittellinien einer Strichvorlage. Wählt der Assistent bei wenig Mitteltönen.",
+      o: { arten: ["xdog"], hoch: true, auto: true, detail: 900, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.012, rahmen: 0, rahmenlaenge: 0.5, fleck: 7, minlen: 8,
+        verbinden: 0, rund: 1, rund2: 1, tol: 0.67, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1.55, xeps: 0.057, fluss_r: 3, fototon: true } },
     stich1: { name: "Stich leicht (Konturen + Formlinien)", hilfe: "Saubere Linienzeichnung: Konturen in drei Feinheiten plus Linien, die den Formen folgen.",
       o: { arten: ["xdog", "fluss"], xmulti: true, hoch: true, fmax: 45, auto: true, detail: 1100, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
         verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 2.2, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
@@ -73,11 +73,11 @@
       o: { arten: ["mittellinie"], hoch: true, detail: 1100, skal: 1, lokal: 0, schwauto: false, schwelle: 0.86, weich: 0, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 3,
         verbinden: 1, rund: 1, rund2: 0, tol: 0.6, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
     kupfer: { name: "Kupferstich / Radierung (Flow)", hilfe: "Feine Konturen plus Schraffur, deren Striche den Formen folgen: dunkel = dichter. Für Radierungen und Fotos.",
-      o: { arten: ["xdog", "fluss"], auto: true, detail: 640, skal: 1, lokal: 0.04, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 5,
-        verbinden: 1, rund: 1, rund2: 1, tol: 0.8, abstand: 2.6, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3 } },
-    tonwerte: { name: "Foto: Tonwert-Kreuzschraffur", hilfe: "Feine Konturen plus Kreuzschraffur in 4 Stufen je nach Helligkeit. Sieht aus wie das Foto, braucht aber viele Striche.",
-      o: { arten: ["xdog", "schraffur"], auto: true, detail: 640, skal: 1, lokal: 0.04, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 5,
-        verbinden: 1, rund: 1, rund2: 1, tol: 0.8, abstand: 4, winkel: 45, stufen: 4, kreuz: true, hell: 0.22, dunkel: 0.78, luecke: 1, hweich: 2, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3 } },
+      o: { arten: ["xdog", "fluss"], auto: true, detail: 680, skal: 1, lokal: 0.035, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 5,
+        verbinden: 0, rund: 1, rund2: 0, tol: 0.52, abstand: 4.57, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.057, fluss_r: 4, fototon: true } },
+    tonwerte: { name: "Foto: Tonwert-Kreuzschraffur", hilfe: "Formkanten und gekreuzte Schraffurlagen. In Schatten stehen die Striche dichter.",
+      o: { arten: ["xdog", "schraffur"], auto: true, detail: 680, skal: 1, lokal: 0.035, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 4,
+        verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 9.10, winkel: 45, stufen: 3, kreuz: true, hell: 0.15, dunkel: 0.82, luecke: 2, hweich: 2, invert: false, xsig: 1, xeps: 0.057, fluss_r: 4, fototon: true } },
     foto: { name: "Foto als Schraffur", hilfe: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen, dazu Konturen.",
       o: { arten: ["kontur", "schraffur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1.5, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 4, minlen: 6,
         verbinden: 0, rund: 0, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 4, kreuz: true, hell: 0.9, dunkel: 0.2, luecke: 2, hweich: 1.5, invert: false } }
@@ -97,7 +97,7 @@
     { id: "wellen", name: "Wellenlinien", preset: "wellen", mehr: true },
     { id: "kritzel", name: "Kritzel", preset: "kritzel", mehr: true }
   ];
-  // the automatic choice: line art -> Strich (XDoG), photo -> Wellenlinien (assistent.js autoVerfahren)
+  // the automatic choice: line art -> Strich, photo -> Wellenlinien (assistent.js autoVerfahren)
   var AUTO_STIL = { xdog: "strich", wellen: "wellen" };
   function stil(id) { for (var i = 0; i < STILE.length; i++) if (STILE[i].id === id) return STILE[i]; return null; }
   // the real style behind id: "auto" resolved with the judgement of the picture (null = not judged yet)
