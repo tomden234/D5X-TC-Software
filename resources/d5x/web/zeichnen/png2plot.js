@@ -781,6 +781,8 @@
     var gl = weich(g, w, h, Math.max(2, (o.xsig || 1) * 2));
     var m = new Float32Array(n), maske = new Uint8Array(n), stark = [];
     var schwelle = Math.max(0.012, 0.012 + (o.xeps == null ? 0.04 : o.xeps) * 0.58) * (akzent ? 1.50 : 1);
+    // "Strich": am groben Ende von Dichte- und Schwellenregler blieb das Blatt sonst fast leer
+    if (o.arten && o.arten.length === 1 && o.arten[0] === "xdog" && schwelle > 0.034) schwelle = 0.034 + (schwelle - 0.034) * 0.3;
     var randX = Math.max(2, Math.round(w * (o.rand || 0))), randY = Math.max(2, Math.round(h * (o.rand || 0)));
     for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
       var i = y * w + x, dx = v.gx[i], dy = v.gy[i], grad = Math.hypot(dx, dy);
