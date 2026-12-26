@@ -1699,9 +1699,9 @@
     return out;
   }
 
-  // Geodesic smooth-backdrop detector with denoised depth-of-field bokeh pass-through: separates uniform/vignetted
-  // skies, studio walls, and out-of-focus bokeh (e.g. blurry garden hoses) from sharp secondary scene content
-  // (suits, tweed, furniture, forest) without leaking into isolated lower-corner floors.
+  // Geodesic smooth-backdrop detector with denoised depth-of-field bokeh pass-through and top-backdrop luminance guard:
+  // separates uniform/vignetted skies, studio walls, and out-of-focus bokeh (e.g. blurry garden hoses) from sharp secondary
+  // scene content (dark portrait coats like Lincoln's shoulders, cast shadows, tweed, furniture, forest).
   function meisterGlattHintergrund(orig, gFine, sharpMap, lkDark, fgMask, w, h, x0, y0, x1, y1) {
     var iw = x1 - x0 + 1, ih = y1 - y0 + 1;
     var sc = Math.min(1, 140 / Math.max(iw, ih));
@@ -1731,42 +1731,53 @@
 
     var geo = new Float32Array(sn);
     geo.fill(1e6);
-    var hasSeed = false;
+    var hasSeed = false, topVals = [];
     for (x = 0; x < sw; x++) {
-      if (sFg[x] < 0.28 && sSharp[x] < 0.46 && (!sLk || sLk[x] * sSharp[x] < 0.14)) { geo[x] = 0; hasSeed = true; }
+      if (sFg[x] < 0.28 && sSharp[x] < 0.46 && (!sLk || sLk[x] * sSharp[x] < 0.14)) {
+        geo[x] = 0; hasSeed = true; topVals.push(sg[x]);
+      }
     }
-    // Only seed left/right borders in upper 68% so isolated dark floors/carpets at bottom corners never trigger backdrop bars
+    var topMed = -1;
+    if (topVals.length) {
+      topVals.sort(function (a, b) { return a - b; });
+      topMed = topVals[topVals.length >> 1];
+    }
+    // Seed upper side borders only where luminance stays consistent with the top backdrop (never seed inside dark portrait coats!)
     var seedY = Math.floor(sh * 0.68);
     for (y = 0; y < seedY; y++) {
       var kL = y * sw, kR = kL + sw - 1;
-      if (sFg[kL] < 0.28 && sSharp[kL] < 0.46 && (!sLk || sLk[kL] * sSharp[kL] < 0.14)) { geo[kL] = 0; hasSeed = true; }
-      if (sFg[kR] < 0.28 && sSharp[kR] < 0.46 && (!sLk || sLk[kR] * sSharp[kR] < 0.14)) { geo[kR] = 0; hasSeed = true; }
+      if (sFg[kL] < 0.18 && sSharp[kL] < 0.46 && (!sLk || sLk[kL] * sSharp[kL] < 0.14) && (topMed < 0 || Math.abs(sg[kL] - topMed) < 0.26)) {
+        geo[kL] = 0; hasSeed = true;
+      }
+      if (sFg[kR] < 0.18 && sSharp[kR] < 0.46 && (!sLk || sLk[kR] * sSharp[kR] < 0.14) && (topMed < 0 || Math.abs(sg[kR] - topMed) < 0.26)) {
+        geo[kR] = 0; hasSeed = true;
+      }
     }
-    if (!hasSeed) return new Float32Array(w * h);
+    if (!hasSeed) return { bg: new Float32Array(w * h), topMed: topMed };
 
     var dirs = [
       [1, 0, 1], [0, 1, 1], [-1, 0, 1], [0, -1, 1],
       [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]
     ];
-    var bokehY = Math.floor(sh * 0.74);
+    var bokehY = Math.floor(sh * 0.66);
     for (var pass = 0; pass < 4; pass++) {
       var yS = (pass & 1) ? sh - 1 : 0, yE = (pass & 1) ? -1 : sh, yD = (pass & 1) ? -1 : 1;
       var xS = (pass & 2) ? sw - 1 : 0, xE = (pass & 2) ? -1 : sw, xD = (pass & 2) ? -1 : 1;
       for (y = yS; y !== yE; y += yD) for (x = xS; x !== xE; x += xD) {
         var idx2 = y * sw + x, best = geo[idx2], gv = sg[idx2], shv = sSharp[idx2];
         var isUpper = y < bokehY;
-        // Near-zero resistance across smooth studio vignettes, sky gradients, and upper bokeh; hard wall on sharp edges & subject
-        var lumW = isUpper ? (0.06 + 0.94 * shv) : (0.35 + 0.65 * shv);
-        var eEff = isUpper ? (sEdge[idx2] * shv) : (sEdge[idx2] * (0.45 + 0.55 * shv));
-        var eBar = Math.max(0, eEff - 0.028);
-        var lBar = sLk ? Math.max(0, (isUpper ? sLk[idx2] * shv : sLk[idx2] * (0.45 + 0.55 * shv)) - 0.09) : 0;
-        var fBar = Math.max(0, sFg[idx2] - 0.18);
-        var baseCost = eBar * 9.0 + lBar * 4.5 + fBar * 9.5 + 0.0008;
+        // Low resistance across smooth skies, studio vignettes, and upper bokeh; strong luminance & edge wall on lower coats & cast shadows
+        var lumW = isUpper ? (0.22 + 0.78 * shv) : (0.72 + 0.28 * shv);
+        var eEff = isUpper ? (sEdge[idx2] * shv) : (sEdge[idx2] * (0.55 + 0.45 * shv));
+        var eBar = Math.max(0, eEff - 0.026);
+        var lBar = sLk ? Math.max(0, (isUpper ? sLk[idx2] * shv : sLk[idx2] * (0.55 + 0.45 * shv)) - 0.08) : 0;
+        var fBar = Math.max(0, sFg[idx2] - 0.16);
+        var baseCost = eBar * 9.0 + lBar * 4.8 + fBar * 9.5 + 0.0008;
         for (var d = 0; d < 8; d++) {
           var nx = x + dirs[d][0], ny = y + dirs[d][1];
           if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
           var nb = ny * sw + nx;
-          var cand = geo[nb] + dirs[d][2] * (Math.abs(gv - sg[nb]) * 2.4 * lumW + baseCost);
+          var cand = geo[nb] + dirs[d][2] * (Math.abs(gv - sg[nb]) * 2.5 * lumW + baseCost);
           if (cand < best) best = cand;
         }
         geo[idx2] = best;
@@ -1786,7 +1797,7 @@
         out[k2] = fgMask[k2] >= 0.42 ? 0 : probeLin(raw, sw, sh, fx, fy);
       }
     }
-    return out;
+    return { bg: out, topMed: topMed };
   }
 
   function meisterTon(gRaw, w, h, o, x0, y0, x1, y1) {
@@ -1979,15 +1990,15 @@
     for (i = 0; i < n; i++) { jxx[i] = gx[i] * gx[i]; jyy[i] = gy[i] * gy[i]; jxy[i] = gx[i] * gy[i]; }
     var fxx = weich(jxx, w, h, Math.max(2, rFine)), fyy = weich(jyy, w, h, Math.max(2, rFine)), fxy = weich(jxy, w, h, Math.max(2, rFine));
     var bxx = weich(fxx, w, h, Math.max(rFine + 2, rBroad)), byy = weich(fyy, w, h, Math.max(rFine + 2, rBroad)), bxy = weich(fxy, w, h, Math.max(rFine + 2, rBroad));
-    var dnx = Math.cos(defaultAng - Math.PI / 2), dny = Math.sin(defaultAng - Math.PI / 2), bias = 0.00018;
+    var dnx = Math.cos(defaultAng - Math.PI / 2), dny = Math.sin(defaultAng - Math.PI / 2), bias = 0.00048;
     var coh = new Float32Array(n), tx = new Float32Array(n), ty = new Float32Array(n), u2x = new Float32Array(n), u2y = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var tr = fxx[i] + fyy[i], disc = Math.hypot(fxx[i] - fyy[i], 2 * fxy[i]);
-      var en = tr / (tr + 0.00035);
+      var en = tr / (tr + 0.00075);
       var cVal = tr > 1e-8 ? en * (disc / (tr + 1e-8)) : 0;
       coh[i] = cVal;
-      // Stronger broad-scale flow in smooth/low-coherence areas (apple skin, cheeks) avoids tiny texture kinks
-      var bw2 = 0.55 + 1.25 * (1 - cVal);
+      // Stronger broad-scale flow & calm default-angle pull in blurry/low-energy areas (cat's soft back, apple skin, cheeks)
+      var bw2 = 0.65 + 1.45 * (1 - cVal);
       var sxx = fxx[i] + bw2 * bxx[i] + bias * dnx * dnx;
       var syy = fyy[i] + bw2 * byy[i] + bias * dny * dny;
       var sxy = fxy[i] + bw2 * bxy[i] + bias * dnx * dny;
@@ -2076,10 +2087,10 @@
     return out;
   }
 
-  // Vectorize an Informative-Drawings line map via tight r=1 structure tensor + strict valley-rejecting ridge NMS
-  // + junction-preserving skeleton graph decomposition & collinear X-junction pairing (turns dense Eiffel Tower steel
-  // trusses and Neuschwanstein arched windows into razor-sharp straight crossing lines instead of noodles),
-  // contrast-invariant depth-of-field bokeh gating, subpixel parabolic centering, and importance sorting.
+  // Vectorize an Informative-Drawings line map via unblurred r=1 structure tensor + valley-rejecting 1D ridge NMS
+  // + edge-tracking momentum skeleton walker (never drops adjacent junction edges, walks dead straight through Eiffel
+  // Tower X-trusses and stops cleanly at T-junctions instead of curling into noodles), depth-of-field bokeh gating,
+  // smooth-highlight noise filtering, subpixel parabolic centering, and importance sorting.
   function linienkarteVektorisieren(lkArr, tone, gF1, sharpMap, fgMask, w, h, x0, y0, x1, y1, detailBoost, catchlight, daumen) {
     var m0x = x0 + 2, m1x = x1 - 2, m0y = y0 + 2, m1y = y1 - 2;
     var n = w * h, x, y, k, i;
@@ -2091,34 +2102,36 @@
     var Ds = gaussLight3x3(D, w, h);
     var toneAvg2 = box2(tone, w, h, 2);
 
-    // Effective strength E: trusts sharp dark-room lines via exposure-lifted tone & denoised sharpMap; kills bokeh & faint apple speckles
+    // Effective strength E: trusts sharp dark-room lines via exposure-lifted tone & denoised sharpMap;
+    // kills blurry bokeh (Cat03 hose) and faint model speckles on smooth highlights (Red_Apple specular)
     var E = new Float32Array(n);
     for (y = m0y; y <= m1y; y++) {
       var rw2 = y * w;
       for (x = m0x; x <= m1x; x++) {
         k = rw2 + x;
-        var dv = Ds[k];
+        var dv = D[k];
         if (dv < 0.06) continue;
+        if (tone[k] > 0.80 && dv < 0.28 && gF1[k] < 0.030) continue;
         var fg = fgMask[k], pr = Math.max(0, toneAvg2[k] - tone[k]);
         if (fg >= 0.30) {
           var photoSup = Math.min(1, gF1[k] * 14.0 + pr * 7.5);
-          var wb = dv < 0.50 ? Math.max(0, Math.min(1, (dv - 0.18) / 0.32)) : 1;
-          var sf = 0.16 + 0.84 * photoSup;
+          var wb = dv < 0.45 ? Math.max(0, Math.min(1, (dv - 0.16) / 0.29)) : 1;
+          var sf = 0.20 + 0.80 * photoSup;
           E[k] = dv * (sf + (1 - sf) * wb * wb);
         } else {
-          var prGate = pr > 0.030 ? Math.min(1, (pr - 0.030) / 0.038) : 0;
+          var prGate = pr > 0.028 ? Math.min(1, (pr - 0.028) / 0.036) : 0;
           var sharpBg = Math.max(sharpMap[k], prGate);
           E[k] = dv * (0.04 + 0.96 * sharpBg);
         }
       }
     }
 
-    // Tight 3x3 (r=1) structure tensor on Ds preserves exact ridge normals even on 2-px-separated lattice trusses
+    // Unblurred r=1 structure tensor on D keeps 1-px-spaced steel trusses & arched window mullions strictly separate
     var dGx = new Float32Array(n), dGy = new Float32Array(n);
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
-      dGx[k] = ((Ds[k - w + 1] + 2 * Ds[k + 1] + Ds[k + w + 1]) - (Ds[k - w - 1] + 2 * Ds[k - 1] + Ds[k + w - 1])) * 0.125;
-      dGy[k] = ((Ds[k + w - 1] + 2 * Ds[k + w] + Ds[k + w + 1]) - (Ds[k - w - 1] + 2 * Ds[k - w] + Ds[k - w + 1])) * 0.125;
+      dGx[k] = ((D[k - w + 1] + 2 * D[k + 1] + D[k + w + 1]) - (D[k - w - 1] + 2 * D[k - 1] + D[k + w - 1])) * 0.125;
+      dGy[k] = ((D[k + w - 1] + 2 * D[k + w] + D[k + w + 1]) - (D[k - w - 1] + 2 * D[k - w] + D[k - w + 1])) * 0.125;
     }
     var ljxx = new Float32Array(n), ljyy = new Float32Array(n), ljxy = new Float32Array(n);
     for (i = 0; i < n; i++) { ljxx[i] = dGx[i] * dGx[i]; ljyy[i] = dGy[i] * dGy[i]; ljxy[i] = dGx[i] * dGy[i]; }
@@ -2131,43 +2144,29 @@
       ltx[i] = Math.cos(a); lty[i] = Math.sin(a);
     }
 
-    // Strict valley-rejecting ridge NMS: requires positive ridge curvature across the stroke; preserves crisp X/T junctions
+    // 1D perpendicular valley-rejecting ridge NMS on unblurred D: rejects light valleys between tight parallel girders,
+    // preserves both 1-px ridges and 2-px stroke centers as well as X/T-crossing centers
     var ridge = new Float32Array(n);
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
       var ev = E[k];
-      if (ev < 0.08) continue;
-      var v0 = Ds[k], keep = false;
-      if (lcoh[k] >= 0.22) {
+      if (ev < 0.07) continue;
+      var v0 = D[k], keep = false;
+      if (lcoh[k] >= 0.24) {
         var rnx = -lty[k], rny = ltx[k];
-        var vp = probeLin(Ds, w, h, x + rnx, y + rny), vm = probeLin(Ds, w, h, x - rnx, y - rny);
-        if (v0 >= vp - 0.005 && v0 >= vm - 0.005 && v0 > 0.5 * (vp + vm) + 0.004) {
-          keep = true;
-        } else if (v0 >= 0.28) {
-          var vp2 = probeLin(Ds, w, h, x + 2 * rnx, y + 2 * rny), vm2 = probeLin(Ds, w, h, x - 2 * rnx, y - 2 * rny);
-          if (v0 >= Math.max(vp, vm) - 0.025 && v0 > 0.5 * (vp2 + vm2) + 0.055) keep = true;
-        }
+        var dl = v0 - probeLin(D, w, h, x - rnx, y - rny);
+        var dr = v0 - probeLin(D, w, h, x + rnx, y + rny);
+        if (dl >= -0.032 && dr >= -0.032 && dl + dr >= 0.011) keep = true;
       } else {
-        var avg4 = (Ds[k - 1] + Ds[k + 1] + Ds[k - w] + Ds[k + w]) * 0.25;
-        if (v0 >= avg4 + 0.002) {
-          var c0 = v0 - 0.5 * (Ds[k - 1] + Ds[k + 1]);
-          var c90 = v0 - 0.5 * (Ds[k - w] + Ds[k + w]);
-          var c45 = v0 - 0.5 * (Ds[k - w + 1] + Ds[k + w - 1]);
-          var c135 = v0 - 0.5 * (Ds[k - w - 1] + Ds[k + w + 1]);
-          if ((c0 > 0.010 && v0 >= Ds[k - 1] - 0.005 && v0 >= Ds[k + 1] - 0.005) ||
-              (c90 > 0.010 && v0 >= Ds[k - w] - 0.005 && v0 >= Ds[k + w] - 0.005) ||
-              (c45 > 0.010 && v0 >= Ds[k - w + 1] - 0.005 && v0 >= Ds[k + w - 1] - 0.005) ||
-              (c135 > 0.010 && v0 >= Ds[k - w - 1] - 0.005 && v0 >= Ds[k + w + 1] - 0.005)) {
-            keep = true;
-          }
-        }
+        var avg4 = (D[k - 1] + D[k + 1] + D[k - w] + D[k + w]) * 0.25;
+        if (v0 - avg4 >= 0.004) keep = true;
       }
       if (keep) ridge[k] = ev;
     }
 
     // Hysteresis strictly along ridge pixels (never floods across valleys!)
-    var tHiFg = Math.max(0.15, 0.27 - 0.11 * detailBoost);
-    var tHiBg = Math.max(0.21, 0.36 - 0.11 * detailBoost);
+    var tHiFg = Math.max(0.13, 0.23 - 0.09 * detailBoost);
+    var tHiBg = Math.max(0.18, 0.30 - 0.09 * detailBoost);
     var maskB = new Uint8Array(n), stack = new Int32Array(n), sp = 0;
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
@@ -2183,14 +2182,14 @@
         if (xx < m0x || xx > m1x || yy < m0y || yy > m1y) continue;
         var j = yy * w + xx;
         if (maskB[j] || !ridge[j]) continue;
-        var fg2 = fgMask[j], tLo = (tHiBg + (tHiFg - tHiBg) * fg2) * 0.50;
+        var fg2 = fgMask[j], tLo = (tHiBg + (tHiFg - tHiBg) * fg2) * 0.48;
         if (ridge[j] >= tLo) { maskB[j] = 1; stack[sp++] = j; }
       }
     }
     maskB = entflecken({ w: w, h: h, b: maskB }, 2).b;
     var sk = skelettSchnell(maskB, w, h, 8);
 
-    // Topology-preserving L-corner thinning: removes redundant 4-connected diagonal stair corners so chains have true deg=2
+    // Topology-preserving L-corner thinning removes redundant 4-connected diagonal stair corners
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
       if (!sk[k]) continue;
@@ -2205,15 +2204,11 @@
     // Prune ONLY tiny 1-2 px T-junction barbs (preserves 3-5 px castle windows, pupils, eyelashes)
     var deg = new Uint8Array(n);
     var nbrOff = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
-    function calcDeg() {
-      deg.fill(0);
-      for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
-        k = y * w + x;
-        if (!sk[k]) continue;
-        deg[k] = sk[k - w - 1] + sk[k - w] + sk[k - w + 1] + sk[k - 1] + sk[k + 1] + sk[k + w - 1] + sk[k + w] + sk[k + w + 1];
-      }
+    for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
+      k = y * w + x;
+      if (!sk[k]) continue;
+      deg[k] = sk[k - w - 1] + sk[k - w] + sk[k - w + 1] + sk[k - 1] + sk[k + 1] + sk[k + w - 1] + sk[k + w] + sk[k + w + 1];
     }
-    calcDeg();
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
       if (!sk[k] || deg[k] !== 1) continue;
@@ -2233,138 +2228,116 @@
         for (var b = 0; b < branch.length; b++) sk[branch[b]] = 0;
       }
     }
-    calcDeg();
 
-    // Junction-preserving skeleton graph decomposition: extracts maximal simple chains between nodes (deg !== 2)
-    // and pure closed loops, so X/T-junctions are shared cleanly instead of severed or bent into curly noodles.
-    var visMid = new Uint8Array(n), rawSegs = [];
+    // Edge-tracking momentum skeleton walker: tracks every undirected pixel edge via symmetric 8-bit adjacency masks
+    // (skipping redundant diagonal shortcuts across 4-connected corners), never drops adjacent junction-to-junction edges,
+    // walks dead straight through X-crossings using a 4-step momentum tangent, and stops cleanly at T-junctions.
+    var dOff = [1, w + 1, w, w - 1, -1, -w - 1, -w, -w + 1];
+    var dUX = [1, 0.70710678, 0, -0.70710678, -1, -0.70710678, 0, 0.70710678];
+    var dUY = [0, 0.70710678, 1, 0.70710678, 0, -0.70710678, -1, -0.70710678];
+    var nbMask = new Uint8Array(n), nbDeg = new Uint8Array(n);
+    var endpoints = [], junctions = [];
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
-      if (!sk[k] || deg[k] === 2 || deg[k] === 0) continue;
-      for (var d1 = 0; d1 < 8; d1++) {
-        var nb = k + nbrOff[d1];
-        if (!sk[nb] || deg[nb] !== 2 || visMid[nb]) continue;
-        var chain = [k, nb];
-        visMid[nb] = 1;
-        var pPrev = k, pCur = nb;
-        for (;;) {
-          var pNxt = -1;
-          for (var d2 = 0; d2 < 8; d2++) {
-            var cand = pCur + nbrOff[d2];
-            if (cand !== pPrev && sk[cand]) { pNxt = cand; break; }
-          }
-          if (pNxt < 0) break;
-          chain.push(pNxt);
-          if (deg[pNxt] !== 2 || visMid[pNxt]) break;
-          visMid[pNxt] = 1;
-          pPrev = pCur; pCur = pNxt;
-        }
-        rawSegs.push(chain);
+      if (!sk[k]) continue;
+      var mk = 0, gd = 0;
+      for (var dd = 0; dd < 8; dd++) {
+        if (!sk[k + dOff[dd]]) continue;
+        if ((dd & 1) && (sk[k + dOff[dd - 1]] || sk[k + dOff[(dd + 1) & 7]])) continue;
+        mk |= 1 << dd; gd++;
       }
+      nbMask[k] = mk; nbDeg[k] = gd;
+      if (gd === 1) endpoints.push(k);
+      else if (gd >= 3) junctions.push(k);
     }
-    for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
-      k = y * w + x;
-      if (!sk[k] || deg[k] !== 2 || visMid[k]) continue;
-      var loop = [k];
-      visMid[k] = 1;
-      var pPrevL = -1, pCurL = k;
+    endpoints.sort(function (a, b) { return D[b] - D[a]; });
+    junctions.sort(function (a, b) { return D[b] - D[a]; });
+
+    var rawChains = [];
+    function firstBit(mk2) {
+      for (var bit = 0; bit < 8; bit++) if (mk2 & (1 << bit)) return bit;
+      return -1;
+    }
+    function walkArm(startK, firstD) {
+      var pts = [], p = startK, d = firstD;
+      nbMask[p] &= ~(1 << d);
+      p += dOff[d];
+      nbMask[p] &= ~(1 << ((d + 4) & 7));
+      pts.push([p % w, (p / w) | 0]);
+      var lx = dUX[d], ly = dUY[d];
       for (;;) {
-        var pNxtL = -1;
-        for (var d3 = 0; d3 < 8; d3++) {
-          var candL = pCurL + nbrOff[d3];
-          if (candL !== pPrevL && sk[candL] && !visMid[candL]) { pNxtL = candL; break; }
+        if (p === startK) break;
+        var mk2 = nbMask[p];
+        if (!mk2) break;
+        var vx = lx, vy = ly;
+        if (pts.length >= 2) {
+          var back = Math.min(4, pts.length - 1);
+          var pCur = pts[pts.length - 1], pOld = pts[pts.length - 1 - back];
+          var tdx = pCur[0] - pOld[0], tdy = pCur[1] - pOld[1], tdl = Math.hypot(tdx, tdy);
+          if (tdl > 1e-4) { vx = tdx / tdl; vy = tdy / tdl; }
         }
-        if (pNxtL < 0) break;
-        visMid[pNxtL] = 1;
-        loop.push(pNxtL);
-        pPrevL = pCurL; pCurL = pNxtL;
+        var bestD = -1, bestDot = -2;
+        for (var cd = 0; cd < 8; cd++) {
+          if (!(mk2 & (1 << cd))) continue;
+          var dot = dUX[cd] * vx + dUY[cd] * vy;
+          if (dot > bestDot) { bestDot = dot; bestD = cd; }
+        }
+        if (bestD < 0) break;
+        if (nbDeg[p] >= 3 && bestDot < 0.45) break;
+        nbMask[p] &= ~(1 << bestD);
+        p += dOff[bestD];
+        nbMask[p] &= ~(1 << ((bestD + 4) & 7));
+        pts.push([p % w, (p / w) | 0]);
+        lx = dUX[bestD]; ly = dUY[bestD];
       }
-      if (loop.length >= 4) loop.push(loop[0]);
-      rawSegs.push(loop);
+      return pts;
     }
-
-    // Collinear junction pairing: matches opposite straight arms across shared or 2-px-adjacent junctions (X-trusses stay straight!)
-    var segPts = new Array(rawSegs.length), segClosed = new Uint8Array(rawSegs.length);
-    for (i = 0; i < rawSegs.length; i++) {
-      var rs = rawSegs[i], pts = new Array(rs.length);
-      for (var p = 0; p < rs.length; p++) pts[p] = [rs[p] % w, (rs[p] / w) | 0];
-      segPts[i] = pts;
-      if (rs.length >= 4 && rs[0] === rs[rs.length - 1]) segClosed[i] = 1;
-    }
-    function segEndDir(pts, endIdx) {
-      var len = pts.length, p0 = endIdx ? pts[len - 1] : pts[0];
-      var back = Math.min(5, len - 1);
-      var p1 = endIdx ? pts[len - 1 - back] : pts[back];
-      var vx = p0[0] - p1[0], vy = p0[1] - p1[1], dl = Math.hypot(vx, vy) || 1;
-      return [vx / dl, vy / dl];
-    }
-    var jCell = 3, jGrid = {}, jCand = [];
-    for (i = 0; i < segPts.length; i++) {
-      if (segClosed[i] || segPts[i].length < 2) continue;
-      for (var e = 0; e < 2; e++) {
-        var ep = e ? segPts[i][segPts[i].length - 1] : segPts[i][0];
-        var jk = Math.floor(ep[0] / jCell) + "," + Math.floor(ep[1] / jCell);
-        (jGrid[jk] = jGrid[jk] || []).push([i, e, ep, segEndDir(segPts[i], e)]);
+    for (i = 0; i < endpoints.length; i++) {
+      var ek = endpoints[i];
+      while (nbMask[ek]) {
+        var fd0 = firstBit(nbMask[ek]);
+        var arm0 = walkArm(ek, fd0);
+        arm0.unshift([ek % w, (ek / w) | 0]);
+        rawChains.push(arm0);
       }
     }
-    for (i = 0; i < segPts.length; i++) {
-      if (segClosed[i] || segPts[i].length < 2) continue;
-      for (var e2 = 0; e2 < 2; e2++) {
-        var q = e2 ? segPts[i][segPts[i].length - 1] : segPts[i][0], dq = segEndDir(segPts[i], e2);
-        var gcx = Math.floor(q[0] / jCell), gcy = Math.floor(q[1] / jCell);
-        for (var gy = gcy - 1; gy <= gcy + 1; gy++) for (var gx = gcx - 1; gx <= gcx + 1; gx++) {
-          var bkt = jGrid[gx + "," + gy];
-          if (!bkt) continue;
-          for (var c = 0; c < bkt.length; c++) {
-            var o2 = bkt[c];
-            if (o2[0] <= i) continue;
-            var vx = o2[2][0] - q[0], vy = o2[2][1] - q[1], dd = Math.hypot(vx, vy);
-            if (dd > 2.4) continue;
-            var cosDir = -(dq[0] * o2[3][0] + dq[1] * o2[3][1]);
-            if (cosDir < 0.66) continue;
-            if (dd > 0.5) {
-              var ux = vx / dd, uy = vy / dd;
-              if (dq[0] * ux + dq[1] * uy < 0.48 || -(o2[3][0] * ux + o2[3][1] * uy) < 0.48) continue;
-            }
-            jCand.push([cosDir - 0.12 * dd, i, e2, o2[0], o2[1]]);
+    for (i = 0; i < junctions.length; i++) {
+      var jk = junctions[i], jx = jk % w, jy = (jk / w) | 0;
+      while (nbMask[jk]) {
+        var fd1 = firstBit(nbMask[jk]);
+        var armA = walkArm(jk, fd1);
+        var chain = [[jx, jy]].concat(armA);
+        var closedA = armA.length > 0 && armA[armA.length - 1][0] === jx && armA[armA.length - 1][1] === jy;
+        if (!closedA && nbMask[jk] && armA.length) {
+          var oppBest = -1, oppDot = 2;
+          for (var od = 0; od < 8; od++) {
+            if (!(nbMask[jk] & (1 << od))) continue;
+            var dt = dUX[od] * dUX[fd1] + dUY[od] * dUY[fd1];
+            if (dt < oppDot) { oppDot = dt; oppBest = od; }
+          }
+          if (oppBest >= 0 && oppDot <= -0.55) {
+            var armB = walkArm(jk, oppBest);
+            chain = armB.reverse().concat(chain);
           }
         }
+        rawChains.push(chain);
       }
     }
-    jCand.sort(function (a, b) { return b[0] - a[0]; });
-    var jLink = new Array(segPts.length);
-    for (i = 0; i < segPts.length; i++) jLink[i] = [null, null];
-    for (i = 0; i < jCand.length; i++) {
-      var jc = jCand[i];
-      if (!jLink[jc[1]][jc[2]] && !jLink[jc[3]][jc[4]]) {
-        jLink[jc[1]][jc[2]] = [jc[3], jc[4]];
-        jLink[jc[3]][jc[4]] = [jc[1], jc[2]];
-      }
-    }
-    var jSeen = new Uint8Array(segPts.length), rawChains = [];
-    function collectChain(i0, entry) {
-      var ptsOut = [], curS = i0, en = entry;
-      while (curS !== undefined && !jSeen[curS]) {
-        jSeen[curS] = 1;
-        var l = en === 0 ? segPts[curS] : segPts[curS].slice().reverse();
-        var startIdx = 0;
-        if (ptsOut.length && l.length) {
-          var prevEnd = ptsOut[ptsOut.length - 1];
-          if (prevEnd[0] === l[0][0] && prevEnd[1] === l[0][1]) startIdx = 1;
+    for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
+      k = y * w + x;
+      while (nbMask[k]) {
+        var fd2 = firstBit(nbMask[k]);
+        var loopA = walkArm(k, fd2);
+        var loopChain = [[x, y]].concat(loopA);
+        var closedL = loopA.length > 0 && loopA[loopA.length - 1][0] === x && loopA[loopA.length - 1][1] === y;
+        if (!closedL && nbMask[k]) {
+          var fd3 = firstBit(nbMask[k]);
+          var loopB = walkArm(k, fd3);
+          loopChain = loopB.reverse().concat(loopChain);
         }
-        for (var jj = startIdx; jj < l.length; jj++) ptsOut.push(l[jj]);
-        var nx = jLink[curS][1 - en];
-        if (!nx) break;
-        curS = nx[0]; en = nx[1];
+        rawChains.push(loopChain);
       }
-      return ptsOut;
     }
-    for (i = 0; i < segPts.length; i++) {
-      if (jSeen[i]) continue;
-      if (segClosed[i]) { jSeen[i] = 1; rawChains.push(segPts[i]); }
-      else if (!(jLink[i][0] && jLink[i][1])) rawChains.push(collectChain(i, jLink[i][0] ? 1 : 0));
-    }
-    for (i = 0; i < segPts.length; i++) if (!jSeen[i]) rawChains.push(collectChain(i, 0));
 
     var traced = [];
     for (i = 0; i < rawChains.length; i++) {
@@ -2376,7 +2349,7 @@
         sumD2 += Ds[rk]; sumFg += fgMask[rk];
       }
       var avgD = sumD2 / raw.length, avgFg = sumFg / raw.length;
-      var minPtsKeep = avgFg >= 0.34 ? (avgD >= 0.34 ? 3 : 4) : (avgD >= 0.44 ? 5 : 7);
+      var minPtsKeep = avgFg >= 0.30 ? (avgD >= 0.30 ? 3 : 4) : (avgD >= 0.38 ? 4 : 6);
       if (raw.length < minPtsKeep) continue;
       if (randgerade(raw, x0, y0, x1, y1)) continue;
 
@@ -2385,9 +2358,9 @@
       for (var p2 = 0; p2 < raw.length; p2++) {
         var rx = raw[p2][0], ry = raw[p2][1];
         var pm = raw[p2 > 0 ? p2 - 1 : p2], pp = raw[p2 + 1 < raw.length ? p2 + 1 : p2];
-        var tdx = pp[0] - pm[0], tdy = pp[1] - pm[1], tl = Math.hypot(tdx, tdy);
+        var tdx2 = pp[0] - pm[0], tdy2 = pp[1] - pm[1], tl = Math.hypot(tdx2, tdy2);
         if (tl > 1e-5) {
-          var nxx = -tdy / tl, nyy = tdx / tl;
+          var nxx = -tdy2 / tl, nyy = tdx2 / tl;
           var ma = probeLin(Ds, w, h, rx - nxx, ry - nyy), mb = probeLin(Ds, w, h, rx + nxx, ry + nyy), mc = Ds[ry * w + rx];
           var pk = 2 * mc - ma - mb;
           var off = pk > 1e-5 ? Math.max(-0.42, Math.min(0.42, (mb - ma) / (2 * pk))) : 0;
@@ -2398,15 +2371,15 @@
       }
       if (sub.length >= 6) sub = glaettenEcken(sub, 1, 0.80);
       var simp = vereinfachen(sub, 0.22);
-      if (simp.length >= 2 && laenge(simp) >= (avgFg >= 0.34 ? 2.1 : 4.2)) traced.push(simp);
+      if (simp.length >= 2 && laenge(simp) >= (avgFg >= 0.30 ? 2.0 : 3.6)) traced.push(simp);
     }
 
-    // Reconnect collinear strokes straight across X/T-junction breaks without crossing white space or bending into noodles
-    var joined = verbindenKanten(traced, 3.6, catchlight, w, h, Ds, 0.14, 0.78);
+    // Reconnect collinear micro-gaps straight across X/T-junction breaks without crossing white space or bending into noodles
+    var joined = verbindenKanten(traced, 3.2, catchlight, w, h, Ds, 0.16, 0.80);
     var scored = [];
     for (i = 0; i < joined.length; i++) {
       var ln = vereinfachen(joined[i], 0.22), len = laenge(ln);
-      if (ln.length < 2 || len < 2.2) continue;
+      if (ln.length < 2 || len < 2.0) continue;
       var sD = 0, sF = 0, cnt2 = 0;
       for (var q = 0; q < ln.length; q++) {
         var qx = Math.max(m0x, Math.min(m1x, Math.round(ln[q][0])));
@@ -2415,12 +2388,13 @@
         sD += Ds[qk]; sF += fgMask[qk]; cnt2++;
       }
       var aD = sD / Math.max(1, cnt2), aF = sF / Math.max(1, cnt2);
-      if (aF < 0.30 && len < 6.0 && aD < 0.48) continue;
+      if (aF < 0.25 && len < 6.0 && aD < 0.44) continue;
+      if (aF < 0.15 && aD < 0.25 && len < 14.0) continue;
       var imp = Math.min(len, 220) * (0.35 + 0.65 * aD) * (0.45 + 0.55 * aF);
       scored.push({ line: ln, imp: imp });
     }
     scored.sort(function (a, b) { return b.imp - a.imp; });
-    var cap = daumen ? 750 : Math.round(3200 * (0.76 + 0.34 * detailBoost));
+    var cap = daumen ? 800 : Math.round(3800 * (0.76 + 0.34 * detailBoost));
     var out = [], limOut = Math.min(scored.length, cap);
     for (i = 0; i < limOut; i++) out.push(scored[i].line);
     return { lines: out, D: D };
@@ -2757,34 +2731,47 @@
       }
     }
 
-    // --- Semantic 3-Zone Shading Weight: Primary Subject (1.0), Secondary Scene (calm bright meadows, rich dark coats/forests), Smooth Backdrop (0.0) ---
-    var smoothBg = meisterGlattHintergrund(orig, gFine, sharpMap, lkDark, fgMask, w, h, x0, y0, x1, y1);
+    // --- Semantic 3-Zone Shading Weight: Primary Subject (1.0), Attached Cast Shadows & Garments, Calm Meadows/Lawns, Smooth Backdrop (0.0) ---
+    var bgInfo = meisterGlattHintergrund(orig, gFine, sharpMap, lkDark, fgMask, w, h, x0, y0, x1, y1);
+    var smoothBg = bgInfo.bg, topMed = bgInfo.topMed;
     var lkDens = lkDark ? box2(lkDark, w, h, 4) : null;
     var sharpArea = box2(sharpMap, w, h, 3);
+    var fgNear = box2(fgMask, w, h, Math.max(4, Math.round((y1 - y0) * 0.042)));
     var shadWeight = new Float32Array(n), targetDark = new Float32Array(n);
-    var whiteCut = 0.07, gamma = 1.28, coatY = y0 + (y1 - y0) * 0.56;
+    var whiteCut = 0.07, gamma = 1.28, coatY = y0 + (y1 - y0) * 0.56, midY = y0 + (y1 - y0) * 0.50;
     for (y = 0; y < h; y++) {
-      var rwS = y * w, isLowerZone = y > coatY;
+      var rwS = y * w, isLowerZone = y > coatY, isUpperHalf = y < midY;
       for (x = 0; x < w; x++) {
         i = rwS + x;
-        var fgv = fgMask[i], sb = smoothBg[i];
-        if (fgv >= 0.40) {
-          shadWeight[i] = 1.0;
-        } else if (sb >= 0.52) {
-          shadWeight[i] = 0;
-        } else {
+        var fgv = fgMask[i], sb = smoothBg[i], swVal = 0;
+        if (fgv >= 0.42) {
+          // Softly taper out-of-focus peripheral body zones (e.g., Cat03 blurry back) while keeping sharp subjects at 1.0
+          swVal = (fgv < 0.72 && sharpArea[i] < 0.14) ? (0.62 + 0.38 * ((fgv - 0.42) / 0.30)) : 1.0;
+          if (!maskArr && isUpperHalf && fgv < 0.50 && sharpArea[i] < 0.15 && orig[i] > 0.46) {
+            // Keep smooth sunlit distant meadows calm in meister-ohne too
+            var mCalm0 = Math.max(0, Math.min(1, (0.58 - orig[i]) / 0.12)) * 0.35 + Math.min(1, sharpArea[i] / 0.15) * 0.65;
+            swVal *= 0.35 + 0.65 * mCalm0;
+          }
+        } else if (sb < 0.52) {
           var invBg = Math.max(0, Math.min(1, (0.52 - sb) / 0.32));
           if (isLowerZone && (fgv >= 0.10 || orig[i] < 0.34)) {
-            // Seamless dark portrait coats (Lincoln's left & right shoulders), tweed shadows, cast shadows
-            shadWeight[i] = invBg * 0.86;
-          } else if (orig[i] > 0.42 && sharpArea[i] < 0.22 && fgv < 0.22) {
-            // Keep smooth sunlit distant landscapes/meadows/lawns airy & calm (no wavy zebra stripes on Neuschwanstein meadow!)
-            var meadowCalm = Math.max(0, Math.min(1, (0.56 - orig[i]) / 0.14)) * 0.45 + Math.min(1, sharpArea[i] / 0.22) * 0.55;
-            shadWeight[i] = invBg * 0.66 * meadowCalm;
+            // Seamless dark portrait coats (Lincoln's left & right shoulders), tweed shadows, spruce forests
+            swVal = invBg * 0.88;
+          } else if (orig[i] > 0.36 && sharpArea[i] < 0.22 && fgv < 0.24) {
+            // Keep smooth sunlit distant landscapes/meadows/lawns airy & serene (Neuschwanstein meadow, Eiffel lawn)
+            var meadowCalm = Math.max(0, Math.min(1, (0.48 - orig[i]) / 0.12)) * 0.35 + Math.min(1, sharpArea[i] / 0.22) * 0.65;
+            swVal = invBg * 0.58 * meadowCalm;
           } else {
-            shadWeight[i] = invBg * 0.68;
+            swVal = invBg * 0.68;
           }
         }
+        // Preserve attached lower cast shadows (Red_Apple on white table) and dark lower portrait coats below a brighter backdrop
+        if (isLowerZone && topMed >= 0 && orig[i] < topMed - 0.18 && (fgNear[i] > 0.05 || orig[i] < 0.30)) {
+          var castW = Math.max(0, Math.min(1, (topMed - 0.14 - orig[i]) / 0.26));
+          var attached = (orig[i] < 0.32 ? 0.88 : 0.80) * castW;
+          if (attached > swVal) swVal = attached;
+        }
+        shadWeight[i] = swVal;
         if (catchlight[i] || orig[i] > 0.94) { targetDark[i] = 0; continue; }
         var dk0 = Math.max(0, Math.min(1, 1 - tone[i]));
         targetDark[i] = dk0 < whiteCut ? 0 : Math.pow((dk0 - whiteCut) / (1 - whiteCut), gamma);
@@ -2946,29 +2933,29 @@
     }
 
     // Pass 2A: primary form-following engraving (sculpts faces, clothing, architecture, forest)
-    runEngravingPass(0, 0.16, 0.94, 0.38, 1.02, 0.07, true, 7, 1650);
-    // Pass 2B: secondary cross-engraving strictly in true shadows (protects eyes, warm cheeks & crisp contours)
-    runEngravingPass(62, 0.56, 0.96, 0.46, 1.24, 0.11, false, 7, 850);
+    runEngravingPass(0, 0.16, 0.94, 0.38, 1.00, 0.07, true, 7, 1750);
+    // Pass 2B: secondary cross-engraving strictly in true shadows (velvety, protects eyes, cheeks & crisp contours)
+    runEngravingPass(62, 0.57, 0.96, 0.46, 1.30, 0.11, false, 7, 850);
     // Pass 2C: deep-black velvet accent on primary subject & attached dark garments (even across Lincoln's coat)
-    if (!daumen) runEngravingPass(-48, 0.80, 1.00, 0.72, 1.36, 0.13, false, 6, 420);
+    if (!daumen) runEngravingPass(-48, 0.82, 1.00, 0.72, 1.42, 0.13, false, 6, 420);
 
     // --- Stage 3: Delicate Facial/Midtone Stippling & Copperplate Micro-Ticks (focused on portrait foreheads/cheeks) ---
     var rend3 = weich(inkCov, w, h, 3);
-    var maxStip = daumen ? 250 : Math.min(1450, Math.round(1280 * (3.8 / baseSp)));
+    var maxStip = daumen ? 250 : Math.min(1750, Math.round(1550 * (3.5 / baseSp)));
     var seed = (314159 + (o.seed || 0)) >>> 0;
     function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
     var stCell = Math.max(2, Math.ceil(baseSp * 1.5));
     var sgw = Math.ceil(w / stCell) + 1, sgh = Math.ceil(h / stCell) + 1;
     var sGrid = new Array(sgw * sgh);
-    var stCands = [], stepSt = Math.max(2, Math.round(baseSp * 0.72));
+    var stCands = [], stepSt = Math.max(2, Math.round(baseSp * 0.70));
     for (y = m0y; y <= m1y; y += stepSt) for (x = m0x; x <= m1x; x += stepSt) {
       k = y * w + x;
       if (fgMask[k] < 0.42 || catchlight[k] || orig[k] > 0.93) continue;
       if (targetDark[k] < 0.05 || targetDark[k] > 0.50) continue;
       var nd = targetDark[k] - rend3[k];
-      if (nd < 0.045) continue;
+      if (nd < 0.042) continue;
       if (contourOcc[k] && targetDark[k] < 0.45) continue;
-      var faceBoost = (fgMask[k] >= 0.75 && targetDark[k] < 0.36) ? 1.65 : 1.0;
+      var faceBoost = (fgMask[k] >= 0.75 && targetDark[k] < 0.36) ? 1.70 : 1.0;
       var prio = nd * faceBoost * (0.55 + 0.65 * fgMask[k]) * (coh[k] < 0.38 ? 1.45 : 0.85) + rnd() * 0.045;
       stCands.push([prio, x + (rnd() - 0.5) * stepSt, y + (rnd() - 0.5) * stepSt]);
     }
@@ -2979,8 +2966,8 @@
       var sk2 = Math.round(sy2) * w + Math.round(sx2);
       if (fgMask[sk2] < 0.42 || catchlight[sk2] || orig[sk2] > 0.93) continue;
       var nd2 = targetDark[sk2] - rend3[sk2];
-      if (nd2 < 0.045) continue;
-      var minDist = Math.max(2.0, baseSp * (0.94 / Math.sqrt(Math.max(0.06, nd2 * 2.10))));
+      if (nd2 < 0.042) continue;
+      var minDist = Math.max(1.85, baseSp * (0.86 / Math.sqrt(Math.max(0.06, nd2 * 2.25))));
       var gxi2 = Math.floor(sx2 / stCell), gyi2 = Math.floor(sy2 / stCell), okS = true;
       var radCells = Math.ceil(minDist / stCell);
       for (var cy3 = Math.max(0, gyi2 - radCells); cy3 <= Math.min(sgh - 1, gyi2 + radCells) && okS; cy3++) {
@@ -3037,30 +3024,34 @@
     }
     var rimBrightFrac = rimCnt > 12 ? rimBright / rimCnt : 0;
     var brightRimMode = rimBrightFrac >= 0.32;
-    var bgCut = brightRimMode ? 0.46 : 0.82;
-    var bgStrength = (brightRimMode ? (0.38 + 0.36 * Math.min(1, (rimBrightFrac - 0.32) * 2.5)) : 0.28) * (bgScale / 0.35);
+    var bgCut = brightRimMode ? 0.35 : 0.88;
+    var bgStrength = (brightRimMode ? (0.42 + 0.36 * Math.min(1, (rimBrightFrac - 0.32) * 2.5)) : 0.28) * (bgScale / 0.35);
 
     var bgTarget = new Float32Array(n), hasBg = false;
     var origBg = weich(orig, w, h, 8);
+    var cropEdgeM = Math.max(12, Math.round(Math.min(x1 - x0, y1 - y0) * 0.048));
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
-      if (smoothBg[k] < 0.50 || fgMask[k] >= 0.44 || catchlight[k]) continue;
+      if (smoothBg[k] < 0.50 || fgMask[k] >= 0.44 || shadWeight[k] >= 0.30 || catchlight[k]) continue;
       var dk4 = Math.max(0, Math.min(1, 1 - origBg[k]));
       if (dk4 < bgCut) continue;
       var u4 = (dk4 - bgCut) / Math.max(0.05, 1 - bgCut);
       var bgM = Math.max(0, Math.min(1, (smoothBg[k] - 0.50) / 0.24)) * Math.max(0, Math.min(1, (0.44 - fgMask[k]) / 0.12));
-      var eff = Math.pow(u4, 1.12) * bgStrength * bgM;
-      if (eff > 0.06) { bgTarget[k] = eff; hasBg = true; }
+      // Softly feather backdrop etching near outer crop edges (Rembrandt-plate vignette instead of sharp barcode cutoff)
+      var dEdge = Math.min(x - m0x, m1x - x, y - m0y);
+      var edgeFade = dEdge < cropEdgeM ? (0.10 + 0.90 * (dEdge / cropEdgeM)) : 1.0;
+      var eff = Math.pow(u4, 1.10) * bgStrength * bgM * edgeFade;
+      if (eff > 0.045) { bgTarget[k] = eff; hasBg = true; }
     }
     if (hasBg && bgScale > 0.01) {
-      var bgSp = baseSp * 2.02;
+      var bgSp = baseSp * (brightRimMode ? 1.68 : 2.02);
       var bgLayers = [
-        { ang: 0, phase: 0.0, sp: bgSp, thr: 0.07, minNeed: 0.04 },
-        { ang: 0, phase: 0.5, sp: bgSp, thr: 0.24, minNeed: 0.07 },
-        { ang: 58, phase: 0.2, sp: bgSp * 1.18, thr: 0.42, minNeed: 0.10 }
+        { ang: 0, phase: 0.0, sp: bgSp, thr: brightRimMode ? 0.055 : 0.075, minNeed: 0.035 },
+        { ang: 0, phase: 0.5, sp: bgSp, thr: brightRimMode ? 0.22 : 0.25, minNeed: 0.065 },
+        { ang: 58, phase: 0.2, sp: bgSp * 1.18, thr: brightRimMode ? 0.40 : 0.44, minNeed: 0.095 }
       ];
       var bCx = w * 0.5, bCy = h * 0.5, bR = Math.hypot(w, h) * 0.5 + 1;
-      var minBgRun = Math.max(18, baseSp * 4.2);
+      var minBgRun = brightRimMode ? Math.max(16, baseSp * 3.8) : Math.max(32, baseSp * 6.5);
       function hashBg(num) {
         num = ((num ^ 61) ^ (num >>> 16)) >>> 0; num = Math.imul(num, 9); num = num ^ (num >>> 4);
         num = Math.imul(num, 0x27d4eb2d); num = num ^ (num >>> 15); return (num >>> 0) / 4294967296;
