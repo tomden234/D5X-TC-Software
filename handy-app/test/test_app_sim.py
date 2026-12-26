@@ -117,8 +117,10 @@ def test_drucker_getrennt_wird_angezeigt_und_kommt_wieder(page, sim):
 
 
 def test_doppeltipp_oeffnet_nur_einen_dialog_und_stellt_nur_einmal_an(page, sim):
-    tab(page, "dateien"); page.wait_for_selector("li[data-name='Halter.gcode'] button")
+    tab(page, "dateien"); page.wait_for_selector("li[data-name='Halter.gcode']", state="attached")
     knopf = "li[data-name='Halter.gcode'] button"
+    if page.locator(knopf).is_hidden():
+        page.click("#alle-dateien")                      # die Liste zeigt zuerst nur drei Dateien
     page.evaluate("s => { const b = document.querySelector(s); b.click(); b.click(); }", knopf)
     page.wait_for_selector("dialog.startdialog")
     assert page.locator("dialog.startdialog").count() == 1

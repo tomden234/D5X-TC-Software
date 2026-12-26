@@ -2,7 +2,7 @@
 // lassen, Verfahren wählbar (B). Verfahren wie im Slicer (Tom 21.12.: automatisch, Strichbild → XDoG, Foto → Wellenlinien).
 // Die Umrechnung Bild → Linien → G-Code ist dieselbe Datei wie im Slicer-Reiter „Zeichnen“ (js/png2plot.js, Kopie).
 // Ablauf: Bild wählen → Vorschau mit Zeit → Datei auf den Drucker laden → Startdialog mit Kamerabild „Blatt liegt?“.
-import {app, h, esc, t, toast, befehl, lage, dauer} from '../core.js';
+import {app, h, esc, t, toast, befehl, lage, dauer, symbol, zahl} from '../core.js';
 import {drucken, umschalter, umschalterAn} from './dateien.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>';
@@ -52,8 +52,17 @@ function zeigen() {
   for (const l of st.mm) { l.forEach((p, i) => { const X = (p[0] + BLATT.b / 2) * k, Y = (BLATT.h / 2 - p[1]) * k; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); }
   x.stroke();
   el.querySelectorAll('#verf button').forEach(b => b.classList.toggle('an', b.dataset.v === st.verfahren));
-  el.querySelector('#werte').textContent = t('zeichnen.werte', {zeit: dauer(st.schaetzung.minuten * 60), m: (st.schaetzung.zeichenweg_mm / 1000).toFixed(1),
-    n: st.schaetzung.linienzuege, b: Math.round(st.breite), h: Math.round(st.hoehe)}) + (st.auto ? ' · ' + t('zeichnen.auto_' + st.verfahren) : '');
+  const werte = [
+    ['dauer', t('dateien.dauer', {zeit: dauer(st.schaetzung.minuten * 60)})],
+    ['strichweg', t('dateien.filament', {m: zahl((st.schaetzung.zeichenweg_mm / 1000).toFixed(1))})],
+    ['linien', st.schaetzung.linienzuege],
+    ['groesse', t('zeichnen.mass', {b: Math.round(st.breite), h: Math.round(st.hoehe)})],
+  ];
+  el.querySelector('#werte').replaceChildren(...werte.map(([key, wert]) =>
+    h(`<div><small>${t('zeichnen.' + key)}</small><b>${esc(wert)}</b></div>`)));
+  const auto = el.querySelector('.plot-auto');
+  auto.hidden = !st.auto;
+  auto.textContent = st.auto ? t('zeichnen.auto_' + st.verfahren) : '';
   el.querySelector('#schritt2').hidden = false;
 }
 async function hochladen() {
@@ -71,14 +80,26 @@ export default {
   id: 'zeichnen', icon: ICON, nav: false,
   async zeigen(main) {
     st = {verfahren: null, auto: true};
-    el = h(`<div><section class="karte">${umschalter('zeichnen')}<h2>${t('zeichnen.titel')}</h2>
-        <label class="knopf k-pe dateiwahl">📷 ${t('zeichnen.foto')}<input type="file" accept="image/*" hidden></label>
-        <div id="schritt2" hidden><div class="wahl" id="verf">${Object.keys(VERFAHREN).map(v => `<button data-v="${v}">${t('zeichnen.' + v)}</button>`).join('')}</div>
-          <canvas width="360" class="blatt"></canvas><p class="werte" id="werte"></p>
-          <button class="knopf k-pe" id="los" style="width:100%">${t('zeichnen.los')}</button></div></section>
-      <section class="karte"><h2>${t('zeichnen.vom_slicer')}</h2><ul class="liste" id="plots"></ul></section></div>`);
+    el = h(`<div class="gestaltete-seite zeichenseite">${umschalter('zeichnen')}
+      <section class="karte">
+        <header class="b2-kartenkopf"><h2>${t('zeichnen.titel')}</h2>
+          <button class="b2-knopf foto-waehlen" aria-label="${t('zeichnen.foto')}">${symbol('kamera')}${t('zeichnen.foto_kurz')}</button>
+          <input type="file" accept="image/*" hidden></header>
+        <div id="schritt2" hidden>
+          <div class="wahl" id="verf">${Object.keys(VERFAHREN).map(v => `<button data-v="${v}">${t('zeichnen.' + v)}</button>`).join('')}</div>
+          <div class="plot-buehne">
+            <figure><canvas width="360" class="blatt" aria-label="${t('zeichnen.vorschau')}"></canvas>
+              <figcaption>${t('zeichnen.blatt', BLATT)}</figcaption></figure>
+            <div class="plot-daten"><div id="werte" aria-live="polite"></div><small class="plot-auto" hidden></small>
+              <small class="plot-stift"></small><small>${t('zeichnen.blatt_pruefen')}</small></div>
+          </div>
+          <button class="b2-knopf k-pe" id="los">${t('zeichnen.los')}</button>
+        </div></section>
+      <section class="karte zeichnungenliste"><header class="b2-kartenkopf"><h2>${t('zeichnen.vom_slicer')}</h2><small class="plot-anzahl"></small></header>
+        <ul class="liste" id="plots"></ul></section></div>`);
     main.append(el); umschalterAn(el);
     const inp = el.querySelector('input[type=file]');
+    el.querySelector('.foto-waehlen').onclick = () => inp.click();
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       await laden();
@@ -98,8 +119,15 @@ export default {
     const mein = el, r = await befehl(() => app.mr.files());
     if (!el || el !== mein) return;
     const fs = (r || []).filter(f => /(^zeichnen\/|plot|zeichn)/i.test(f.path) && /\.g(code)?$/i.test(f.path)).sort((a, b) => b.modified - a.modified);
-    el.querySelector('#plots').replaceChildren(...(fs.length ? fs.map(f => { const z = h(`<li><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div><button class="k-pe">${t('knopf.starten')}</button></li>`);
+    el.querySelector('.plot-anzahl').textContent = fs.length ? t('dateien.anzahl', {n: fs.length}) : '';
+    el.querySelector('#plots').replaceChildren(...(fs.length ? fs.map(f => { const z = h(`<li><span class="dateisymbol">${symbol('stift')}</span><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div><button class="k-pe">${t('knopf.starten')}</button></li>`);
       z.querySelector('button').onclick = () => drucken(f.path); return z; }) : [h(`<li>${t('zeichnen.keine')}</li>`)]));
+  },
+  status(status) {
+    if (!el) return;
+    const n = status.d5x_ace?.pen_tool;
+    el.querySelector('.plot-stift').textContent = Number.isInteger(n) && n >= 0
+      ? t('werkzeuge.stift_dock', {n}) : t('werkzeuge.stift_hand');
   },
   verlassen() { el = null; st = null; },
 };

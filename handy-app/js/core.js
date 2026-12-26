@@ -6,7 +6,7 @@ export {t};
 export const app = {mr: null, status: {}, cams: [], cam: localStorage.getItem('dtc_control_kamera') || 'K1', aktiv: null, el: {},
   alt: null,                       // gemerkter Stand, solange noch keine Verbindung steht (stand.js)
   queue: {jobs: [], da: true}};
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 
 // ------------------------------------------------------------------ kleine Helfer für die Module
 export const $ = (s, r = document) => r.querySelector(s);
@@ -76,6 +76,9 @@ const symbole = {
   duese: '<path d="M5 3h14v9l-5 4v3l-2 2-2-2v-3l-5-4z"/>',
   stift: '<path d="m4 20 4-1L19 8l-3-3L5 16z"/>',
   temp: '<path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0zM12 10v7"/>',
+  suche: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  schliessen: '<path d="m6 6 12 12M18 6 6 18"/>',
+  ok: '<path d="m5 12 4 4L19 6"/>',
 };
 export const symbol = name => `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true">${symbole[name]}</svg>`;
 
