@@ -928,6 +928,9 @@
 
   // "Wellenlinien": horizontal strips with high-dynamic-range wave amplitude & frequency (calibrated to a 0.4 mm pen),
   // vertical strip averaging + subtle edge boost (border-safe when rand > 0), adaptive sub-pixel stepping, left-to-right rows.
+  // Wellen und Spirale: mehr Abstand zwischen Licht und Schatten, sonst wird das Blatt gleichmaessig grau
+  function kurve(d) { d = Math.max(0, Math.min(1, d)); return d * d * (3 - 2 * d); }
+
   function wellen(g, w, h, o, bx, by) {
     if (w < 2 || h < 2) return [];
     var ab = Math.max(2, o.wabstand || 7.2), amp = (o.wamp == null ? 0.46 : o.wamp) * ab,
@@ -964,7 +967,7 @@
       var cur = [], ph = 0, xf = x0;
       while (xf <= x1) {
         var xi = Math.min(x1 - 1, Math.max(x0, Math.floor(xf))), fx = Math.max(0, Math.min(1, xf - xi));
-        var d = Math.max(0, Math.min(1, rowS[xi] * (1 - fx) + rowS[xi + 1] * fx));
+        var d = kurve(rowS[xi] * (1 - fx) + rowS[xi + 1] * fx);
         var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
         var step = Math.min(0.55, 0.78 / Math.max(0.5, freq));
         ph += freq * step;
@@ -1018,7 +1021,7 @@
         t += Math.max(0.8, ab * 0.45) / Math.max(r, 1.5);
         continue;
       }
-      var d = 0.5 * dmAt(px, py) + 0.25 * dmAt(px + dr * ct, py + dr * st) + 0.25 * dmAt(px - dr * ct, py - dr * st);
+      var d = kurve(0.5 * dmAt(px, py) + 0.25 * dmAt(px + dr * ct, py + dr * st) + 0.25 * dmAt(px - dr * ct, py - dr * st));
       var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
       var ds = Math.min(0.65, 0.82 / Math.max(0.5, freq));
       ph += freq * ds;
@@ -1074,7 +1077,7 @@
       }
     }
     if (totalMass <= 0) return [];
-    var abW = ab * sc, N = Math.min(9000, Math.max(1, Math.round(totalMass / Math.max(1.0, abW * abW * 0.58))));
+    var abW = ab * sc, N = Math.min(Math.round(9000 * Math.max(1, 4.1 / ab)), Math.max(1, Math.round(totalMass / Math.max(1.0, abW * abW * 0.58))));
     var cdf = new Float64Array(Npx), acc = 0;
     for (p = 0; p < Npx; p++) { acc += rho[p]; cdf[p] = acc; }
     var seed = (12345 + (o.seed || 0)) >>> 0;
@@ -1173,7 +1176,7 @@
       var ix = Math.max(0, Math.min(W - 1, Math.floor(sx[i]))), iy = Math.max(0, Math.min(H - 1, Math.floor(sy[i])));
       var idx = iy * W + ix, tone = Math.min(1, Math.max(dk[idx], er[idx] * 0.65));
       if (tone < weiss * 0.85) continue;
-      pts.push([sx[i] / sc, sy[i] / sc, tone]);
+      pts.push([sx[i] * w / W, sy[i] * h / H, tone]);
     }
     var strip = Math.max(4, ab * 2.2);
     pts.sort(function (a, b) {
@@ -1199,7 +1202,7 @@
           c.push([fx + r2 * Math.cos(a2), fy + r2 * Math.sin(a2)]);
         }
       }
-      out.push(c);
+      out.push(c.map(function (q) { return [Math.max(0, Math.min(w - 1, q[0])), Math.max(0, Math.min(h - 1, q[1]))]; }));
     }
     return out;
   }
@@ -1406,7 +1409,8 @@
         for (var x = bx; x < w - bx; x++) src[k++] = g[row + x];
       }
     }
-    var s = Float32Array.from(src).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.985))], d = Math.max(0.05, hi - lo);
+    var s = Float32Array.from(src).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.985))], d = hi - lo;
+    if (d < 0.05) return;   // einfarbig (oder fast ganz weiss): Spreizen machte aus Weiss Schwarz
     for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
   }
 
