@@ -55,8 +55,8 @@ def test_v24_docks():
     for t in range(1, 7):
         for p in ((xs[t], y, z), (xs[t], ay, z)):
             assert not codes(geo, mod, p), (t, p)
-    # OPEN: the two outer docks need more than 40 deg (under 45) at the carriage joints. The limit is a safety
-    # limit and stays until Tom decides; T0 and T7 cannot be fetched with it.
+    # the two outer docks need more than 40 deg (under 45) at the carriage joints. The limit is a safety
+    # limit: the real printer keeps 40, only the simulation config raises it to 45.
     for t in (0, 7):
         assert codes(geo, mod, (xs[t], y, z)) == ["joint_carriage"], t
     mod45, geo45 = make_geometry_v15(dict(params, carriage_cone_limit=45))
@@ -160,3 +160,13 @@ def test_v24_plot_start_names_the_dock_of_the_pen(saved, params, slot):
     }
     out = env.from_string(head).render(printer=printer, params=params)
     assert "DX_PEN_SLOT SLOT=%d CONFIRM=1" % slot in out
+
+
+def test_only_the_simulation_raises_the_carriage_joint_limit():
+    deploy = BASE.parents[1] / "deploy/d5x/config"
+    sim = (deploy / "printer_sim.cfg").read_text(encoding="utf-8")
+    assert sim.index("carriage_cone_limit: 45") > sim.index(
+        "[include d5x_cad_v24.cfg]"
+    )
+    real = (deploy / "printer_drucker.cfg").read_text(encoding="utf-8")
+    assert "carriage_cone_limit" not in real
