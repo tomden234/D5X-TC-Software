@@ -125,6 +125,11 @@ def test_v24_pen_uses_the_dock_of_a_nozzle():
         macro("_TOOLCHANGE", saved, T="6")  # that nozzle is not in the machine
 
 
+def test_v24_tools_change_again_after_the_pen_is_taken_out():
+    # DX_PEN_ABGABE leaves tool=8 and docked=1; then the pen is removed by hand
+    macro("_TOOLCHANGE", {"d5x_pen_slot": -1, "dx_tool_docked": 1}, tool=8, T="7")
+
+
 def test_v24_pen_slot_is_set_and_cleared_only_by_hand():
     for slot in range(1, 8):
         out = macro("DX_PEN_SLOT", {}, tool=0, SLOT=str(slot), CONFIRM="1")
