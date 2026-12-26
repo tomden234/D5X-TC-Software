@@ -30,8 +30,8 @@
     ["kequal", "Kontrast ausgleichen", 0, 1, 0.05, ""], ["khi", "Papierweiß ab Anteil", 0.8, 1, 0.01, ""], ["kstop", "Fertig bei Restton", 0.01, 0.1, 0.005, ""], ["kmax_pts", "Höchstzahl Schritte", 50000, 3000000, 50000, ""]];
   var PRESETS = {
     meister: { name: "Meisterzeichnung (kombiniert)", hilfe: "Kombiniert gestochen scharfe Konturen, feine formfolgende Gravurlinien, zarte Punkte in Gesichtern und ruhigen Hintergrund — wie eine Meisterfederzeichnung.",
-      o: { arten: ["meister"], auto: true, detail: 920, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 0,
-        verbinden: 1.5, rund: 1, rund2: 0, tol: 0.28, abstand: 5.6, winkel: 38, stufen: 3, kreuz: true, hell: 0.22, dunkel: 0.88, luecke: 1, hweich: 0.8, invert: false,
+      o: { arten: ["meister"], auto: true, detail: 1050, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 0,
+        verbinden: 1.5, rund: 1, rund2: 0, tol: 0.24, abstand: 5.4, winkel: 38, stufen: 3, kreuz: true, hell: 0.22, dunkel: 0.88, luecke: 1, hweich: 0.8, invert: false,
         xsig: 1.05, xeps: 0.048, fluss_r: 3, mdetail: 0.70, mhintergrund: 0.35 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
