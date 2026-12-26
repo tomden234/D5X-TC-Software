@@ -40,10 +40,11 @@ def xy_station():
 TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
 WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
-DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63"]   # T0-T9 (CAD v18: 10 Docks)
+DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#1A237E"]   # T0-T7 (CAD v24), last one: the pen
 N_TOOLS = len(DEFAULT_COLORS)
 NOZZLES = (0, 1, 2, 3, 4, 5, 6, 7)
 PEN = 8          # the pen has no T number and no dock of its own, internally it is tool 8 (like Klipper)
+PEN_SLOT = 7     # nozzle dock the pen is put into (D5X_PLOT_START STIFT=<1-7>; the twin always uses 7)
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
@@ -171,8 +172,7 @@ class Builder:
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
         self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"] if "dock" in t}
-        # T4 (empty) and T5 (pen) are inactive for nozzle operations,
-        # never by "T=ALL" checks or the self test
+        self.docks[PEN] = self.docks[PEN_SLOT]       # not in "active": no nozzle
         self.active = sorted(int(t["index"]) for t in m.raw["tools"] if t.get("active", True))
         self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
         cs = m.raw.get("cleaning_station") or {}

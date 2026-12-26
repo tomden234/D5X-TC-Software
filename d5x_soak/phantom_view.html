@@ -251,7 +251,7 @@ const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const KINDS = {TRAVEL: 0, PRINT: 1, SEQ: 2, PURGE: 3, PROBE: 4};
 const PHASES = {start: ['Start', '--p-start'], change: ['Werkzeugwechsel', '--p-change'], wipe: ['Reinigen', '--p-wipe'], print: ['Drucken', '--p-print'], end: ['Druckende', '--p-end']};
-const PALETTE = ['#E5731A', '#338CE6', '#D93340', '#40B359', '#8C59CC', '#E6C726', '#1AA6B3', '#737373', '#C2185B', '#8D6E63'], NT = PALETTE.length;   // T0-T9 (CAD v18: 10 Docks)
+const PALETTE = ['#E5731A', '#338CE6', '#D93340', '#40B359', '#8C59CC', '#E6C726', '#1AA6B3', '#737373', '#1A237E'], NT = PALETTE.length, PEN = 8, PEN_SLOT = 7;   // T0-T7 and the pen
 let colors = PALETTE.slice(), types = Array(NT).fill('PLA');
 const fill10 = (a, d) => d.map((c, i) => (a && a[i]) || c);       // the server may send fewer entries than there are docks
 const hex = h => typeof h === 'string' && /^#[0-9a-fA-F]{6}/.test(h) ? [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255) : [0.55, 0.55, 0.55];   // never throw inside the render loop
@@ -374,7 +374,7 @@ void main(){ vec3 n = normalize(nn), v = normalize(eye - w); vec3 c = shade(col.
   o = vec4(mix(c, col.rgb*1.15, glow), a); }`;
 // printed lines: one instance per extruded segment, 18 vertices (top, two sides) built in the shader
 const PVS = `#version 300 es
-in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[10];
+in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[9];
 uniform mat4 looseM; uniform float looseSeg; uniform vec3 looseC; uniform vec4 warpA; uniform float warpTop;   // fault simulation: warpA = corner x, y, radius, lift
 out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
 void main(){
@@ -395,11 +395,11 @@ ${LIGHT}
 void main(){ vec3 n = normalize(nn), v = normalize(eye - w); float g = 0.72 + 0.28*smoothstep(0.0, 0.6, kk.y);
   o = vec4(shade(cc, n, v, 0.10, 20.0)*g, 1.0); }`;
 // Optik A (Tom 21.12. 17:58, Issue 43): line width and layer height from the nozzle of each tool (Belegung Tom: T0 0,25,
-// T9 1,0, rest 0,5 mm), both sides shaded alike (before: one side 28 % darker, so the look depended on the direction a
+// T7 1,0, rest 0,5 mm), both sides shaded alike (before: one side 28 % darker, so the look depended on the direction a
 // line was printed), a flat groove where two lines meet. ?optik=alt = the look before.
 const OPTIK_A = Q.get('optik') !== 'alt';
 const PVS_A = `#version 300 es
-in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[10]; uniform float TW[10]; uniform float LH;
+in vec3 a0; in vec3 a1; in vec2 meta; uniform mat4 VP; uniform float curSeg, curFrac; uniform vec3 TC[9]; uniform float TW[9]; uniform float LH;
 uniform mat4 looseM; uniform float looseSeg; uniform vec3 looseC; uniform vec4 warpA; uniform float warpTop;
 out vec3 w; out vec3 nn; out vec3 cc; out vec2 kk;
 void main(){
@@ -421,7 +421,7 @@ ${LIGHT}
 void main(){ vec3 n = normalize(nn), v = normalize(eye - w);
   float groove = 1.0 - 0.22*pow(abs(kk.x), 4.0);                     // the seam between two lines, the same on both sides
   o = vec4(shade(cc, n, v, 0.10, 20.0)*groove, 1.0); }`;
-const TOOL_W = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0].map(d => 1.05 * d);   // line width = 1.05 x nozzle
+const TOOL_W = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 0.5].map(d => 1.05 * d);   // line width = 1.05 x nozzle
 // build plate grid and floor shadow: flat quads with a procedural pattern
 const GVS = `#version 300 es
 in vec2 q; uniform mat4 VP; uniform vec3 size; out vec2 x; void main(){ x = q*size.xy; gl_Position = VP*vec4(x, size.z, 1.0); }`;
@@ -1040,7 +1040,7 @@ function followUi(tcp, carried) {
   const pathInvalid = pathFault?.confirmed && pathFault.key === L.key;
   const ph = L.klippy !== 'ready' ? ['Klipper', '--bad'] : pathInvalid ? ['Positionsabweichung', '--bad'] : !L.referenced ? [L.phase_label || 'Unreferenziert', '--p-change'] : L.paused ? ['Pause', '--p-change'] : L.phase_label === 'Aktion' ? ['Aktion', '--p-change'] : run ? [L.phase_label || 'Drucken', L.phase_label === 'Vorbereitung' ? '--p-change' : '--p-print'] : L.state === 'complete' ? ['Fertig', '--p-print'] : ['Bereit', '--p-end'];
   setText('phase', ph[0]); $('phase').style.background = 'var(' + ph[1] + ')';
-  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : pathInvalid ? 'Motorposition weicht von der Druckbahn ab. Bahnzeichnung angehalten.' : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [L.tool_known ? (carried >= 0 ? 'Werkzeug T' + carried : 'Kopf leer') : (carried >= 0 ? 'Zuletzt Werkzeug T' + carried : 'Werkzeugzustand unbekannt')];
+  setText('steptext', L.klippy !== 'ready' ? (L.message || 'Klipper startet') : pathInvalid ? 'Motorposition weicht von der Druckbahn ab. Bahnzeichnung angehalten.' : L.job ? L.job.name + (L.activity ? ' · ' + L.activity : '') : (L.activity || 'Warte auf einen Druckauftrag aus dem Slicer')); const tp = Array.isArray(L.temps) ? L.temps : [], f1 = v => v == null ? '–' : Math.round(v) + '°', det = [L.tool_known ? (carried >= 0 ? (carried === PEN ? 'Stift' : 'Werkzeug T' + carried) : 'Kopf leer') : (carried >= 0 ? 'Zuletzt ' + (carried === PEN ? 'Stift' : 'Werkzeug T' + carried) : 'Werkzeugzustand unbekannt')];
   for (const [nm, lab] of [['extruder', 'Düse'], ['heater_bed', 'Bett']]) { const h = tp.find(x => x.name === nm); if (h) det.push(lab + ' ' + f1(h.temperature) + (h.target ? '/' + f1(h.target) : '')); }
   if (L.tcp) det.push('X ' + fmt(tcp[0], 1) + ' Y ' + fmt(tcp[1], 1) + ' Z ' + fmt(tcp[2], 1));
   if (L.tcp) det.push(fmt(L.speed || 0, 0) + ' mm/s');
@@ -1179,11 +1179,11 @@ let toolsKey = '';
 function toolTiles(carried) {
   const temps = (last && last.temps) || [];
   const html = colors.map((c, i) => { const h = temps.find(x => x.tool === i), on = i === carried;
-    if (i === 4) return `<div class="tool" title="T4: bleibt leer, Wechselplatz"><div class="dot" style="background:transparent;border:2px dashed rgba(128,128,128,.7);box-shadow:none"></div><b>T4</b><span>leer</span><span class="where">zum Tauschen</span></div>`;
-    if (i === 5) return `<div class="tool${on ? ' on' : ''}" title="T5: Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>T5</b><span>Stift</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
+
+    if (i === PEN) return `<div class="tool${on ? ' on' : ''}" title="Plotter-Stift"><div class="dot" style="background:transparent;border:0;box-shadow:none;font-size:22px;line-height:24px">&#9998;</div><b>Stift</b><span>Platz ${PEN_SLOT}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`;
     return `<div class="tool${on ? ' on' : ''}"><div class="dot" style="background:${c}"></div><b>T${i}</b><span>${esc(types[i])}${h && h.target > 0 ? ' · ' + fmt(h.temperature, 0) + '/' + fmt(h.target, 0) + '°' : ''}</span><span class="where">${on ? 'im Kopf' : 'im Dock'}</span></div>`; }).join('');
   if (html !== toolsKey) { $('tools').innerHTML = html; toolsKey = html; }
-  setText('headtool', carried >= 0 ? 'T' + carried + ' im Kopf' : 'Kopf leer');
+  setText('headtool', carried === PEN ? 'Stift im Kopf' : carried >= 0 ? 'T' + carried + ' im Kopf' : 'Kopf leer');
 }
 // ------------------------------------------------------------------ timeline bar
 const scrubCv = $('scrub').querySelector('canvas');
@@ -1423,7 +1423,7 @@ function scene(VP, e, tcp, carried, s, shell) {
       for (let i = 0; i < K.docks.length && packs.tool; i++) {       // tools: as below, one call each
         const at = i === carried ? tcp : K.docks[i], kind = (K.kind && K.kind[i]) || 'nozzle';
         if (!at) continue;
-        if (kind === 'empty' && i !== carried) continue;
+        if (i === PEN_SLOT && carried === PEN) continue;                      // its dock holds the pen, no nozzle
         const off = kind !== 'nozzle' || !colors[i];
         gl.uniform3fv(PK.u.tint, hex(off ? '#8a8a8a' : colors[i])); gl.uniform1f(PK.u.grey, off ? 1 : 0);
         const tm = i === carried || !packs.toolfar ? packs.tool : packs.toolfar, tMo = lost && lost.tool === i ? M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt)) : M.move(at[0], at[1], at[2]);
@@ -1450,8 +1450,8 @@ function scene(VP, e, tcp, carried, s, shell) {
       if (!at) continue;
       let Mo = M.move(at[0], at[1], at[2]);
       if (lost && lost.tool === i) Mo = M.mul(move(lost.p), rot([0.8, 0.6, 0], lost.tilt));
-      const kind = (K.kind && K.kind[i]) || 'nozzle';                      // Tom 15.12.: T4 empty dock, T5 pen (grey)
-      if (kind === 'empty' && i !== carried) continue;
+      const kind = (K.kind && K.kind[i]) || 'nozzle';                      // the pen is grey
+      if (i === PEN_SLOT && carried === PEN) continue;                      // its dock holds the pen, no nozzle
       const off = kind !== 'nozzle' || !colors[i];
       for (const b of tools) draw(b, Mo, b.mat === 'filament' ? hex(off ? '#8a8a8a' : colors[i]) : (off ? [0.45, 0.45, 0.45] : null));
     }

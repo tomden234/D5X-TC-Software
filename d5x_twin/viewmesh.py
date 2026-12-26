@@ -48,7 +48,7 @@ GROUPS = {
 }
 # (name pattern, material) checked before the group material
 NAMES = (
-    (r"^Dock_T[45]$", "light"),                   # CAD v18: T4, T5 unused in the twin (grey)
+
     (r"^Schiene_", "steel"), (r"^Dockleiste|^Dockflansch", "alu"), (r"^Filamentschlauch", "tube"), (r"^Fuehrungsbogen", "orange"),
     (r"^Duesenwischer", "silicone"), (r"^Abstreiflippe", "brass"), (r"^Station_Halter", "light"), (r"^Station_", "plastic"),
     (r"^Bettplatte", "alu"), (r"^PEI_Blech", "pei"), (r"^Heizmatte", "orange"), (r"^Daemmung_Bett", "dark"),
@@ -291,9 +291,9 @@ def geometry_info(kin) -> dict:
     return {"P": m.P[:, :2].tolist(), "B": m.B[:, :2].tolist(), "h": m.h, "L": m.L, "arms": list(m.arm_names),
             "refTcp": ref.head.tcp.tolist(), "refZc": ref.head.zc.tolist(), "refBw": ref.head.Bw.tolist(),
             "refArm": ref.head.arm.tolist(), "printR": m.bed_print_r,
-            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] if "dock" in t else None for t in m.raw["tools"]],
-            "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T4, T5 only on demand
-            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]],           # nozzle / empty (T4) / pen (T5)
+            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] if "dock" in t else None for t in m.raw["tools"]] + [None],
+            "active": [bool(t.get("active", True)) for t in m.raw["tools"]] + [False],
+            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]] + ["pen"],     # last: the pen, drawn only on the head
             "station": (m.raw.get("cleaning_station") or {}).get("path", [])}
 
 

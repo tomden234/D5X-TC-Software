@@ -463,12 +463,12 @@ class Phantom:
         if kind == "bed":
             names, tol = ("heater_bed", "heater_generic bed_outer"), self.BED_TOL
         else:
-            names, tol = (("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, MockPrinter.N_TOOLS - 1)}"),), self.TOOL_TOL
+            names, tol = (MockPrinter._tool_heater(self.pr.tool),), self.TOOL_TOL
         return all(st[n]["target"] <= 0 or st[n]["temperature"] >= st[n]["target"] - tol for n in names if n in st)
 
     def _wait_text(self, kind: str) -> str:
         st = self.pr.status()
-        n = "heater_bed" if kind == "bed" else ("extruder" if self.pr.tool <= 0 else f"extruder{min(self.pr.tool, MockPrinter.N_TOOLS - 1)}")
+        n = "heater_bed" if kind == "bed" else MockPrinter._tool_heater(self.pr.tool)
         h = st.get(n, {})
         what = "Bett" if kind == "bed" else "Düse"
         return f"Wartet auf {what}: {h.get('temperature', 0):.0f} von {h.get('target', 0):.0f} °C"

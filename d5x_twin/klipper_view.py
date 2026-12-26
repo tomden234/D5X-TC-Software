@@ -36,6 +36,7 @@ OBJECTS = ("webhooks", "toolhead", "print_stats", "idle_timeout", "virtual_sdcar
            "output_pin light_station", "output_pin light_cam_k1", "output_pin light_cam_k2")
 
 
+PAPER_TOOL = 9   # not a tool: the colour slot of the sheet of paper
 PEN_Z = 0.3      # ink line height above the bed (on the sheet of paper)
 PAPER_Z = 0.05   # the sheet of paper: parallel thin lines of tool 4 (white), laid first so they show from the start
 PAPER_MARGIN = 12.0
@@ -250,14 +251,13 @@ def parse_toolpath(text: str, object_ranges=None):
             half = float(np.sqrt(max(BED_R * BED_R - y * y, 0.0)))
             xa, xb = max(x0, -half), min(x1, half)
             if xb - xa > 1.0:
-                paper.append((xa, y, PAPER_Z, xb, y, PAPER_Z, 0, 4))
+                paper.append((xa, y, PAPER_Z, xb, y, PAPER_Z, 0, PAPER_TOOL))
         rows = paper + list(rows)
         offsets = [0] * len(paper) + offsets
         rows = [(*r[:6], i, r[7]) for i, r in enumerate(rows)]
-    if pen_rows and not colours:
-        colours = ["#224496", "#C32D63", "#26A69A", "#26A69A", "#F4F1E8", "#1A237E", "#26A69A", "#26A69A", "#26A69A", "#26A69A"]
-    elif colours and 4 < len(colours) <= 8:
-        colours[4:4] = ["#F4F1E8", "#1A237E"]
+    if pen_rows:                                 # nozzles 0..7, then the pen (8) and the sheet of paper (9)
+        colours = (list(colours or []) + ["#224496", "#C32D63", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A", "#26A69A"][len(colours or []):])[:8]
+        colours += ["#1A237E", "#F4F1E8"]
     # byte offsets as one int64 array: a 200 MB file has 6 million rows, as a Python list that alone was ~220 MB (A1)
     return np.asarray(rows, np.float32).reshape(-1, 8), np.asarray(offsets, np.int64), colours
 
@@ -948,14 +948,14 @@ def create_app(moonraker: str, data_dir: Path, port: int):
             else:
                 activity = messages.get(step, "Bereitet den Filamentrückzug vor")
         elif (state == "printing" and tool == 8 and path is not None and len(path[0])
-              and seg >= int((path[0][:, 7] == 4).sum())):
+              and seg >= int((path[0][:, 7] == PAPER_TOOL).sum())):
             # pen plot (tab Zeichnen): no extrusion, so print_duration stays 0; the pen draws ink lines
             arr = path[0]
-            pap = int((arr[:, 7] == 4).sum())          # the sheet of paper is laid first, it is not a drawn line
+            pap = int((arr[:, 7] == PAPER_TOOL).sum())          # the sheet of paper is laid first, it is not a drawn line
             n_rows = len(arr) - pap
             ink = seg - pap if seg >= 0 else seg
             phase = "Zeichnen"
-            activity = "Stift T5 zeichnet" + (", Linienst\u00fcck %d/%d" % (max(ink, 0) + 1, n_rows) if seg >= 0 else "") if moving else "Stift T5: kurze Pause im Ablauf"
+            activity = "Stift zeichnet" + (", Linienst\u00fcck %d/%d" % (max(ink, 0) + 1, n_rows) if seg >= 0 else "") if moving else "Stift: kurze Pause im Ablauf"
         elif state == "printing" and used < 1.0:
             # the start macro says each step (D5X start n/7); the facts next to it come from Klipper's state,
             # so the line never claims what has already happened

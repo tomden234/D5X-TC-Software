@@ -55,8 +55,8 @@ def test_one_station_visit_before_the_first_layer(tl):
 
 
 @pytest.mark.parametrize("body, start, tools", [
-    ([], 9, [9]),                                                       # one tool: no needless dock and pick after it
-    (["T6", "G1 X10 Y0 E1", "D5X_PRIME_STATION TOOL=2 MM3=5"], 8, [2, 6, 8]),
+    ([], 7, [7]),                                                       # one tool: no needless dock and pick after it
+    (["T6", "G1 X10 Y0 E1", "D5X_PRIME_STATION TOOL=2 MM3=5"], 4, [2, 4, 6]),
 ])
 def test_offset_calibration_only_for_used_tools(kin, body, start, tools):
     text = "\n".join(["T1", f"PRINT_START TOOL={start}", "G1 X0 Y0 Z0.4 F6000", "G1 X20 Y0 E1", *body, "PRINT_END"])
@@ -116,7 +116,7 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(t => { con
 
 def test_display_model_without_cad(kin):
     h = viewmesh.header(viewmesh.build_stick(kin))
-    assert h["cad"] == "stick" and len(h["kin"]["docks"]) == 10 and h["kin"]["station"]
+    assert h["cad"] == "stick" and len(h["kin"]["docks"]) == 9 and h["kin"]["station"]
     assert {b["layer"] for b in h["bodies"]} >= {"head", "bed", "arm", "carriage", "docks", "tool"}
 
 

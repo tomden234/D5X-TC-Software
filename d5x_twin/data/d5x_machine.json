@@ -96,7 +96,8 @@
       }
     ],
     "effector_cone_limit": 57.0,
-    "carriage_cone_limit": 40.0,
+    "carriage_cone_limit": 45.0,
+    "carriage_cone_note": "45 deg for twin and simulation only (26.12.2026): the T0/T7 docks need 43.2 deg. NOT approved for real hardware, the carriage joints must be proven to reach 45 deg first",
     "cross_joint_stops": {
       "axis1": 74.0,
       "axis2": 60.0,

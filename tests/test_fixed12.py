@@ -4,7 +4,7 @@ from d5x_twin.fixed12 import layout, variant, path, feeds, load_machine
 def test_independent():
     m=variant()
     assert len(m.raw['tools'])==12
-    assert len(load_machine().raw['tools'])==10
+    assert len(load_machine().raw['tools'])==8   # the study itself starts from the V23 file
     assert set(feeds)==set(range(12))-{4,5}
     assert [t['index'] for t in m.raw['tools']]==list(range(12))
 

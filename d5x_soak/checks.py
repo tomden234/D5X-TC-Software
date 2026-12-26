@@ -153,7 +153,10 @@ def fw_params(kin) -> dict:
     cones = kin.hexa.cone_axes()
     return {"arm_length": m.L, "joint_plane_height": m.h, "carriage_xy": m.P[:, :2].ravel().tolist(),
             "carriage_z_min": m.zc_min, "carriage_z_max": m.zc_max,
-            "effector_cone_axes": cones["axE"].ravel().tolist(), "carriage_cone_axes": cones["axC"].ravel().tolist()}
+            "effector_cone_axes": cones["axE"].ravel().tolist(), "carriage_cone_axes": cones["axC"].ravel().tolist(),
+            # v24: other head joints and wider arm / carriage joint limits than the firmware defaults
+            "effector_joints": m.B[:, :2].ravel().tolist(), "arm_angle_max": m.theta_max,
+            "effector_cone_limit": m.cone_eff, "carriage_cone_limit": m.cone_car}
 
 
 class Checker:

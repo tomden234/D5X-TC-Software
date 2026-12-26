@@ -8,7 +8,7 @@ import numpy as np
 import trimesh as tm
 from d5x_twin.carousel import meshes, shape
 from d5x_twin.geometry import Scene
-from d5x_twin.machine import Machine, load_machine
+from d5x_twin.machine import Machine, default_machine_path, load_machine
 from d5x_twin.kinematics import Kinematics
 from d5x_twin.reach import Reachability
 
@@ -16,7 +16,7 @@ def layout(y=None):
     return np.array([[42*(i-5.5), (y if y is not None else -235 if i in (0,11) else -281.5), 520] for i in range(12)])
 
 def variant(y=None):
-    data = load_machine().raw
+    data = load_machine(default_machine_path().with_name("d5x_machine_v23.json")).raw
     tools = data['tools']
     for i, (x, row, z) in enumerate(layout(y)):
         if i >= len(tools):

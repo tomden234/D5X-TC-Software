@@ -21,9 +21,9 @@ def test_tool_lists_cover_all_docks():
     assert {f"T{i}" for i in range(n)} <= {lab for _, lab in phantom.HEATER_LABELS}
     cols, types = timeline.filament_info("; filament_colour = " + ";".join(f"#0000{i:02d}" for i in range(n)) + "\n"
                                          "; filament_type = " + ";".join(["PETG"] * n) + "\n")
-    assert len(cols) == n and cols[n - 1] == f"#0000{n - 1:02d}" and types[n - 1] == "PETG"
+    assert len(cols) == timeline.N_TOOLS == n + 1 and cols[n - 1] == f"#0000{n - 1:02d}" and types[n - 1] == "PETG"
     html = (phantom.VIEW).read_text(encoding="utf-8")
-    assert f"uniform vec3 TC[{n}]" in html                         # the line shader takes one colour per dock
+    assert f"uniform vec3 TC[{timeline.N_TOOLS}]" in html                         # the line shader takes one colour per dock
 
 
 def _until(f, t=120.0):

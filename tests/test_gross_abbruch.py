@@ -13,7 +13,7 @@ from d5x_twin import load_machine
 from d5x_twin.kinematics import Kinematics
 
 PAGE = (Path(__file__).resolve().parents[1] / "d5x_soak" / "phantom_view.html").read_text(encoding="utf-8")
-TOOLS = (0, 1, 2, 3, 6, 7, 8, 9)
+TOOLS = (0, 1, 2, 3, 4, 5, 6, 7)
 
 
 def big(changes: int = 400, per_block: int = 60) -> str:

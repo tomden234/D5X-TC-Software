@@ -86,7 +86,7 @@ def test_gcode_temperatures_fan_light_unknown_and_errors(client):
 def test_homing_jog_toolchange_move_the_simulation(client):
     c, app = client
     assert gcode(c, "G28").status_code == 200
-    until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][2] - 524.0) < 0.1)
+    until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][2] - 529.0) < 0.1)
     assert gcode(c, "G90\nG1 X0 Y0 Z100 F9000").status_code == 200
     assert gcode(c, "G91\nG1 X10 F6000\nG1 X10\nG90").status_code == 200
     until(lambda: abs(objects(c, "toolhead")["toolhead"]["position"][0] - 20.0) < 0.1)
@@ -184,9 +184,9 @@ def test_tool_offset_calibration(client):
     assert a < b and any("simulierter Wert" in x for x in lines)
     assert objects(c, "d5x_kinematics")["d5x_kinematics"]["tool"] == 0
     assert (app.state.hub.offsets_file).is_file()
-    for dock in (4, 5, 10):
+    for dock in (8, 9, 10):
         assert gcode(c, f"DX_CAL_TOOLS TOOLS={dock}").status_code == 400
-    assert gcode(c, "DX_CAL_TOOLS TOOLS=8,9").status_code == 200
+    assert gcode(c, "DX_CAL_TOOLS TOOLS=4,7").status_code == 200
 
 
 def test_camera_calibration(client, tmp_path):

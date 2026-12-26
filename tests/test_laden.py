@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from make_phantom_demo import demo  # noqa: E402
 
-TOOLS = (0, 1, 2, 3, 6, 7, 8, 9)
+TOOLS = (0, 1, 2, 3, 4, 5, 6, 7)
 HEAD = ["G90", "M83", "EXCLUDE_OBJECT_DEFINE NAME=a CENTER=0,0 POLYGON=[[-60,-60],[60,-60],[60,60],[-60,60]]",
         "PRINT_START TOOL=0 BED=60 HOTEND=220 PRINT_MIN=-60,-60 PRINT_MAX=60,60"]
 
@@ -111,7 +111,7 @@ def test_smooth_long_curves(kin):
 @pytest.mark.parametrize("text", [
     "", "G28\nG1 X5 Y5 E1 F600\n" + "G1 X9 Y5 E1\nG1 X5 Y5 E1\n" * 40, "G1 X5 Y5 E1\rG1 X6 Y5 E1", "PRINT_START TOOL=3\nG1 X10 Y0 E1\nPRINT_END",
     "\n".join(HEAD) + "\nG1 X1 Y1 Z.2 E1 F600\x0bG1 X9 Y9 E1", "T1\nT2\n" + "\n".join(HEAD) + "\nT6\nG4 S1\n; D5X_PRIME_STATION\nD5X_PRIME_STATION TOOL=6 MM3=5",
-    "D5X_TILT ON\nG1 X1 Y2 A5 P10 Q90 E.5\nG1 X3 Y2\nD5X_TILT OFF\nG1 X4 E1", "G1 X1 Y1 E1\nT9\nG99\nG1 Xnan\nG1 X1 X2\n%%\nG92 E3\nG1 X2 E1"])
+    "D5X_TILT ON\nG1 X1 Y2 A5 P10 Q90 E.5\nG1 X3 Y2\nD5X_TILT OFF\nG1 X4 E1", "G1 X1 Y1 E1\nT7\nG99\nG1 Xnan\nG1 X1 X2\n%%\nG92 E3\nG1 X2 E1"])
 def test_special_files(kin, text):
     same_program(text)
     try:
@@ -132,7 +132,7 @@ def test_demo_and_start_position(kin):
 
 
 def test_unknown_tools_are_refused_like_before(kin):
-    for line in ("T4", "T5", "D5X_PRIME_STATION TOOL=5 MM3=1"):
+    for line in ("T8", "T9", "D5X_PRIME_STATION TOOL=8 MM3=1"):
         with pytest.raises(ValueError, match="keine Druckduese"):
             laden.build(laden.Gcode("\n".join(HEAD + [line]).encode()), kin)
 
