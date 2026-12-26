@@ -98,7 +98,7 @@ def test_datei_starten_fortschritt_pause_weiter(page, phantom):
     assert page.locator("#mname").inner_text() == "demo_app.gcode"
     # Restzeit braucht Dauer > 0 oder die Schätzung aus der Datei: kurz warten statt sofort prüfen (wackelte bei genau 1 %)
     page.wait_for_function("document.querySelector('#rest').textContent.includes('Noch')", timeout=20000)
-    assert page.locator("#werkzeug-kopf").inner_text().startswith("T")
+    page.wait_for_function("document.querySelector('#werkzeug-kopf').textContent.startsWith('T')", timeout=30000)   # beim Start noch kein Werkzeug am Kopf
     page.wait_for_timeout(1500)
     shot(page, "01_uebersicht_druck.png")
     page.click("#pause")

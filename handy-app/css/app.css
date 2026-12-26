@@ -286,7 +286,7 @@ nav.unten button { min-height: 61px; justify-content: center; }
 .b2-camkarte .kam { aspect-ratio: auto; height: clamp(150px, 26.1dvh, 239px); background-size: cover; background-position: center; }
 .ueb:not(.b2-druckt) .b2-camkarte .kam { height: clamp(150px, 24.5dvh, 224px); }
 .b2-werkzeugknopfe { display: flex; align-items: center; gap: 8px; flex: none; }
-.b2-werkzeugknopfe .voll { color: var(--petrol); }
+.b2-werkzeugknopfe .voll { color: var(--text); }
 .b2-knopf.licht:not(.an) { color: #684806; background: #F9EAC1; }
 .b2-knopf.licht.an { color: #1D2223; background: #F6C343; }
 .b2 .telemetrie { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 8px; }

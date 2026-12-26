@@ -187,7 +187,7 @@ def test_tippflaechen_mindestens_44px(page):
 
 KONTRAST_JS = """() => {
   const lum = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-  const rgba = s => (s.match(/[\\d.]+/g) || []).map(Number);
+  const rgba = s => { const z = (s.match(/[\\d.]+/g) || []).map(Number); return s.startsWith('color(srgb') ? z.map((v, i) => i < 3 ? v * 255 : v) : z; };   // color-mix() liefert Werte 0..1
   const misch = (o, u) => { const a = o.length > 3 ? o[3] : 1; return [0, 1, 2].map(i => o[i] * a + u[i] * (1 - a)); };
   function grund(e) {                       // erste deckende Hintergrundfarbe nach oben, halbtransparente gemischt
     const stapel = [];
