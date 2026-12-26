@@ -419,7 +419,7 @@
       lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig, uk: o.uk };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;
@@ -432,7 +432,8 @@
         var w = st.img.w, h = st.img.h, rgba = st.bild.getContext("2d").getImageData(0, 0, w, h).data;
         var ids = F.reihenfolge(st.farben), bilder = F.trennen(rgba, w, h, ids);
         st.px = bilder.map(function (g, i) {
-          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0;
+          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0; o.ton = null;   // Farbauszuege nicht spreizen: blasse Farbe bliebe sonst voll schwarz
+          if (o.arten[0] === "punkte") o.wabstand *= 1.6;   // drei Lagen, sonst dreimal so viele Punkte
           return { farbe: ids[i], linien: P.linienPlus(g, o) };
         });
       } else st.px = [{ farbe: null, linien: P.linienPlus(st.img, opt) }];

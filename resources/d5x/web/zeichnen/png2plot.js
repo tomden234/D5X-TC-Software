@@ -447,7 +447,7 @@
       for (var x = 0; x <= w - 1; x += 0.5) {
         var d = Math.max(0, Math.min(1, 1 - gl[row + Math.round(x)])), a = W.versatz(d, 0.5);
         if (W.leer(d)) { if (cur.length > 1) out.push(cur); cur = []; continue; }
-        cur.push([x, y0 + a]);
+        cur.push([x, Math.max(0, Math.min(h - 1, y0 + a))]);
       }
       if (cur.length > 1) out.push(cur);
     }
@@ -463,7 +463,7 @@
       var inside = xi >= 0 && yi >= 0 && xi < w && yi < h, d = inside ? Math.max(0, Math.min(1, 1 - gl[yi * w + xi])) : 0;
       var a = W.versatz(d, 0.5);
       if (!inside || W.leer(d)) { if (cur.length > 1) out.push(cur); cur = []; }
-      else cur.push([x + a * Math.cos(t), y + a * Math.sin(t)]);
+      else cur.push([Math.max(0, Math.min(w - 1, x + a * Math.cos(t))), Math.max(0, Math.min(h - 1, y + a * Math.sin(t)))]);
       t += 0.5 / Math.max(r, ab);                          // about half a pixel along the curve
     }
     if (cur.length > 1) out.push(cur);
@@ -473,7 +473,8 @@
   // ---------- tone preparation for the tonal styles: levels, local contrast (CLAHE), a little sharpening ----------
   function toene(g, w, h, staerke) {
     var n = w * h, i, k = staerke == null ? 0.6 : staerke, s = Float32Array.from(g).sort();
-    var lo = s[Math.floor(n * 0.01)], hi = s[Math.floor(n * 0.98)], d = Math.max(0.05, hi - lo), a = new Float32Array(n);
+    var lo = s[Math.floor(n * 0.01)], hi = s[Math.floor(n * 0.98)], d = hi - lo, a = new Float32Array(n);
+    if (d < 0.05) { lo = 0; d = 1; }   // einfarbig (oder fast ganz weiss): Spreizen machte aus Weiss Schwarz
     for (i = 0; i < n; i++) a[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
     var T = 6, tw = w / T, th = h / T, maps = [];
     for (var ty = 0; ty < T; ty++) for (var tx = 0; tx < T; tx++) {
@@ -613,7 +614,7 @@
   // contour lines of a picture: FDoG mask, thinned, traced, smoothed, short bits dropped
   function umrisse(g, w, h, F, o) {
     var s = o.s || 1.2, tau = 0.98, gl = weich(g, w, h, 1);
-    var roh = fdogMaske(gl, w, h, F, s, tau, o.eps == null ? -0.004 : o.eps), bx = Math.round((o.rand || 0) * w) + 4, by = Math.round((o.rand || 0) * h) + 4;
+    var roh = fdogMaske(gl, w, h, F, s, tau, o.eps == null ? -0.004 : o.eps), bx = Math.round((o.rand || 0) * w) + Math.ceil(5 * s) + 4, by = Math.round((o.rand || 0) * h) + Math.ceil(5 * s) + 4;
     for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (x < bx || x >= w - bx || y < by || y >= h - by) roh.b[y * w + x] = 0;
     var m = entflecken(roh, o.fleck == null ? 8 : o.fleck);
     var L = pixel_zu_linien(skelett(m)).map(function (l) { return glaetten(vereinfachen(l, 0.9), 2); });
@@ -667,6 +668,7 @@
   // "scribble": one wandering pen line; tone = line density. Each step the pen picks the best of a few random directions (near its heading or the
   // local edge direction) by how much ink is still missing there; every step uses up ink, so dark places get many passes and light places few.
   function kritzel(g, w, h, o) {
+    if (w < 4 || h < 4) return [];   // kein Platz zum Wandern (sonst eine Million leere Schritte)
     var ink = o.ink || 0.06, gam = o.kgamma || 1.7, s0 = o.kmin || 1.2, s1 = o.kmax || 3, sp = (o.kspread || 50) * Math.PI / 180, thr = o.kthr || 0.22,
         stopMean = o.kstop || 0.03, maxpts = o.kmax_pts || 300000, n = w * h, i, x, y, seed = 987654321;
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
@@ -676,7 +678,8 @@
       var acc = 0; for (i = 0; i < 256; i++) { acc += hist[i]; cdf[i] = acc / n; }
       var mm = o.kequal, srt = new Float32Array(n);
       for (i = 0; i < n; i++) srt[i] = (1 - mm) * g2[i] + mm * cdf[Math.min(255, Math.floor(g2[i] * 255.999))];
-      var tmp = Float32Array.from(srt).sort(), lo = tmp[Math.floor(n * 0.01)], hi = tmp[Math.min(n - 1, Math.floor(n * (o.khi == null ? 0.97 : o.khi)))], dd = Math.max(0.05, hi - lo);
+      var tmp = Float32Array.from(srt).sort(), lo = tmp[Math.floor(n * 0.01)], hi = tmp[Math.min(n - 1, Math.floor(n * (o.khi == null ? 0.97 : o.khi)))], dd = hi - lo;
+      if (dd < 0.05) { lo = 0; dd = 1; }   // einfarbiges Bild: weisses Papier bleibt weiss
       g = new Float32Array(n); for (i = 0; i < n; i++) g[i] = Math.max(0, Math.min(1, (srt[i] - lo) / dd));
     }
     var gs = weich(g, w, h, 1), gx = new Float32Array(n), gy = new Float32Array(n), R = new Float32Array(n);
@@ -746,7 +749,8 @@
 
   // stretch the tones so that paper = white and the darkest 1 % = black (washed-out engravings)
   function kontrastAuto(g) {
-    var s = Float32Array.from(g).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.85)], d = Math.max(0.05, hi - lo);
+    var s = Float32Array.from(g).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.85)], d = hi - lo;
+    if (d < 0.05) return;   // einfarbig (oder fast ganz weiss): Spreizen machte aus Weiss Schwarz
     for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
   }
 
@@ -832,7 +836,9 @@
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
       roh = roh.concat(schraffur2(hg, w, h, o));
     }
-    if (arten.indexOf("umriss") >= 0) roh = roh.concat(umrisse(g, w, h, richtungsfeld(g, w, h, 3), { s: o.usig, eps: o.ueps, fleck: o.fleck, minlen: o.umin, rand: o.rand }));
+    if (arten.indexOf("umriss") >= 0) roh = roh.concat(umrisse(g, w, h, richtungsfeld(g, w, h, 3), { s: o.usig, fleck: o.fleck, rand: o.rand,
+      eps: o.uk ? -o.uk * Math.max(0.005, o.xeps) : o.ueps,      // "Strich": Schwellen- und Dichteregler wirken auf die Konturen
+      minlen: o.uk ? Math.max(w, h) / 55 * Math.sqrt((o.minlen || 0) / 2.6) : o.umin }));
     var tol = o.tol == null ? 0.8 : o.tol;
     var L = roh.map(function (l) { return vereinfachen(l, tol); });
     L = verbinden(L, o.verbinden || 0);
