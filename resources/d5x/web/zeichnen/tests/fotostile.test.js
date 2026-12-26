@@ -47,6 +47,21 @@ test("Fotostile lassen weißes Papier frei und staffeln die Tonwerte", () => {
   }
 });
 
+test("Meisterzeichnung hält Kartenlinien getrennt und dämpft schwache Hintergrundlinien", () => {
+  const weiss = bild(190, 130, () => 1);
+  const karte = bild(190, 130, (x, y) => y > 18 && y < 112 && [50, 54, 152].includes(x) ? 0.44 : 1);
+  const maske = bild(190, 130, x => x < 96 ? 1 : 0);
+  for (const skal of [1, 2]) {
+    const linien = rechnen("meister", weiss, { linienkarte: karte.g, maske, skal });
+    const lang = linien.filter(l => Math.abs(l[0][1] - l.at(-1)[1]) > 75);
+    assert.equal(lang.length, 2);
+    assert(lang.some(l => l.every(([x]) => Math.abs(x - 50) < 1)));
+    assert(lang.some(l => l.every(([x]) => Math.abs(x - 54) < 1)));
+    assert(linien.every(l => l.every(([x]) => x < 96)));
+  }
+  assert.deepEqual(rechnen("meister", weiss, { linienkarte: karte.g.subarray(1), maske }), []);
+});
+
 test("dunkle Kreuzstichflächen behalten alle Stiche in wenigen Linienzügen", () => {
   const c = 10;
   const linien = rechnen("kreuzstich", bild(91, 91, () => 0), { zelle: c, kstufen: 3 });

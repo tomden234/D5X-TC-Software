@@ -421,6 +421,16 @@
     return { w: W, h: H, g: r };
   }
 
+  // Optional fields have the same size and 0..1 range as the source grey image.
+  function graufeld(karte, w, h) {
+    if (!karte) return null;
+    if (karte.g) {
+      if (karte.w !== w || karte.h !== h) return null;
+      karte = karte.g;
+    }
+    return karte.length === w * h ? karte : null;
+  }
+
   // wie linienPlus, rechnet aber mit `skal`-facher Aufloesung (glattere Linien) und gibt die Linien im Bildmass zurueck
   function linienPlus(img, o) {
     o = o || {};
@@ -429,6 +439,13 @@
     var up = hoch(img.g, img.w, img.h, f), o2 = {}, k;
     for (k in o) o2[k] = o[k];
     ["weich", "hweich", "abstand", "wabstand", "wperiode", "fleck", "minlen", "verbinden", "lokal_px", "zelle"].forEach(function (n) { if (o2[n] != null) o2[n] = o2[n] * f; });
+    if (o.arten && o.arten.indexOf("meister") >= 0) {
+      ["linienkarte", "maske"].forEach(function (name) {
+        var feld = graufeld(o[name], img.w, img.h);
+        o2[name] = feld ? hoch(feld, img.w, img.h, f).g : null;
+      });
+      if (o.detail) o2.detail = o.detail * f;
+    }
     o2.skal = 1;
     return linienPlus1(up, o2).map(function (l) { return l.map(function (p) { return [p[0] / f, p[1] / f]; }); });
   }
@@ -1369,24 +1386,203 @@
     return weich(gewicht, w, h, Math.max(2, seite * 0.011));
   }
 
+  // Follow skeleton edges through crossings in the straightest direction.
+  // Track edges so that branches can share a junction and loops close.
+  function skelettPfade(b, w, h) {
+    var nachbarn = new Uint8Array(b.length), enden = [], pfade = [];
+    var dx = [1, 1, 0, -1, -1, -1, 0, 1], dy = [0, 1, 1, 1, 0, -1, -1, -1];
+    var schritt = dx.map(function (x, i) { return x + dy[i] * w; });
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+      var i = y * w + x;
+      if (!b[i]) continue;
+      var grad = 0;
+      for (var d = 0; d < 8; d++) {
+        if (!b[i + schritt[d]]) continue;
+        if ((d & 1) && (b[i + schritt[d - 1]] || b[i + schritt[(d + 1) & 7]])) continue;
+        nachbarn[i] |= 1 << d; grad++;
+      }
+      if (grad === 1) enden.push(i);
+    }
+    var abbiegen = [0, 1, -1, 2, -2, 3, -3, 4];
+    function spur(start) {
+      var p = start, richtung = 31 - Math.clz32(nachbarn[p]), linie = [[p % w, Math.floor(p / w)]];
+      while (nachbarn[p]) {
+        for (var delta of abbiegen) {
+          var d = (richtung + delta) & 7;
+          if (nachbarn[p] & (1 << d)) break;
+        }
+        nachbarn[p] &= ~(1 << d);
+        p += schritt[d]; richtung = d;
+        nachbarn[p] &= ~(1 << ((d + 4) & 7));
+        linie.push([p % w, Math.floor(p / w)]);
+        if (p === start) break;
+      }
+      pfade.push(linie);
+    }
+    for (var ende of enden) if (nachbarn[ende]) spur(ende);
+    for (i = 0; i < b.length; i++) while (nachbarn[i]) spur(i);
+    return pfade;
+  }
+
+  // Keep the ridges of the grey line map before thinning. A threshold alone
+  // bridges the narrow light gaps in ironwork and eyes.
+  function meisterKartenlinien(karte, foto, hell, motiv, w, h, o) {
+    var seite = Math.max(w, h), n = karte.length, grob = weich(foto, w, h, Math.max(2, seite / 270));
+    var v = richtungsfeld(karte, w, h, 0, 1), mask = new Uint8Array(n), stark = [];
+    var bx = Math.max(2, Math.round(w * (o.rand || 0))), by = Math.max(2, Math.round(h * (o.rand || 0)));
+    var detail = (o.xeps == null ? 0.031 : o.xeps) - 0.031;
+    for (var y = by; y < h - by; y++) for (var x = bx; x < w - bx; x++) {
+      var i = y * w + x, ink = 1 - karte[i], m = motiv[i];
+      if (ink < 0.064) continue;
+      var dxFoto = foto[i + 1] - foto[i - 1], dyFoto = foto[i + w] - foto[i - w];
+      var grad = Math.hypot(dxFoto, dyFoto);
+      var breit = Math.hypot(grob[i + 1] - grob[i - 1], grob[i + w] - grob[i - w]);
+      var scharf = einheit((grad - breit) / (breit + 0.022)) * einheit(grad * 15);
+      var stuetze = einheit(grad * 12 + Math.abs(foto[i] - grob[i]) * 12);
+      var schwelle = 0.16 + 0.32 * (1 - m) * (1 - scharf) + 0.23 * (1 - stuetze) - 0.07 * scharf + detail;
+      if (ink < 0.51 * schwelle) continue;
+      var xx = v.xx[i], yy = v.yy[i], xy = v.xy[i], klar = Math.hypot(xx - yy, 2 * xy) / (xx + yy + 1e-8);
+      var a = 0.5 * Math.atan2(2 * xy, xx - yy), nx = Math.cos(a), ny = Math.sin(a);
+      if (klar >= 0.26 && grad > 0.018) {
+        var ausrichtung = Math.abs(nx * dxFoto + ny * dyFoto) / grad;
+        schwelle += 0.15 * (1 - ausrichtung) * (1 - scharf);
+      }
+      if (ink < 0.51 * schwelle) continue;
+      var l = probe(karte, w, h, x - nx, y - ny) - karte[i], r = probe(karte, w, h, x + nx, y + ny) - karte[i];
+      if (klar >= 0.26) {
+        if (Math.min(l, r) < -0.035 || l + r < 0.011) continue;
+      } else {
+        var kreuz = (karte[i - 1] + karte[i + 1] + karte[i - w] + karte[i + w]) / 4;
+        if (kreuz - karte[i] < 0.005) continue;
+      }
+      // Faint texture in smooth highlights tends to be model noise.
+      if (hell[i] > 0.80 && ink < 0.25 && grad < 0.027) continue;
+      mask[i] = ink >= schwelle ? 2 : 1;
+      if (mask[i] === 2) stark.push(i);
+    }
+    for (var k = 0; k < stark.length; k++) for (var nachbar of NB) {
+      var j = stark[k] + nachbar[0] + nachbar[1] * w;
+      if (mask[j] === 1) { mask[j] = 2; stark.push(j); }
+    }
+    mask.fill(0);
+    for (var pixel of stark) mask[pixel] = 1;
+    var ske = skelett({ w: w, h: h, b: mask }).b, priorisiert = [];
+    for (var linie of skelettPfade(ske, w, h)) {
+      var laengs = laenge(linie);
+      if (laengs < 2.5) continue;
+      var s = 0, f = 0;
+      for (var p of linie) {
+        i = p[1] * w + p[0]; s += 1 - karte[i]; f += motiv[i];
+      }
+      f /= linie.length; s /= linie.length;
+      if (laengs < Math.max(2.5, seite * (0.0054 - 0.0025 * f - 0.002 * s))) continue;
+      var fein = linie.map(function (p, k) {
+        var a = linie[Math.max(0, k - 1)], b = linie[Math.min(linie.length - 1, k + 1)];
+        var dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+        if (!d || k === 0 || k === linie.length - 1) return p;
+        var nx = -dy / d, ny = dx / d;
+        var m = karte[p[1] * w + p[0]];
+        var l = probe(karte, w, h, p[0] - nx, p[1] - ny) - m, r = probe(karte, w, h, p[0] + nx, p[1] + ny) - m;
+        var t = l + r > 0.02 ? Math.max(-0.42, Math.min(0.42, (l - r) / (2 * (l + r)))) : 0;
+        return [p[0] + nx * t, p[1] + ny * t];
+      });
+      priorisiert.push({ linie: glaetten(fein, 1), wert: laengs * (0.3 + s) * (0.6 + f) });
+    }
+    priorisiert.sort(function (a, b) { return b.wert - a.wert; });
+    var linien = priorisiert.map(function (p) { return p.linie; });
+    var tangenten = new WeakMap(), luecke = Math.max(2.4, seite * 0.0026);
+    for (var l of linien) {
+      var ende = l.length - 1;
+      if (dist(l[0], l[ende]) < 1) continue;
+      for (var seiteIndex of [0, ende]) {
+        var a = l[seiteIndex], b = l[Math.abs(seiteIndex - Math.min(ende, 3))], d = dist(a, b);
+        if (d >= 1.8) tangenten.set(a, [(a[0] - b[0]) / d, (a[1] - b[1]) / d]);
+      }
+    }
+    return verbinden(linien, luecke, function (a, b, d) {
+      var t = tangenten.get(a), u = tangenten.get(b);
+      if (!t || !u || d <= 1) return false;
+      var dx = b[0] - a[0], dy = b[1] - a[1];
+      if (dx * t[0] + dy * t[1] < d * 0.84 || dx * u[0] + dy * u[1] > -d * 0.84) return false;
+      return probe(karte, w, h, a[0] + dx * 0.5, a[1] + dy * 0.5) <= 0.84;
+    });
+  }
+
+  // Reserve some paper around existing contour ink. At plot size a 0.4 mm
+  // nib already covers about 1.5 working pixels at a 1050 px long side.
+  function meisterTinte(linien, w, h) {
+    var tinte = new Float32Array(w * h);
+    for (var l of linien) for (var p of l) tinte[Math.round(p[1]) * w + Math.round(p[0])] = 1;
+    return weich(tinte, w, h, Math.max(1, Math.max(w, h) / 550));
+  }
+
   function meisterzeichnung(quelle, ton, w, h, o) {
     var seite = Math.max(w, h);
     var abstand = Math.max(seite / 255, (o.abstand || 6.6) * seite / (o.detail || seite));
     var glatt = kantenSchonend(quelle, w, h, Math.max(1, seite / 510));
     var motiv = zeichengewicht(glatt, w, h);
-    var kanten = fotoKanten(glatt, w, h, o, false, false, motiv);
+    var maske = graufeld(o.maske, w, h), karte = graufeld(o.linienkarte, w, h);
+    var vordergrund = maske ? weich(maske, w, h, Math.max(1, seite / 550)) : motiv;
+    var radiusUmfeld = Math.max(3, seite / 22);
+    var umfeld = maske ? weich(maske, w, h, radiusUmfeld) : null;
+    var umfeldLicht = maske ? weich(Float32Array.from(vordergrund, function (v, i) {
+      return v * einheit((glatt[i] - 0.55) * 2.2);
+    }), w, h, radiusUmfeld) : null;
+    var kanten = karte ? meisterKartenlinien(karte, glatt, ton, vordergrund, w, h, o) : [];
+    if (kanten.length) {
+      // Straight edges can survive in the photo where the line model misses a
+      // beam or an architectural detail. Leave nearby model strokes alone.
+      var vorlage = meisterTinte(kanten, w, h);
+      var ergaenzung = fotoKanten(glatt, w, h, o, false, false, vordergrund).filter(function (l) {
+        var strecke = dist(l[0], l[l.length - 1]);
+        if (strecke < Math.max(6, seite * 0.009) || strecke < 0.94 * laenge(l)) return false;
+        var frei = 0;
+        for (var p of l) {
+          var i = Math.round(p[1]) * w + Math.round(p[0]);
+          if (vordergrund[i] >= 0.50 && vorlage[i] < 0.055) frei++;
+        }
+        return frei >= 0.84 * l.length;
+      });
+      kanten = kanten.concat(ergaenzung);
+    } else {
+      kanten = fotoKanten(glatt, w, h, o, false, false, vordergrund);
+    }
+    var tinte = meisterTinte(kanten, w, h);
     var schraffurton = new Float32Array(ton.length), punkte = new Float32Array(ton.length), kritzelton = new Float32Array(ton.length);
     var weichTon = weich(ton, w, h, o.hweich == null ? 1 : o.hweich);
-    var form = weich(glatt, w, h, Math.max(2, seite * 0.012));
+    var formRadius = Math.max(2, seite * 0.008), form = weich(glatt, w, h, formRadius);
+    var kartenUmfeld = karte ? weich(karte, w, h, formRadius) : null;
     for (var i = 0; i < ton.length; i++) {
       var d = 1 - weichTon[i];
-      var gewichtet = d * (0.20 + 0.91 * motiv[i]);
       var textur = einheit(Math.abs(glatt[i] - form[i]) * 6);
+      var gewicht = 0.08 + 0.71 * motiv[i] + 0.14 * textur, hintergrund = 0;
+      if (maske) {
+        var aussen = 1 - vordergrund[i], dunkel = einheit((0.43 - form[i]) / 0.37);
+        // A soft contribution from the lower foreground keeps dark clothing
+        // and contact shadows where the saliency map fades out.
+        var unten = einheit((Math.floor(i / w) / h - 0.49) * 3);
+        var anschluss = einheit(umfeld[i] * 4) * dunkel * unten;
+        gewicht = 0.065 + 0.20 * umfeld[i] + 0.63 * vordergrund[i] + aussen * (0.19 * textur + 0.28 * anschluss);
+        hintergrund = 0.24 * aussen * Math.sqrt(einheit(umfeldLicht[i])) * dunkel * (1 - unten);
+      }
+      // The photo tone opens up low-key shots. Its local enhancement is useful
+      // at edges, but broad strokes also need the smoother original exposure.
+      var tiefe = d * 0.72 + (1 - form[i]) * 0.28;
+      var gewichtet = Math.pow(tiefe, 1.58) * gewicht;
+      var licht = einheit((glatt[i] - form[i] - 0.023) * 7);
+      if (kartenUmfeld) {
+        // A white opening in the line map can be an iris or a narrow strip
+        // between two shaded folds even when its photo tone is a midtone.
+        var oeffnung = einheit((karte[i] - kartenUmfeld[i] - 0.035) * 8);
+        licht = Math.max(licht, oeffnung * vordergrund[i] * (1 - 0.47 * gewichtet));
+      }
+      var platz = (1 - einheit(tinte[i] * 3.2)) * (1 - 0.77 * licht);
+      var kraeusel = Math.max(0, gewichtet - 0.43) * einheit((textur - 0.07) * 3) * platz;
       // Hatching carries the continuous tone. Points soften its approach in
       // midtones, and a little scribble ink belongs to textured deep shadows.
-      schraffurton[i] = 1 - einheit(gewichtet);
-      punkte[i] = 1 - einheit(3 * Math.max(0, gewichtet - 0.12) * Math.max(0, 0.66 - gewichtet) * (0.58 + 0.52 * textur));
-      kritzelton[i] = 1 - einheit((gewichtet - 0.53) * (0.30 + 2.05 * textur));
+      schraffurton[i] = 1 - einheit(gewichtet * (0.40 + 0.60 * platz) - 0.48 * kraeusel);
+      punkte[i] = 1 - einheit((2.8 * Math.max(0, gewichtet - 0.12) * Math.max(0, 0.68 - gewichtet) + hintergrund) * platz);
+      kritzelton[i] = 1 - einheit(kraeusel * 1.25);
     }
     var rr = Math.max(0, Math.min(0.4, o.rand || 0));
     if (rr) {
@@ -1395,9 +1591,9 @@
       bildrandWeiss(kritzelton, w, h, rr);
     }
     var schraffur = fotoSchraffur(schraffurton, w, h, Object.assign({}, o, {
-      abstand: abstand, minlen: Math.max(7, seite * 0.0105), fmax: seite * 0.040
-    }), false, glatt);
-    var kritzel = fotoKritzel(kritzelton, w, h, { ink: 0.86, kedge: 0, kgamma: 1.35, kspread: 29 });
+      abstand: abstand, minlen: Math.max(7, seite * 0.0105), fmax: seite * 0.053
+    }), false, form);
+    var kritzel = fotoKritzel(kritzelton, w, h, { ink: 0.68, kedge: 0, kgamma: 1.45, kspread: 32, kthr: 0.10 });
     var stippen = fotoPunkte(punkte, w, h, { wabstand: abstand * 1.52, punktgroesse: 0.085, wweiss: 0.057 }, []);
     return kanten.concat(schraffur, kritzel, stippen);
   }

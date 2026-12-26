@@ -32,7 +32,7 @@
     meister: { name: "Meisterzeichnung", hilfe: "Scharfe Konturen, formfolgende Linien und abgestufte Schatten. Ruhige Flächen treten zurück.",
       o: { arten: ["meister"], auto: true, fototon: true, detail: 1050, skal: 1, lokal: 0.035, schwauto: true, schwelle: 0.5,
         weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0, verbinden: 0, rund: 1, rund2: 0, tol: 0.36,
-        abstand: 10, winkel: 43, stufen: 2, kreuz: true, hell: 0.16, dunkel: 0.55, luecke: 0, hweich: 1, invert: false,
+        abstand: 10, winkel: 43, stufen: 2, kreuz: true, hell: 0.18, dunkel: 0.73, luecke: 0, hweich: 1, invert: false,
         xsig: 1, xeps: 0.031, fluss_r: 4 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
