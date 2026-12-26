@@ -470,14 +470,15 @@ def test_qr_app_meldung_knopf_fenster(anlage, handy, browser):
             break
         pg.wait_for_timeout(100)
     assert meldungen() == [{"titel": "Druck pausiert", "text": "Werkzeug T1 nicht gegriffen · 62 %", "bild": "data:image/jpeg;base64", "tag": "halt", "aktionen": ["Weiter", "Öffnen"]}]
-    pg.wait_for_selector(".ff", timeout=6000)
+    pg.wait_for_selector("#alarm:not([hidden])", timeout=6000)
     MESSUNG["Fehlerfenster in der offenen App"] = {"sekunden": round(time.time() - t0, 2)}
-    pg.wait_for_selector(".ff-bild:not([hidden])"); pg.wait_for_timeout(400); bild(pg, "app_fehlerfenster")
-    assert "Werkzeug T1 nicht gegriffen" in pg.inner_text(".ff") and "Dock T1 prüfen" in pg.inner_text(".ff")
+    pg.wait_for_selector("#fbild:not([hidden]) img"); pg.wait_for_timeout(400); bild(pg, "app_fehlerfenster")
+    pg.wait_for_selector("#alarm-rat:has-text('Dock T1 prüfen')")
+    assert "Werkzeug T1 nicht gegriffen" in pg.inner_text("#alarm") and "Dock T1 prüfen" in pg.inner_text("#alarm-rat")
     # Schließen lässt die Pause; Stopp nur durch Halten
-    pg.locator(".ff [data-a=stopp]").click(); assert anlage.zustand() == "paused"
-    pg.click(".ff-zu"); pg.wait_for_selector(".ff", state="detached"); pg.wait_for_timeout(2500)
-    assert anlage.zustand() == "paused" and pg.locator(".ff").count() == 0
+    pg.locator("#stopp").click(); assert anlage.zustand() == "paused"
+    pg.click("#alarm-zu"); pg.wait_for_selector("#alarm", state="hidden"); pg.wait_for_timeout(2500)
+    assert anlage.zustand() == "paused" and pg.locator("#alarm").is_hidden()
 
     # 4. „Weiter“ in der Meldung, App im Hintergrund
     sw = next(w for w in ctx.service_workers if w.url.endswith("/dtc/sw.js"))
@@ -501,9 +502,9 @@ def test_qr_app_meldung_knopf_fenster(anlage, handy, browser):
 
     # 5. Fehler: Fenster ohne „Weiter“
     time.sleep(1.5); anlage.gcode("SIM FEHLER Heater extruder not heating at expected rate")
-    pg.wait_for_selector(".ff", timeout=6000); pg.wait_for_timeout(500); bild(pg, "app_fenster_fehler")
-    assert pg.locator(".ff [data-a=weiter]").count() == 0 and pg.locator(".ff [data-a=stopp]").count() == 0
-    pg.go_back(); pg.wait_for_selector(".ff", state="detached")            # Zurück-Taste schließt das Fenster
+    pg.wait_for_selector("#alarm:not([hidden])", timeout=6000); pg.wait_for_timeout(500); bild(pg, "app_fenster_fehler")
+    assert pg.locator("#pause").is_hidden() and pg.locator("#stopp").is_hidden()
+    pg.go_back(); pg.wait_for_selector("#alarm", state="hidden")            # Zurück-Taste schließt das Fenster
     # 6. PC trennt das Handy: es kommt nicht mehr an den Drucker
     pc.reload(); pc.wait_for_selector("[data-unpair]")
     pc.locator("#phones .line", has_text="Android-Handy").locator("[data-unpair]").first.click()

@@ -1,11 +1,11 @@
 // Flugschreiber (Idee 5, Tom 23.12.): Kurzbericht (Bild a5C) und Film mit Werten und Kurve (Bild a5B).
 // Die Daten kommen von der Moonraker-Komponente d5x_flug; Bild, Werte und Kurve haben dieselbe Zeit t (s bis zum Halt).
-import {app, h, esc, t, zurueckFuer, zahl, uhr, dateiName, toast} from './core.js';
+import {app, h, esc, t, zurueckFuer, zahl, uhr, dateiName, toast, symbol} from './core.js';
 
 const WEG = 'dtc_control_flug_weg';
-const pfad = (id, datei) => `/server/files/d5x_flug/${id}/${datei}`;
-const holen = async p => {
-  const r = await fetch(app.mr.url(p), {headers: app.mr.headers()});
+const pfad = (id, datei) => `/server/files/d5x_flug/${encodeURIComponent(id)}/${datei.split('/').map(encodeURIComponent).join('/')}`;
+const holen = async (mr, p) => {
+  const r = await fetch(mr.url(p), {headers: mr.headers()});
   if (!r.ok) throw new Error(r.status);
   return r;
 };
@@ -30,16 +30,22 @@ export function beiZeit(reihe, zeit, von = e => e.t) {
 }
 
 const daten = new Map();
-async function laden(id) {
-  if (!daten.has(id)) daten.set(id, await (await holen(pfad(id, 'daten.json'))).json());
-  return daten.get(id);
+function laden(id, mr = app.mr) {
+  const key = mr.url(pfad(id, 'daten.json'));
+  if (!daten.has(key)) daten.set(key, holen(mr, pfad(id, 'daten.json')).then(r => r.json()).catch(e => { daten.delete(key); throw e; }));
+  return daten.get(key);
 }
 const bilder = new Map();
-function bildUrl(id, datei) {
-  const k = id + '/' + datei;
-  if (!bilder.has(k)) bilder.set(k, holen(pfad(id, datei)).then(r => r.blob()).then(b => URL.createObjectURL(b))
-    .catch(() => { bilder.delete(k); return ''; }));
-  return bilder.get(k);
+function bildUrl(id, datei, mr = app.mr, cache = bilder) {
+  const p = pfad(id, datei), k = mr.url(p);
+  if (!cache.has(k)) {
+    const url = holen(mr, p).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => {
+      if (cache.get(k) === url) cache.delete(k);
+      return '';
+    });
+    cache.set(k, url);
+  }
+  return cache.get(k);
 }
 
 export async function karte(box) {
@@ -54,11 +60,123 @@ export async function karte(box) {
     <b>${esc(f.grund)}</b><span>${esc(unterzeile(f))}</span><button class="knopf k-pe">${t('flug.ansehen')}</button>`;
   box.querySelector('.ff-zu').onclick = () => { localStorage.setItem(WEG, f.id); box.hidden = true; };
   box.querySelector('.knopf').onclick = () => film(f.id);
+  const bild = box.querySelector('.fl-bild');
   try {
     const d = await laden(f.id), reihe = d.bilder[Object.keys(d.bilder).sort()[0]];
-    if (reihe) box.querySelector('img').src = await bildUrl(f.id, beiZeit(reihe, d.anstoss ? d.anstoss.t : 0, e => e[0])[1]);
-    else box.querySelector('.fl-bild').remove();
-  } catch (e) { box.querySelector('.fl-bild').remove(); }
+    if (reihe?.length) bild.querySelector('img').src = await bildUrl(f.id, beiZeit(reihe, d.anstoss ? d.anstoss.t : 0, e => e[0])[1]);
+    else bild.remove();
+  } catch (e) { bild.remove(); }
+}
+
+// Die Bilder und die Position im Rücklauf verwenden dieselbe Zeitachse (t = 0 beim Halt).
+export function ruecklauf(box, liveWechsel) {
+  const q = s => box.querySelector(s), im = q('.rueckbild img'), regler = q('input'), spiel = q('.rueck-spiel');
+  const rueck = q('[data-modus=rueck]'), live = q('[data-modus=live]');
+  const cache = new Map();
+  let clip, quelle = null, liveAn = false, sichtbar = !document.hidden, gewaehlt = false;
+  let spielt = true, schleife = true, zeit = 0, start = 0, takt = null, ziel = null, stand = 0;
+  function bilderFreigeben() {
+    for (const url of cache.values()) url.then(src => { if (src) URL.revokeObjectURL(src); });
+    cache.clear();
+  }
+  function malen() {
+    regler.value = zeit;
+    q('output').textContent = sekunden(zeit);
+    if (!clip) return;
+    const bild = beiZeit(clip.reihe, zeit, b => b[0]);
+    if (bild === ziel) return;
+    ziel = bild;
+    const index = clip.reihe.indexOf(bild);
+    for (const [, datei] of clip.reihe.slice(index + 1, index + 3)) bildUrl(clip.id, datei, clip.mr, cache);
+    bildUrl(clip.id, bild[1], clip.mr, cache).then(url => {
+      if (bild !== ziel || liveAn || !sichtbar) return;
+      if (url) im.src = url;
+      else if (!im.hasAttribute('src')) q('.rueck-status').textContent = t('b2.rueck_fehlt');
+    });
+  }
+  function taktSetzen() {
+    clearInterval(takt);
+    spiel.innerHTML = symbol(spielt ? 'pause' : 'spielen');
+    spiel.setAttribute('aria-label', t(spielt ? 'knopf.pause' : 'flug.spielen'));
+    if (liveAn || !clip || !sichtbar) return;
+    malen();
+    if (!spielt) return;
+    start = performance.now() - (zeit - clip.von) * 1000;
+    takt = setInterval(() => {
+      const seit = (performance.now() - start) / 1000;
+      if (!schleife && seit >= -clip.von) { zeit = 0; spielt = false; taktSetzen(); return; }
+      zeit = clip.von + (seit % -clip.von);
+      malen();
+    }, 100);
+  }
+  function modus(an) {
+    liveAn = an;
+    for (const [b, aktiv] of [[live, an], [rueck, !an]]) {
+      b.classList.toggle('an', aktiv); b.setAttribute('aria-pressed', aktiv);
+    }
+    q('.rueckbild').hidden = an;
+    q('.rueck-regler').hidden = an || !clip;
+    q('.rueck-live').hidden = !an;
+    liveWechsel(an && sichtbar, clip?.kamera);
+    ziel = null;
+    taktSetzen();
+  }
+  rueck.onclick = () => { gewaehlt = true; modus(false); };
+  live.onclick = () => { gewaehlt = true; modus(true); };
+  spiel.onclick = () => {
+    spielt = !spielt;
+    if (spielt && zeit >= 0) zeit = clip.von;
+    taktSetzen();
+  };
+  regler.oninput = () => { zeit = Number(regler.value); spielt = false; taktSetzen(); };
+  q('.rueck-loop').onclick = e => {
+    schleife = !schleife;
+    e.currentTarget.setAttribute('aria-pressed', schleife);
+    taktSetzen();
+  };
+  return {
+    async setze(f, {warten = false, neu = false} = {}) {
+      if (neu) { quelle = null; gewaehlt = false; spielt = schleife = true; q('.rueck-loop').setAttribute('aria-pressed', 'true'); }
+      const id = f?.id || '', key = id || (warten ? 'warten' : '');
+      if (key === quelle) return;
+      quelle = key; clip = null; ziel = null;
+      const mr = app.mr, nr = ++stand;
+      bilderFreigeben();
+      im.removeAttribute('src');
+      rueck.disabled = true;
+      q('.rueck-status').textContent = t(id || warten ? 'b2.rueck_laden' : 'b2.rueck_fehlt');
+      modus(gewaehlt && liveAn || (!id && !warten));
+      if (!id) return;
+      try {
+        const d = await laden(id, mr);
+        if (nr !== stand) return;
+        const kameras = Object.keys(d.bilder || {}).sort();
+        const reihen = kameras.map(k => [k, d.bilder[k].filter(b => b[0] >= -15 && b[0] <= 0)]);
+        const passend = app.cam.match(/^K\d+\b/)?.[0] || app.cam;
+        const [kamera, reihe] = reihen.find(([k, r]) => k === passend && r.length) || reihen.find(([, r]) => r.length) || [];
+        if (!reihe) throw new Error('Bilder fehlen');
+        const ganz = d.bilder[kamera][0][0] <= -15;
+        const von = ganz ? -15 : Math.min(-0.1, reihe[0][0]);
+        const erstesBild = await bildUrl(id, reihe[0][1], mr, cache);
+        if (nr !== stand) return;
+        if (!erstesBild) throw new Error('Bild fehlt');
+        im.src = erstesBild;
+        clip = {id, mr, reihe, von, kamera};
+        zeit = von;
+        regler.min = von;
+        q('.rueck-von').textContent = sekunden(von);
+        q('.rueck-status').textContent = t(ganz ? 'b2.rueck_15' : 'b2.rueck_kurz', {s: sekunden(-von)});
+        rueck.disabled = false;
+        modus(gewaehlt && liveAn);
+      } catch (e) {
+        if (nr !== stand) return;
+        q('.rueck-status').textContent = t('b2.rueck_fehlt');
+        modus(true);
+      }
+    },
+    sichtbar(v) { sichtbar = v; modus(liveAn); },
+    ende() { ++stand; quelle = null; ziel = null; clearInterval(takt); bilderFreigeben(); liveWechsel(false); },
+  };
 }
 
 function linie(proben, feld, von) {

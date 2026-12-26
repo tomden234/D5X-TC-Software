@@ -1,11 +1,13 @@
 // Dateien auf dem Drucker: suchen, auswählen und starten (Rückfrage "Bett frei?").
 // Aufgabe 1 (JETZT2): Suchfeld (Name, ohne Groß/Klein), Anzahl, Vorschau/Dauer nur für sichtbare Zeilen und
 // höchstens 4 Abfragen gleichzeitig (200 Dateien = sonst 200 gleichzeitige Anfragen an den Mini-PC).
-import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast, dateiName, ladeQueue, nachfuehren} from '../core.js';
+import {app, h, esc, t, dauer, befehl, lage, gehe, standbild, toast, dateiName, ladeQueue, nachfuehren, symbol} from '../core.js';
+import {lang} from '../i18n.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>';
 let el = null, beobachter = null;
 const PARALLEL = 4;
+const KURZLISTE = 3;
 
 // Druck starten (Tom 21.12., Vorschlag 12 A+B+C, zusammengeführt in EINEN Dialog): Datei antippen → Dialog mit
 // Kamerabild „Bett leer?“ (C), den Werkzeugen des Drucks und ob das Filament reicht (B), dann „Drucken“ (A).
@@ -23,7 +25,7 @@ export async function drucken(datei, opt) {
   beschaeftigt = true;
   try { await starten(datei, opt); } finally { beschaeftigt = false; }
 }
-async function starten(datei, {jobId = null} = {}) {
+async function starten(datei, {jobId = null, bettGeprueft = false} = {}) {
   // B2 (Tom 22.12.): geht der Start nicht, sagt die App warum (vorher passierte beim Tippen einfach nichts)
   const l = lage(), wh = (app.status && app.status.webhooks) || {};
   if (app.alt) return toast(t('zustand.offline'), 'warn');       // ohne Verbindung ist der Stand alt: nichts starten
@@ -33,7 +35,7 @@ async function starten(datei, {jobId = null} = {}) {
     if (/404|not found|does not exist/i.test(e.message)) return toast(t('start.datei_weg', {datei}), 'warn');
   }
   const d = h(`<dialog class="startdialog"><h3>${esc(datei)}</h3>
-    <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t('start.bett_leer')}</p>
+    <div class="kam klein"><img alt=""><span class="leer">${t('kamera.laedt')}</span></div><p class="frage">${t(bettGeprueft ? 'start.bett_geprueft' : 'start.bett_leer')}</p>
     <ul class="werkzeuge" id="wzl"><li>${t('start.pruefe')}</li></ul>
     <div class="zeile"><button class="knopf k-grau" value="nein">${t('knopf.abbrechen')}</button><button class="knopf k-pe" value="ja">${t('knopf.starten')}</button></div></dialog>`);
   document.body.append(d); d.showModal();
@@ -46,6 +48,8 @@ async function starten(datei, {jobId = null} = {}) {
     d.querySelector('#wzl').replaceChildren(h(`<li>${t('start.keine_daten')}</li>`)));
   const ok = await new Promise(res => { d.querySelectorAll('.zeile button').forEach(b => b.onclick = () => d.close(b.value)); d.onclose = () => { res(d.returnValue === 'ja'); d.remove(); }; });
   if (!ok) return;
+  if (app.alt) return toast(t('zustand.offline'));
+  if (lage().drucken || lage().pause) return toast(t('start.laeuft', {datei: lage().datei}));
   try {
     await app.mr.start(datei);
     if (jobId) { await befehl(() => app.mr.queueDelete(jobId)); ladeQueue(); }   // gestartet: raus aus der Warteschlange
@@ -55,7 +59,7 @@ async function starten(datei, {jobId = null} = {}) {
 
 // Werkzeuge des Drucks und Filament: aus den Metadaten (referenced_tools, Filamentmenge) und dem ACE-Stand (leer, Restmenge)
 export function startPruefung(m, st) {
-  const ace = (st && st.d5x_ace) || {}, heads = ace.heads || [], leer = ace.empty || [], stift = ace.pen_tool ?? 5, ohne = ace.empty_tools || [4];
+  const ace = (st && st.d5x_ace) || {}, heads = ace.heads || [], leer = ace.empty || [], stift = ace.pen_tool, ohne = ace.empty_tools || [];
   const tools = (m.referenced_tools || []).map(Number).filter(Number.isInteger);
   const out = [];
   if (!tools.length) out.push({text: t('start.werkzeuge_unbekannt')});
@@ -91,7 +95,7 @@ function weiter() {
 
 // Navigation mit vier Tabs (Tom 21.12., Vorschlag 17 A): Dateien, Verlauf und Zeichnen teilen sich den Tab „Dateien“
 export function umschalter(akt) {
-  return `<div class="wahl reiter">${['dateien', 'verlauf', 'zeichnen'].map(id => `<button data-geh="${id}" class="${id === akt ? 'an' : ''}">${t('nav.' + id)}</button>`).join('')}</div>`;
+  return `<div class="wahl reiter" role="navigation" aria-label="${t('dateien.bereich')}">${['dateien', 'verlauf', 'zeichnen'].map(id => `<button data-geh="${id}" ${id === akt ? 'class="an" aria-current="page"' : ''}>${t('nav.' + id)}</button>`).join('')}</div>`;
 }
 export function umschalterAn(root) { root.querySelectorAll('[data-geh]').forEach(b => b.onclick = () => gehe(b.dataset.geh)); }
 
@@ -105,17 +109,28 @@ function queueKarte() {
   const box = el && el.querySelector('#schlange');
   if (!box) return;
   const l = lage(), jobs = app.queue.jobs;
-  box.hidden = !jobs.length;
-  if (!jobs.length) return box.replaceChildren();
-  const zeile = (art, kopf, name, id) => {
-    const z = h(`<li class="${art}"><b>${kopf}</b><span>${esc(name)}</span>${id ? `<button class="k-grau" aria-label="${t('queue.weg')}">✕</button>` : ''}</li>`);
-    if (id) z.querySelector('button').onclick = () => befehl(async () => { await app.mr.queueDelete(id); await ladeQueue(); });
+  const aktiv = l.drucken || l.pause;
+  box.hidden = !jobs.length && !aktiv;
+  if (box.hidden) return box.replaceChildren();
+  const zeile = (j, i) => {
+    const z = h(`<li class="${i ? 'danach' : 'naechste'}"><span class="dateisymbol">${symbol('datei')}</span>
+      <div class="info"><small>${t(i ? 'queue.danach' : 'queue.naechste')}</small><b>${esc(j.filename)}</b></div>
+      ${j.job_id != null ? `<button class="b2-knopf" aria-label="${esc(t('queue.weg_datei', {datei: j.filename}))}">${symbol('schliessen')}</button>` : ''}</li>`);
+    const b = z.querySelector('button');
+    if (b) b.onclick = () => befehl(async () => { await app.mr.queueDelete(j.job_id); await ladeQueue(); });
     return z;
   };
+  const inhalt = [h(`<header class="b2-kartenkopf"><h3>${t('queue.titel')}</h3>
+    ${app.queue.da ? `<small>${t('queue.anzahl', {n: jobs.length})}</small>` : ''}</header>`)];
+  if (aktiv) {
+    const p = Math.floor(l.p * 100);
+    inhalt.push(h(`<div class="queue-aktuell"><div class="b2-kartenkopf"><h3>${t(l.pause ? 'zustand.paused' : 'queue.laeuft')}</h3><b>${p} %</b></div>
+      <strong>${esc(l.datei)}</strong><progress value="${p}" max="100" aria-label="${t('b2.fortschritt')}"></progress></div>`));
+  }
   const ul = h('<ul></ul>');
-  ul.append(...(l.drucken || l.pause ? [zeile('laeuft', t('queue.laeuft'), `${dateiName(l.datei)}, ${Math.floor(l.p * 100)} %`)] : []),
-    ...jobs.map((j, i) => zeile(i ? 'danach' : 'naechste', t(i ? 'queue.danach' : 'queue.naechste'), dateiName(j.filename), j.job_id)));
-  nachfuehren(box, [h(`<h2>${t('queue.titel')}</h2>`), ul]);
+  ul.append(...jobs.map(zeile));
+  inhalt.push(ul);
+  nachfuehren(box, inhalt);
 }
 function beschriften(st = app.status) {
   if (!el) return;
@@ -123,13 +138,22 @@ function beschriften(st = app.status) {
   el.querySelectorAll('li[data-name] button').forEach(b => { b.textContent = t(busy ? 'knopf.anstellen' : 'knopf.starten'); });
 }
 
-let anzahl = 0, lauf = 0;
+let anzahl = 0, lauf = 0, alleDateien = false;
 function filtern() {
-  if (!el || !anzahl) return;
-  const such = el.querySelector('#such'), anz = el.querySelector('#anz');
+  if (!el) return;
+  const such = el.querySelector('#such'), anz = el.querySelector('#anz'), alle = el.querySelector('#alle-dateien');
+  const filter = such.value.trim();
   let n = 0;
-  el.querySelectorAll('li[data-name]').forEach(z => { const ok = passt(z.dataset.name, such.value); z.hidden = !ok; n += ok; });
-  anz.textContent = such.value.trim() ? t('dateien.treffer', {n, gesamt: anzahl}) : t('dateien.anzahl', {n: anzahl});
+  el.querySelectorAll('li[data-name]').forEach(z => {
+    const ok = passt(z.dataset.name, filter);
+    z.hidden = !ok || (!filter && !alleDateien && n >= KURZLISTE);
+    if (ok) n++;
+  });
+  anz.textContent = !anzahl ? '' : filter ? t('dateien.treffer', {n, gesamt: anzahl}) : t('dateien.anzahl', {n: anzahl});
+  el.querySelector('.dateien-kein-treffer').hidden = !anzahl || n > 0;
+  alle.hidden = !!filter || anzahl <= KURZLISTE;
+  alle.textContent = t(alleDateien ? 'dateien.weniger' : 'dateien.alle');
+  alle.setAttribute('aria-expanded', alleDateien);
 }
 // Liste (neu) füllen: beim Öffnen und wenn sich am Drucker eine Datei ändert
 async function laden() {
@@ -143,20 +167,28 @@ async function laden() {
   anzahl = fs.length;
   beobachter && beobachter.disconnect(); schlange.length = 0;
   li.replaceChildren();
-  if (!fs.length) { el.querySelector('#anz').textContent = ''; li.append(h(`<li>${t('dateien.leer')}</li>`)); return; }
-  beobachter = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting && e.target._meta) { const m = e.target._meta; e.target._meta = null; beobachter.unobserve(e.target); holeMeta(m); }
+  if (!fs.length) { li.append(h(`<li>${t('dateien.leer')}</li>`)); filtern(); return; }
+  beobachter = 'IntersectionObserver' in window ? new IntersectionObserver((es, quelle) => es.forEach(e => {
+    if (e.isIntersecting && e.target._meta) { const m = e.target._meta; e.target._meta = null; quelle.unobserve(e.target); holeMeta(m); }
   }), {rootMargin: '300px'}) : null;
   for (const f of fs) {
-    const z = h(`<li data-name="${esc(f.path)}"><img alt=""><div class="info"><b>${esc(f.path)}</b><small>${new Date(f.modified * 1000).toLocaleString()}</small></div>
+    const z = h(`<li data-name="${esc(f.path)}"><span class="dateisymbol"><img alt="" hidden>${symbol('datei')}</span>
+      <div class="info"><b>${esc(f.path)}</b><small>${f.modified ? esc(new Date(f.modified * 1000).toLocaleString(lang)) : ''}</small></div>
       <button class="k-pe">${t('knopf.starten')}</button></li>`);
     z.querySelector('button').onclick = () => drucken(f.path);
     li.append(z);
     z._meta = {z, run: () => app.mr.metadata(f.path).then(m => {           // Vorschaubild und Dauer, wenn der Slicer sie mitgeschickt hat
       const th = (m.thumbnails || []).sort((a, b) => b.width - a.width)[0];
-      if (th) z.querySelector('img').src = app.mr.fileUrl((f.path.includes('/') ? f.path.replace(/[^/]+$/, '') : '') + th.relative_path);
+      if (th) {
+        const im = z.querySelector('img');
+        im.onload = () => { im.hidden = false; };
+        im.src = app.mr.fileUrl((f.path.includes('/') ? f.path.replace(/[^/]+$/, '') : '') + th.relative_path);
+      }
       const s = [m.estimated_time ? t('dateien.dauer', {zeit: dauer(m.estimated_time)}) : '', m.filament_total ? t('dateien.filament', {m: (m.filament_total / 1000).toFixed(1)}) : ''].filter(Boolean).join(' · ');
-      if (s) z.querySelector('small').textContent += ' · ' + s;
+      if (s) {
+        const detail = z.querySelector('small');
+        detail.textContent = [detail.textContent, s].filter(Boolean).join(' · ');
+      }
     }).catch(() => null)};
     if (beobachter) beobachter.observe(z); else { holeMeta(z._meta); z._meta = null; }
   }
@@ -166,13 +198,22 @@ async function laden() {
 export default {
   id: 'dateien', icon: ICON,
   async zeigen(main) {
-    el = h(`<section class="karte">${umschalter('dateien')}<h2>${t('dateien.titel')}</h2>
-      <label class="feld"><span>${t('dateien.suche')}</span><input type="search" id="such" autocomplete="off" enterkeyhint="search"></label>
-      <div id="schlange" class="schlange" hidden></div><p class="anzahl" id="anz"></p><ul class="liste" id="li"></ul></section>`);
+    anzahl = 0; alleDateien = false;
+    el = h(`<div class="gestaltete-seite dateienseite">${umschalter('dateien')}<header class="seitenkopf"><h2>${t('dateien.titel')}</h2></header>
+      <section id="schlange" class="karte schlange" hidden></section>
+      <section class="karte dateienliste"><header class="b2-kartenkopf"><h3>${t('dateien.liste')}</h3><small id="anz" aria-live="polite"></small></header>
+        <label class="dateisuche">${symbol('suche')}<input type="search" id="such" aria-label="${t('dateien.suche')}"
+          placeholder="${t('dateien.suche')}" autocomplete="off" enterkeyhint="search"></label>
+        <ul class="liste" id="li"></ul><p class="dateien-kein-treffer" hidden>${t('dateien.keine_treffer')}</p>
+        <button class="b2-knopf listenwechsel" id="alle-dateien" aria-controls="li" hidden></button></section></div>`);
     main.append(el); umschalterAn(el);
     window.addEventListener('dtc-queue', queueKarte); ladeQueue();
     window.addEventListener('dtc-files', laden);
-    el.querySelector('#such').oninput = filtern;
+    el.querySelector('#such').oninput = e => {
+      if (!e.target.value.trim()) alleDateien = true;
+      filtern();
+    };
+    el.querySelector('#alle-dateien').onclick = () => { alleDateien = !alleDateien; filtern(); };
     await laden();
   },
   verlassen() { window.removeEventListener('dtc-queue', queueKarte); window.removeEventListener('dtc-files', laden); el = null; beobachter && beobachter.disconnect(); beobachter = null; schlange.length = 0; },
