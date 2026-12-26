@@ -106,15 +106,29 @@
 
   function vereinfachen(l, tol) {
     if (tol == null) tol = 0.8;
-    if (l.length < 3) return l.slice();
-    var a = l[0], b = l[l.length - 1], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), imax = 0, dmax = -1;
-    for (var i = 1; i < l.length - 1; i++) {
-      var d = len > 1e-12 ? Math.abs(dx * (a[1] - l[i][1]) - dy * (a[0] - l[i][0])) / len : Math.hypot(l[i][0] - a[0], l[i][1] - a[1]);
-      if (d > dmax) { dmax = d; imax = i; }
+    var n = l.length;
+    if (n < 3 || tol <= 0) return l.slice();
+    var keep = new Uint8Array(n);
+    keep[0] = 1; keep[n - 1] = 1;
+    var stA = [0], stB = [n - 1];
+    while (stA.length) {
+      var a0 = stA.pop(), b0 = stB.pop();
+      if (b0 - a0 < 2) continue;
+      var a = l[a0], b = l[b0], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), imax = a0, dmax = -1;
+      for (var i = a0 + 1; i < b0; i++) {
+        var p = l[i];
+        var d = len > 1e-12 ? Math.abs(dx * (a[1] - p[1]) - dy * (a[0] - p[0])) / len : Math.hypot(p[0] - a[0], p[1] - a[1]);
+        if (d > dmax) { dmax = d; imax = i; }
+      }
+      if (dmax > tol) {
+        keep[imax] = 1;
+        stA.push(a0, imax);
+        stB.push(imax, b0);
+      }
     }
-    if (dmax <= tol) return [a, b];
-    var left = vereinfachen(l.slice(0, imax + 1), tol), right = vereinfachen(l.slice(imax), tol);
-    return left.slice(0, -1).concat(right);
+    var out = [];
+    for (var j = 0; j < n; j++) if (keep[j]) out.push(l[j]);
+    return out;
   }
 
   // hatching: per level k the pixels with darkness (1-g) > (k+1)/(stufen+1), parallel lines at winkel + k*180/stufen,
@@ -198,6 +212,13 @@
       }
     }
   }
+  function box2(src, w, h, k) {
+    if (!(k >= 1)) return new Float32Array(src);
+    var tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    box1(src, tmp, w, h, k, true);
+    box1(tmp, out, w, h, k, false);
+    return out;
+  }
   // blur with radius r px (two box passes each way, close to a Gaussian)
   function weich(g, w, h, r) {
     var k = Math.round(r);
@@ -205,6 +226,294 @@
     var a = new Float32Array(g), b = new Float32Array(g.length);
     for (var p = 0; p < 2; p++) { box1(a, b, w, h, k, true); box1(b, a, w, h, k, false); }
     return a;
+  }
+
+  // O(N) self-guided edge-preserving filter (He et al.): smooths fine texture noise while keeping real contours sharp
+  function guidedFilter(g, w, h, r, eps) {
+    var k = Math.max(1, Math.round(r || 2)), n = w * h, i;
+    var meanI = box2(g, w, h, k), ii = new Float32Array(n);
+    for (i = 0; i < n; i++) ii[i] = g[i] * g[i];
+    var meanII = box2(ii, w, h, k), a = new Float32Array(n), b = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var v = Math.max(0, meanII[i] - meanI[i] * meanI[i]);
+      a[i] = v / (v + eps);
+      b[i] = meanI[i] - a[i] * meanI[i];
+    }
+    var meanA = box2(a, w, h, k), meanB = box2(b, w, h, k), out = new Float32Array(n);
+    for (i = 0; i < n; i++) out[i] = Math.max(0, Math.min(1, meanA[i] * g[i] + meanB[i]));
+    return out;
+  }
+
+  function hatMitteltoene(g, w, h, bx, by) {
+    var n = g.length, m = 0;
+    if (w && h && (bx > 0 || by > 0) && w - 2 * bx > 4 && h - 2 * by > 4) {
+      var tot = (w - 2 * bx) * (h - 2 * by);
+      for (var y = by; y < h - by; y++) {
+        var row = y * w;
+        for (var x = bx; x < w - bx; x++) if (g[row + x] > 0.15 && g[row + x] < 0.85) m++;
+      }
+      return tot > 0 && m / tot > 0.12;
+    }
+    for (var i = 0; i < n; i++) if (g[i] > 0.15 && g[i] < 0.85) m++;
+    return n > 0 && m / n > 0.12;
+  }
+
+  // replicate interior [bx, w-1-bx] x [by, h-1-by] into the outer margin so blurs/CLAHE/Sobel see no artificial border step
+  function randSpiegeln(g, w, h, bx, by) {
+    if (!(bx > 0 || by > 0)) return;
+    var x0 = bx || 0, y0 = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0;
+    if (x1 <= x0 + 2 || y1 <= y0 + 2) return;
+    for (var y = 0; y < h; y++) {
+      var cy = y < y0 ? y0 : y > y1 ? y1 : y, row = y * w, crow = cy * w;
+      for (var x = 0; x < w; x++) {
+        if (y >= y0 && y <= y1 && x >= x0 && x <= x1) continue;
+        var cx = x < x0 ? x0 : x > x1 ? x1 : x;
+        g[row + x] = g[crow + cx];
+      }
+    }
+  }
+
+  // Zuiderveld CLAHE (contrast-limited adaptive histogram equalisation with bilinear tile blending) + local micro-contrast.
+  // Brings out subtle facial and architectural tones in bright and dark regions without blowing out highlights.
+  function lokalKontrast(g, w, h, claheAmt, unsharpAmt) {
+    var n = w * h, i, x, y;
+    var out = new Float32Array(g);
+    if (claheAmt > 0 && w >= 16 && h >= 16) {
+      var base = 6, nx = Math.max(4, Math.min(8, Math.round(base * w / Math.max(w, h)))),
+          ny = Math.max(4, Math.min(8, Math.round(base * h / Math.max(w, h))));
+      var tw = w / nx, th = h / ny, cdfs = new Array(nx * ny), clipLim = 2.2;
+      for (var ty = 0; ty < ny; ty++) for (var tx = 0; tx < nx; tx++) {
+        var x0 = Math.floor(tx * tw), x1 = tx === nx - 1 ? w : Math.floor((tx + 1) * tw);
+        var y0 = Math.floor(ty * th), y1 = ty === ny - 1 ? h : Math.floor((ty + 1) * th);
+        var hist = new Float64Array(256), cnt = 0;
+        for (y = y0; y < y1; y++) {
+          var row = y * w;
+          for (x = x0; x < x1; x++) { hist[Math.min(255, Math.max(0, Math.floor(g[row + x] * 255.999)))]++; cnt++; }
+        }
+        var lim = Math.max(1, clipLim * cnt / 256), excess = 0;
+        for (i = 0; i < 256; i++) { if (hist[i] > lim) { excess += hist[i] - lim; hist[i] = lim; } }
+        var add = excess / 256;
+        var cdf = new Float32Array(256), acc = 0, inv = 1 / Math.max(1, cnt);
+        for (i = 0; i < 256; i++) { acc += hist[i] + add; cdf[i] = Math.min(1, acc * inv); }
+        cdfs[ty * nx + tx] = cdf;
+      }
+      for (y = 0; y < h; y++) {
+        var fy = (y + 0.5) / th - 0.5, ty0 = Math.max(0, Math.min(ny - 1, Math.floor(fy))), ty1 = Math.min(ny - 1, ty0 + 1);
+        var wy = Math.max(0, Math.min(1, fy - ty0)), r0 = ty0 * nx, r1 = ty1 * nx, row2 = y * w;
+        for (x = 0; x < w; x++) {
+          var fx = (x + 0.5) / tw - 0.5, tx0 = Math.max(0, Math.min(nx - 1, Math.floor(fx))), tx1 = Math.min(nx - 1, tx0 + 1);
+          var wx = Math.max(0, Math.min(1, fx - tx0));
+          var v = g[row2 + x], bin = Math.min(255, Math.max(0, Math.floor(v * 255.999)));
+          var c00 = cdfs[r0 + tx0][bin], c10 = cdfs[r0 + tx1][bin], c01 = cdfs[r1 + tx0][bin], c11 = cdfs[r1 + tx1][bin];
+          var eq = (c00 * (1 - wx) + c10 * wx) * (1 - wy) + (c01 * (1 - wx) + c11 * wx) * wy;
+          // protect true white paper highlights so backgrounds stay clean
+          var prot = v > 0.92 ? (1 - v) / 0.08 : 1;
+          var mix = claheAmt * Math.max(0, Math.min(1, prot));
+          out[row2 + x] = (1 - mix) * v + mix * eq;
+        }
+      }
+    }
+    if (unsharpAmt > 0) {
+      var rad = Math.max(3, Math.round(Math.max(w, h) * 0.014));
+      var bl = weich(out, w, h, rad);
+      for (i = 0; i < n; i++) out[i] = Math.max(0, Math.min(1, out[i] + unsharpAmt * (out[i] - bl[i])));
+    }
+    return out;
+  }
+
+  // multi-scale smoothed structure tensor; clamps border reads inside [bx, w-1-bx] x [by, h-1-by] so margin masking causes no fake edge
+  function strukturTensor(g, w, h, rFine, rBroad, bx, by, defaultAng, broadW) {
+    var n = w * h, i, x, y;
+    var x0 = bx || 0, y0 = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0;
+    if (x1 <= x0 + 2 || y1 <= y0 + 2) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+    var src = new Float32Array(g);
+    // replicate interior boundary into margin so blur/Sobel sees no artificial step
+    if (x0 > 0 || y0 > 0) {
+      for (y = 0; y < h; y++) {
+        var cy = y < y0 ? y0 : y > y1 ? y1 : y, row = y * w, crow = cy * w;
+        for (x = 0; x < w; x++) {
+          if (y >= y0 && y <= y1 && x >= x0 && x <= x1) continue;
+          var cx = x < x0 ? x0 : x > x1 ? x1 : x;
+          src[row + x] = g[crow + cx];
+        }
+      }
+    }
+    var gs = weich(src, w, h, 1), gx = new Float32Array(n), gy = new Float32Array(n), gmag = new Float32Array(n);
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      var k = y * w + x;
+      var vx = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
+      var vy = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+      gx[k] = vx; gy[k] = vy; gmag[k] = Math.hypot(vx, vy);
+    }
+    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
+    for (i = 0; i < n; i++) { jxx[i] = gx[i] * gx[i]; jyy[i] = gy[i] * gy[i]; jxy[i] = gx[i] * gy[i]; }
+    var rf = Math.max(2, Math.round(rFine || 3));
+    var fxx = weich(jxx, w, h, rf), fyy = weich(jyy, w, h, rf), fxy = weich(jxy, w, h, rf);
+    var da = defaultAng == null ? 35 * Math.PI / 180 : defaultAng;
+    // gradient normal perpendicular to default tangent da
+    var dnx = Math.cos(da - Math.PI / 2), dny = Math.sin(da - Math.PI / 2), bias = 2e-5;
+    if (rBroad && rBroad > rf) {
+      var bw = broadW == null ? 0.35 : broadW;
+      var bxx = weich(fxx, w, h, rBroad), byy = weich(fyy, w, h, rBroad), bxy = weich(fxy, w, h, rBroad);
+      for (i = 0; i < n; i++) {
+        fxx[i] = fxx[i] + bw * bxx[i] + bias * dnx * dnx;
+        fyy[i] = fyy[i] + bw * byy[i] + bias * dny * dny;
+        fxy[i] = fxy[i] + bw * bxy[i] + bias * dnx * dny;
+      }
+    } else {
+      for (i = 0; i < n; i++) {
+        fxx[i] += bias * dnx * dnx; fyy[i] += bias * dny * dny; fxy[i] += bias * dnx * dny;
+      }
+    }
+    var th = new Float32Array(n), tx = new Float32Array(n), ty = new Float32Array(n), u2x = new Float32Array(n), u2y = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var a = 0.5 * Math.atan2(2 * fxy[i], fxx[i] - fyy[i]) + Math.PI / 2;
+      th[i] = a; tx[i] = Math.cos(a); ty[i] = Math.sin(a); u2x[i] = Math.cos(2 * a); u2y[i] = Math.sin(2 * a);
+    }
+    return { th: th, tx: tx, ty: ty, u2x: u2x, u2y: u2y, gmag: gmag };
+  }
+
+  // Flow-Based Difference of Gaussians (Kang-Lee-Chui): Guided Filter removes texture noise, 1D DoG runs across edges,
+  // then integrates along the curved tangent flow so real lines stay unbroken and noise cancels out.
+  function fdogFeld(g, w, h, sigE, bx, by) {
+    var n = w * h, x, y, k, t;
+    var x0 = bx || 0, y0 = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0;
+    if (x1 <= x0 + 4 || y1 <= y0 + 4) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+    var gClean = guidedFilter(g, w, h, 2, 0.004);
+    // replicate interior border so perpendicular DoG never sees the white rand margin
+    if (x0 > 0 || y0 > 0) {
+      for (y = 0; y < h; y++) {
+        var cy = y < y0 ? y0 : y > y1 ? y1 : y, row = y * w, crow = cy * w;
+        for (x = 0; x < w; x++) {
+          if (y >= y0 && y <= y1 && x >= x0 && x <= x1) continue;
+          var cx = x < x0 ? x0 : x > x1 ? x1 : x;
+          gClean[row + x] = gClean[crow + cx];
+        }
+      }
+    }
+    var st = strukturTensor(gClean, w, h, 3, 0, x0, y0);
+    var tx = st.tx, ty = st.ty;
+    var se = Math.max(0.8, sigE || 1.15), sr = se * 1.6, rho = 0.995;
+    var K = Math.min(8, Math.max(3, Math.ceil(sr * 2.4)));
+    var we = new Float32Array(2 * K + 1), wr = new Float32Array(2 * K + 1), wdog = new Float32Array(2 * K + 1), swe = 0, swr = 0;
+    for (t = -K; t <= K; t++) {
+      we[t + K] = Math.exp(-(t * t) / (2 * se * se)); swe += we[t + K];
+      wr[t + K] = Math.exp(-(t * t) / (2 * sr * sr)); swr += wr[t + K];
+    }
+    for (t = 0; t < wdog.length; t++) wdog[t] = we[t] / swe - rho * wr[t] / swr;
+    var H = new Float32Array(n);
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+      k = y * w + x;
+      var nx = -ty[k], ny = tx[k], sum = 0;
+      for (t = -K; t <= K; t++) {
+        var sx = Math.round(x + nx * t), sy = Math.round(y + ny * t);
+        if (sx < x0) sx = x0; else if (sx > x1) sx = x1;
+        if (sy < y0) sy = y0; else if (sy > y1) sy = y1;
+        sum += wdog[t + K] * gClean[sy * w + sx];
+      }
+      H[k] = sum;
+    }
+    var L = 6, sm = 2.8, wm = new Float32Array(L + 1), swm = 1;
+    wm[0] = 1;
+    for (t = 1; t <= L; t++) { wm[t] = Math.exp(-(t * t) / (2 * sm * sm)); swm += 2 * wm[t]; }
+    for (t = 0; t <= L; t++) wm[t] /= swm;
+    var E = new Float32Array(n);
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+      k = y * w + x;
+      var val = wm[0] * H[k];
+      for (var dir = -1; dir <= 1; dir += 2) {
+        var px = x, py = y, vx = tx[k] * dir, vy = ty[k] * dir;
+        for (var s = 1; s <= L; s++) {
+          px += vx; py += vy;
+          var ix = Math.round(px), iy = Math.round(py);
+          if (ix < x0) ix = x0; else if (ix > x1) ix = x1;
+          if (iy < y0) iy = y0; else if (iy > y1) iy = y1;
+          var idx = iy * w + ix;
+          val += wm[s] * H[idx];
+          var ntx = tx[idx], nty = ty[idx];
+          if (ntx * vx + nty * vy < 0) { ntx = -ntx; nty = -nty; }
+          vx = ntx; vy = nty;
+        }
+      }
+      if (val < 0) E[k] = -val * 2.6;
+    }
+    return { E: E, tx: tx, ty: ty, x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+
+  // FDoG -> 1-px non-maximum suppression -> hysteresis thresholding -> tangent-guided curve tracing
+  function fdogLinien(g, w, h, o, bx, by, sigOverride, epsScale) {
+    var sig = sigOverride != null ? sigOverride : (o.xsig == null ? 1.15 : o.xsig);
+    var f = fdogFeld(g, w, h, sig, bx, by), E = f.E, tx = f.tx, ty = f.ty;
+    var x0 = f.x0, y0 = f.y0, x1 = f.x1, y1 = f.y1, n = w * h, x, y, k;
+    function eAt(fx, fy) {
+      var ix = Math.floor(fx), iy = Math.floor(fy);
+      if (ix < x0 || iy < y0 || ix >= x1 || iy >= y1) return 0;
+      var ux = fx - ix, uy = fy - iy, p = iy * w + ix;
+      return (E[p] * (1 - ux) + E[p + 1] * ux) * (1 - uy) + (E[p + w] * (1 - ux) + E[p + w + 1] * ux) * uy;
+    }
+    var nms = new Float32Array(n);
+    var m0x = x0 + 2, m1x = x1 - 2, m0y = y0 + 2, m1y = y1 - 2;
+    for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
+      k = y * w + x;
+      var v = E[k];
+      if (v <= 0.006) continue;
+      var nx = -ty[k], ny = tx[k];
+      if (v >= eAt(x + nx, y + ny) && v >= eAt(x - nx, y - ny)) nms[k] = v;
+    }
+    var eps = o.xeps == null ? 0.045 : o.xeps;
+    var tHi = Math.max(0.012, eps * (epsScale || 1)), tLo = tHi * 0.42;
+    var strong = new Uint8Array(n), stack = new Int32Array(n), sp = 0;
+    for (k = 0; k < n; k++) if (nms[k] >= tHi) { strong[k] = 1; stack[sp++] = k; }
+    while (sp) {
+      var cur = stack[--sp], cx = cur % w, cy = (cur / w) | 0;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        var xx = cx + dx, yy = cy + dy;
+        if (xx < m0x || xx > m1x || yy < m0y || yy > m1y) continue;
+        var j = yy * w + xx;
+        if (!strong[j] && nms[j] >= tLo) { strong[j] = 1; stack[sp++] = j; }
+      }
+    }
+    if (o.fleck > 0) strong = entflecken({ w: w, h: h, b: strong }, o.fleck).b;
+    // trace curves starting from strongest ridges, preferring neighbours aligned with current direction
+    var seeds = [];
+    for (k = 0; k < n; k++) if (strong[k]) seeds.push(k);
+    seeds.sort(function (a, b) { return nms[b] - nms[a]; });
+    var used = new Uint8Array(n), out = [], rund = o.rund == null ? 1 : o.rund;
+    function walk(sx, sy, ivx, ivy) {
+      var pts = [], cx = sx, cy = sy, vx = ivx, vy = ivy;
+      for (;;) {
+        var best = -2, bx2 = -1, by2 = -1, bvx = 0, bvy = 0;
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          var nx = cx + dx, ny = cy + dy;
+          if (nx < m0x || nx > m1x || ny < m0y || ny > m1y) continue;
+          var j = ny * w + nx;
+          if (!strong[j] || used[j]) continue;
+          var dl = Math.hypot(dx, dy), dot = (dx * vx + dy * vy) / dl;
+          if (dot < -0.25) continue;
+          var sc = dot + nms[j] * 1.5;
+          if (sc > best) { best = sc; bx2 = nx; by2 = ny; bvx = dx / dl; bvy = dy / dl; }
+        }
+        if (bx2 < 0) break;
+        used[by2 * w + bx2] = 1;
+        pts.push([bx2, by2]);
+        vx = vx * 0.4 + bvx * 0.6; vy = vy * 0.4 + bvy * 0.6;
+        var vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+        cx = bx2; cy = by2;
+      }
+      return pts;
+    }
+    for (var s = 0; s < seeds.length; s++) {
+      var k0 = seeds[s];
+      if (used[k0]) continue;
+      used[k0] = 1;
+      var sx = k0 % w, sy = (k0 / w) | 0;
+      var a = walk(sx, sy, tx[k0], ty[k0]), b = walk(sx, sy, -tx[k0], -ty[k0]);
+      var line = b.reverse().concat([[sx, sy]], a);
+      if (line.length >= 4) out.push(rund > 0 ? glaetten(line, rund) : line);
+    }
+    return out;
   }
 
   // mask of the dark pixels -> remove the blobs smaller than `fleck` pixels (dust, paper grain)
@@ -308,24 +617,83 @@
     return out;
   }
 
-  // hatching by brightness: stufen levels between the darkness `hell` and `dunkel`; the darker the level, the denser the lines;
-  // kreuz = every second level turned by 90 degrees; luecke = gaps of this many pixels do not interrupt a line
+  // hatching by brightness: progressive 3-angle engraving ramp calibrated to a 0.4 mm pen, feathered line thresholds,
+  // crisp unchained strokes in light/midtone faces, and strict interior serpentine chaining inside deep shadow layers.
   function schraffur2(g, w, h, o) {
-    var abstand = o.abstand || 3, winkel = o.winkel == null ? 45 : o.winkel, stufen = Math.max(1, o.stufen || 3), hell = o.hell == null ? 0.15 : o.hell,
-        dunkel = o.dunkel == null ? 0.8 : o.dunkel, luecke = o.luecke == null ? 1 : o.luecke, out = [], cx = w / 2, cy = h / 2, R = Math.hypot(w, h) / 2 + 1;
-    for (var k = 0; k < stufen; k++) {
-      var grenze = stufen === 1 ? hell : hell + (dunkel - hell) * k / (stufen - 1);
-      var a = (winkel + (o.kreuz ? (k % 2) * 90 : 0) + (o.kreuz ? 0 : k * (o.dreh == null ? 0 : o.dreh))) * Math.PI / 180;
-      var dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx, sp = abstand * (1 + 0.45 * (stufen - 1 - k));
-      for (var t = -R; t <= R; t += sp) {
-        var run = null, off = 0;
-        for (var s = -R; s <= R + 1; s += 1) {
-          var x = cx + nx * t + dx * s, y = cy + ny * t + dy * s, xi = Math.floor(x), yi = Math.floor(y);
-          var on = xi >= 0 && yi >= 0 && xi < w && yi < h && 1 - g[yi * w + xi] > grenze;
+    var abstand = Math.max(1.5, o.abstand || 4.5), winkel = o.winkel == null ? 45 : o.winkel,
+        stufen = Math.max(1, o.stufen || 4), luecke = o.luecke == null ? 1 : o.luecke;
+    var h0 = o.hell == null ? 0.22 : o.hell, d0 = o.dunkel == null ? 0.86 : o.dunkel;
+    var loG = Math.min(h0, d0), hiG = Math.max(h0, d0);
+    if (hiG - loG < 0.08) { loG = 0.22; hiG = 0.86; }
+    var layers = [], k;
+    if (o.kreuz && stufen >= 3) {
+      // disciplined 3-angle engraving ladder: wide primary -> full primary -> wide 72° cross -> full 72° cross -> deep -38° accent
+      var total = Math.min(5, stufen + 1);
+      var spec = [
+        [0, 2.2, 0], [0, 2.2, 0.5], [72, 2.2, 0], [72, 2.2, 0.5], [-38, 2.45, 0.25]
+      ];
+      for (k = 0; k < total; k++) {
+        var frac = total === 1 ? 0.5 : k / (total - 1);
+        layers.push({ grenze: loG + (hiG - loG) * frac, ang: winkel + spec[k][0], sp: abstand * spec[k][1], phase: spec[k][2], chain: k >= 2 });
+      }
+    } else {
+      for (k = 0; k < stufen; k++) {
+        var fr = stufen === 1 ? 0.5 : k / (stufen - 1);
+        var ang = winkel + (o.kreuz ? (k % 2) * 72 : k * (o.dreh == null ? 0 : o.dreh));
+        layers.push({ grenze: loG + (hiG - loG) * fr, ang: ang, sp: abstand * (1 + 0.45 * (stufen - 1 - k)), phase: 0, chain: k >= 2 });
+      }
+    }
+    var out = [], cx = w / 2, cy = h / 2, R = Math.hypot(w, h) / 2 + 1, minRun = Math.max(3.5, abstand * 1.1);
+    function darkAt(x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y);
+      return xi >= 0 && yi >= 0 && xi < w && yi < h ? 1 - g[yi * w + xi] : 0;
+    }
+    function hash01(n) { n = ((n ^ 61) ^ (n >>> 16)) >>> 0; n = Math.imul(n, 9); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return (n >>> 0) / 4294967296; }
+    for (k = 0; k < layers.length; k++) {
+      var L = layers[k], a = L.ang * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+      var sp = L.sp, grenze = L.grenze, lineIdx = 0, prevRuns = [];
+      for (var t = -R + L.phase * sp; t <= R; t += sp, lineIdx++) {
+        var jit = (hash01(k * 7919 + lineIdx * 104729) - 0.5) * 0.035, thrOn = grenze + jit, thrOff = thrOn - 0.025;
+        var dir = (lineIdx & 1) ? -1 : 1, sStart = dir === 1 ? -R : R, sEnd = dir === 1 ? R + 1 : -R - 1;
+        var run = null, off = 0, curRuns = [];
+        for (var s = sStart; dir === 1 ? s <= sEnd : s >= sEnd; s += dir) {
+          var x = cx + nx * t + dx * s, y = cy + ny * t + dy * s, dk = darkAt(x, y);
+          var on = run ? dk > thrOff : dk > thrOn;
           if (on) { if (!run) run = [[x, y], [x, y]]; else run[1] = [x, y]; off = 0; }
-          else if (run && ++off > luecke) { if (Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]) >= Math.max(2, abstand * 0.8)) out.push(run); run = null; off = 0; }
+          else if (run && ++off > luecke) {
+            if (Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]) >= minRun) curRuns.push(run);
+            run = null; off = 0;
+          }
         }
-        if (run && Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]) >= Math.max(2, abstand * 0.8)) out.push(run);
+        if (run && Math.hypot(run[1][0] - run[0][0], run[1][1] - run[0][1]) >= minRun) curRuns.push(run);
+        if (!L.chain) {
+          for (var r0 = 0; r0 < curRuns.length; r0++) out.push(curRuns[r0]);
+          prevRuns = [];
+          continue;
+        }
+        // strict dark-interior perpendicular serpentine U-turn chaining (saves pen lifts in shadows without staircase edges)
+        var usedPrev = new Uint8Array(prevRuns.length), nextPrev = [];
+        for (var r = 0; r < curRuns.length; r++) {
+          var seg = curRuns[r], bestP = -1, bestD = sp * 1.2;
+          for (var p = 0; p < prevRuns.length; p++) {
+            if (usedPrev[p]) continue;
+            var pe = prevRuns[p][prevRuns[p].length - 1];
+            var vx = seg[0][0] - pe[0], vy = seg[0][1] - pe[1], d = Math.hypot(vx, vy);
+            if (d < bestD && Math.abs(vx * dx + vy * dy) < sp * 0.55 && darkAt((pe[0] + seg[0][0]) * 0.5, (pe[1] + seg[0][1]) * 0.5) > grenze + 0.08) {
+              bestD = d; bestP = p;
+            }
+          }
+          if (bestP >= 0) {
+            usedPrev[bestP] = 1;
+            var chain = prevRuns[bestP];
+            chain.push(seg[0], seg[1]);
+            nextPrev.push(chain);
+          } else {
+            out.push(seg);
+            nextPrev.push(seg);
+          }
+        }
+        prevRuns = nextPrev;
       }
     }
     return out;
@@ -413,203 +781,632 @@
     return linienPlus1(up, o2).map(function (l) { return l.map(function (p) { return [p[0] / f, p[1] / f]; }); });
   }
 
-  // XDoG edge mask (difference of two blurs, sharpened): dark = line. s = blur radius, eps = threshold
+  // XDoG edge mask (kept for backwards compatibility); linienPlus uses the cleaner FDoG pipeline above
   function xdogMaske(g, w, h, s, eps) {
     var a = weich(g, w, h, s), b = weich(g, w, h, s * 1.6), m = new Uint8Array(w * h);
     for (var i = 0; i < m.length; i++) m[i] = 21 * a[i] - 20 * b[i] < eps ? 1 : 0;
     return { w: w, h: h, b: m };
   }
 
-  // flow-field hatching: strokes follow the edge direction (structure tensor), denser where darker
-  function fluss(g, w, h, o) {
-    var abstand = o.abstand || 3, schritt = 1.2, maxl = Math.round((o.fmax || 30) / schritt), n = w * h, i, x, y;
-    var gs = weich(g, w, h, 1), gx = new Float32Array(n), gy = new Float32Array(n);
-    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
-      var k = y * w + x;
-      gx[k] = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
-      gy[k] = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+  // copperplate flow engraving: Jobard-Lefer evenly-spaced streamlines following a coherent multi-scale structure tensor,
+  // calibrated to a 0.4 mm pen with long sweeping curves (far fewer pen lifts) and disciplined cross-engraving in true shadows.
+  function fluss(g, w, h, o, bx, by) {
+    if (w < 4 || h < 4) return [];
+    var abstand = Math.max(1.5, o.abstand || 5.0), schritt = 1.4;
+    var maxSteps = Math.round((o.fmax || Math.max(85, Math.round(Math.max(w, h) * 0.30))) / schritt);
+    var x0 = bx || 0, y0 = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0;
+    if (x1 <= x0 + 4 || y1 <= y0 + 4) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+    var rFine = Math.max(2, Math.round(o.fluss_r || 4)), rBroad = Math.max(16, Math.round(Math.max(w, h) * 0.04));
+    var st = strukturTensor(g, w, h, rFine, rBroad, x0, y0, ((o.winkel == null ? 35 : o.winkel) * Math.PI) / 180, 0.55);
+    var u2x = st.u2x, u2y = st.u2y;
+    var dark = weich(g, w, h, 1.2), n = w * h, i;
+    for (i = 0; i < n; i++) dark[i] = Math.max(0, Math.min(1, 1 - dark[i]));
+
+    function darkAt(x, y) {
+      if (x < x0 || y < y0 || x > x1 || y > y1) return 0;
+      var ix = Math.floor(x), iy = Math.floor(y);
+      if (ix >= w - 1) ix = w - 2; if (iy >= h - 1) iy = h - 2;
+      var fx = x - ix, fy = y - iy, p = iy * w + ix;
+      return (dark[p] * (1 - fx) + dark[p + 1] * fx) * (1 - fy) + (dark[p + w] * (1 - fx) + dark[p + w + 1] * fx) * fy;
     }
-    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
-    for (i = 0; i < n; i++) { jxx[i] = gx[i] * gx[i]; jyy[i] = gy[i] * gy[i]; jxy[i] = gx[i] * gy[i]; }
-    var R = Math.max(2, Math.round(o.fluss_r || 3));
-    jxx = weich(jxx, w, h, R); jyy = weich(jyy, w, h, R); jxy = weich(jxy, w, h, R);
-    var th = new Float32Array(n);
-    for (i = 0; i < n; i++) th[i] = 0.5 * Math.atan2(2 * jxy[i], jxx[i] - jyy[i]) + Math.PI / 2;
-    var dark = weich(g, w, h, 2); for (i = 0; i < n; i++) dark[i] = 1 - dark[i];
-    var occ = new Uint8Array(n), out = [], seed = 12345;
-    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    var cand = []; for (y = 0; y < h; y += 2) for (x = 0; x < w; x += 2) cand.push(y * w + x);
-    for (i = cand.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
-    function stamp(px, py, r) {
-      var ix = Math.round(px), iy = Math.round(py);
-      for (var yy = -r; yy <= r; yy++) for (var xx = -r; xx <= r; xx++) {
-        var X = ix + xx, Y = iy + yy; if (X >= 0 && Y >= 0 && X < w && Y < h && xx * xx + yy * yy <= r * r) occ[Y * w + X] = 1;
+    function flowAt(x, y, rc, rs, lx, ly) {
+      var ix = Math.max(0, Math.min(w - 2, Math.floor(x))), iy = Math.max(0, Math.min(h - 2, Math.floor(y)));
+      var fx = Math.max(0, Math.min(1, x - ix)), fy = Math.max(0, Math.min(1, y - iy)), p = iy * w + ix;
+      var c2 = (u2x[p] * (1 - fx) + u2x[p + 1] * fx) * (1 - fy) + (u2x[p + w] * (1 - fx) + u2x[p + w + 1] * fx) * fy;
+      var s2 = (u2y[p] * (1 - fx) + u2y[p + 1] * fx) * (1 - fy) + (u2y[p + w] * (1 - fx) + u2y[p + w + 1] * fx) * fy;
+      var a = 0.5 * Math.atan2(s2, c2), ca = Math.cos(a), sa = Math.sin(a);
+      var vx = ca * rc - sa * rs, vy = ca * rs + sa * rc;
+      if ((lx || ly) && vx * lx + vy * ly < 0) { vx = -vx; vy = -vy; }
+      return [vx, vy];
+    }
+
+    var out = [];
+    function runPass(angDeg, dMin, dMax, sepScale, testRatio, minPts) {
+      var effMin = Math.min(minPts, Math.max(3, Math.floor(Math.min(w, h) / 6)));
+      var rad = angDeg * Math.PI / 180, rc = Math.cos(rad), rs = Math.sin(rad);
+      var cs = Math.max(2, Math.ceil(abstand * sepScale * 2.5));
+      var gw = Math.ceil(w / cs) + 1, gh = Math.ceil(h / cs) + 1;
+      var gridHead = new Int32Array(gw * gh); gridHead.fill(-1);
+      var maxPts = Math.min(250000, Math.max(40000, Math.round(n * 0.45)));
+      var ptX = new Float32Array(maxPts), ptY = new Float32Array(maxPts), ptNext = new Int32Array(maxPts), ptCount = 0;
+
+      function sepAt(dk) {
+        var u = Math.max(0, Math.min(1, (dk - dMin) / Math.max(0.05, dMax - dMin)));
+        return Math.max(1.75, abstand * sepScale * (2.25 - 1.30 * Math.pow(u, 0.9)));
       }
-    }
-    for (var c = 0; c < cand.length; c++) {
-      var k0 = cand[c], dk = dark[k0];
-      if (dk < 0.2 || rnd() > dk * 2.2 || occ[k0]) continue;
-      var sx = k0 % w, sy = (k0 - sx) / w, d = abstand * (1.9 - 1.2 * dk), pts = [[sx, sy]];
-      for (var sg = 1; sg >= -1; sg -= 2) {
-        var px = sx, py = sy, lx = 0, ly = 0, side = [];
-        for (var st = 0; st < maxl; st++) {
-          var ix = Math.floor(px), iy = Math.floor(py);
-          if (ix < 0 || iy < 0 || ix >= w || iy >= h || dark[iy * w + ix] < 0.15) break;
-          var a = th[iy * w + ix], vx = Math.cos(a) * sg, vy = Math.sin(a) * sg;
-          if ((lx || ly) && vx * lx + vy * ly < 0) { vx = -vx; vy = -vy; }
-          lx = vx; ly = vy; px += vx * schritt; py += vy * schritt;
-          var jx = Math.floor(px), jy = Math.floor(py);
-          if (jx < 0 || jy < 0 || jx >= w || jy >= h || (st > 2 && occ[jy * w + jx])) break;
-          side.push([px, py]);
+      function tooClose(x, y, distLim) {
+        var r2 = distLim * distLim, gx = Math.floor(x / cs), gy = Math.floor(y / cs);
+        var gy0 = Math.max(0, gy - 1), gy1 = Math.min(gh - 1, gy + 1), gx0 = Math.max(0, gx - 1), gx1 = Math.min(gw - 1, gx + 1);
+        for (var ny = gy0; ny <= gy1; ny++) {
+          var row = ny * gw;
+          for (var nx = gx0; nx <= gx1; nx++) {
+            var id = gridHead[row + nx];
+            while (id >= 0) {
+              var dx = ptX[id] - x, dy = ptY[id] - y;
+              if (dx * dx + dy * dy < r2) return true;
+              id = ptNext[id];
+            }
+          }
         }
-        if (sg === 1) pts = pts.concat(side); else pts = side.reverse().concat(pts);
+        return false;
       }
-      if (pts.length > 5) { out.push(pts); var r = Math.max(1, Math.round(d / 2)); pts.forEach(function (p) { stamp(p[0], p[1], r); }); }
+      function addPt(x, y) {
+        if (ptCount >= maxPts) return;
+        var gx = Math.max(0, Math.min(gw - 1, Math.floor(x / cs))), gy = Math.max(0, Math.min(gh - 1, Math.floor(y / cs)));
+        var c = gy * gw + gx;
+        ptX[ptCount] = x; ptY[ptCount] = y; ptNext[ptCount] = gridHead[c]; gridHead[c] = ptCount++;
+      }
+
+      // build coarse grid seeds sorted darkest-first so main shadows anchor parallel streamlines
+      var stepGrid = Math.max(4, Math.round(abstand * sepScale * 2.2));
+      var initSeeds = [];
+      for (var y = y0 + 2; y <= y1 - 2; y += stepGrid) for (var x = x0 + 2; x <= x1 - 2; x += stepGrid) {
+        var dk = dark[y * w + x];
+        if (dk >= dMin) initSeeds.push([dk, x, y]);
+      }
+      initSeeds.sort(function (a, b) { return b[0] - a[0]; });
+      var qX = [], qY = [], qh = 0, initIdx = 0, maxSeeds = 60000;
+
+      function traceFrom(sx, sy) {
+        var dk0 = darkAt(sx, sy);
+        if (dk0 < dMin) return;
+        var sep0 = sepAt(dk0);
+        if (tooClose(sx, sy, sep0 * 0.78)) return;
+        var pts = [[sx, sy]];
+        var f0 = flowAt(sx, sy, rc, rs, 0, 0);
+        for (var sg = 1; sg >= -1; sg -= 2) {
+          var px = sx, py = sy, lx = f0[0] * sg, ly = f0[1] * sg, side = [], lowCnt = 0, turnAcc = 0;
+          for (var step = 0; step < maxSteps; step++) {
+            var v1 = flowAt(px, py, rc, rs, lx, ly);
+            var mx = px + v1[0] * schritt * 0.5, my = py + v1[1] * schritt * 0.5;
+            var v2 = flowAt(mx, my, rc, rs, v1[0], v1[1]);
+            var dot = Math.max(-1, Math.min(1, lx * v2[0] + ly * v2[1]));
+            turnAcc += Math.acos(dot);
+            if (turnAcc > 5.0) break;
+            lx = v2[0]; ly = v2[1];
+            px += lx * schritt; py += ly * schritt;
+            if (px < x0 + 1 || py < y0 + 1 || px > x1 - 1 || py > y1 - 1) break;
+            var dk = darkAt(px, py);
+            if (dk < dMin * 0.84) { if (++lowCnt > 3) break; } else lowCnt = 0;
+            var sp = sepAt(Math.max(dk, dMin));
+            if (step > 2 && tooClose(px, py, sp * testRatio)) break;
+            side.push([px, py]);
+          }
+          if (sg === 1) pts = pts.concat(side); else pts = side.reverse().concat(pts);
+        }
+        if (pts.length < effMin) return;
+        out.push(pts);
+        for (var j = 0; j < pts.length; j++) {
+          addPt(pts[j][0], pts[j][1]);
+          if (j > 0 && j < pts.length - 1 && j % 6 === 0 && qX.length < maxSeeds) {
+            var dx = pts[j + 1][0] - pts[j - 1][0], dy = pts[j + 1][1] - pts[j - 1][1], dl = Math.hypot(dx, dy);
+            if (dl > 1e-4) {
+              var nnx = -dy / dl, nny = dx / dl, sp2 = sepAt(darkAt(pts[j][0], pts[j][1])) * 1.06;
+              qX.push(pts[j][0] + nnx * sp2, pts[j][0] - nnx * sp2);
+              qY.push(pts[j][1] + nny * sp2, pts[j][1] - nny * sp2);
+            }
+          }
+        }
+      }
+
+      while (qh < qX.length || initIdx < initSeeds.length) {
+        if (qh < qX.length) {
+          var qx = qX[qh], qy = qY[qh]; qh++;
+          if (qx >= x0 + 1 && qy >= y0 + 1 && qx <= x1 - 1 && qy <= y1 - 1) traceFrom(qx, qy);
+        } else {
+          var s = initSeeds[initIdx++];
+          traceFrom(s[1], s[2]);
+        }
+      }
     }
+
+    runPass(0, 0.22, 0.94, 1.0, 0.70, 8);
+    runPass(72, 0.58, 0.96, 1.25, 0.72, 8);
+    runPass(-52, 0.85, 1.0, 1.50, 0.74, 7);
     return out;
   }
-  // "Wellenlinien" (Tom 18.12., Frage 3 A): rows every wabstand px; along each row the pen draws a sine wave whose
-  // amplitude and frequency grow with the darkness, so dark places look dense and light places nearly straight. Where
-  // the paper is (almost) white the pen lifts, so the background stays empty. Few pen lifts, easy to plan.
-  function wellen(g, w, h, o) {
-    var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
-        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [];
-    for (var y0 = ab / 2 + (o.versatz || 0) * ab; y0 < h - 1; y0 += ab) {
-      var cur = [], ph = 0, row = Math.min(h - 1, Math.round(y0)) * w;
-      for (var x = 0; x < w; x++) {
-        var d = Math.max(0, Math.min(1, 1 - gl[row + x]));
-        ph += 2 * Math.PI / per * (0.5 + d);
-        if (d < weiss) { if (cur.length > 1) out.push(cur); cur = []; continue; }
-        cur.push([x, y0 + Math.sin(ph) * amp * d]);
+
+  // "Wellenlinien": horizontal strips with high-dynamic-range wave amplitude & frequency (calibrated to a 0.4 mm pen),
+  // vertical strip averaging + subtle edge boost (border-safe when rand > 0), adaptive sub-pixel stepping, left-to-right rows.
+  function wellen(g, w, h, o, bx, by) {
+    if (w < 2 || h < 2) return [];
+    var ab = Math.max(2, o.wabstand || 7.2), amp = (o.wamp == null ? 0.46 : o.wamp) * ab,
+        per = Math.max(2, o.wperiode || 6.4), weiss = o.wweiss == null ? 0.05 : o.wweiss, out = [];
+    var x0 = bx || 0, y0min = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0min;
+    if (x1 <= x0 + 2 || y1 <= y0min + 2) { x0 = 0; y0min = 0; x1 = w - 1; y1 = h - 1; }
+    var n = w * h, src = g;
+    if (x0 > 0 || y0min > 0) { src = new Float32Array(g); randSpiegeln(src, w, h, x0, y0min); }
+    var gs = weich(src, w, h, 1), em = new Float32Array(n), x, y;
+    var ex0 = Math.max(1, x0), ex1 = Math.min(w - 2, x1), ey0 = Math.max(1, y0min), ey1 = Math.min(h - 2, y1);
+    for (y = ey0; y <= ey1; y++) for (x = ex0; x <= ex1; x++) {
+      var k = y * w + x;
+      var gx = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
+      var gy = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+      em[k] = Math.min(1, Math.hypot(gx, gy) * 1.4);
+    }
+    var rowD = new Float32Array(w), rowS = new Float32Array(w);
+    for (var y0 = y0min + ab / 2 + ((o.versatz || 0) % 1) * ab; y0 < y1; y0 += ab) {
+      var ya = Math.max(y0min, Math.floor(y0 - ab * 0.35)), yb = Math.min(y1, Math.ceil(y0 + ab * 0.35)), cnt = yb - ya + 1;
+      for (x = x0; x <= x1; x++) {
+        var sd = 0, se = 0;
+        for (y = ya; y <= yb; y++) {
+          var dk = 1 - g[y * w + x];
+          sd += dk;
+          if (em[y * w + x] > se) se = em[y * w + x];
+        }
+        var avg = sd / cnt;
+        rowD[x] = avg < weiss * 0.75 ? avg : Math.min(1, avg + 0.14 * se);
+      }
+      for (x = x0; x <= x1; x++) {
+        var xm = x > x0 ? x - 1 : x0, xp = x < x1 ? x + 1 : x1;
+        rowS[x] = 0.2 * rowD[xm] + 0.6 * rowD[x] + 0.2 * rowD[xp];
+      }
+      var cur = [], ph = 0, xf = x0;
+      while (xf <= x1) {
+        var xi = Math.min(x1 - 1, Math.max(x0, Math.floor(xf))), fx = Math.max(0, Math.min(1, xf - xi));
+        var d = Math.max(0, Math.min(1, rowS[xi] * (1 - fx) + rowS[xi + 1] * fx));
+        var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
+        var step = Math.min(0.55, 0.78 / Math.max(0.5, freq));
+        ph += freq * step;
+        if (cur.length === 0 ? d < weiss : d < weiss * 0.65) {
+          if (cur.length > 1) out.push(cur);
+          cur = [];
+        } else {
+          var yy = Math.max(y0min, Math.min(y1, y0 + Math.sin(ph) * amp * Math.pow(d, 1.15)));
+          cur.push([xf, yy]);
+        }
+        xf += step;
       }
       if (cur.length > 1) out.push(cur);
     }
     return out;
   }
 
-  // "Spirale" (C5, Tom 22.12.): one Archimedean spiral from the middle outwards, turns wabstand px apart; like the
-  // waves it wiggles stronger and denser where the picture is dark and lifts on white paper. Very few pen lifts.
-  function spirale(g, w, h, o) {
-    var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
-        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [], cur = [],
-        cx = w / 2, cy = h / 2, rmax = Math.hypot(w, h) / 2, t = 0, ph = 0;
+  // "Spirale": Archimedean spiral with high-dynamic-range wave modulation, radial strip averaging, edge boost, and adaptive arc stepping
+  function spirale(g, w, h, o, bx, by) {
+    if (w < 2 || h < 2) return [];
+    var ab = Math.max(2, o.wabstand || 7.2), amp = (o.wamp == null ? 0.46 : o.wamp) * ab,
+        per = Math.max(2, o.wperiode || 6.4), weiss = o.wweiss == null ? 0.05 : o.wweiss, out = [], cur = [];
+    var x0 = bx || 0, y0 = by || 0, x1 = w - 1 - x0, y1 = h - 1 - y0;
+    if (x1 <= x0 + 2 || y1 <= y0 + 2) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+    var n = w * h, src = g;
+    if (x0 > 0 || y0 > 0) { src = new Float32Array(g); randSpiegeln(src, w, h, x0, y0); }
+    var gs = weich(src, w, h, 1), dm = new Float32Array(n), x, y;
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+      var k = y * w + x, dk = Math.max(0, Math.min(1, 1 - g[k])), e = 0;
+      if (x > 0 && y > 0 && x < w - 1 && y < h - 1) {
+        var gx = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
+        var gy = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+        e = Math.min(1, Math.hypot(gx, gy) * 1.4);
+      }
+      dm[k] = dk < weiss * 0.75 ? dk : Math.min(1, dk + 0.14 * e);
+    }
+    function dmAt(fx, fy) {
+      var ix = Math.max(x0, Math.min(x1 - 1, Math.floor(fx))), iy = Math.max(y0, Math.min(y1 - 1, Math.floor(fy)));
+      var ux = Math.max(0, Math.min(1, fx - ix)), uy = Math.max(0, Math.min(1, fy - iy)), p = iy * w + ix;
+      return (dm[p] * (1 - ux) + dm[p + 1] * ux) * (1 - uy) + (dm[p + w] * (1 - ux) + dm[p + w + 1] * ux) * uy;
+    }
+    var cx = w / 2, cy = h / 2, rmax = Math.hypot(x1 - x0, y1 - y0) / 2 + 1, vers = (o.versatz || 0) % 1;
+    var t = 2 * Math.PI * 0.45, ph = 0, dr = ab * 0.3;
     while (true) {
-      var r = ab * t / (2 * Math.PI);
+      var r = ab * (t / (2 * Math.PI) + vers);
       if (r > rmax) break;
-      var x = cx + r * Math.cos(t), y = cy + r * Math.sin(t), xi = Math.round(x), yi = Math.round(y);
-      var inside = xi >= 0 && yi >= 0 && xi < w && yi < h, d = inside ? Math.max(0, Math.min(1, 1 - gl[yi * w + xi])) : 0;
-      ph += 2 * Math.PI / per * (0.5 + d);
-      if (!inside || d < weiss) { if (cur.length > 1) out.push(cur); cur = []; }
-      else { var a = Math.sin(ph) * amp * d; cur.push([x + a * Math.cos(t), y + a * Math.sin(t)]); }
-      t += 1 / Math.max(r, ab);                           // about one pixel along the curve
+      var ct = Math.cos(t), st = Math.sin(t), px = cx + r * ct, py = cy + r * st;
+      if (px < x0 || py < y0 || px > x1 || py > y1) {
+        if (cur.length > 1) out.push(cur);
+        cur = [];
+        t += Math.max(0.8, ab * 0.45) / Math.max(r, 1.5);
+        continue;
+      }
+      var d = 0.5 * dmAt(px, py) + 0.25 * dmAt(px + dr * ct, py + dr * st) + 0.25 * dmAt(px - dr * ct, py - dr * st);
+      var freq = (0.25 + 1.15 * Math.pow(d, 1.55)) * (2 * Math.PI / per);
+      var ds = Math.min(0.65, 0.82 / Math.max(0.5, freq));
+      ph += freq * ds;
+      if (cur.length === 0 ? d < weiss : d < weiss * 0.65) {
+        if (cur.length > 1) out.push(cur);
+        cur = [];
+      } else {
+        var a = Math.sin(ph) * amp * Math.pow(d, 1.15);
+        if (r + a < 0.2) a = 0.2 - r;
+        cur.push([Math.max(x0, Math.min(x1, px + a * ct)), Math.max(y0, Math.min(y1, py + a * st))]);
+      }
+      t += ds / Math.max(r, 1.5);
     }
     if (cur.length > 1) out.push(cur);
     return out;
   }
 
-  // "Punkte" (C5): stippling. A grid wabstand px wide with a little jitter; each cell gets a dot with a chance of its
-  // darkness (gamma 1.5), drawn as a small circle so the pen leaves a round dot. Many pen lifts: the slowest style.
-  function punkte(g, w, h, o) {
-    var ab = Math.max(2, o.wabstand || 6), weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))),
-        out = [], seed = 12345 + (o.seed || 0), rr = Math.max(0.6, ab * (o.punktgroesse == null ? 0.12 : o.punktgroesse));
-    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    for (var y0 = ab / 2; y0 < h; y0 += ab * 0.5) {
-      for (var x0 = ab / 2 + ((Math.round(y0 / (ab * 0.5)) % 2) * ab * 0.25); x0 < w; x0 += ab * 0.5) {
-        var x = x0 + (rnd() - 0.5) * ab * 0.4, y = y0 + (rnd() - 0.5) * ab * 0.4, xi = Math.round(x), yi = Math.round(y);
-        if (xi < 0 || yi < 0 || xi >= w || yi >= h) continue;
-        var d = Math.max(0, Math.min(1, 1 - gl[yi * w + xi]));
-        if (d < weiss || rnd() > Math.pow(d, 1.5)) continue;
-        var c = [];
-        for (var k = 0; k <= 6; k++) c.push([x + rr * Math.cos(k * Math.PI / 3), y + rr * Math.sin(k * Math.PI / 3)]);
-        out.push(c);
+  // "Punkte": Weighted Voronoi Stippling (Secord / Lloyd relaxation) with dark-ridge feature emphasis,
+  // calibrated to <= 9000 pen lifts with solid-filled spiral dots in shadows (rich blacks, zero border halo).
+  function punkte(g, w, h, o, bx, by) {
+    if (w < 2 || h < 2) return [];
+    var ab = Math.max(2, o.wabstand || 6.2), weiss = o.wweiss == null ? 0.06 : o.wweiss;
+    var sc = Math.min(1, 420 / Math.max(w, h)), W = Math.max(16, Math.round(w * sc)), H = Math.max(16, Math.round(h * sc)), Npx = W * H;
+    var bxS = bx ? Math.round(bx * sc) : 0, byS = by ? Math.round(by * sc) : 0;
+    if (W - 2 * bxS <= 4 || H - 2 * byS <= 4) { bxS = 0; byS = 0; }
+    var gs = new Float32Array(Npx), x, y, i, p;
+    for (y = 0; y < H; y++) {
+      var srcY = Math.min(h - 1.001, Math.max(0, (y + 0.5) / sc - 0.5)), y0 = Math.floor(srcY), fy = srcY - y0;
+      for (x = 0; x < W; x++) {
+        var srcX = Math.min(w - 1.001, Math.max(0, (x + 0.5) / sc - 0.5)), x0 = Math.floor(srcX), fx = srcX - x0, q = y0 * w + x0;
+        gs[y * W + x] = (g[q] * (1 - fx) + g[q + 1] * fx) * (1 - fy) + (g[q + w] * (1 - fx) + g[q + w + 1] * fx) * fy;
       }
+    }
+    if (bxS > 0 || byS > 0) randSpiegeln(gs, W, H, bxS, byS);
+    // boost local contrast and detect dark ridges (eyes, lips, castle windows) without muddying white highlights
+    var gsWide = weich(gs, W, H, Math.max(3, Math.round(Math.max(W, H) * 0.018)));
+    var gsSharp = new Float32Array(Npx);
+    for (p = 0; p < Npx; p++) gsSharp[p] = Math.max(0, Math.min(1, gs[p] + 0.45 * (gs[p] - gsWide[p])));
+    var gTight = weich(gsSharp, W, H, 1), gMed = weich(gsSharp, W, H, 2);
+    var dk = new Float32Array(Npx), er = new Float32Array(Npx), rho = new Float32Array(Npx), totalMass = 0;
+    for (y = byS; y < H - byS; y++) {
+      var rw0 = y * W;
+      for (x = bxS; x < W - bxS; x++) {
+        p = rw0 + x;
+        var d = Math.max(0, Math.min(1, 1 - gsSharp[p]));
+        var ridge = Math.min(1, Math.max(0, gMed[p] - gTight[p]) * 5.0);
+        dk[p] = d; er[p] = ridge;
+        var dEff = Math.min(1, d + 0.38 * ridge);
+        if (dEff < weiss) continue;
+        var u = (dEff - weiss) / Math.max(0.05, 1 - weiss);
+        var r = Math.pow(u, 1.72) + 0.52 * ridge;
+        rho[p] = r; totalMass += r;
+      }
+    }
+    if (totalMass <= 0) return [];
+    var abW = ab * sc, N = Math.min(9000, Math.max(1, Math.round(totalMass / Math.max(1.0, abW * abW * 0.58))));
+    var cdf = new Float64Array(Npx), acc = 0;
+    for (p = 0; p < Npx; p++) { acc += rho[p]; cdf[p] = acc; }
+    var seed = (12345 + (o.seed || 0)) >>> 0;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    function samplePixel(target) {
+      var lo = 0, hi = Npx - 1;
+      while (lo < hi) { var mid = (lo + hi) >>> 1; if (cdf[mid] < target) lo = mid + 1; else hi = mid; }
+      return lo;
+    }
+    var sx = new Float32Array(N), sy = new Float32Array(N);
+    for (i = 0; i < N; i++) {
+      var pix = samplePixel(((i + 0.2 + 0.6 * rnd()) / N) * totalMass);
+      sx[i] = (pix % W) + 0.1 + 0.8 * rnd();
+      sy[i] = ((pix / W) | 0) + 0.1 + 0.8 * rnd();
+    }
+    var owner = new Int32Array(Npx), dist2 = new Float32Array(Npx);
+    var sumX = new Float64Array(N), sumY = new Float64Array(N), sumW = new Float64Array(N);
+    var iters = 12;
+    for (var it = 0; it < iters; it++) {
+      owner.fill(-1); dist2.fill(1e12);
+      for (i = 0; i < N; i++) {
+        var xi = Math.max(0, Math.min(W - 1, Math.floor(sx[i]))), yi = Math.max(0, Math.min(H - 1, Math.floor(sy[i])));
+        p = yi * W + xi;
+        var dx0 = xi + 0.5 - sx[i], dy0 = yi + 0.5 - sy[i], d0 = dx0 * dx0 + dy0 * dy0;
+        if (owner[p] < 0 || d0 < dist2[p]) { owner[p] = i; dist2[p] = d0; }
+        else {
+          for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+            var nx = xi + ox, ny = yi + oy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            var np = ny * W + nx;
+            if (owner[np] < 0) {
+              var dxn = nx + 0.5 - sx[i], dyn = ny + 0.5 - sy[i];
+              owner[np] = i; dist2[np] = dxn * dxn + dyn * dyn; oy = 2; break;
+            }
+          }
+        }
+      }
+      var sweeps = it === 0 && N < 20 ? 2 : 1;
+      for (var sw = 0; sw < sweeps; sw++) {
+        for (y = 0; y < H; y++) {
+          var py = y + 0.5, row = y * W;
+          for (x = 0; x < W; x++) {
+            p = row + x;
+            var px = x + 0.5, bd = dist2[p], bo = owner[p], nb, oId, ddx, ddy, d2;
+            if (x > 0) { nb = p - 1; oId = owner[nb]; if (oId >= 0 && oId !== bo) { ddx = px - sx[oId]; ddy = py - sy[oId]; d2 = ddx * ddx + ddy * ddy; if (d2 < bd) { bd = d2; bo = oId; } } }
+            if (y > 0) {
+              nb = p - W; oId = owner[nb]; if (oId >= 0 && oId !== bo) { ddx = px - sx[oId]; ddy = py - sy[oId]; d2 = ddx * ddx + ddy * ddy; if (d2 < bd) { bd = d2; bo = oId; } }
+              if (x > 0) { nb = p - W - 1; oId = owner[nb]; if (oId >= 0 && oId !== bo) { ddx = px - sx[oId]; ddy = py - sy[oId]; d2 = ddx * ddx + ddy * ddy; if (d2 < bd) { bd = d2; bo = oId; } } }
+              if (x < W - 1) { nb = p - W + 1; oId = owner[nb]; if (oId >= 0 && oId !== bo) { ddx = px - sx[oId]; ddy = py - sy[oId]; d2 = ddx * ddx + ddy * ddy; if (d2 < bd) { bd = d2; bo = oId; } } }
+            }
+            dist2[p] = bd; owner[p] = bo;
+          }
+        }
+        for (y = H - 1; y >= 0; y--) {
+          var py2 = y + 0.5, row2 = y * W;
+          for (x = W - 1; x >= 0; x--) {
+            p = row2 + x;
+            var px2 = x + 0.5, bd2 = dist2[p], bo2 = owner[p], nb2, oId2, ddx2, ddy2, d22;
+            if (x < W - 1) { nb2 = p + 1; oId2 = owner[nb2]; if (oId2 >= 0 && oId2 !== bo2) { ddx2 = px2 - sx[oId2]; ddy2 = py2 - sy[oId2]; d22 = ddx2 * ddx2 + ddy2 * ddy2; if (d22 < bd2) { bd2 = d22; bo2 = oId2; } } }
+            if (y < H - 1) {
+              nb2 = p + W; oId2 = owner[nb2]; if (oId2 >= 0 && oId2 !== bo2) { ddx2 = px2 - sx[oId2]; ddy2 = py2 - sy[oId2]; d22 = ddx2 * ddx2 + ddy2 * ddy2; if (d22 < bd2) { bd2 = d22; bo2 = oId2; } }
+              if (x < W - 1) { nb2 = p + W + 1; oId2 = owner[nb2]; if (oId2 >= 0 && oId2 !== bo2) { ddx2 = px2 - sx[oId2]; ddy2 = py2 - sy[oId2]; d22 = ddx2 * ddx2 + ddy2 * ddy2; if (d22 < bd2) { bd2 = d22; bo2 = oId2; } } }
+              if (x > 0) { nb2 = p + W - 1; oId2 = owner[nb2]; if (oId2 >= 0 && oId2 !== bo2) { ddx2 = px2 - sx[oId2]; ddy2 = py2 - sy[oId2]; d22 = ddx2 * ddx2 + ddy2 * ddy2; if (d22 < bd2) { bd2 = d22; bo2 = oId2; } } }
+            }
+            dist2[p] = bd2; owner[p] = bo2;
+          }
+        }
+      }
+      sumX.fill(0); sumY.fill(0); sumW.fill(0);
+      for (y = 0; y < H; y++) {
+        var rw = y * W, cy2 = y + 0.5;
+        for (x = 0; x < W; x++) {
+          p = rw + x;
+          var ow = owner[p];
+          if (ow >= 0) {
+            var wt = rho[p];
+            if (wt > 0) { sumX[ow] += (x + 0.5) * wt; sumY[ow] += cy2 * wt; sumW[ow] += wt; }
+          }
+        }
+      }
+      var omega = it < iters - 3 ? 1.25 : 1.0, xMinS = bxS + 0.5, xMaxS = W - bxS - 1.5, yMinS = byS + 0.5, yMaxS = H - byS - 1.5;
+      for (i = 0; i < N; i++) {
+        if (sumW[i] > 1e-9) {
+          sx[i] = Math.max(xMinS, Math.min(xMaxS, sx[i] + omega * (sumX[i] / sumW[i] - sx[i])));
+          sy[i] = Math.max(yMinS, Math.min(yMaxS, sy[i] + omega * (sumY[i] / sumW[i] - sy[i])));
+        } else if (it < iters - 2) {
+          var rp = samplePixel(rnd() * totalMass);
+          sx[i] = (rp % W) + 0.1 + 0.8 * rnd();
+          sy[i] = ((rp / W) | 0) + 0.1 + 0.8 * rnd();
+        }
+      }
+    }
+    var rr = Math.max(0.45, ab * (o.punktgroesse == null ? 0.18 : o.punktgroesse)), rMax = ab * 0.47;
+    var pts = [];
+    for (i = 0; i < N; i++) {
+      var ix = Math.max(0, Math.min(W - 1, Math.floor(sx[i]))), iy = Math.max(0, Math.min(H - 1, Math.floor(sy[i])));
+      var idx = iy * W + ix, tone = Math.min(1, Math.max(dk[idx], er[idx] * 0.65));
+      if (tone < weiss * 0.85) continue;
+      pts.push([sx[i] / sc, sy[i] / sc, tone]);
+    }
+    var strip = Math.max(4, ab * 2.2);
+    pts.sort(function (a, b) {
+      var sa = Math.floor(a[1] / strip), sb = Math.floor(b[1] / strip);
+      if (sa !== sb) return sa - sb;
+      return (sa & 1) ? b[0] - a[0] : a[0] - b[0];
+    });
+    var out = [];
+    for (i = 0; i < pts.length; i++) {
+      var fx = pts[i][0], fy = pts[i][1], tv = Math.max(0, Math.min(1, (pts[i][2] - weiss) / Math.max(0.05, 1 - weiss)));
+      var rDot = Math.min(rMax, Math.max(0.32, rr * (0.42 + 1.85 * Math.pow(tv, 1.12)))), c = [];
+      if (rDot < 0.68) {
+        var sides = 5;
+        for (var k = 0; k <= sides; k++) {
+          var ang = k * 2 * Math.PI / sides;
+          c.push([fx + rDot * Math.cos(ang), fy + rDot * Math.sin(ang)]);
+        }
+      } else {
+        // continuous outward spiral fills the dot solid black with a 0.4 mm pen (one stroke, zero hollow center)
+        var turns = rDot > 1.25 ? 1.65 : 1.15, steps = Math.round(turns * 7);
+        for (var s = 0; s <= steps; s++) {
+          var u = s / steps, a2 = u * turns * 2 * Math.PI, r2 = rDot * (0.14 + 0.86 * u);
+          c.push([fx + r2 * Math.cos(a2), fy + r2 * Math.sin(a2)]);
+        }
+      }
+      out.push(c);
     }
     return out;
   }
 
-  // "scribble": one wandering pen line; tone = line density. Each step the pen picks the best of a few random directions (near its heading or the
-  // local edge direction) by how much ink is still missing there; every step uses up ink, so dark places get many passes and light places few.
-  function kritzel(g, w, h, o) {
-    var ink = o.ink || 0.06, gam = o.kgamma || 1.7, s0 = o.kmin || 1.2, s1 = o.kmax || 3, sp = (o.kspread || 50) * Math.PI / 180, thr = o.kthr || 0.22,
-        stopMean = o.kstop || 0.03, maxpts = o.kmax_pts || 300000, n = w * h, i, x, y, seed = 987654321;
+  // "scribble": continuous-flow pen sketch; tone = line density. Uses FDoG edge boost, highlight-protecting line-integral
+  // scoring, flow-aligned sweeping curves, and a coarse ink-block index with dark-interior bridging (~10x fewer pen lifts).
+  function kritzel(g, w, h, o, bx, by) {
+    if (w < 6 || h < 6) return [];
+    var ink = o.ink || 0.25, gam = o.kgamma || 1.85, s0 = o.kmin || 1.8, s1 = o.kmax || 5.0,
+        sp = (o.kspread || 38) * Math.PI / 180, thr = o.kthr || 0.16, stopMean = o.kstop || 0.045,
+        maxpts = o.kmax_pts || 450000, n = w * h, i, x, y, seed = (987654321 + (o.seed || 0)) >>> 0;
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    if (o.kequal != null) {   // tone preparation: local contrast (unsharp), blend with histogram equalisation, stretch paper->white
-      var bl = weich(g, w, h, Math.max(4, Math.round(Math.max(w, h) * 0.013))), am = o.kunsharp == null ? 0.9 : o.kunsharp, hist = new Float64Array(256), cdf = new Float64Array(256), g2 = new Float32Array(n);
-      for (i = 0; i < n; i++) { g2[i] = Math.max(0, Math.min(1, g[i] + am * (g[i] - bl[i]))); hist[Math.min(255, Math.floor(g2[i] * 255.999))]++; }
-      var acc = 0; for (i = 0; i < 256; i++) { acc += hist[i]; cdf[i] = acc / n; }
-      var mm = o.kequal, srt = new Float32Array(n);
-      for (i = 0; i < n; i++) srt[i] = (1 - mm) * g2[i] + mm * cdf[Math.min(255, Math.floor(g2[i] * 255.999))];
-      var tmp = Float32Array.from(srt).sort(), lo = tmp[Math.floor(n * 0.01)], hi = tmp[Math.min(n - 1, Math.floor(n * (o.khi == null ? 0.97 : o.khi)))], dd = Math.max(0.05, hi - lo);
-      g = new Float32Array(n); for (i = 0; i < n; i++) g[i] = Math.max(0, Math.min(1, (srt[i] - lo) / dd));
+    if (!o._tonDone && o.kequal != null && o.kequal > 0 && hatMitteltoene(g)) {
+      g = new Float32Array(g);
+      kontrastAuto(g);
+      g = lokalKontrast(g, w, h, o.kequal, o.kunsharp == null ? 0.45 : o.kunsharp);
     }
-    var gs = weich(g, w, h, 1), gx = new Float32Array(n), gy = new Float32Array(n), R = new Float32Array(n);
-    for (i = 0; i < n; i++) R[i] = Math.pow(Math.max(0, Math.min(1, 1 - g[i])), gam);
-    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
-      var k = y * w + x;
-      gx[k] = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
-      gy[k] = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+    var origD = new Float32Array(n), R = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var d = Math.max(0, Math.min(1, 1 - g[i]));
+      origD[i] = d;
+      R[i] = d < 0.05 ? 0 : Math.pow((d - 0.05) / 0.95, gam);
     }
-    if (o.kedge) {   // extra ink on edges so eyes, outlines and folds stay crisp
-      var em = new Float32Array(n), mx = 1e-6;
-      for (i = 0; i < n; i++) { em[i] = Math.sqrt(gx[i] * gx[i] + gy[i] * gy[i]); if (em[i] > mx) mx = em[i]; }
-      for (i = 0; i < n; i++) R[i] = Math.min(1, R[i] + o.kedge * Math.min(1, em[i] / mx * 3));
-    }
-    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n), th = new Float32Array(n);
-    for (i = 0; i < n; i++) { jxx[i] = gx[i] * gx[i]; jyy[i] = gy[i] * gy[i]; jxy[i] = gx[i] * gy[i]; }
-    var FR = Math.max(2, Math.round(o.fluss_r || 3));
-    jxx = weich(jxx, w, h, FR); jyy = weich(jyy, w, h, FR); jxy = weich(jxy, w, h, FR);
-    for (i = 0; i < n; i++) th[i] = 0.5 * Math.atan2(2 * jxy[i], jxx[i] - jyy[i]) + Math.PI / 2;
-    var out = [], cur = [], px, py, ang = 0, steps = 0, meanR = 1;
-    function start() {
-      for (var t = 0; t < 400; t++) { var xx = 1 + rnd() * (w - 3), yy = 1 + rnd() * (h - 3); if (rnd() < R[(yy | 0) * w + (xx | 0)]) { px = xx; py = yy; ang = rnd() * 6.2832; return true; } }
-      return false;
-    }
-    function nimm(cx, cy, tries, l0, l1, base, spread, mid) {
-      var best = -1, bx = 0, by = 0, ba = 0;
-      for (var c = 0; c < tries; c++) {
-        var a = (rnd() < (o.kflow == null ? 0.6 : 1 - o.kflow) ? base : th[(cy | 0) * w + (cx | 0)] + (rnd() < 0.5 ? 0 : Math.PI)) + (rnd() * 2 - 1) * spread, L = l0 + rnd() * (l1 - l0),
-            nx = cx + Math.cos(a) * L, ny = cy + Math.sin(a) * L;
-        if (nx < 1 || ny < 1 || nx >= w - 2 || ny >= h - 2) continue;
-        var s = R[(ny | 0) * w + (nx | 0)] + rnd() * 0.08;
-        if (mid && R[(((cy + ny) / 2) | 0) * w + (((cx + nx) / 2) | 0)] < thr * 0.9) continue;
-        if (s > best) { best = s; bx = nx; by = ny; ba = a; }
+    var mX = bx || 0, mY = by || 0;
+    var st = strukturTensor(g, w, h, Math.max(2, Math.round(o.fluss_r || 3)), Math.max(10, Math.round(Math.max(w, h) * 0.025)), mX, mY);
+    var th = st.th;
+    var edgeBoost = new Float32Array(n);
+    if (o.kedge) {
+      var fd = fdogFeld(g, w, h, 1.1, mX, mY), fe = fd.E;
+      for (i = 0; i < n; i++) {
+        var eb = Math.min(1, fe[i] * 4);
+        edgeBoost[i] = eb;
+        if (eb > 0.12) R[i] = Math.min(1.15, R[i] + o.kedge * eb);
       }
-      return { s: best, x: bx, y: by, a: ba };
     }
-    var pr = Math.max(1, Math.round(o.kpen || 1)), offs = [];
-    for (var oy = -pr; oy <= pr; oy++) for (var ox = -pr; ox <= pr; ox++) { var dd2 = ox * ox + oy * oy; if (dd2 <= pr * pr + 0.5) offs.push([ox, oy, 1 - dd2 / ((pr + 1) * (pr + 1)) * 0.6]); }
-    function tinte(x0, y0, x1, y1) {   // the pen has a width of kpen px: every pass uses up ink in a disc around the line
-      var len = Math.hypot(x1 - x0, y1 - y0), st = Math.max(1, Math.ceil(len / Math.max(1, pr * 0.8)));
-      for (var t = 1; t <= st; t++) {
-        var ix = Math.round(x0 + (x1 - x0) * t / st), iy = Math.round(y0 + (y1 - y0) * t / st);
+    // zero outer rim (at least 2 px, or rand margin) so strokes stay strictly inside bounds without a fake border frame
+    var rimX = Math.max(2, mX), rimY = Math.max(2, mY);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (x < rimX || y < rimY || x >= w - rimX || y >= h - rimY) R[y * w + x] = 0;
+    }
+    // coarse block grid tracks remaining ink in O(1) for fast nearest-patch lookup
+    var bs = 16, bw = Math.ceil(w / bs), bh = Math.ceil(h / bs);
+    var blockSum = new Float32Array(bw * bh), blockCnt = new Int32Array(bw * bh), totalR = 0;
+    for (y = 0; y < h; y++) {
+      var by0 = (y / bs) | 0, row = y * w;
+      for (x = 0; x < w; x++) {
+        var b = by0 * bw + ((x / bs) | 0), rv = R[row + x];
+        blockSum[b] += rv; blockCnt[b]++; totalR += rv;
+      }
+    }
+    if (totalR / n < stopMean * 0.5) return [];
+
+    var pr = Math.max(1, Math.round(o.kpen || 2)), offs = [];
+    for (var oy = -pr; oy <= pr; oy++) for (var ox = -pr; ox <= pr; ox++) {
+      var dd2 = ox * ox + oy * oy;
+      if (dd2 <= pr * pr + 0.5) offs.push([ox, oy, 1 - dd2 / ((pr + 1) * (pr + 1)) * 0.55]);
+    }
+    function subR(X, Y, amount) {
+      var kk = Y * w + X, prev = R[kk];
+      if (prev <= 0) return;
+      var next = prev > amount ? prev - amount : 0, diff = prev - next;
+      R[kk] = next; totalR -= diff;
+      var b = ((Y / bs) | 0) * bw + ((X / bs) | 0);
+      blockSum[b] = Math.max(0, blockSum[b] - diff);
+    }
+    function tinte(x0, y0, x1, y1, scale) {
+      var len = Math.hypot(x1 - x0, y1 - y0), stp = Math.max(1, Math.ceil(len / Math.max(1, pr * 0.85))), sc = scale == null ? 1 : scale;
+      for (var t = 1; t <= stp; t++) {
+        var ix = Math.round(x0 + (x1 - x0) * t / stp), iy = Math.round(y0 + (y1 - y0) * t / stp);
         for (var q = 0; q < offs.length; q++) {
           var X = ix + offs[q][0], Y = iy + offs[q][1];
           if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-          var kk = Y * w + X; R[kk] = Math.max(0, R[kk] - ink * offs[q][2]);
+          subR(X, Y, ink * sc * offs[q][2]);
         }
       }
     }
-    function mittel() { var s = 0; for (var j = 0; j < n; j += 7) s += R[j]; return s / Math.ceil(n / 7); }
-    if (!start()) return [];
-    cur = [[px, py]];
-    while (steps < maxpts) {
-      if (steps % 4000 === 0) { meanR = mittel(); if (meanR < stopMean) break; }
-      var c1 = nimm(px, py, 12, s0, s1, ang, sp);
-      if (c1.s < thr) {
-        var c2 = nimm(px, py, 30, 6, 20, ang, Math.PI, true);   // wide hop with the pen down (keeps it one line)
-        if (c2.s >= thr * 1.4) c1 = c2;
-        else { if (cur.length > 1) out.push(cur); cur = []; if (!start()) break; cur = [[px, py]]; steps++; continue; }
+    function findNearestInk(cx, cy) {
+      var bx0 = Math.max(0, Math.min(bw - 1, (cx / bs) | 0)), by0 = Math.max(0, Math.min(bh - 1, (cy / bs) | 0));
+      var maxRad = Math.max(bw, bh), minAvg = thr * 0.45, bestB = -1, bestD2 = Infinity;
+      for (var rad = 0; rad <= maxRad; rad++) {
+        var yA = Math.max(0, by0 - rad), yB = Math.min(bh - 1, by0 + rad);
+        var xA = Math.max(0, bx0 - rad), xB = Math.min(bw - 1, bx0 + rad);
+        for (var by = yA; by <= yB; by++) for (var bx = xA; bx <= xB; bx++) {
+          if (rad > 0 && by > yA && by < yB && bx > xA && bx < xB) continue;
+          var b = by * bw + bx;
+          if (blockSum[b] / Math.max(1, blockCnt[b]) >= minAvg) {
+            var d2 = (bx - bx0) * (bx - bx0) + (by - by0) * (by - by0);
+            if (d2 < bestD2) { bestD2 = d2; bestB = b; }
+          }
+        }
+        if (bestB >= 0) break;
       }
-      tinte(px, py, c1.x, c1.y);
+      if (bestB < 0) return null;
+      var rx0 = (bestB % bw) * bs, ry0 = ((bestB / bw) | 0) * bs;
+      var rx1 = Math.min(w - 2, rx0 + bs), ry1 = Math.min(h - 2, ry0 + bs);
+      var bestR = 0, tx = -1, ty = -1;
+      for (var yy = Math.max(2, ry0); yy < ry1; yy++) for (var xx = Math.max(2, rx0); xx < rx1; xx++) {
+        var rv = R[yy * w + xx];
+        if (rv > bestR) { bestR = rv; tx = xx; ty = yy; }
+      }
+      return bestR >= thr * 0.6 ? { x: tx, y: ty, r: bestR } : null;
+    }
+    function clearSpot(cx, cy) {
+      var ix = Math.round(cx), iy = Math.round(cy);
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+        var X = ix + dx, Y = iy + dy;
+        if (X >= 0 && Y >= 0 && X < w && Y < h) subR(X, Y, 10);
+      }
+    }
+    function darkBridgeOk(x0, y0, x1, y1, dd) {
+      var nChk = Math.max(3, Math.ceil(dd / 2));
+      for (var t = 1; t < nChk; t++) {
+        var xx = Math.round(x0 + (x1 - x0) * t / nChk), yy = Math.round(y0 + (y1 - y0) * t / nChk);
+        if (xx < 1 || yy < 1 || xx >= w - 1 || yy >= h - 1 || origD[yy * w + xx] < 0.45) return false;
+      }
+      return true;
+    }
+    var kflow = o.kflow == null ? 0.72 : o.kflow;
+    function nimm(cx, cy, tries, l0, l1, base, spread, requireDark) {
+      var best = -1e9, bx = 0, by = 0, ba = base, k0 = ((cy | 0) * w) + (cx | 0);
+      var locTh = th[k0], locEdge = edgeBoost[k0];
+      var effL1 = locEdge > 0.25 ? l0 + (l1 - l0) * 0.45 : l1;
+      for (var c = 0; c < tries; c++) {
+        var bAng = base;
+        if (rnd() < kflow) {
+          var a1 = locTh, a2 = locTh + Math.PI;
+          var aligned = Math.cos(a1 - base) >= 0 ? a1 : a2;
+          bAng = rnd() < 0.85 ? aligned : aligned + Math.PI;
+        }
+        var a = bAng + (rnd() * 2 - 1) * spread, L = l0 + rnd() * (effL1 - l0);
+        var nx = cx + Math.cos(a) * L, ny = cy + Math.sin(a) * L;
+        if (nx < 2 || ny < 2 || nx >= w - 2 || ny >= h - 2) continue;
+        var p1 = (((cy + (ny - cy) * 0.35) | 0) * w) + ((cx + (nx - cx) * 0.35) | 0);
+        var p2 = (((cy + (ny - cy) * 0.7) | 0) * w) + ((cx + (nx - cx) * 0.7) | 0);
+        var p3 = ((ny | 0) * w) + (nx | 0);
+        var minD = Math.min(origD[p1], origD[p2], origD[p3]);
+        if (requireDark) {
+          var nChk = Math.max(3, Math.ceil(L / 2.5)), ok = true;
+          for (var s = 1; s <= nChk; s++) {
+            var sx2 = (cx + (nx - cx) * s / nChk) | 0, sy2 = (cy + (ny - cy) * s / nChk) | 0;
+            if (origD[sy2 * w + sx2] < 0.30) { ok = false; break; }
+          }
+          if (!ok) continue;
+        }
+        var sc = 0.25 * R[p1] + 0.35 * R[p2] + 0.4 * R[p3] + rnd() * 0.04;
+        if (minD < 0.12) sc -= 0.65;
+        if (Math.cos(a - base) < -0.5) sc -= 0.04;
+        if (sc > best) { best = sc; bx = nx; by = ny; ba = a; }
+      }
+      return { s: best, x: bx, y: by, a: ba };
+    }
+
+    var startPt = findNearestInk(w * 0.5, h * 0.5);
+    if (!startPt) return [];
+    var out = [], px = startPt.x, py = startPt.y, ang = th[((py | 0) * w) + (px | 0)], cur = [[px, py]];
+    var steps = 0, stuck = 0;
+    while (steps < maxpts && stuck < 1500) {
+      if ((steps & 511) === 0 && totalR / n < stopMean) break;
+      var c1 = nimm(px, py, 14, s0, s1, ang, sp, false);
+      if (c1.s < thr * 0.72) {
+        var c2 = nimm(px, py, 24, s1, 12, ang, Math.PI, true);
+        if (c2.s >= thr * 1.1) {
+          c1 = c2;
+        } else {
+          var tgt = findNearestInk(px, py);
+          if (!tgt) break;
+          var dd = Math.hypot(tgt.x - px, tgt.y - py);
+          if (dd <= 28 && dd > 1 && darkBridgeOk(px, py, tgt.x, tgt.y, dd)) {
+            var segs = Math.max(2, Math.ceil(dd / 5)), ox0 = px, oy0 = py;
+            var perpX = -(tgt.y - oy0) / dd, perpY = (tgt.x - ox0) / dd, arch = (rnd() * 2 - 1) * Math.min(2.0, dd * 0.12);
+            for (var q = 1; q <= segs; q++) {
+              var u = q / segs, bend = Math.sin(u * Math.PI) * arch;
+              var bx1 = Math.max(2, Math.min(w - 3, ox0 + (tgt.x - ox0) * u + perpX * bend));
+              var by1 = Math.max(2, Math.min(h - 3, oy0 + (tgt.y - oy0) * u + perpY * bend));
+              tinte(px, py, bx1, by1, 0.35);
+              cur.push([bx1, by1]); px = bx1; py = by1; steps++;
+            }
+            ang = th[((py | 0) * w) + (px | 0)];
+            continue;
+          }
+          if (cur.length > 1) out.push(cur);
+          if (dd < 3) { clearSpot(tgt.x, tgt.y); stuck++; }
+          px = tgt.x; py = tgt.y; ang = th[((py | 0) * w) + (px | 0)];
+          cur = [[px, py]]; steps++; stuck++;
+          continue;
+        }
+      }
+      stuck = 0;
+      tinte(px, py, c1.x, c1.y, 1);
       cur.push([c1.x, c1.y]); px = c1.x; py = c1.y; ang = c1.a; steps++;
     }
     if (cur.length > 1) out.push(cur);
     return out;
   }
 
-  // stretch the tones so that paper = white and the darkest 1 % = black (washed-out engravings)
-  function kontrastAuto(g) {
-    var s = Float32Array.from(g).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.85)], d = Math.max(0.05, hi - lo);
+  // stretch the tones so that the darkest 1 % = black and brightest 1.5 % = white (computed strictly on interior when rand > 0)
+  function kontrastAuto(g, w, h, bx, by) {
+    var src = g;
+    if (w && h && (bx > 0 || by > 0) && w - 2 * bx > 4 && h - 2 * by > 4) {
+      var iw = w - 2 * bx, ih = h - 2 * by, k = 0;
+      src = new Float32Array(iw * ih);
+      for (var y = by; y < h - by; y++) {
+        var row = y * w;
+        for (var x = bx; x < w - bx; x++) src[k++] = g[row + x];
+      }
+    }
+    var s = Float32Array.from(src).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.min(s.length - 1, Math.floor(s.length * 0.985))], d = Math.max(0.05, hi - lo);
     for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
   }
 
@@ -619,30 +1416,144 @@
     for (var i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 0.5 + (g[i] - 0.5) * c));
   }
 
-  // "Kreuzstich" (Tom 22.12.): square cells; the darker a cell the more stitches: "/", then "X", then X plus "+".
-  // o.zelle = cell size in px, o.kstufen = number of levels (1..4), o.versatz = grid offset (colour layers)
-  function kreuzstich(g, w, h, o) {
-    var c = Math.max(3, o.zelle || 7), stufen = Math.max(1, Math.min(4, o.kstufen || 3)), weiss = o.wweiss == null ? 0.12 : Math.max(0.05, o.wweiss),
-        gl = weich(g, w, h, Math.max(1, Math.round(c / 2))), out = [], v = ((o.versatz || 0) % 1) * c;
-    var zeile = 0;
-    for (var y0 = -v; y0 < h - 1; y0 += c, zeile++) {
-      var zellen = [];
-      for (var x0 = -v; x0 < w - 1; x0 += c) {
-        var mx = Math.min(w - 1, Math.max(0, Math.round(x0 + c / 2))), my = Math.min(h - 1, Math.max(0, Math.round(y0 + c / 2)));
-        var d = Math.max(0, Math.min(1, 1 - gl[my * w + mx]));
-        if (d < weiss) continue;
-        var s = Math.min(stufen, 1 + Math.floor((d - weiss) / (1 - weiss) * stufen));
-        zellen.push({ x: x0 + c * 0.1, y: y0 + c * 0.1, l: c * 0.8, s: s });
+  // "Kreuzstich": interior-aligned square cells (zero rand-margin artifacts), sub-cell dark-feature preservation + 3x3 cell
+  // local contrast (keeps Napoleon's face and castle windows crisp), balanced 0.4-mm-pen tone curve, serpentine Floyd-Steinberg
+  // dithering, and row-zigzag merging for lvl >= 2 (fewer pen lifts and clean stitch counts).
+  function kreuzstich(g, w, h, o, bx, by) {
+    var c = Math.max(3, o.zelle || 10.2), stufen = Math.max(1, Math.min(4, o.kstufen || 4)),
+        weiss = o.wweiss == null ? 0.09 : Math.max(0.03, o.wweiss), v = ((o.versatz || 0) % 1) * c;
+    var x0 = bx || 0, y0 = by || 0, x1 = w - x0, y1 = h - y0;
+    if (x1 - x0 < c || y1 - y0 < c) { x0 = 0; y0 = 0; x1 = w; y1 = h; }
+    var ox = x0 + (v > 0 ? c - v : 0), oy = y0 + (v > 0 ? c - v : 0);
+    var cols = Math.floor((x1 - ox) / c), rows = Math.floor((y1 - oy) / c);
+    if (cols <= 0 || rows <= 0) return [];
+    var rawVal = new Float32Array(cols * rows), val = new Float32Array(cols * rows), err = new Float32Array(cols * rows), lvl = new Uint8Array(cols * rows);
+    var gx, gy, idx;
+    for (gy = 0; gy < rows; gy++) {
+      var yA = Math.floor(oy + gy * c), yB = Math.min(y1, Math.ceil(oy + (gy + 1) * c));
+      for (gx = 0; gx < cols; gx++) {
+        var xA = Math.floor(ox + gx * c), xB = Math.min(x1, Math.ceil(ox + (gx + 1) * c));
+        var sum = 0, cnt = 0;
+        for (var py = yA; py < yB; py++) {
+          var row = py * w;
+          for (var px = xA; px < xB; px++) { sum += 1 - g[row + px]; cnt++; }
+        }
+        var avg = cnt ? sum / cnt : 0, topSum = 0, topCnt = 0, thrTop = avg + 0.08;
+        for (var py2 = yA; py2 < yB; py2++) {
+          var row2 = py2 * w;
+          for (var px2 = xA; px2 < xB; px2++) {
+            var dk = 1 - g[row2 + px2];
+            if (dk > thrTop) { topSum += dk; topCnt++; }
+          }
+        }
+        // preserve fine dark features (eyes, eyebrows, lips, windows) without inflating noise or uniform backgrounds
+        var boost = topCnt > 0 ? 0.45 * Math.min(1, (topCnt / cnt) * 3) * (topSum / topCnt - avg) : 0;
+        rawVal[gy * cols + gx] = Math.min(1, avg + boost);
       }
-      if (zeile % 2) zellen.reverse();                         // serpentine: short travel
-      zellen.forEach(function (z) {
-        var x = z.x, y = z.y, l = z.l;
-        if (x < 0 || y < 0 || x + l > w - 1 || y + l > h - 1) return;
-        out.push([[x, y + l], [x + l, y]]);                                  // "/"
-        if (z.s >= 2) out.push([[x, y], [x + l, y + l]]);                    // "\"
-        if (z.s >= 3) out.push([[x + l / 2, y], [x + l / 2, y + l]]);        // "|"
-        if (z.s >= 4) out.push([[x, y + l / 2], [x + l, y + l / 2]]);        // "-"
-      });
+    }
+    // 3x3 local contrast sharpening on cell grid separates bright faces/walls cleanly from dark backgrounds
+    for (gy = 0; gy < rows; gy++) for (gx = 0; gx < cols; gx++) {
+      var sNb = 0, cNb = 0;
+      for (var dy = -1; dy <= 1; dy++) {
+        var ny = gy + dy; if (ny < 0 || ny >= rows) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          var nx = gx + dx; if (nx < 0 || nx >= cols) continue;
+          sNb += rawVal[ny * cols + nx]; cNb++;
+        }
+      }
+      idx = gy * cols + gx;
+      var v0 = rawVal[idx], vSharp = Math.max(0, Math.min(1, v0 + 0.50 * (v0 - sNb / cNb)));
+      val[idx] = vSharp;
+      if (vSharp < weiss) {
+        err[idx] = 0;
+      } else {
+        var u = (vSharp - weiss) / Math.max(0.05, 1 - weiss);
+        err[idx] = (0.85 * Math.pow(u, 1.25) + 0.15 * Math.pow(u, 3.0)) * stufen;
+      }
+    }
+    // serpentine Floyd-Steinberg error diffusion (damped 0.75 to avoid worm artifacts while giving smooth tones)
+    for (gy = 0; gy < rows; gy++) {
+      var dir = (gy & 1) ? -1 : 1, gStart = dir === 1 ? 0 : cols - 1, gEnd = dir === 1 ? cols : -1;
+      for (gx = gStart; gx !== gEnd; gx += dir) {
+        idx = gy * cols + gx;
+        if (val[idx] < weiss * 0.75) { lvl[idx] = 0; continue; }
+        var raw = err[idx], q = Math.max(0, Math.min(stufen, Math.round(raw))), e = (raw - q) * 0.75;
+        lvl[idx] = q;
+        if (gx + dir >= 0 && gx + dir < cols) err[idx + dir] += e * (7 / 16);
+        if (gy + 1 < rows) {
+          var nr = (gy + 1) * cols;
+          if (gx - dir >= 0 && gx - dir < cols) err[nr + gx - dir] += e * (3 / 16);
+          err[nr + gx] += e * (5 / 16);
+          if (gx + dir >= 0 && gx + dir < cols) err[nr + gx + dir] += e * (1 / 16);
+        }
+      }
+    }
+    var out = [];
+    function emitSerpentine(runs, odd) {
+      if (odd) {
+        for (var i = runs.length - 1; i >= 0; i--) out.push([runs[i][1], runs[i][0]]);
+      } else {
+        for (var j = 0; j < runs.length; j++) out.push(runs[j]);
+      }
+    }
+    // Layer 1-only: "/" merged along anti-diagonals for cells with lvl === 1 (lvl >= 2 gets both diagonals via row zigzags)
+    for (var diag = 0; diag <= cols + rows - 2; diag++) {
+      var xMin = Math.max(0, diag - rows + 1), xMax = Math.min(cols - 1, diag), runs1 = [], a1 = -1;
+      for (gx = xMin; gx <= xMax + 1; gx++) {
+        var on1 = gx <= xMax && lvl[(diag - gx) * cols + gx] === 1;
+        if (on1) { if (a1 < 0) a1 = gx; }
+        else if (a1 >= 0) {
+          var b1 = gx - 1;
+          runs1.push([[ox + a1 * c, oy + (diag - a1 + 1) * c], [ox + (b1 + 1) * c, oy + (diag - b1) * c]]);
+          a1 = -1;
+        }
+      }
+      emitSerpentine(runs1, diag & 1);
+    }
+    // Layers 1+2 combined: contiguous runs of lvl >= 2 drawn as two complementary row zigzags (/\/\ and \/\/)
+    if (stufen >= 2) {
+      for (gy = 0; gy < rows; gy++) {
+        var yTop = oy + gy * c, yBot = oy + (gy + 1) * c, a2 = -1;
+        for (gx = 0; gx <= cols; gx++) {
+          var on2 = gx < cols && lvl[gy * cols + gx] >= 2;
+          if (on2) { if (a2 < 0) a2 = gx; }
+          else if (a2 >= 0) {
+            var b2 = gx - 1, pA = [[ox + a2 * c, yBot]], pB = [[ox + a2 * c, yTop]];
+            for (var k = a2; k <= b2; k++) {
+              var even = ((k - a2) & 1) === 0;
+              pA.push([ox + (k + 1) * c, even ? yTop : yBot]);
+              pB.push([ox + (k + 1) * c, even ? yBot : yTop]);
+            }
+            if (gy & 1) { pA.reverse(); out.push(pA, pB); }
+            else { pB.reverse(); out.push(pA, pB); }
+            a2 = -1;
+          }
+        }
+      }
+    }
+    // Layer 3: "|" merged along columns
+    if (stufen >= 3) {
+      for (gx = 0; gx < cols; gx++) {
+        var runs3 = [], a3 = -1, xc = ox + (gx + 0.5) * c;
+        for (gy = 0; gy <= rows; gy++) {
+          var on3 = gy < rows && lvl[gy * cols + gx] >= 3;
+          if (on3) { if (a3 < 0) a3 = gy; }
+          else if (a3 >= 0) { runs3.push([[xc, oy + a3 * c], [xc, oy + gy * c]]); a3 = -1; }
+        }
+        emitSerpentine(runs3, gx & 1);
+      }
+    }
+    // Layer 4: "-" merged along rows
+    if (stufen >= 4) {
+      for (gy = 0; gy < rows; gy++) {
+        var runs4 = [], a4 = -1, yc = oy + (gy + 0.5) * c;
+        for (gx = 0; gx <= cols; gx++) {
+          var on4 = gx < cols && lvl[gy * cols + gx] >= 4;
+          if (on4) { if (a4 < 0) a4 = gx; }
+          else if (a4 >= 0) { runs4.push([[ox + a4 * c, yc], [ox + gx * c, yc]]); a4 = -1; }
+        }
+        emitSerpentine(runs4, gy & 1);
+      }
     }
     return out;
   }
@@ -651,48 +1562,71 @@
     o = o || {};
     var w = img.w, h = img.h, g = new Float32Array(img.g), i, arten = o.arten && o.arten.length ? o.arten : ["kontur"];
     if (o.invert) for (i = 0; i < g.length; i++) g[i] = 1 - g[i];
-    var rr = Math.max(0, Math.min(0.4, o.rand || 0));
+    var rr = Math.max(0, Math.min(0.4, o.rand || 0)), bx = 0, by = 0;
     if (rr > 0) {
-      var bx = Math.round(rr * w), by = Math.round(rr * h);
-      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (x < bx || x >= w - bx || y < by || y >= h - by) g[y * w + x] = 1;
+      bx = Math.round(rr * w); by = Math.round(rr * h);
+      // replicate interior boundary into ignored margin before local filters/CLAHE/unsharp so no fake dark border halo forms
+      randSpiegeln(g, w, h, bx, by);
     }
     if (o.lokal) {
       var bg = weich(g, w, h, Math.max(2, Math.round(o.lokal * Math.max(w, h))));
       for (i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 1 - Math.max(0, bg[i] - g[i]) * (o.kontrast || 2.2)));
     }
-    if (o.auto) kontrastAuto(g);
+    var tonDone = false;
+    if (o.auto) {
+      kontrastAuto(g, w, h, bx, by);
+      if (hatMitteltoene(g, w, h, bx, by)) {
+        var cAmt = arten.indexOf("kritzel") >= 0 && o.kequal != null ? o.kequal : 0.42;
+        var uAmt = arten.indexOf("kritzel") >= 0 && o.kunsharp != null ? o.kunsharp : 0.35;
+        g = lokalKontrast(g, w, h, cAmt, uAmt);
+      }
+      tonDone = true;
+    }
     if (o.tonk) tonKontrast(g, o.tonk);
+    if (bx > 0 || by > 0) {
+      for (var y2 = 0; y2 < h; y2++) for (var x2 = 0; x2 < w; x2++) if (x2 < bx || x2 >= w - bx || y2 < by || y2 >= h - by) g[y2 * w + x2] = 1;
+    }
     if (o.rahmen) g = rahmenWeg(g, w, h, o.rahmen, 0.5);
-    var wl = weich(g, w, h, o.weich == null ? 1 : o.weich), s = o.schwelle == null ? otsu(wl) : o.schwelle, roh = [];
+    var wl = weich(g, w, h, o.weich == null ? 1 : o.weich), s = o.schwelle == null ? otsu(wl) : o.schwelle;
+    var rohKontur = [], rohFluss = [], rohRest = [];
     if (arten.indexOf("mittellinie") >= 0) {
       var m = entflecken(dunkel({ w: w, h: h, g: wl }, s), o.fleck == null ? 0 : o.fleck);
-      roh = roh.concat(pixel_zu_linien(skelett(m)).map(function (l) { return glaetten(l, o.rund == null ? 0 : o.rund); }));
+      rohKontur = rohKontur.concat(pixel_zu_linien(skelett(m)).map(function (l) { return glaetten(l, o.rund == null ? 0 : o.rund); }));
     }
     if (arten.indexOf("kontur") >= 0) {
       var kk = konturen(wl, w, h, s), fl = o.fleck || 0;
-      roh = roh.concat(kk.filter(function (l) { return l.length >= 4 && laenge(l) >= Math.max(3, fl / 2); }));
+      rohKontur = rohKontur.concat(kk.filter(function (l) { return l.length >= 4 && laenge(l) >= Math.max(3, fl / 2); }));
     }
     if (arten.indexOf("xdog") >= 0) {
-      (o.xmulti ? [1, 2, 3] : [o.xsig == null ? 1 : o.xsig]).forEach(function (sg, ix) {
-        var xm = entflecken(xdogMaske(g, w, h, sg, ix === 0 ? (o.xeps == null ? 0 : o.xeps) : (o.xeps == null ? 0 : o.xeps) * 0.6), o.fleck == null ? 0 : o.fleck);
-        roh = roh.concat(pixel_zu_linien(skelett(xm)).map(function (l) { return glaetten(l, o.rund == null ? 0 : o.rund); }));
-      });
+      if (o.xmulti) {
+        rohKontur = rohKontur.concat(fdogLinien(g, w, h, o, bx, by, 1.0, 1.0));
+        rohKontur = rohKontur.concat(fdogLinien(g, w, h, o, bx, by, 2.0, 1.25));
+      } else {
+        rohKontur = rohKontur.concat(fdogLinien(g, w, h, o, bx, by));
+      }
     }
-    if (arten.indexOf("kritzel") >= 0) roh = roh.concat(kritzel(g, w, h, o));
-    if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
-    if (arten.indexOf("spirale") >= 0) roh = roh.concat(spirale(g, w, h, o));
-    if (arten.indexOf("punkte") >= 0) roh = roh.concat(punkte(g, w, h, o));
-    if (arten.indexOf("kreuzstich") >= 0) roh = roh.concat(kreuzstich(g, w, h, o));
-    if (arten.indexOf("fluss") >= 0) roh = roh.concat(fluss(g, w, h, o));
+    if (arten.indexOf("kritzel") >= 0) {
+      var ok = {}; for (var kk2 in o) ok[kk2] = o[kk2]; ok._tonDone = tonDone || !o.auto;
+      rohRest = rohRest.concat(kritzel(g, w, h, ok, bx, by));
+    }
+    if (arten.indexOf("wellen") >= 0) rohRest = rohRest.concat(wellen(g, w, h, o, bx, by));
+    if (arten.indexOf("spirale") >= 0) rohRest = rohRest.concat(spirale(g, w, h, o, bx, by));
+    if (arten.indexOf("punkte") >= 0) rohRest = rohRest.concat(punkte(g, w, h, o, bx, by));
+    if (arten.indexOf("kreuzstich") >= 0) rohRest = rohRest.concat(kreuzstich(g, w, h, o, bx, by));
+    if (arten.indexOf("fluss") >= 0) rohFluss = rohFluss.concat(fluss(g, w, h, o, bx, by));
     if (arten.indexOf("schraffur") >= 0) {
-      var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
-      roh = roh.concat(schraffur2(hg, w, h, o));
+      var hg = weich(g, w, h, o.hweich == null ? 0.8 : o.hweich);
+      rohRest = rohRest.concat(schraffur2(hg, w, h, o));
     }
-    var tol = o.tol == null ? 0.8 : o.tol;
-    var L = roh.map(function (l) { return vereinfachen(l, tol); });
-    L = verbinden(L, o.verbinden || 0);
-    var minl = o.minlen || 0;
-    return L.filter(function (l) { return l.length >= 2 && laenge(l) >= minl; }).map(function (l) { return o.rund2 ? glaetten(l, o.rund2) : l; });
+    var tol = o.tol == null ? 0.8 : o.tol, minl = o.minlen || 0, gap = o.verbinden || 0;
+    function finish(list, doJoin, doSmooth) {
+      if (!list.length) return [];
+      var L = list.map(function (l) { return vereinfachen(l, tol); });
+      if (doJoin && gap > 0) L = verbinden(L, gap);
+      L = L.filter(function (l) { return l.length >= 2 && laenge(l) >= minl; });
+      return doSmooth && o.rund2 ? L.map(function (l) { return glaetten(l, o.rund2); }) : L;
+    }
+    return finish(rohKontur, true, true).concat(finish(rohFluss, true, true), finish(rohRest, false, false));
   }
 
   function dist(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
