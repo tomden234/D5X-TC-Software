@@ -1,4 +1,4 @@
-"""Der Stift T5 wird nie geheizt (Issue 66, C): Sperre in klippy/extras/d5x_kinematics.py und Makros."""
+"""Der Stift (Werkzeug 8) wird nie geheizt (Issue 66, C): Sperre in klippy/extras/d5x_kinematics.py und Makros."""
 
 import ast
 import configparser
@@ -38,7 +38,7 @@ def module(tool, docked=0, known=True):
 
 
 def test_no_heating_while_the_pen_is_on_the_head():
-    _, heater = module(5)
+    _, heater = module(8)
     with pytest.raises(RuntimeError, match="Stift"):
         heater.set_temp(220.0)
     heater.set_temp(0.0)
@@ -46,7 +46,7 @@ def test_no_heating_while_the_pen_is_on_the_head():
 
 
 @pytest.mark.parametrize(
-    "tool,docked,known", [(0, 0, True), (5, 1, True), (5, 0, False)]
+    "tool,docked,known", [(0, 0, True), (8, 1, True), (8, 0, False)]
 )
 def test_heating_with_a_nozzle_is_unchanged(tool, docked, known):
     _, heater = module(tool, docked, known)
@@ -69,23 +69,23 @@ def template(file, section):
 def test_filament_macros_skip_the_pen(macro):
     printer = {
         "save_variables": {"variables": {}},
-        "d5x_kinematics": {"tool": 5},
+        "d5x_kinematics": {"tool": 8},
         "gcode_macro DX_FILAMENT_OUT": {"length": 10.0, "speed": 5.0},
     }
-    for params in ({}, {"TOOLS": "5"}, {"TOOLS": "4, 5"}):
+    for params in ({}, {"TOOLS": "8"}, {"TOOLS": "8, 8"}):
         out = template("d5x_filament.cfg", macro).render(
             params=params, printer=printer, length=10.0, speed=5.0
         )
-        assert "M109" not in out and "T5" not in out
+        assert "M109" not in out and "T8" not in out
     printer["save_variables"]["variables"] = {"dx_parked_t0": 0}
     if macro == "DX_FILAMENT_OUT":
         out = template("d5x_filament.cfg", macro).render(
-            params={"TOOLS": "0,5"}, printer=printer, length=10.0, speed=5.0
+            params={"TOOLS": "0,8"}, printer=printer, length=10.0, speed=5.0
         )
-        assert "T0" in out and "M109" in out and "T5" not in out
+        assert "T0" in out and "M109" in out and "T8" not in out
 
 
-@pytest.mark.parametrize("tool,primes", [(5, False), (0, True)])
+@pytest.mark.parametrize("tool,primes", [(8, False), (0, True)])
 def test_resume_does_not_wipe_the_pen(tool, primes):
     printer = {
         "pause_resume": {"is_paused": True},
@@ -104,8 +104,8 @@ def test_resume_does_not_wipe_the_pen(tool, primes):
     assert ("_PRIME_STATION FORCE=1" in out) == primes
     assert "BASE_RESUME" in out
     # the pen goes over the spot before it goes down, so it draws no slanted stroke
-    assert ("G1 X12.5 Y-40.0" in out) == (tool == 5)
-    if tool == 5:
+    assert ("G1 X12.5 Y-40.0" in out) == (tool == 8)
+    if tool == 8:
         assert out.index("G1 X12.5 Y-40.0") < out.index("RESTORE_GCODE_STATE")
 
 
@@ -142,26 +142,26 @@ def heat(cmd, tool, from_file, docked=0, s=215.0):
 
 def test_m104_of_a_print_file_is_skipped_while_the_pen_is_on_the_head():
     # the slicer writes M104 before PRINT_START; after a plot the pen is still on the head
-    assert heat("M104", 5, from_file=True) == []
+    assert heat("M104", 8, from_file=True) == []
 
 
 @pytest.mark.parametrize("cmd,from_file", [("M104", False), ("M109", True)])
 def test_other_heating_of_the_pen_is_still_refused(cmd, from_file):
     with pytest.raises(RuntimeError, match="Stift"):
-        heat(cmd, 5, from_file=from_file)
+        heat(cmd, 8, from_file=from_file)
 
 
 def test_m104_with_a_nozzle_or_off_is_passed_on():
     assert heat("M104", 0, from_file=True) == [215.0]
-    assert heat("M104", 5, from_file=True, docked=1) == [215.0]
-    assert heat("M104", 5, from_file=True, s=0.0) == [0.0]
+    assert heat("M104", 8, from_file=True, docked=1) == [215.0]
+    assert heat("M104", 8, from_file=True, s=0.0) == [0.0]
 
 
 @pytest.mark.parametrize(
     "file,macro,params",
     [
         ("d5x_macros.cfg", "_TOOLCHANGE", {"T": "0"}),  # PRINT_START: T0
-        ("d5x_macros.cfg", "_TOOLCHANGE", {"T": "5", "PUT_ONLY": "1"}),
+        ("d5x_macros.cfg", "_TOOLCHANGE", {"T": "8", "PUT_ONLY": "1"}),
         ("d5x_pen.cfg", "DX_PEN_ABGABE", {}),
     ],
 )
@@ -175,7 +175,7 @@ def test_putting_the_pen_away_heats_nothing(file, macro, params):
     }
     position = SimpleNamespace(x=0.0, y=0.0, z=50.0)
     printer = {
-        "d5x_kinematics": {"tool": 5, "tool_known": True},
+        "d5x_kinematics": {"tool": 8, "tool_known": True},
         "save_variables": {"variables": {}},
         "print_stats": {"state": "printing"},
         "toolhead": {"position": position},

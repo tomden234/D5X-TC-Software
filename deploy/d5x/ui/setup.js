@@ -85,7 +85,7 @@ document.addEventListener('click', async e => {
     const dock = /^d5x_dock_t(\d)$/.exec(d.ibteach);
     const what = dock ? `das Dock von Werkzeug T${dock[1]}` : (NAMES[d.ibteach] || d.ibteach);
     let warn = '';
-    if (dock) { const t = +dock[1], dx = -175 + 50 * t; if (Math.hypot(p[0] - dx, p[1] + 281.5) > 15) warn = ` ACHTUNG: Das liegt mehr als 15 mm neben dem Plan-Wert (X ${dx}, Y -281.5). Steht der Kopf wirklich im Dock von T${t}?`; }
+    if (dock) { const t = +dock[1], dx = [-147, -105, -63, -21, 21, 63, 105, 147][t]; if (Math.hypot(p[0] - dx, p[1] + 271) > 15) warn = ` ACHTUNG: Das liegt mehr als 15 mm neben dem Plan-Wert (X ${dx}, Y -271). Steht der Kopf wirklich im Dock von T${t}?`; }
     if (!await ask('Aktuelle Kopfposition speichern?', `Der Kopf bewegt sich dabei nicht. Seine jetzige Position (X ${p[0].toFixed(2)}, Y ${p[1].toFixed(2)}, Z ${p[2].toFixed(2)}) wird als ${what} gespeichert und ab jetzt bei jedem Werkzeugwechsel angefahren.${warn}`)) return;
     await run(post('printer/gcode/script?script=' + encodeURIComponent(['x', 'y', 'z'].map((a, i) => `SAVE_VARIABLE VARIABLE=${d.ibteach}_${a} VALUE=${p[i].toFixed(3)}`).join('\n'))), 'Gespeichert');
   }

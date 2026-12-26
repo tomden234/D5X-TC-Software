@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""d5x_cad_v24.cfg: 8 docks, the pen (T5) is put into a nozzle dock. With arm_angle_max 68 the outer docks stay out of reach."""
+"""d5x_cad_v24.cfg: 8 docks, the pen (tool 8) is put into a nozzle dock. The outer docks need the arm angle limit of 74 deg."""
 
 import ast
 import configparser
@@ -45,18 +45,30 @@ def test_v24_docks():
         510.0,
     )
     ay = y + float(tc["variable_approach"])
-    assert floats(tc["variable_locked"]) == [4]
-    for t in (2, 3, 6, 7):
+    assert tc["variable_locked"] == "[]"
+    assert params["arm_angle_max"] == 74
+
+    def codes(g, m, p):
+        bits = g.check_pose(g.pose7(*p, 0, 0, 0, 0), m.CF_AMPLIFICATION)[0]
+        return m.violation_codes(bits)
+
+    for t in range(1, 7):
         for p in ((xs[t], y, z), (xs[t], ay, z)):
-            bits = geo.check_pose(
-                geo.pose7(*p, 0, 0, 0, 0), mod.CF_AMPLIFICATION
-            )[0]
-            assert not mod.violation_codes(bits), (t, p)
-    for t in (0, 1, 8, 9):  # needs 74 deg, not approved: the 68 deg stop stays
-        bits = geo.check_pose(
-            geo.pose7(xs[t], y, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+            assert not codes(geo, mod, p), (t, p)
+    # OPEN: the two outer docks need more than 40 deg (under 45) at the carriage joints. The limit is a safety
+    # limit and stays until Tom decides; T0 and T7 cannot be fetched with it.
+    for t in (0, 7):
+        assert codes(geo, mod, (xs[t], y, z)) == ["joint_carriage"], t
+    mod45, geo45 = make_geometry_v15(dict(params, carriage_cone_limit=45))
+    for t in (0, 7):
+        for p in ((xs[t], y, z), (xs[t], ay, z)):
+            assert not codes(geo45, mod45, p), (t, p)
+    mod68, geo68 = make_geometry_v15(dict(params, arm_angle_max=68))
+    for t in (0, 1, 6, 7):  # with the old stop they stay out of reach
+        bits = geo68.check_pose(
+            geo68.pose7(xs[t], y, z, 0, 0, 0, 0), mod68.CF_AMPLIFICATION
         )[0]
-        assert "arm_angle" in mod.violation_codes(bits), t
+        assert "arm_angle" in mod68.violation_codes(bits), t
     assert (
         float(cfg["stepper_a"]["position_endstop"]) < params["carriage_z_max"]
     )
@@ -67,7 +79,11 @@ def macro(name, saved, tool=2, state="standby", **params):
         strict=False, inline_comment_prefixes=("#",)
     )
     cfg.read(
-        [BASE / "d5x_macros.cfg", BASE / "d5x_pen.cfg", BASE / "d5x_cad_v24.cfg"],
+        [
+            BASE / "d5x_macros.cfg",
+            BASE / "d5x_pen.cfg",
+            BASE / "d5x_cad_v24.cfg",
+        ],
         encoding="utf-8",
     )
 
@@ -99,25 +115,48 @@ def macro(name, saved, tool=2, state="standby", **params):
 
 
 def test_v24_pen_uses_the_dock_of_a_nozzle():
-    saved = {"d5x_pen_slot": 7}
-    out = macro("_TOOLCHANGE", saved, T="5")
-    assert "G1 X63.0 Y-271.0 F1200" in out
+    saved = {"d5x_pen_slot": 6}
+    out = macro("_TOOLCHANGE", saved, T="8")
+    assert "G1 X105.0 Y-271.0 F1200" in out
     for bad in ({}, {"d5x_pen_slot": -1}):
         with pytest.raises(ValueError):
-            macro("_TOOLCHANGE", bad, T="5")  # no pen in a dock
+            macro("_TOOLCHANGE", bad, T="8")  # no pen in a dock
     with pytest.raises(ValueError):
-        macro("_TOOLCHANGE", saved, T="7")  # that nozzle is not in the machine
+        macro("_TOOLCHANGE", saved, T="6")  # that nozzle is not in the machine
 
 
 def test_v24_pen_slot_is_set_and_cleared_only_by_hand():
-    out = macro("DX_PEN_SLOT", {}, SLOT="9", CONFIRM="1")
-    assert "VARIABLE=d5x_pen_slot VALUE=9" in out
+    for slot in range(1, 8):
+        out = macro("DX_PEN_SLOT", {}, tool=0, SLOT=str(slot), CONFIRM="1")
+        assert "VARIABLE=d5x_pen_slot VALUE=%d" % slot in out
     for saved, tool, params in (
-        ({}, 2, {"SLOT": "9"}),  # no CONFIRM
-        ({}, 9, {"SLOT": "9", "CONFIRM": "1"}),  # T9 is on the head
-        ({"d5x_pen_slot": 9}, 5, {"SLOT": "-1", "CONFIRM": "1"}),
+        ({}, 2, {"SLOT": "7"}),  # no CONFIRM
+        ({}, 7, {"SLOT": "7", "CONFIRM": "1"}),  # T7 is on the head
+        ({"d5x_pen_slot": 7}, 8, {"SLOT": "-1", "CONFIRM": "1"}),
         ({}, 2, {"SLOT": "0", "CONFIRM": "1"}),
-        ({}, 2, {"SLOT": "5", "CONFIRM": "1"}),
+        ({}, 2, {"SLOT": "8", "CONFIRM": "1"}),
     ):
         with pytest.raises(ValueError):
             macro("DX_PEN_SLOT", saved, tool=tool, **params)
+
+
+@pytest.mark.parametrize(
+    "saved,params,slot",
+    [
+        ({}, {}, 7),
+        ({"d5x_pen_slot": 3}, {}, 3),
+        ({"d5x_pen_slot": 3}, {"STIFT": "5"}, 5),
+    ],
+)
+def test_v24_plot_start_names_the_dock_of_the_pen(saved, params, slot):
+    cfg = configparser.RawConfigParser(strict=False)
+    cfg.read(BASE / "d5x_pen.cfg", encoding="utf-8")
+    text = cfg["gcode_macro DX_PLOT_START"]["gcode"]
+    head = text.split("CLEAR_PAUSE")[0]
+    env = jinja2.Environment("{%", "%}", "{", "}")
+    printer = {
+        "gcode_macro _TOOLCHANGE": {"pen_default": 7},
+        "save_variables": {"variables": saved},
+    }
+    out = env.from_string(head).render(printer=printer, params=params)
+    assert "DX_PEN_SLOT SLOT=%d CONFIRM=1" % slot in out

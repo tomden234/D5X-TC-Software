@@ -36,7 +36,10 @@ from klippy import chelper
 from klippy.kinematics import d5x_geometry as d5xg
 
 CHAMBER_LIMIT = 55.0  # R1-F7: hard limit of the chamber target (deg C)
-PEN_TOOL = 5  # T5 is the pen: no heater, no filament
+PEN_TOOL = 8  # the pen has no T number: no heater, no filament
+NUMBERING = (
+    2  # saved tool numbers: nozzles T0-T7, pen 8 (save_variables d5x_nummern)
+)
 HEAT_COMMANDS = ["M104", "M109", "M140", "M190", "SET_HEATER_TEMPERATURE"]
 WAIT_COMMANDS = ["TEMPERATURE_WAIT"]
 
@@ -58,7 +61,7 @@ class D5XKinematicsModule:
             "chamber_temp_max", CHAMBER_LIMIT, above=0.0, maxval=CHAMBER_LIMIT
         )
         self.tool_offsets = {}
-        for t in range(10):
+        for t in range(PEN_TOOL + 1):
             raw = config.get("tool_offset_t%d" % (t,), "0, 0, 0")
             try:
                 off = [float(v) for v in raw.split(",")]
@@ -67,9 +70,9 @@ class D5XKinematicsModule:
             if len(off) != 3:
                 raise config.error("tool_offset_t%d needs x, y, z" % (t,))
             self.tool_offsets[t] = off
-        self.active_tool = config.getint("initial_tool", 3, minval=0, maxval=9)
-        if self.active_tool == 4:
-            raise config.error("initial_tool T4 is an empty dock")
+        self.active_tool = config.getint(
+            "initial_tool", 3, minval=0, maxval=PEN_TOOL
+        )
         self.tool_known = False
         self.pen_heater = None
         # test/debug only: file for D5X_DUMP_TRAPQ (simulator comparison)
@@ -158,13 +161,18 @@ class D5XKinematicsModule:
         # tool on the head is unknown: tool changes are refused until D5X_SET_TOOL says which one
         # (a wrong guess would drive a carried tool into an occupied dock).
         sv = self.printer.lookup_object("save_variables", None)
-        saved = (sv.allVariables if sv is not None else {}).get("dx_tool")
+        variables = sv.allVariables if sv is not None else {}
+        saved = variables.get("dx_tool")
         self.tool_known = False
         try:
             tool = int(saved)
         except (TypeError, ValueError):
             return
-        if 0 <= tool <= 9 and tool != 4:
+        if str(variables.get("d5x_nummern")) != str(NUMBERING):
+            # saved before T0-T7: the same number means another dock now
+            logging.warning("d5x: dx_tool=%s has the old numbering", saved)
+            return
+        if 0 <= tool <= PEN_TOOL:
             self._apply_tool_offset(tool)
             self.tool_known = True
 
@@ -180,7 +188,7 @@ class D5XKinematicsModule:
         return self.kin.axis_index
 
     def _guard_pen(self, pheaters):
-        """The pen T5 is never heated: the head has one heater for whatever it carries, so every way of heating it
+        """The pen is never heated: the head has one heater for whatever it carries, so every way of heating it
         (slicer, web page, phone, macros) is refused while the pen is on the head."""
         self.pen_heater = None
         if pheaters is None:
@@ -194,7 +202,7 @@ class D5XKinematicsModule:
         def set_temp(degrees, _orig=orig_set_temp):
             if degrees > 0.0 and self._pen_on_head():
                 raise self.printer.command_error(
-                    "DTC: T5 ist der Stift und wird nie geheizt. Erst ein Werkzeug mit Düse holen."
+                    "DTC: der Stift wird nie geheizt. Erst ein Werkzeug mit Düse holen."
                 )
             return _orig(degrees)
 
@@ -216,7 +224,7 @@ class D5XKinematicsModule:
         sd = self.printer.lookup_object("virtual_sdcard", None)
         if sd is None or not sd.is_cmd_from_sd():
             return False  # by hand, web page, phone: refused by the heater
-        gcmd.respond_info("DTC: Stift T5 am Kopf, M104 aus der Datei ignoriert")
+        gcmd.respond_info("DTC: Stift am Kopf, M104 aus der Datei ignoriert")
         return True
 
     def _not_carried(self, cmd, gcmd):
@@ -531,9 +539,7 @@ class D5XKinematicsModule:
     cmd_D5X_SET_TOOL_help = "Activate the tool offset of tool T (kinematics)"
 
     def cmd_D5X_SET_TOOL(self, gcmd, words=()):
-        tool = gcmd.get_int("T", minval=0, maxval=9)
-        if tool == 4:
-            raise gcmd.error("T4 is an empty dock")
+        tool = gcmd.get_int("T", minval=0, maxval=PEN_TOOL)
         toolhead = self.toolhead
         toolhead.flush_step_generation()
         # keep the motors where they are: recompute the TCP from the joints
@@ -551,6 +557,9 @@ class D5XKinematicsModule:
         if self.printer.lookup_object("save_variables", None) is not None:
             self.gcode.run_script_from_command(
                 "SAVE_VARIABLE VARIABLE=dx_tool VALUE=%d" % (tool,)
+            )
+            self.gcode.run_script_from_command(
+                "SAVE_VARIABLE VARIABLE=d5x_nummern VALUE=%d" % (NUMBERING,)
             )
         if tool == PEN_TOOL and self.pen_heater is not None:
             self.pen_heater.set_temp(

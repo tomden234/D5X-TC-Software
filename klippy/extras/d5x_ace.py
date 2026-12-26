@@ -1,4 +1,4 @@
-# DTC (5X): two Anycubic ACE 2 Pro feed the eight nozzles T0-T3 and T6-T9
+# DTC (5X): two Anycubic ACE 2 Pro feed the eight nozzles T0-T7
 #
 # Config section [d5x_ace], see config/d5x/d5x_ace.cfg. Commands are typed as D5X_ACE_...; Klipper cannot register names
 # with a digit in second place, so they are registered as DX_ACE_... and dispatched by [d5x_kinematics].
@@ -6,7 +6,7 @@
 # How it works
 #   - Device protocol: the unchanged ACE 2 codec of multiACE+ (d5x_multiace/). Transport: USB, or the simulated ACE of
 #     d5x_ace_mock.py, which answers the same bytes.
-#   - One lane feeds one tool for good (head_lanes). T4 is an empty dock and T5 is the pen: no lane, never "empty".
+#   - One lane feeds one tool for good (head_lanes). The pen (tool 8) has no lane and is never "empty".
 #   - Which tool is on the head is read from [d5x_kinematics]; the tool change macros know nothing about the ACE.
 #   - Filament end while printing: a spare head with the same material, colour and nozzle takes over, else the print
 #     is paused with a message that says which tool, which lane and what to do.
@@ -24,9 +24,9 @@ import os
 from . import d5x_ace_mock
 from .d5x_multiace import ace_protocol_v2
 
-DEFAULT_LANES = "0:0, 0:1, 0:2, 0:3, -, -, 1:0, 1:1, 1:2, 1:3"
-DEFAULT_NOZZLES = "0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0"
-STATE_VERSION = 4
+DEFAULT_LANES = "0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3"
+DEFAULT_NOZZLES = "0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0"
+STATE_VERSION = 5
 RECONNECT_S = 5.0
 ERROR_TEXT = {
     "feed_error": "Vorschub gestört",
@@ -172,6 +172,10 @@ class D5XAce:
         self.units = config.getint("units", 2, minval=1, maxval=4)
         self.lanes = parse_lane_map(config.get("head_lanes", DEFAULT_LANES))
         self.n = len(self.lanes)
+        if self.n > 8:
+            raise config.error(
+                "head_lanes: old list with 10 tools, the nozzles are T0-T7 now"
+            )
         used = [lane for lane in self.lanes if lane is not None]
         if len(set(used)) != len(used):
             raise config.error("head_lanes: one lane feeds two tools")
@@ -583,6 +587,8 @@ class D5XAce:
         saved = self.printer.lookup_object("save_variables").allVariables
         docked = str(saved.get("dx_tool_docked", 0)) == "1"
         tool = kin.active_tool if kin.tool_known and not docked else -1
+        if tool >= self.n:
+            tool = -1  # the pen: no lane
         if tool != self.active:
             self._mock_consume()
             self.active = tool

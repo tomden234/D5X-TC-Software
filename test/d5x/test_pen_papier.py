@@ -124,7 +124,8 @@ def test_plot_start_measures_only_with_a_probe():
         "configfile": {"settings": {"bed_mesh": {}}},
         "toolhead": {"homed_axes": "xyz"},
         "save_variables": {"variables": {}},
-        "d5x_kinematics": {"tool": 5},
+        "gcode_macro _TOOLCHANGE": {"pen_default": -1},
+        "d5x_kinematics": {"tool": 8},
         "gcode_macro _D5X_PEN_VARS": {"plot_accel": 1500, "paper_offset": 0.0},
     }
     with_probe = tpl.render(
@@ -150,7 +151,7 @@ def test_touch_by_hand_takes_the_tip_into_account():
     printer = {
         "gcode_move": {"gcode_position": Coord(0, 0, 1.6, 0)},
         "gcode_macro _D5X_PEN_VARS": var,
-        "d5x_kinematics": {"tool": 5},
+        "d5x_kinematics": {"tool": 8},
         "save_variables": {"variables": {}},
     }
     out = lines(tpl.render(params={}, printer=printer))
@@ -160,14 +161,15 @@ def test_touch_by_hand_takes_the_tip_into_account():
 
 
 def test_plot_start_fetches_the_pen_after_the_calibrations():
-    # a macro is rendered as a whole before it runs: with T5 still on the head from the last drawing, a check inside
-    # DX_PLOT_START would skip T5 although the calibrations switch to T0 first
+    # a macro is rendered as a whole before it runs: with the pen still on the head from the last drawing, a check inside
+    # DX_PLOT_START would skip the pen although the calibrations switch to T0 first
     tpl, _ = macros()["DX_PLOT_START"]
     printer = {
         "configfile": {"settings": {"bed_mesh": {}}},
         "toolhead": {"homed_axes": "xyz"},
         "save_variables": {"variables": {}},
-        "d5x_kinematics": {"tool": 5},
+        "gcode_macro _TOOLCHANGE": {"pen_default": -1},
+        "d5x_kinematics": {"tool": 8},
         "probe": {},
         "gcode_macro _D5X_PEN_VARS": {"plot_accel": 1500, "paper_offset": 0.0},
     }
@@ -177,15 +179,15 @@ def test_plot_start_fetches_the_pen_after_the_calibrations():
     )
     assert out.index("_DX_PEN_HOLEN") < out.index("PEN_UP")
     fetch, _ = macros()["_DX_PEN_HOLEN"]
-    assert "T5" in lines(
+    assert "DX_PEN_HOLEN" in lines(
         fetch.render(
             params={}, printer=dict(printer, d5x_kinematics={"tool": 0})
         )
     )
-    assert "T5" not in lines(fetch.render(params={}, printer=printer))
+    assert "DX_PEN_HOLEN" not in lines(fetch.render(params={}, printer=printer))
 
 
-@pytest.mark.parametrize("tool,docked", [(0, 0), (5, 1)])
+@pytest.mark.parametrize("tool,docked", [(0, 0), (8, 1)])
 def test_touch_by_hand_only_with_the_pen_on_the_head(tool, docked):
     # with a nozzle the paper would be stored 1.5 mm too low and the pen would then be pressed into the bed
     tpl, _ = macros()["PEN_TOUCH"]

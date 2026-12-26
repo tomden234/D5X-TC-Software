@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""d5x_cad_v23.cfg on top of printer_v15.cfg: every unlocked dock is reachable, T4/T5 stay locked."""
+"""d5x_cad_v23.cfg on top of printer_v15.cfg: every unlocked dock is reachable, the pen dock stays locked."""
 
 import ast
 import configparser
@@ -45,15 +45,15 @@ def test_v23_docks():
         510.0,
     )
     ay = y + float(tc["variable_approach"])
-    assert floats(tc["variable_locked"]) == [4, 5]
-    for t in (0, 1, 2, 3, 6, 7, 8, 9):
+    assert floats(tc["variable_locked"]) == [8]
+    for t in range(8):
         for p in ((xs[t], y, z), (xs[t], ay, z)):
             bits = geo.check_pose(
                 geo.pose7(*p, 0, 0, 0, 0), mod.CF_AMPLIFICATION
             )[0]
             assert not mod.violation_codes(bits), (t, p)
     bits = geo.check_pose(
-        geo.pose7(xs[5], y, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+        geo.pose7(xs[8], y, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION
     )[0]
     assert "arm_angle" in mod.violation_codes(bits)  # the 68 deg stop stays
     assert (
@@ -95,10 +95,10 @@ def test_v23_toolchange_macro():
             **variables,
         )
 
-    out = render("9")
+    out = render("7")
     assert (
         "G1 X-147.0 Y-271.0 F1200" in out and "G1 X147.0 Y-271.0 F1200" in out
     )
-    for t in ("4", "5"):
+    for t in ("8", "9"):
         with pytest.raises(ValueError):
             render(t)

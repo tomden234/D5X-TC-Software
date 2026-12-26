@@ -248,7 +248,8 @@ async function motion(script, label, completion = null) {
   catch (e) { if (!action.controller.signal.aborted) toast(label + ': ' + e.message, true); }
   finally { if (busy === action) setBusy(null); }
 }
-const NOZZLES = [0,1,2,3,6,7,8,9];
+const NOZZLES = [0,1,2,3,4,5,6,7];
+const PEN = 8;  // the pen has no T number
 const MACROS = [['Kalibrieren', 'DX_CALIBRATE'], ['Selbsttest', 'DX_SELFTEST'], ['Filament rein', 'DX_FILAMENT_IN'], ['Filament raus', 'DX_FILAMENT_OUT'], ['Licht', 'LICHT'], ['Kopf parken', 'DX_KOPF_HALT'], ['Düse reinigen', 'DX_DUESE_REINIGEN'], ['Bett-Mesh messen', 'DX_CAL_MESH']];
 const macroButtons = () => MACROS.map(([n, g]) => `<button data-macro="${g}" data-label="${n}">${T(n)}</button>`).join('') + '<button data-offsets>Düsenversatz kalibrieren</button><button data-macro="G28" data-label="Nullpunkt">⌂ G28</button>';
 async function job(what) {
@@ -314,14 +315,13 @@ function jobHtml() {
 function toolsHtml() {
   const act = activeTool(), e = P.extruder || {};
   const types = matList(meta.filament_type), cols = meta.filament_colors?.length ? meta.filament_colors : meta.extruder_colors || [];
-  return '<div class="tools">' + Array.from({length: 10}, (_, t) => {
-    if (t === 4) return '<div class="tool tool-empty" title="T4: leerer Wechselplatz"><i aria-hidden="true"></i><b>T4</b><small>Wechselplatz</small><small>Leer</small></div>';
+  return '<div class="tools">' + [...NOZZLES, PEN].map(t => {
     const slot = NOZZLES.indexOf(t);
     const color = /^#[0-9a-f]{6}$/i.test(cols[slot]) ? cols[slot] : PALETTE[slot];
-    const icon = t === 5 ? '<i class="pen">&#9998;</i>' : `<i style="background:${color}"></i>`;
-    const detail = t === 5 ? 'Stift' : esc(types[slot] || '');
-    const state = t === act ? (t === 5 ? '' : Math.round(e.temperature || 0) + '° · ') + T('im Kopf') : T('im Dock');
-    return `<button class="tool${act === t ? ' on' : ''}" data-tool="${t}">${icon}<b>T${t}</b><small>${detail}</small><small>${state}</small></button>`;
+    const icon = t === PEN ? '<i class="pen">&#9998;</i>' : `<i style="background:${color}"></i>`;
+    const detail = t === PEN ? '' : esc(types[slot] || '');
+    const state = t === act ? (t === PEN ? '' : Math.round(e.temperature || 0) + '° · ') + T('im Kopf') : T('im Dock');
+    return `<button class="tool${act === t ? ' on' : ''}" data-tool="${t}">${icon}<b>${t === PEN ? 'Stift' : 'T' + t}</b><small>${detail}</small><small>${state}</small></button>`;
   }).join('') + '</div>';
 }
 
@@ -624,7 +624,7 @@ document.addEventListener('click', async e => {
   if (d.macro) return d.macro === 'LICHT' ? light() : motion(d.macro, T(d.label));
   if (d.job) return job(d.job);
   if (d.print !== undefined) return startPrint(d.print);
-  if (d.tool !== undefined) { if (await ask('Werkzeug T' + d.tool + ' holen?', 'Der Kopf fährt zu den Docks.')) motion('T' + (d.tool | 0), 'Werkzeugwechsel'); return; }
+  if (d.tool !== undefined) { const pen = Number(d.tool) === PEN; if (await ask((pen ? 'Stift' : 'Werkzeug T' + d.tool) + ' holen?', 'Der Kopf fährt zu den Docks.')) motion(pen ? 'DX_PEN_HOLEN' : 'T' + (d.tool | 0), 'Werkzeugwechsel'); return; }
   if (d.temp) return setTemp(d.temp, +d.now);
   if (d.step) { step = +d.step; return page.update(); }
   if (d.move) return motion(`G91\nG1 ${d.move[0]}${d.move[1] === '-' ? '-' : ''}${step} F${d.move[0] === 'Z' ? 1800 : 6000}\nG90`, 'Bewegen');

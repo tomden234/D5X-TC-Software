@@ -29,8 +29,8 @@ import os
 import threading
 import time
 
-TOOLS = (0, 1, 2, 3, 5, 6, 7, 8, 9)  # T4 is an empty dock
-PEN_TOOL = 5
+TOOLS = tuple(range(9))  # nozzles T0-T7 and the pen
+PEN_TOOL = 8
 FORMAT = 1
 TICK = 1.0  # s, print time is handed to the tool on the head this often
 
@@ -282,7 +282,11 @@ class D5XWartung:
         try:
             xs = [float(v) for v in var["dock_xs"]]
             slot = int(self._saved("d5x_pen_slot", -1))
-            if tool == 5 and int(var.get("pen_default", -1)) >= 0 and slot >= 0:
+            if (
+                tool == PEN_TOOL
+                and int(var.get("pen_default", -1)) >= 0
+                and slot >= 0
+            ):
                 return slot
             x = float(self._saved("d5x_dock_t%d_x" % (tool,), xs[tool]))
             dock = min(range(len(xs)), key=lambda k: abs(xs[k] - x))
@@ -454,7 +458,7 @@ class D5XWartung:
     def _get_tool(self, gcmd):
         tool = gcmd.get_int("T")
         if tool not in TOOLS:
-            raise gcmd.error("T%d gibt es nicht (T4 ist leer)" % (tool,))
+            raise gcmd.error("T%d gibt es nicht (T0 bis T7, Stift 8)" % (tool,))
         return tool
 
     cmd_DX_WARTUNG_help = "Zähler je Werkzeug und Dock, Rest je Spule, Hinweise"
@@ -516,7 +520,7 @@ class D5XWartung:
     def cmd_DX_SPULE(self, gcmd):
         tool = self._get_tool(gcmd)
         if tool == PEN_TOOL:
-            raise gcmd.error("T5 ist der Stift, er hat keine Spule")
+            raise gcmd.error("8 ist der Stift, er hat keine Spule")
         gram = gcmd.get_float("GRAMM", minval=0.0, maxval=20000.0)
         density = gcmd.get_float("DICHTE", self.density, above=0.0, maxval=20.0)
         entry = self.data["werkzeuge"][str(tool)]

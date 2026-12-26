@@ -1,4 +1,4 @@
-"""Offline Klipper template checks for the ten-dock layout."""
+"""Offline Klipper template checks for the layout T0-T7 plus pen."""
 
 import configparser
 from pathlib import Path
@@ -18,14 +18,15 @@ def test_dock_macros():
     for name in cfg.sections():
         if cfg.has_option(name, "gcode"):
             env.from_string(cfg.get(name, "gcode"))
-    for t in (0, 1, 2, 3, 6, 7, 8, 9):
+    for t in range(8):
         assert (
             cfg.get("gcode_macro T%d" % t, "gcode").strip()
             == "_TOOLCHANGE T=%d" % t
         )
-    assert "action_raise_error" in cfg.get("gcode_macro T4", "gcode")
-    assert "_TOOLCHANGE T=5" in cfg.get("gcode_macro T5", "gcode")
-    assert "TARGET=0" in cfg.get("gcode_macro T5", "gcode")
+    for t in (8, 9):  # old files must stop with a message
+        assert "action_raise_error" in cfg.get("gcode_macro T%d" % t, "gcode")
+    assert "_TOOLCHANGE T=8" in cfg.get("gcode_macro DX_PEN_HOLEN", "gcode")
+    assert "TARGET=0" in cfg.get("gcode_macro DX_PEN_HOLEN", "gcode")
     start = env.from_string(
         cfg.get("gcode_macro PRINT_START", "gcode").split("CLEAR_PAUSE")[0]
     )
@@ -40,8 +41,8 @@ def test_dock_macros():
             action_raise_error=fail,
         )
 
-    render("9", "9,6,8")
-    for t in ("4", "5", "10", "-1"):
+    render("7", "7,4,6")
+    for t in ("8", "9", "10", "-1"):
         with pytest.raises(ValueError):
             render(t, "0")
         with pytest.raises(ValueError):

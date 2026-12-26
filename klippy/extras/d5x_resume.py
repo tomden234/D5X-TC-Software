@@ -1255,8 +1255,9 @@ class D5XResume:
                 )
                 if t is not None:
                     say(
-                        "// action:prompt_button T%d steckt im Kopf"
-                        "|DX_WEITERDRUCKEN WERKZEUG=%d|primary" % (t, t)
+                        "// action:prompt_button %s steckt im Kopf"
+                        "|DX_WEITERDRUCKEN WERKZEUG=%d|primary"
+                        % ("Stift" if t == 8 else "T%d" % t, t)
                     )
                 say(
                     "// action:prompt_button Kopf ist leer"
@@ -1519,7 +1520,7 @@ class D5XResume:
 
     def cmd_DX_RESUME_TOOL(self, gcmd):
         """The answer of the person: tool number, -1 = the head is empty."""
-        t = gcmd.get_int("T", minval=-1, maxval=9)
+        t = gcmd.get_int("T", minval=-1, maxval=8)
         run = gcmd.run_script
         if t < 0:
             # also without a restart (DX_RETTEN): the head may have become
@@ -1569,7 +1570,7 @@ class D5XResume:
             if pos[2] > top:
                 pos[2] = top
                 gm.move_with_transform(list(pos), travel)
-            if plan["r"] > 0.0 and rec["tool"] not in (None, 5):
+            if plan["r"] > 0.0 and rec["tool"] not in (None, 8):
                 # the file believes the filament is pulled back
                 pos[3] -= min(plan["r"], 20.0)
                 gm.move_with_transform(list(pos), 25.0)

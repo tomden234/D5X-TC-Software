@@ -13,7 +13,7 @@ from d5x_testlib import ROOT
 A = importlib.import_module("klippy.extras.d5x_ace")
 M = importlib.import_module("klippy.extras.d5x_ace_mock")
 
-NOZZLES = {0: 0.25, 1: 0.5, 2: 0.5, 3: 0.5, 6: 0.5, 7: 0.5, 8: 0.5, 9: 1.0}
+NOZZLES = {0: 0.25, 1: 0.5, 2: 0.5, 3: 0.5, 4: 0.5, 5: 0.5, 6: 0.5, 7: 1.0}
 CFG = ROOT / "config" / "d5x" / "d5x_ace.cfg"
 
 
@@ -245,7 +245,7 @@ def printer(tmp_path):
 def test_tool_map_is_the_one_of_the_machine(printer):
     ace = printer.ace
     assert ace.lanes == [
-        (0, 0), (0, 1), (0, 2), (0, 3), None, None,
+        (0, 0), (0, 1), (0, 2), (0, 3),
         (1, 0), (1, 1), (1, 2), (1, 3),
     ]  # fmt: skip
     assert {
@@ -356,7 +356,7 @@ def test_pen_and_idle_printer_are_left_alone(printer):
     printer.wait()
     printer.empty(3)  # not printing
     assert printer.log == []
-    printer.kin.active_tool = 5
+    printer.kin.active_tool = 8  # the pen: no lane
     printer.stats.state = "printing"
     printer.wait()
     assert printer.log == []
@@ -366,10 +366,10 @@ def test_pen_and_idle_printer_are_left_alone(printer):
 
 
 def test_print_does_not_start_without_filament(printer):
-    printer.empty(8)
+    printer.empty(6)
     printer.stats.state = "printing"
-    with pytest.raises(CommandError, match=r"T8 \(ACE 2, Fach 3\)"):
-        printer.run("PRINT_START TOOL=2 TOOLS=2,8")
+    with pytest.raises(CommandError, match=r"T6 \(ACE 2, Fach 3\)"):
+        printer.run("PRINT_START TOOL=2 TOOLS=2,6")
     assert printer.log == []
     printer.run("PRINT_START TOOL=2 TOOLS=2,1")
     assert printer.log == ["PRINT_START TOOL=2 TOOLS=2,1"]
@@ -391,7 +391,7 @@ def test_spare_head_goes_on(printer):
 
 
 def test_other_nozzle_or_colour_is_no_spare(printer):
-    printer.same_filament(0, 3, 9)  # 0.25, 0.5, 1.0 mm
+    printer.same_filament(0, 3, 7)  # 0.25, 0.5, 1.0 mm
     printer.run("DX_HEAD_SET HEAD=6 MATERIAL=PLA COLOR=00FF00")
     printer.start(3)
     printer.empty(3)
@@ -444,13 +444,13 @@ def test_jam_pauses(printer):
 
 
 def test_silent_ace_pauses_and_reconnects(printer):
-    printer.start(8)
-    printer.run("DX_ACE_MOCK HEAD=8 SILENT=1")
+    printer.start(6)
+    printer.run("DX_ACE_MOCK HEAD=6 SILENT=1")
     printer.wait(5)
     assert printer.log == ["PAUSE"]
     assert "ACE antwortet nicht" in printer.ace.alert["message"]
     assert printer.ace.get_status(0)["connected"] == [True, False]
-    printer.run("DX_ACE_MOCK HEAD=8 SILENT=0")
+    printer.run("DX_ACE_MOCK HEAD=6 SILENT=0")
     printer.wait(10)
     printer.run("RESUME")
     assert printer.log == ["PAUSE", "RESUME"]
@@ -460,19 +460,19 @@ def test_printer_without_ace_prints(tmp_path, monkeypatch):
     monkeypatch.setattr(A.ace_protocol_v2.AceProtocolV2, "discover", lambda: [])
     p = Printer(tmp_path, simulation=False)
     p.start(3)
-    p.run("T8")
+    p.run("T6")
     p.wait(10)
-    assert p.log == ["change T8"]
+    assert p.log == ["change T6"]
 
 
 def test_feed_assist_follows_the_tool(printer):
     printer.start(3)
     printer.wait()
     assert printer.ace.lane_now[3]["state"] == "assisting"
-    printer.run("T8")
+    printer.run("T6")
     printer.wait()
     assert printer.ace.lane_now[3]["state"] == "ready"
-    assert printer.ace.lane_now[8]["state"] == "assisting"
+    assert printer.ace.lane_now[6]["state"] == "assisting"
 
 
 def test_feed_and_retract_on_the_wire():

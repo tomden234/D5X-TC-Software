@@ -50,10 +50,11 @@ def _setup(mark, floor, xy, excluded):
         out.append("EXCLUDE_OBJECT NAME=%s" % (name,))
     out.append("SET_PRINT_STATS_INFO CURRENT_LAYER=1")
     if tool is not None:
-        if temp > 0.0 and tool != 5:
+        if temp > 0.0 and tool != 8:
             out.append("M104 S%.0f" % (temp,))
-        out.append("T%d" % (tool,))
-        if temp > 0.0 and tool != 5:
+        # the pen (8) has no T command
+        out.append("_TOOLCHANGE T=8" if tool == 8 else "T%d" % (tool,))
+        if temp > 0.0 and tool != 8:
             out.append("M109 S%.0f" % (temp,))
             out.append("DX_PRIME_STATION TOOL=%d MM3=%.0f" % (tool, PRIME_MM3))
     out.append(
@@ -73,7 +74,7 @@ def _setup(mark, floor, xy, excluded):
         out.append("G1 Z%.3f F1200" % (floor + 5.0,))
     r = min(mark.get("r", 0.0), 20.0)
     out.append("M83")
-    if r > 0.0 and tool != 5:
+    if r > 0.0 and tool != 8:
         out.append("G1 E-%.4f F1800" % (r,))
     if m["abse"]:
         out.append("M82")

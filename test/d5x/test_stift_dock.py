@@ -1,4 +1,4 @@
-"""DX_SWAP_DOCKS with the pen: the pen keeps its tool number 5, only the dock positions change."""
+"""DX_SWAP_DOCKS with the pen: the pen keeps its tool number 8, only the dock positions change."""
 
 import ast
 import configparser
@@ -36,14 +36,14 @@ def swap(a, b):
     )
 
 
-def test_pen_can_move_to_the_dock_of_t9():
-    out = swap(5, 9)
-    # T9 sits at x0 + 9 * pitch, the pen at x0 + 5 * pitch: they trade places
-    assert "VARIABLE=d5x_dock_t5_x VALUE=189.000" in out
-    assert "VARIABLE=d5x_dock_t9_x VALUE=21.000" in out
-    assert "DX_CAL_TOOLS TOOLS=9\n" in out + "\n"
+def test_pen_can_move_to_the_dock_of_t7():
+    out = swap(8, 7)
+    # they trade places
+    assert "VARIABLE=d5x_dock_t8_x VALUE=189.000" in out
+    assert "VARIABLE=d5x_dock_t7_x VALUE=21.000" in out
+    assert "DX_CAL_TOOLS TOOLS=7\n" in out + "\n"
 
 
-def test_empty_dock_is_still_refused():
+def test_old_numbers_are_refused():
     with pytest.raises(ValueError):
-        swap(4, 9)
+        swap(9, 7)

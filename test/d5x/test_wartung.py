@@ -221,13 +221,13 @@ def test_filament_net_per_tool_file_and_macro(tmp_path):
     r.toolhead.commanded_pos[3] = 0.0  # position reset is no filament
     with pytest.raises(GcodeError):
         r.extrude(2000.0)  # refused move is not counted
-    r.change(5)
+    r.change(8)
     r.extrude(3.0)  # the pen has no filament
     job = r.w.get_status(0.0)["druck"]
     assert r.tool(1)["filament_mm"] == pytest.approx(105.0)
     assert job["datei_mm"]["T1"] == pytest.approx(100.0)
     assert job["makro_mm"]["T1"] == pytest.approx(5.0)
-    assert r.tool(5)["filament_mm"] == 0.0
+    assert r.tool(8)["filament_mm"] == 0.0
 
 
 def test_print_time_goes_to_the_tool_on_the_head(tmp_path):
@@ -262,9 +262,9 @@ def test_spool_rest_and_warning(tmp_path):
         r.extrude(mm_per_g + 0.01)
     assert "Spule T1 ist rechnerisch leer" in r.hints()
     with pytest.raises(GcodeError):
-        r.cmd("DX_SPULE", T=4, GRAMM=1000)
+        r.cmd("DX_SPULE", T=8, GRAMM=1000)
     with pytest.raises(GcodeError):
-        r.cmd("DX_SPULE", T=5, GRAMM=1000)
+        r.cmd("DX_SPULE", T=9, GRAMM=1000)
     r.cmd("DX_SPULE", T=1, GRAMM=0)
     assert r.tool(1)["spule"] is None and r.hints() == []
 
