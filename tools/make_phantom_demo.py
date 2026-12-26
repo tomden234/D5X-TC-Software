@@ -17,7 +17,7 @@ def demo(layers: int = 12, tools_per_layer: int = 2, r: float = 45.0, h: float =
     L = ["; demo for the D5X phantom printer (tools/make_phantom_demo.py)", "G90", "M83",
          f"SET_PRINT_STATS_INFO TOTAL_LAYER={layers}",
          "PRINT_START BED_TEMP=60 CHAMBER_TEMP=0 TOOL=0 TOOL_TEMP=220 T0_TEMP=220", "T0", "D5X_PRIME_STATION TOOL=0 TEMP=220 MM3=12 TYPE=PLA", "M204 S5000"]
-    nozzles = (0, 1, 2, 3, 6, 7, 8, 9)
+    nozzles = range(8)  # CAD v24: T0-T7
     tool = 0
     for k in range(layers):
         z = round(h * (k + 1), 3)

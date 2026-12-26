@@ -266,7 +266,7 @@ def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[s
         x, y = rg.uniform(-r, r), rg.uniform(-r, r)
         if math.hypot(x, y) + 0.75 * size < 150 and all(math.dist((x, y), q[0]) > 0.75 * (size + q[1]) + 6 for q in parts):
             parts.append(((x, y), size, [(x + a, y + b) for a, b in outline_of(rg, size)]))
-    tool, colour, light = rg.choice((0, 1, 2, 3, 6, 7, 8, 9)), rg.choice(COLOURS), round(rg.uniform(0.6, 1.0), 2)
+    tool, colour, light = rg.choice(range(8)), rg.choice(COLOURS), round(rg.uniform(0.6, 1.0), 2)
     cols = list(COLOURS[:10])
     cols[tool] = colour
     lh = 0.2
@@ -285,7 +285,7 @@ def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[s
             out.append(f"G1 X{b[0]:.2f} Y{b[1]:.2f} E{e:.4f} F{speed}")
 
     # printed beside the parts: a skirt line in the first layer, and with two tools a prime tower
-    second = rg.choice([t for t in (0, 1, 2, 3, 6, 7, 8, 9) if t != tool]) if n > 1 and rg.random() < 0.3 else None
+    second = rg.choice([t for t in range(8) if t != tool]) if n > 1 and rg.random() < 0.3 else None
     tower = next(((x, y) for x, y in ((rg.uniform(-120, 120), rg.uniform(-120, 120)) for _ in range(500))
                   if math.hypot(x, y) < 130 and all(math.dist((x, y), q[0]) > 0.75 * q[1] + 24 for q in parts)), None)
     second = second if tower else None
