@@ -420,111 +420,248 @@
     return { w: w, h: h, b: m };
   }
 
-  // flow-field hatching: strokes follow the edge direction (structure tensor), denser where darker
+  // flow hatching ("Kupferstich"): evenly spaced lines along the forms, closer where darker, a second layer across in
+  // the shadows. abstand = closest line spacing in px.
   function fluss(g, w, h, o) {
-    var abstand = o.abstand || 3, schritt = 1.2, maxl = Math.round((o.fmax || 30) / schritt), n = w * h, i, x, y;
-    var gs = weich(g, w, h, 1), gx = new Float32Array(n), gy = new Float32Array(n);
-    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
-      var k = y * w + x;
-      gx[k] = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]);
-      gy[k] = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
-    }
-    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
-    for (i = 0; i < n; i++) { jxx[i] = gx[i] * gx[i]; jyy[i] = gy[i] * gy[i]; jxy[i] = gx[i] * gy[i]; }
-    var R = Math.max(2, Math.round(o.fluss_r || 3));
-    jxx = weich(jxx, w, h, R); jyy = weich(jyy, w, h, R); jxy = weich(jxy, w, h, R);
-    var th = new Float32Array(n);
-    for (i = 0; i < n; i++) th[i] = 0.5 * Math.atan2(2 * jxy[i], jxx[i] - jyy[i]) + Math.PI / 2;
-    var dark = weich(g, w, h, 2); for (i = 0; i < n; i++) dark[i] = 1 - dark[i];
-    var occ = new Uint8Array(n), out = [], seed = 12345;
-    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    var cand = []; for (y = 0; y < h; y += 2) for (x = 0; x < w; x += 2) cand.push(y * w + x);
-    for (i = cand.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
-    function stamp(px, py, r) {
-      var ix = Math.round(px), iy = Math.round(py);
-      for (var yy = -r; yy <= r; yy++) for (var xx = -r; xx <= r; xx++) {
-        var X = ix + xx, Y = iy + yy; if (X >= 0 && Y >= 0 && X < w && Y < h && xx * xx + yy * yy <= r * r) occ[Y * w + X] = 1;
-      }
-    }
-    for (var c = 0; c < cand.length; c++) {
-      var k0 = cand[c], dk = dark[k0];
-      if (dk < 0.2 || rnd() > dk * 2.2 || occ[k0]) continue;
-      var sx = k0 % w, sy = (k0 - sx) / w, d = abstand * (1.9 - 1.2 * dk), pts = [[sx, sy]];
-      for (var sg = 1; sg >= -1; sg -= 2) {
-        var px = sx, py = sy, lx = 0, ly = 0, side = [];
-        for (var st = 0; st < maxl; st++) {
-          var ix = Math.floor(px), iy = Math.floor(py);
-          if (ix < 0 || iy < 0 || ix >= w || iy >= h || dark[iy * w + ix] < 0.15) break;
-          var a = th[iy * w + ix], vx = Math.cos(a) * sg, vy = Math.sin(a) * sg;
-          if ((lx || ly) && vx * lx + vy * ly < 0) { vx = -vx; vy = -vy; }
-          lx = vx; ly = vy; px += vx * schritt; py += vy * schritt;
-          var jx = Math.floor(px), jy = Math.floor(py);
-          if (jx < 0 || jy < 0 || jx >= w || jy >= h || (st > 2 && occ[jy * w + jx])) break;
-          side.push([px, py]);
-        }
-        if (sg === 1) pts = pts.concat(side); else pts = side.reverse().concat(pts);
-      }
-      if (pts.length > 5) { out.push(pts); var r = Math.max(1, Math.round(d / 2)); pts.forEach(function (p) { stamp(p[0], p[1], r); }); }
-    }
-    return out;
+    var ab = Math.max(1.5, o.abstand || 3), F = richtungsfeld(g, w, h, Math.max(2, Math.round((o.fluss_r || 3) * Math.max(w, h) / 600)));
+    var erste = stromlinien(g, w, h, F, { dmin: ab * 1.05, dmax: ab * 4.5, ab: 0.1, winkel: 45 });
+    return erste.concat(stromlinien(g, w, h, F, { dmin: ab * 1.3, dmax: ab * 3.5, ab: 0.55, winkel: 45, dreh: 65 }));
   }
-  // "Wellenlinien" (Tom 18.12., Frage 3 A): rows every wabstand px; along each row the pen draws a sine wave whose
-  // amplitude and frequency grow with the darkness, so dark places look dense and light places nearly straight. Where
-  // the paper is (almost) white the pen lifts, so the background stays empty. Few pen lifts, easy to plan.
-  function wellen(g, w, h, o) {
+
+  // "Wellenlinien" (Tom 18.12., Frage 3 A) and "Spirale" (C5): the pen draws a sine wave along a row or along the
+  // spiral. Light places stay almost straight, dark places get a wide and tight zigzag, so tone = ink length.
+  // Where the paper is (almost) white the pen lifts. Few pen lifts.
+  function welle(o) {
     var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
-        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [];
+        weiss = o.wweiss == null ? 0.06 : o.wweiss, ph = 0;
+    return { ab: ab, leer: function (d) { return d < weiss; }, versatz: function (d, schritt) {
+      var t = Math.pow(Math.max(0, (d - weiss) / (1 - weiss)), 1.35);
+      ph += 2 * Math.PI * schritt / per * (0.35 + 1.7 * t);
+      return Math.sin(ph) * amp * Math.pow(t, 0.75);
+    } };
+  }
+  function wellen(g, w, h, o) {
+    var W = welle(o), ab = W.ab, gl = weich(g, w, h, Math.max(1, Math.round(ab / 4))), out = [];
     for (var y0 = ab / 2 + (o.versatz || 0) * ab; y0 < h - 1; y0 += ab) {
-      var cur = [], ph = 0, row = Math.min(h - 1, Math.round(y0)) * w;
-      for (var x = 0; x < w; x++) {
-        var d = Math.max(0, Math.min(1, 1 - gl[row + x]));
-        ph += 2 * Math.PI / per * (0.5 + d);
-        if (d < weiss) { if (cur.length > 1) out.push(cur); cur = []; continue; }
-        cur.push([x, y0 + Math.sin(ph) * amp * d]);
+      var cur = [], row = Math.min(h - 1, Math.round(y0)) * w;
+      for (var x = 0; x <= w - 1; x += 0.5) {
+        var d = Math.max(0, Math.min(1, 1 - gl[row + Math.round(x)])), a = W.versatz(d, 0.5);
+        if (W.leer(d)) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+        cur.push([x, y0 + a]);
       }
       if (cur.length > 1) out.push(cur);
     }
     return out;
   }
-
-  // "Spirale" (C5, Tom 22.12.): one Archimedean spiral from the middle outwards, turns wabstand px apart; like the
-  // waves it wiggles stronger and denser where the picture is dark and lifts on white paper. Very few pen lifts.
   function spirale(g, w, h, o) {
-    var ab = Math.max(2, o.wabstand || 6), amp = (o.wamp == null ? 0.45 : o.wamp) * ab, per = Math.max(2, o.wperiode || ab),
-        weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))), out = [], cur = [],
-        cx = w / 2, cy = h / 2, rmax = Math.hypot(w, h) / 2, t = 0, ph = 0;
+    var W = welle(o), ab = W.ab, gl = weich(g, w, h, Math.max(1, Math.round(ab / 4))), out = [], cur = [],
+        cx = w / 2, cy = h / 2, rmax = Math.hypot(w, h) / 2, t = 0;
     while (true) {
       var r = ab * t / (2 * Math.PI);
       if (r > rmax) break;
       var x = cx + r * Math.cos(t), y = cy + r * Math.sin(t), xi = Math.round(x), yi = Math.round(y);
       var inside = xi >= 0 && yi >= 0 && xi < w && yi < h, d = inside ? Math.max(0, Math.min(1, 1 - gl[yi * w + xi])) : 0;
-      ph += 2 * Math.PI / per * (0.5 + d);
-      if (!inside || d < weiss) { if (cur.length > 1) out.push(cur); cur = []; }
-      else { var a = Math.sin(ph) * amp * d; cur.push([x + a * Math.cos(t), y + a * Math.sin(t)]); }
-      t += 1 / Math.max(r, ab);                           // about one pixel along the curve
+      var a = W.versatz(d, 0.5);
+      if (!inside || W.leer(d)) { if (cur.length > 1) out.push(cur); cur = []; }
+      else cur.push([x + a * Math.cos(t), y + a * Math.sin(t)]);
+      t += 0.5 / Math.max(r, ab);                          // about half a pixel along the curve
     }
     if (cur.length > 1) out.push(cur);
     return out;
   }
 
-  // "Punkte" (C5): stippling. A grid wabstand px wide with a little jitter; each cell gets a dot with a chance of its
-  // darkness (gamma 1.5), drawn as a small circle so the pen leaves a round dot. Many pen lifts: the slowest style.
-  function punkte(g, w, h, o) {
-    var ab = Math.max(2, o.wabstand || 6), weiss = o.wweiss == null ? 0.06 : o.wweiss, gl = weich(g, w, h, Math.max(1, Math.round(ab / 3))),
-        out = [], seed = 12345 + (o.seed || 0), rr = Math.max(0.6, ab * (o.punktgroesse == null ? 0.12 : o.punktgroesse));
-    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    for (var y0 = ab / 2; y0 < h; y0 += ab * 0.5) {
-      for (var x0 = ab / 2 + ((Math.round(y0 / (ab * 0.5)) % 2) * ab * 0.25); x0 < w; x0 += ab * 0.5) {
-        var x = x0 + (rnd() - 0.5) * ab * 0.4, y = y0 + (rnd() - 0.5) * ab * 0.4, xi = Math.round(x), yi = Math.round(y);
-        if (xi < 0 || yi < 0 || xi >= w || yi >= h) continue;
-        var d = Math.max(0, Math.min(1, 1 - gl[yi * w + xi]));
-        if (d < weiss || rnd() > Math.pow(d, 1.5)) continue;
-        var c = [];
-        for (var k = 0; k <= 6; k++) c.push([x + rr * Math.cos(k * Math.PI / 3), y + rr * Math.sin(k * Math.PI / 3)]);
-        out.push(c);
+  // ---------- tone preparation for the tonal styles: levels, local contrast (CLAHE), a little sharpening ----------
+  function toene(g, w, h, staerke) {
+    var n = w * h, i, k = staerke == null ? 0.6 : staerke, s = Float32Array.from(g).sort();
+    var lo = s[Math.floor(n * 0.01)], hi = s[Math.floor(n * 0.98)], d = Math.max(0.05, hi - lo), a = new Float32Array(n);
+    for (i = 0; i < n; i++) a[i] = Math.max(0, Math.min(1, (g[i] - lo) / d));
+    var T = 6, tw = w / T, th = h / T, maps = [];
+    for (var ty = 0; ty < T; ty++) for (var tx = 0; tx < T; tx++) {
+      var hist = new Float64Array(64), z = 0, x, y;
+      for (y = Math.floor(ty * th); y < Math.floor((ty + 1) * th); y++) for (x = Math.floor(tx * tw); x < Math.floor((tx + 1) * tw); x++) { hist[Math.min(63, a[y * w + x] * 64 | 0)]++; z++; }
+      var clip = 2.2 * z / 64, rest = 0; for (i = 0; i < 64; i++) if (hist[i] > clip) { rest += hist[i] - clip; hist[i] = clip; }
+      var m = new Float32Array(64), acc = 0; for (i = 0; i < 64; i++) { acc += hist[i] + rest / 64; m[i] = acc / (z || 1); }
+      maps.push(m);
+    }
+    var bl = weich(a, w, h, Math.max(2, Math.round(Math.max(w, h) / 160))), out = new Float32Array(n);
+    for (var y2 = 0; y2 < h; y2++) {
+      var fy = Math.max(0, Math.min(T - 1, y2 / th - 0.5)), y0 = fy | 0, y1 = Math.min(T - 1, y0 + 1), vy = fy - y0;
+      for (var x2 = 0; x2 < w; x2++) {
+        var fx = Math.max(0, Math.min(T - 1, x2 / tw - 0.5)), x0 = fx | 0, x1 = Math.min(T - 1, x0 + 1), vx = fx - x0, p = y2 * w + x2, b = Math.min(63, a[p] * 64 | 0);
+        var e = (maps[y0 * T + x0][b] * (1 - vx) + maps[y0 * T + x1][b] * vx) * (1 - vy) + (maps[y1 * T + x0][b] * (1 - vx) + maps[y1 * T + x1][b] * vx) * vy;
+        out[p] = Math.max(0, Math.min(1, (1 - k) * a[p] + k * e + 0.8 * (a[p] - bl[p])));
       }
     }
     return out;
+  }
+
+  // ---------- smooth direction field along the forms (structure tensor). coh = how clear the direction is (0..1) ----------
+  function richtungsfeld(g, w, h, R) {
+    var n = w * h, gs = weich(g, w, h, 1), jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n), x, y, i;
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      var k = y * w + x,
+          gx = (gs[k - w + 1] + 2 * gs[k + 1] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - 1] + gs[k + w - 1]),
+          gy = (gs[k + w - 1] + 2 * gs[k + w] + gs[k + w + 1]) - (gs[k - w - 1] + 2 * gs[k - w] + gs[k - w + 1]);
+      jxx[k] = gx * gx; jyy[k] = gy * gy; jxy[k] = gx * gy;
+    }
+    for (i = 0; i < 2; i++) { jxx = weich(jxx, w, h, R); jyy = weich(jyy, w, h, R); jxy = weich(jxy, w, h, R); }
+    var c2 = new Float32Array(n), s2 = new Float32Array(n), coh = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var a = jxx[i] - jyy[i], b = 2 * jxy[i], l = Math.hypot(a, b), tr = jxx[i] + jyy[i];
+      coh[i] = l / (tr + 1e-6) * Math.min(1, tr / 0.05);
+      // direction of the edge (gradient turned by 90 degrees), as a doubled angle
+      c2[i] = l > 1e-9 ? -a / l : 0; s2[i] = l > 1e-9 ? -b / l : 0;
+    }
+    return { c2: c2, s2: s2, coh: coh };
+  }
+
+  // ---------- evenly spaced streamlines (Jobard and Lefer), spacing follows the tone: engraving ----------
+  // winkel: direction in flat areas (degrees), dreh: turns the whole field (cross layer), ab: only where darker than this
+  function stromlinien(g, w, h, F, o) {
+    var dmin = o.dmin, dmax = o.dmax, ab = o.ab, n = w * h, i, dreh = (o.dreh || 0) * Math.PI / 180, win = (o.winkel == null ? 45 : o.winkel) * Math.PI / 180;
+    var gl = weich(g, w, h, 2), th = new Float32Array(n), sep = new Float32Array(n);
+    var wc = Math.cos(2 * win), ws = Math.sin(2 * win);
+    for (i = 0; i < n; i++) {
+      var m = Math.max(0, Math.min(1, F.coh[i] * 1.6));
+      th[i] = 0.5 * Math.atan2(F.s2[i] * m + ws * (1 - m), F.c2[i] * m + wc * (1 - m)) + dreh;
+      var d = Math.max(0, Math.min(1, (1 - gl[i] - ab) / (1 - ab)));
+      sep[i] = gl[i] > 1 - ab ? 0 : 1 / (1 / dmax + (1 / dmin - 1 / dmax) * d);   // line density grows with the darkness
+    }
+    var C = Math.max(2, dmax), cw = Math.ceil(w / C), ch = Math.ceil(h / C), grid = [];
+    for (i = 0; i < cw * ch; i++) grid.push([]);
+    function frei(x, y, r) {
+      var cx = x / C | 0, cy = y / C | 0, r2 = r * r;
+      for (var Y = Math.max(0, cy - 1); Y <= Math.min(ch - 1, cy + 1); Y++) for (var X = Math.max(0, cx - 1); X <= Math.min(cw - 1, cx + 1); X++) {
+        var c = grid[Y * cw + X]; for (var j = 0; j < c.length; j += 2) { var dx = c[j] - x, dy = c[j + 1] - y; if (dx * dx + dy * dy < r2) return false; }
+      }
+      return true;
+    }
+    function merke(p) { grid[(p[1] / C | 0) * cw + (p[0] / C | 0)].push(p[0], p[1]); }
+    function lauf(x, y, sign) {
+      var pts = [], lx = 0, ly = 0, px = x, py = y, turn = 0, last = null;
+      for (var s = 0; s < 400; s++) {
+        var a = th[(py | 0) * w + (px | 0)], vx = Math.cos(a) * sign, vy = Math.sin(a) * sign;
+        if (s && vx * lx + vy * ly < 0) { vx = -vx; vy = -vy; }
+        if (s) { turn = turn * 0.85 + Math.acos(Math.max(-1, Math.min(1, vx * lx + vy * ly))); if (turn > 1.6) break; }
+        lx = vx; ly = vy; px += vx; py += vy;
+        if (px < 0 || py < 0 || px >= w - 1 || py >= h - 1) break;
+        var sp = sep[(py | 0) * w + (px | 0)];
+        if (!sp || !frei(px, py, sp * 0.7)) break;
+        pts.push([px, py]);
+      }
+      return pts;
+    }
+    var out = [], queue = [], seed = 4711;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var cand = []; for (var y = 1; y < h - 1; y += 2) for (var x = 1; x < w - 1; x += 2) { var k = y * w + x; if (sep[k]) cand.push([x, y, gl[k] + rnd() * 0.2]); }
+    cand.sort(function (a, b) { return a[2] - b[2]; });
+    function setze(x, y) {
+      if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return;
+      var sp = sep[(y | 0) * w + (x | 0)];
+      if (!sp || !frei(x, y, sp * 0.95)) return;
+      var vor = lauf(x, y, 1), zur = lauf(x, y, -1), l = zur.reverse().concat([[x, y]], vor);
+      if (l.length < (o.kurz || 5)) return;
+      for (var i = 0; i < l.length; i++) merke(l[i]);
+      out.push(l);
+      for (var j = 3; j < l.length; j += 6) queue.push(j);
+      for (j = 3; j < l.length; j += 6) queue[queue.length - 1 - ((j - 3) / 6 | 0)] = l[j];
+    }
+    var q = 0;
+    for (var c = 0; c < cand.length; c++) {
+      setze(cand[c][0], cand[c][1]);
+      while (q < queue.length) {
+        var p = queue[q++]; if (!p || p.length !== 2) continue;
+        var a = th[(p[1] | 0) * w + (p[0] | 0)], s2 = sep[(p[1] | 0) * w + (p[0] | 0)];
+        setze(p[0] - Math.sin(a) * s2, p[1] + Math.cos(a) * s2);
+        setze(p[0] + Math.sin(a) * s2, p[1] - Math.cos(a) * s2);
+      }
+    }
+    return out;
+  }
+
+  // ---------- coherent contour lines (flow-based difference of Gaussians, Kang et al.): clean outlines, little noise ----------
+  function fdogMaske(g, w, h, F, s, tau, eps) {
+    var n = w * h, D = new Float32Array(n), r = Math.ceil(s * 1.6 * 2), x, y, t, i;
+    var k1 = [], k2 = [];
+    for (t = -r; t <= r; t++) { k1.push(Math.exp(-t * t / (2 * s * s))); k2.push(Math.exp(-t * t / (2 * s * s * 2.56))); }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var p = y * w + x, a = 0.5 * Math.atan2(F.s2[p], F.c2[p]), nx = -Math.sin(a), ny = Math.cos(a), s1 = 0, s2 = 0, z1 = 0, z2 = 0;
+      for (t = -r; t <= r; t++) {
+        var X = Math.max(0, Math.min(w - 1, Math.round(x + nx * t))), Y = Math.max(0, Math.min(h - 1, Math.round(y + ny * t))), v = g[Y * w + X];
+        s1 += v * k1[t + r]; z1 += k1[t + r]; s2 += v * k2[t + r]; z2 += k2[t + r];
+      }
+      D[p] = s1 / z1 - tau * s2 / z2;
+    }
+    var m = new Uint8Array(n), L = Math.ceil(s * 4);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var p0 = y * w + x, sum = D[p0], z = 1;
+      for (var sg = -1; sg <= 1; sg += 2) {
+        var px = x, py = y, lx = 0, ly = 0;
+        for (i = 1; i <= L; i++) {
+          var a0 = 0.5 * Math.atan2(F.s2[(py + 0.5 | 0) * w + (px + 0.5 | 0)], F.c2[(py + 0.5 | 0) * w + (px + 0.5 | 0)]), vx = Math.cos(a0) * sg, vy = Math.sin(a0) * sg;
+          if (i > 1 && vx * lx + vy * ly < 0) { vx = -vx; vy = -vy; }
+          lx = vx; ly = vy; px += vx; py += vy;
+          if (px < 0 || py < 0 || px > w - 1 || py > h - 1) break;
+          var wt = Math.exp(-i * i / (2 * s * s * 4)); sum += D[(py + 0.5 | 0) * w + (px + 0.5 | 0)] * wt; z += wt;
+        }
+      }
+      m[p0] = sum / z < eps ? 1 : 0;
+    }
+    return { w: w, h: h, b: m };
+  }
+
+  // contour lines of a picture: FDoG mask, thinned, traced, smoothed, short bits dropped
+  function umrisse(g, w, h, F, o) {
+    var s = o.s || 1.2, tau = 0.98, gl = weich(g, w, h, 1);
+    var roh = fdogMaske(gl, w, h, F, s, tau, o.eps == null ? -0.004 : o.eps), bx = Math.round((o.rand || 0) * w) + 4, by = Math.round((o.rand || 0) * h) + 4;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (x < bx || x >= w - bx || y < by || y >= h - by) roh.b[y * w + x] = 0;
+    var m = entflecken(roh, o.fleck == null ? 8 : o.fleck);
+    var L = pixel_zu_linien(skelett(m)).map(function (l) { return glaetten(vereinfachen(l, 0.9), 2); });
+    L = verbinden(L, 4);
+    var minl = o.minlen == null ? Math.max(w, h) / 55 : o.minlen;
+    return L.filter(function (l) { return l.length >= 2 && laenge(l) >= minl; });
+  }
+
+  // ---------- weighted Voronoi stippling (Secord): dots sit evenly and follow the tone exactly ----------
+  function stipple(g, w, h, N, iter) {
+    var n = w * h, dens = new Float32Array(n), cdf = new Float64Array(n), i, acc = 0, seed = 12345;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    for (i = 0; i < n; i++) { var d = 1 - g[i]; d = d < 0.07 ? 0 : Math.pow(d, 1.6); dens[i] = d; acc += d; cdf[i] = acc; }
+    if (!acc) return [];
+    N = Math.round(Math.min(N, acc));
+    var P = new Float32Array(N * 2);
+    for (i = 0; i < N; i++) {
+      var r = (i + rnd()) / N * acc, a = 0, b = n - 1; while (a < b) { var mid = (a + b) >> 1; if (cdf[mid] < r) a = mid + 1; else b = mid; }
+      P[2 * i] = a % w + rnd(); P[2 * i + 1] = (a / w | 0) + rnd();
+    }
+    var C = Math.max(3, Math.sqrt(n / N) * 1.5), cw = Math.ceil(w / C), ch = Math.ceil(h / C);
+    for (var it = 0; it < iter; it++) {
+      var head = new Int32Array(cw * ch).fill(-1), next = new Int32Array(N);
+      for (i = 0; i < N; i++) { var c = Math.min(ch - 1, P[2 * i + 1] / C | 0) * cw + Math.min(cw - 1, P[2 * i] / C | 0); next[i] = head[c]; head[c] = i; }
+      var sx = new Float64Array(N), sy = new Float64Array(N), sw = new Float64Array(N);
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var v = dens[y * w + x]; if (!v) continue;
+        var cx = x / C | 0, cy = y / C | 0, best = -1, bd = 1e18;
+        for (var ring = 1; ring <= 4 && best < 0; ring++)
+          for (var Y = Math.max(0, cy - ring); Y <= Math.min(ch - 1, cy + ring); Y++) for (var X = Math.max(0, cx - ring); X <= Math.min(cw - 1, cx + ring); X++)
+            for (var j = head[Y * cw + X]; j >= 0; j = next[j]) { var dx = P[2 * j] - x - 0.5, dy = P[2 * j + 1] - y - 0.5, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = j; } }
+        if (best >= 0) { sx[best] += v * (x + 0.5); sy[best] += v * (y + 0.5); sw[best] += v; }
+      }
+      for (i = 0; i < N; i++) if (sw[i]) { P[2 * i] = sx[i] / sw[i]; P[2 * i + 1] = sy[i] / sw[i]; }
+    }
+    var out = []; for (i = 0; i < N; i++) out.push([P[2 * i], P[2 * i + 1]]);
+    return out;
+  }
+
+  // "Punkte": weighted Voronoi stippling. wabstand = closest spacing of the dots; the dot count follows the darkness.
+  // Each dot is a tiny circle so the pen leaves a round point. Many pen lifts: the slowest style.
+  function punkte(g, w, h, o) {
+    var ab = Math.max(1.5, o.wabstand || 6), rr = Math.max(0.5, ab * (o.punktgroesse == null ? 0.12 : o.punktgroesse));
+    var pts = stipple(weich(g, w, h, 1), w, h, w * h / (ab * ab * 0.55), 14);
+    return pts.map(function (p) {
+      var c = []; for (var k = 0; k <= 6; k++) c.push([p[0] + rr * Math.cos(k * Math.PI / 3), p[1] + rr * Math.sin(k * Math.PI / 3)]);
+      return c;
+    });
   }
 
   // "scribble": one wandering pen line; tone = line density. Each step the pen picks the best of a few random directions (near its heading or the
@@ -624,15 +761,21 @@
   function kreuzstich(g, w, h, o) {
     var c = Math.max(3, o.zelle || 7), stufen = Math.max(1, Math.min(4, o.kstufen || 3)), weiss = o.wweiss == null ? 0.12 : Math.max(0.05, o.wweiss),
         gl = weich(g, w, h, Math.max(1, Math.round(c / 2))), out = [], v = ((o.versatz || 0) % 1) * c;
-    var zeile = 0;
+    var zeile = 0, fehler = [], naechste = [];
     for (var y0 = -v; y0 < h - 1; y0 += c, zeile++) {
-      var zellen = [];
-      for (var x0 = -v; x0 < w - 1; x0 += c) {
+      var zellen = [], spalte = 0;
+      fehler = naechste; naechste = [];
+      for (var x0 = -v; x0 < w - 1; x0 += c, spalte++) {
         var mx = Math.min(w - 1, Math.max(0, Math.round(x0 + c / 2))), my = Math.min(h - 1, Math.max(0, Math.round(y0 + c / 2)));
         var d = Math.max(0, Math.min(1, 1 - gl[my * w + mx]));
         if (d < weiss) continue;
-        var s = Math.min(stufen, 1 + Math.floor((d - weiss) / (1 - weiss) * stufen));
-        zellen.push({ x: x0 + c * 0.1, y: y0 + c * 0.1, l: c * 0.8, s: s });
+        // the level is rounded and the rest is passed on to the neighbours (Floyd-Steinberg): soft tones
+        var soll = d * stufen + (fehler[spalte] || 0), s = Math.max(0, Math.min(stufen, Math.round(soll))), rest = soll - s;
+        fehler[spalte + 1] = (fehler[spalte + 1] || 0) + rest * 7 / 16;
+        naechste[spalte - 1] = (naechste[spalte - 1] || 0) + rest * 3 / 16;
+        naechste[spalte] = (naechste[spalte] || 0) + rest * 5 / 16;
+        naechste[spalte + 1] = (naechste[spalte + 1] || 0) + rest / 16;
+        if (s) zellen.push({ x: x0 + c * 0.1, y: y0 + c * 0.1, l: c * 0.8, s: s });
       }
       if (zeile % 2) zellen.reverse();                         // serpentine: short travel
       zellen.forEach(function (z) {
@@ -661,6 +804,7 @@
       for (i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(1, 1 - Math.max(0, bg[i] - g[i]) * (o.kontrast || 2.2)));
     }
     if (o.auto) kontrastAuto(g);
+    if (o.ton != null) g = toene(g, w, h, o.ton);
     if (o.tonk) tonKontrast(g, o.tonk);
     if (o.rahmen) g = rahmenWeg(g, w, h, o.rahmen, 0.5);
     var wl = weich(g, w, h, o.weich == null ? 1 : o.weich), s = o.schwelle == null ? otsu(wl) : o.schwelle, roh = [];
@@ -688,6 +832,7 @@
       var hg = weich(g, w, h, o.hweich == null ? 1 : o.hweich);
       roh = roh.concat(schraffur2(hg, w, h, o));
     }
+    if (arten.indexOf("umriss") >= 0) roh = roh.concat(umrisse(g, w, h, richtungsfeld(g, w, h, 3), { s: o.usig, eps: o.ueps, fleck: o.fleck, minlen: o.umin, rand: o.rand }));
     var tol = o.tol == null ? 0.8 : o.tol;
     var L = roh.map(function (l) { return vereinfachen(l, tol); });
     L = verbinden(L, o.verbinden || 0);
@@ -780,7 +925,7 @@
   }
 
   var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_DOCK: PEN_DOCK, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
-    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
+    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte, toene: toene, richtungsfeld: richtungsfeld, stromlinien: stromlinien, umrisse: umrisse, stipple: stipple };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;
 })(this);
