@@ -565,7 +565,7 @@
 
   // round glossy dark spots with lighter sides (irises, shiny buttons): filled with short rows, so the eyes look at you;
   // a catchlight stays white. Spots that come in crowds (cloth, leaves) are grain and stay out.
-  function kerne(g, roh, gewicht, w, h, S, stift, kleineAugen, irisSchatten, augeZiel) {
+  function kerne(g, roh, gewicht, w, h, S, stift, kleineAugen, kleineLider, irisSchatten, augeZiel) {
     var funde = [], out = [];
     // how much lighter it gets somewhere below a spot (skin under an eye, wrinkles skipped)
     function unten(f, r) {
@@ -675,6 +675,22 @@
         // At this scale a lid and pupil can merge in the broad tone target.
         // Compare the local photo with the pen-width raster around the pair.
         var r = f.r, rx = 1.65 * r, ry = 1.30 * r;
+        // The small dark core is reliable, but can touch the eyelid.
+        // Offer independently fitted eyelid segments outside its ink.
+        var auge = { x: f.x, y: f.y + 0.32 * r, r: 1.16 * r };
+        [false, true].forEach(function (untenrum) {
+          var lid = lidbogen(g, w, h, auge, untenrum);
+          if (!lid) return;
+          var lauf = [];
+          for (var j = 0; j <= lid.length; j++) {
+            var p = lid[j];
+            if (p && Math.hypot((p[0] - f.x) * 0.86, p[1] - f.y) > 0.66 * r + 0.55 * stift) lauf.push(p);
+            else {
+              if (lauf.length >= 4 && laenge(lauf) > 2.2 * stift) kleineLider.push(lauf);
+              lauf = [];
+            }
+          }
+        });
         var licht = 0.5 * (g[(f.y + 2 * r) * w + f.x - r] + g[(f.y + 2 * r) * w + f.x + r]);
         for (var y = Math.ceil(f.y - ry); y <= f.y + ry; y++) {
           for (var x = Math.ceil(f.x - rx); x <= f.x + rx; x++) {
@@ -741,7 +757,7 @@
 
   // Compare paper coverage on two scales. The wide blur sees masses of tone between hatch lines.
   // The narrow one measures ink close to a contour, with some freedom for subpixel alignment.
-  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen, augeZiel) {
+  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen, augeZiel, lider, leitlinie) {
     var n = w * h, rt = Math.max(2, Math.round(5 * S)), rk = Math.max(1, Math.round(S));
     var tinte = new Float32Array(n), raster = Stiftraster(w, h), striche = [], kosten = 0;
     function schalten(s, an) {
@@ -759,7 +775,7 @@
         }
         s.linie = linie;
         s.kosten = gruppe.kosten * sum;
-        s.detail = gruppe.detail;
+        s.detail = gruppe.detail || false;
         s.an = false;
         if (gruppe.an) schalten(s, true);
         striche.push(s);
@@ -801,7 +817,7 @@
         flaeche = mittel(mittel(flaeche, w, h, rt), w, h, rt);
         for (var i = 0; i < n; i++) korrektur[i] = 2 * (korrektur[i] + kontur[i] + 0.64 * flaeche[i]);
         striche.forEach(function (s) {
-          if (details !== Boolean(s.detail)) return;
+          if (details !== s.detail) return;
           var nutzen = s.an ? s.kosten : -s.kosten;
           for (var j = 0; j < s.pixel.length; j++) {
             var i = s.pixel[j], alt = tinte[i], neu = alt + (s.an ? -s.werte[j] : s.werte[j]);
@@ -850,6 +866,14 @@
       verbessern(2, false);
     }
     verbessern(2, true);
+    // Compare the short fitted lids only after the rest of the picture
+    // has settled. Dark eye cores can already occupy part of their raster.
+    if (lider.length) {
+      lider.forEach(function (l) { leitlinie(l, 1.18); });
+      aufnehmen({ linien: lider, an: false, kosten: 0.009, unruhe: 0, detail: "lid" });
+      stand = messen();
+      verbessern(2, "lid");
+    }
     return striche.filter(function (s) { return s.an; }).map(function (s) { return s.linie; });
   }
 
@@ -948,8 +972,8 @@
     var struktur = feineStruktur(nahbild, a, b, rohM, w, h, S, stift), gitter = [];
     var belegt = Belegung(w, h), linien = [], kantenreserve = [], schwer = [], tragend = [];
     var kanten = new Float32Array(n), guide = Stiftraster(w, h);
-    var kleineAugen = [], irisSchatten = [], augeZiel = [];
-    var auge = kerne(nahbild, roh, gewicht, w, h, S, stift, kleineAugen, irisSchatten, augeZiel);
+    var kleineAugen = [], kleineLider = [], irisSchatten = [], augeZiel = [];
+    var auge = kerne(nahbild, roh, gewicht, w, h, S, stift, kleineAugen, kleineLider, irisSchatten, augeZiel);
     var fuell = auge.striche, irisfrei = Belegung(w, h);
     if (auge.iris.length) fuell.forEach(function (l) { irisfrei.setze(l, 0.72 * stift); });
     auge.iris.forEach(function (f) {
@@ -1257,7 +1281,7 @@
     gruppen.forEach(function (gruppe) {
       gruppe.linien = gruppe.linien.map(vereinfachen);
     });
-    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen, augeZiel);
+    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen, augeZiel, kleineLider.map(vereinfachen), leitlinie);
   }
 
   // drop points that lie (almost) on a straight line
