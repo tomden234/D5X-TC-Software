@@ -2352,7 +2352,32 @@
     var dunkelkerne = meisterDunkelkerne(glatt, form, formUmfeld, kernMotiv, tinte, gitter, koernung, w, h, o);
     var belegt = meisterTinte(kanten.concat(dunkelkerne, schraffur, kritzel, stippen), w, h);
     var tonstriche = meisterTonstriche(feinton, formFein, belegt, w, h, abstand, rr);
-    return kanten.concat(dunkelkerne, schraffur, kritzel, stippen, tonstriche);
+    var alle = kanten.concat(dunkelkerne, schraffur, kritzel, stippen, tonstriche);
+    return o.linienkarte ? alle : meisterStreuner(alle, w, h);
+  }
+
+  // stray marks: a short or ruler straight stroke with (almost) nothing else drawn around it is noise, not the picture
+  function meisterStreuner(linien, w, h) {
+    var seite = Math.max(w, h), z = Math.max(8, seite / 45), gw = Math.ceil(w / z) + 1, belegt = {};
+    function zellen(l) {
+      var s = {}; for (var i = 0; i < l.length; i++) {
+        var a = l[i], b = l[i + 1] || a, n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (z / 2)));
+        for (var t = 0; t < n; t++) s[Math.floor((a[1] + (b[1] - a[1]) * t / n) / z) * gw + Math.floor((a[0] + (b[0] - a[0]) * t / n) / z)] = 1;
+      }
+      return Object.keys(s).map(Number);
+    }
+    var alle = linien.map(zellen);
+    alle.forEach(function (c) { c.forEach(function (k) { belegt[k] = (belegt[k] || 0) + 1; }); });
+    return linien.filter(function (l, i) {
+      var lang = 0; for (var j = 1; j < l.length; j++) lang += Math.hypot(l[j][0] - l[j - 1][0], l[j][1] - l[j - 1][1]);
+      var sehne = Math.hypot(l[l.length - 1][0] - l[0][0], l[l.length - 1][1] - l[0][1]);
+      if (lang > seite * 0.025 && !(sehne > 0.985 * lang && lang > seite * 0.08)) return true;
+      var eigen = {}, nachbarn = {}, sum = 0;
+      alle[i].forEach(function (k) { eigen[k] = 1; });
+      alle[i].forEach(function (k) { [-gw - 1, -gw, -gw + 1, -1, 0, 1, gw - 1, gw, gw + 1].forEach(function (d) {
+        if (!nachbarn[k + d]) { nachbarn[k + d] = 1; sum += (belegt[k + d] || 0) - (eigen[k + d] ? 1 : 0); } }); });
+      return sum >= 0.7 * Object.keys(nachbarn).length;
+    });
   }
 
   function bildrandWeiss(g, w, h, frac) {
