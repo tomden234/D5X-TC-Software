@@ -585,6 +585,37 @@
       for (var u = 2; u <= 4; u += 0.25) m = Math.max(m, g[Math.min(h - 1, Math.round(f.y + u * r)) * w + f.x] - f.d);
       return m;
     }
+    // Repeated openings can look like eyes. Compare their fine detail after
+    // subtracting the surrounding tone so a shadow does not hide repetition.
+    function wiederholt(a, b, r) {
+      var aa = 0, ab = 0, bb = 0;
+      function detail(x, y) {
+        return zwischen(g, w, x, y) - 0.25 * (zwischen(g, w, x - r, y) +
+          zwischen(g, w, x + r, y) + zwischen(g, w, x, y - r) + zwischen(g, w, x, y + r));
+      }
+      for (var y = -2; y <= 2; y += 0.5) for (var x = -2; x <= 2; x += 0.5) {
+        var dx = x * r, dy = y * r;
+        if (Math.min(a.x, b.x) + dx - r < 0 || Math.max(a.x, b.x) + dx + r >= w - 1 ||
+            Math.min(a.y, b.y) + dy - r < 0 || Math.max(a.y, b.y) + dy + r >= h - 1) continue;
+        var u = detail(a.x + dx, a.y + dy), v = detail(b.x + dx, b.y + dy);
+        aa += u * u; ab += u * v; bb += v * v;
+      }
+      return aa > 0 && bb > 0 && ab > 0.88 * Math.sqrt(aa * bb);
+    }
+
+    function seriell(f) {
+      if (f.serie !== undefined) return f.serie;
+      f.serie = false;
+      for (var dx = Math.ceil(2.5 * f.r); dx <= 9 * f.r; dx++) {
+        if (wiederholt(f, { x: f.x - dx, y: f.y }, f.r) ||
+            wiederholt(f, { x: f.x + dx, y: f.y }, f.r)) {
+          f.serie = true;
+          break;
+        }
+      }
+      return f.serie;
+    }
+
     // the best two spots that lie like a pair of eyes: level, a face apart, similar size, light skin between them
     function paar(l, klein) {
       var best = [], wert = 0;
@@ -606,7 +637,7 @@
           var abstand = 1 - 0.45 * klemme((dx / r - 10) / 8);
           v *= gleich * abstand * (1 - 1.5 * Math.abs(a.d - b.d));
         }
-        if (v > wert) { wert = v; best = [a, b]; }
+        if (v > wert && (!klein || (!seriell(a) && !seriell(b)))) { wert = v; best = [a, b]; }
       }
       return best;
     }
@@ -769,7 +800,7 @@
 
   // Compare paper coverage on two scales. The wide blur sees masses of tone between hatch lines.
   // The narrow one measures ink close to a contour, with some freedom for subpixel alignment.
-  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen, augeZiel, lider, leitlinie) {
+  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen, augeZiel, lider, leitlinie, leeresPapier, diffuseSchatten, schattieren) {
     var n = w * h, rt = Math.max(2, Math.round(5 * S)), rk = Math.max(1, Math.round(S));
     var tinte = new Float32Array(n), raster = Stiftraster(w, h), striche = [], kosten = 0;
     function schalten(s, an) {
@@ -788,6 +819,7 @@
         s.linie = linie;
         s.kosten = gruppe.kosten * sum;
         s.detail = gruppe.detail || false;
+        s.schraffur = gruppe.schraffur;
         s.an = false;
         if (gruppe.an) schalten(s, true);
         striche.push(s);
@@ -874,7 +906,7 @@
     // and hatch pass has settled. The same loss accepts or rejects these strokes.
     var nachzug = nachziehen(stand.masse, tinte);
     if (nachzug.length) {
-      aufnehmen({ linien: nachzug, an: false, kosten: 0.037, unruhe: 1.5 });
+      aufnehmen({ linien: nachzug, an: false, schraffur: true, kosten: 0.037, unruhe: 1.5 });
       verbessern(2, false);
     }
     verbessern(2, true);
@@ -885,6 +917,37 @@
       aufnehmen({ linien: lider, an: false, kosten: 0.009, unruhe: 0, detail: "lid" });
       stand = messen();
       verbessern(2, "lid");
+    }
+    var schattierung = schattieren(stand.masse, tinte);
+    if (schattierung.length) {
+      // Only give measured gaps on shaded surfaces a denser target. The
+      // initial contour and hatch passes can therefore keep their spacing.
+      for (var i = 0; i < n; i++) ton[i] += diffuseSchatten[i];
+      aufnehmen({ linien: schattierung, an: false, kosten: 0.020, unruhe: 1, detail: "ton" });
+      stand = messen();
+      verbessern(2, "ton");
+    }
+    if (leeresPapier) {
+      // Revisit only hatching that mostly covers an empty photographic
+      // surround. Keep the rest of the settled drawing available as context.
+      var anzahl = 0;
+      striche.forEach(function (s) {
+        if (!s.an || !s.schraffur) return;
+        var papier = 0, flaeche = 0;
+        for (var j = 0; j < s.pixel.length; j++) {
+          papier += leeresPapier[s.pixel[j]] * s.werte[j];
+          flaeche += s.werte[j];
+        }
+        if (papier > 0.23 * flaeche) {
+          s.detail = "papier";
+          anzahl++;
+        }
+      });
+      if (anzahl) {
+        for (var i = 0; i < n; i++) ton[i] *= 1 - 0.95 * leeresPapier[i];
+        stand = messen();
+        verbessern(2, "papier");
+      }
     }
     return striche.filter(function (s) { return s.an; }).map(function (s) { return s.linie; });
   }
@@ -1147,9 +1210,12 @@
     var d1 = new Float32Array(n), d2 = new Float32Array(n), d3 = new Float32Array(n);
     var dAkzent = new Float32Array(n), akzentwinkel = new Float32Array(n), tonziel = new Float32Array(n);
     var klein = new Float32Array(n);
+    var diffuseSchatten = new Float32Array(n);
     for (i = 0; i < n; i++) klein[i] = klemme((breit[i] - a[i] - 0.026) / 0.12) * klemme((0.79 - a[i]) / 0.35);
     var dichtKlein = mittel(mittel(klein, w, h, rUm), w, h, rUm);
     var form = mittel(koernig, w, h, rUm);
+    var feinruhe = struktur.zonen && mittel(gr.m, w, h, Math.max(2, Math.round(2.6 * S)));
+    var leeresPapier = feinruhe && new Float32Array(n);
     var dunkelkerne = [], kernabstand = Math.max(2, Math.round(0.82 * stift));
     var schwarz = Math.min(0.56, Math.max(0.38, perzentil(ton, 0.6))) + 0.12 * tonk;   // a dark picture is not hatched all over
     var weich = gauss(roh, w, h, 11 * S);                                 // tone of whole masses
@@ -1180,6 +1246,10 @@
       ruhiggrund = Math.max(ruhiggrund, klemme((ruhe - 0.035) / 0.16) *
         klemme((0.045 - kontrast[i]) / 0.030) * klemme((0.012 - rohM[i] * S) / 0.009));
       if (motiv) ruhiggrund *= 1 - 0.72 * motiv[i];
+      // Keep paper outside fine structure where even the small photographic
+      // neighbourhood has very little variation.
+      if (leeresPapier) leeresPapier[i] = klemme((ruhe - 0.030) / 0.085) *
+        klemme((0.009 - feinruhe[i] * S) / 0.0055);
       var dunkel = klemme((schwarz - t) / (schwarz - 0.08));              // 0 at the limit, 1 = black
       dunkel *= 0.12 + 0.88 * gewicht[i];
       var h1 = klemme(haupt[i] * 1.6 - 0.3);                             // 1 = subject, 0 = surroundings
@@ -1204,6 +1274,8 @@
       tonziel[i] = Math.max(tonziel[i], 0.76 * tiefe * saum * (1 - ruhiggrund));
       var flaeche = form[i] * klemme((haupt[i] - 0.39) / 0.38) * (1 - glanz);
       if (tonziel[i] > 0.054 - 0.04 * flaeche) tonziel[i] += 0.105 * flaeche * klemme((0.71 - t) / 0.35);
+      diffuseSchatten[i] = 0.21 * flaeche * klemme((Math.min(haupt[i], bildgewicht[i]) - 0.50) / 0.34) *
+        klemme((0.69 - t) / 0.25) * klemme((0.71 - weich[i]) / 0.24) * (1 - laub[i]) * (1 - ruhiggrund) * klemme((0.23 - tonziel[i]) / 0.095);
       if (tonziel[i] > 0.075 - 0.047 * flaeche)
         d3[i] = Math.max(1.8 * stift, eng, stift / (1.45 * tonziel[i]));
       // Small, dark details have a separate narrow target. The broad tone blur alone
@@ -1280,23 +1352,34 @@
         return puffer[(y + 0.5 | 0) * w + (x + 0.5 | 0)] < 0.14 && irisfrei.frei(x, y);
       } }, 21 * S, 68 * S, 4).map(vereinfachen);
     }
+    function schattieren(rest, tinte) {
+      var abstand = new Float32Array(n), puffer = mittel(tinte, w, h, Math.max(1, Math.round(0.9 * stift)));
+      for (var i = 0; i < n; i++) {
+        var mangel = rest[i] + diffuseSchatten[i];
+        if (diffuseSchatten[i] > 0.019 && mangel > 0.066 && puffer[i] < 0.12)
+          abstand[i] = Math.max(3.0 * stift, stift / (1.1 * mangel));
+      }
+      return stromlinien(w, h, winkel, abstand, { frei: function (x, y) {
+        return puffer[(y + 0.5 | 0) * w + (x + 0.5 | 0)] < 0.12 && irisfrei.frei(x, y);
+      } }, 25 * S, 76 * S, 3).map(vereinfachen);
+    }
     var gruppen = [
       { linien: linien,         an: true,  kosten: 0.010, unruhe: 1.8 },
       { linien: gitter,         an: true,  kosten: 0.020, unruhe: 1.4 },
       { linien: fuell,          an: true,  kosten: 0.003, unruhe: 0 },
-      { linien: schatten,       an: true,  kosten: 0.018, unruhe: 0.3 },
+      { linien: schatten,       an: true, schraffur: true,  kosten: 0.018, unruhe: 0.3 },
       { linien: kantenreserve, an: false, kosten: 0.026, unruhe: 3.5 },
       { linien: schwer,        an: false, kosten: 0.041, unruhe: 2 },
       { linien: irisSchatten,  an: false, kosten: 0.012, unruhe: 0 },
       { linien: kleineAugen,   an: true,  kosten: 0.005, unruhe: 0, detail: true },
       { linien: akzente,       an: false, kosten: 0.061, unruhe: 2.5, detail: true },
-      { linien: kreuz,         an: false, kosten: 0.045, unruhe: 1 },
-      { linien: nachschatten,  an: false, kosten: 0.026, unruhe: 0.8 }
+      { linien: kreuz,         an: false, schraffur: true, kosten: 0.045, unruhe: 1 },
+      { linien: nachschatten,  an: false, schraffur: true, kosten: 0.026, unruhe: 0.8 }
     ];
     gruppen.forEach(function (gruppe) {
       gruppe.linien = gruppe.linien.map(vereinfachen);
     });
-    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen, augeZiel, kleineLider.map(vereinfachen), leitlinie);
+    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen, augeZiel, kleineLider.map(vereinfachen), leitlinie, leeresPapier, diffuseSchatten, schattieren);
   }
 
   // drop points that lie (almost) on a straight line
