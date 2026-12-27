@@ -12,7 +12,7 @@
     spirale: "Eine Spirale von der Mitte nach außen, dunkel = stärkere Wellen. Sehr wenige Stiftheber.",
     punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam.",
     kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche.",
-    meister: "Kombiniert scharfe Konturen, formfolgende Gravur, zarte Gesichtspunkte und ruhigen Hintergrund." };
+    meister: "Scharfe Konturen und Details, Gravurlinien nur in dunklen Stellen. Zeichnet allein, andere Linienarten ruhen." };
   var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich", meister: "Meisterzeichnung" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
@@ -29,10 +29,6 @@
     ["kmax", "Schrittlänge", 2, 8, 0.5, " px"], ["kspread", "Wackeligkeit", 15, 90, 5, "°"], ["kflow", "Strich folgt Formen", 0, 1, 0.05, ""], ["kedge", "Kanten betonen", 0, 0.6, 0.05, ""],
     ["kequal", "Kontrast ausgleichen", 0, 1, 0.05, ""], ["khi", "Papierweiß ab Anteil", 0.8, 1, 0.01, ""], ["kstop", "Fertig bei Restton", 0.01, 0.1, 0.005, ""], ["kmax_pts", "Höchstzahl Schritte", 50000, 3000000, 50000, ""]];
   var PRESETS = {
-    meister: { name: "Meisterzeichnung (kombiniert)", hilfe: "Kombiniert gestochen scharfe Konturen, feine formfolgende Gravurlinien, zarte Punkte in Gesichtern und ruhigen Hintergrund — wie eine Meisterfederzeichnung.",
-      o: { arten: ["meister"], auto: true, detail: 1050, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 0,
-        verbinden: 1.5, rund: 1, rund2: 0, tol: 0.24, abstand: 5.2, winkel: 38, stufen: 3, kreuz: true, hell: 0.22, dunkel: 0.88, luecke: 1, hweich: 0.8, invert: false,
-        xsig: 1.05, xeps: 0.048, fluss_r: 3, mdetail: 0.70, mhintergrund: 0 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
         verbinden: 2, rund: 1, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 3, kreuz: true, hell: 0.75, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
@@ -42,29 +38,32 @@
     umriss: { name: "Umrisse", hilfe: "Umrisse aller dunklen Flächen.",
       o: { arten: ["kontur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
-    kritzel: { name: "Kritzel-Zeichnung (eine durchgehende Linie)", hilfe: "Ein Stift wandert flüssig über das Blatt: dunkle Stellen bekommen viele Striche, helle bleiben frei. Wie eine Federzeichnung aus Kritzeln.",
-      o: { arten: ["kritzel"], auto: true, detail: 750, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 4,
-        verbinden: 0, rund: 0, rund2: 0, tol: 0.45, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3,
-        ink: 0.42, kpen: 2, kgamma: 1.85, kmin: 1.8, kmax: 5, kspread: 38, kflow: 0.72, kedge: 0.32, kthr: 0.16, kstop: 0.052, kmax_pts: 450000, kequal: 0.42, khi: 0.985, kunsharp: 0.45 } },
+    kritzel: { name: "Kritzel-Zeichnung (eine durchgehende Linie)", hilfe: "Ein Stift wandert wild über das Blatt: dunkle Stellen bekommen viele Striche, helle wenige. Wie eine Federzeichnung aus Kritzeln. Dauert lange.",
+      o: { arten: ["kritzel"], auto: false, detail: 900, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.4, fleck: 0, minlen: 3,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.4, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3,
+        ink: 0.35, kpen: 2, kgamma: 1.8, kmin: 1.5, kmax: 4, kspread: 40, kflow: 0.7, kedge: 0.25, kthr: 0.18, kstop: 0.03, kmax_pts: 1000000, kequal: 0, khi: 0.99, kunsharp: 0.8 } },
     spirale: { name: "Spirale", hilfe: "Eine Spirale von der Mitte nach außen; in dunklen Stellen wellt sie stärker, auf weißem Papier hebt der Stift. Sehr wenige Stiftheber.",
-      o: { arten: ["spirale"], auto: true, detail: 600, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
-        verbinden: 0, rund: 0, rund2: 0, tol: 0.12, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 7.2, wamp: 0.46, wperiode: 6.4, wweiss: 0.05 } },
-    punkte: { name: "Punkte", hilfe: "Gleichmäßige Voronoi-Punkte, in dunklen Stellen dichter und voll ausgefüllt.",
-      o: { arten: ["punkte"], auto: true, detail: 550, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
-        verbinden: 0, rund: 0, rund2: 0, tol: 0.05, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 6.2, wamp: 0.45, wperiode: 6, wweiss: 0.06, punktgroesse: 0.18 } },
-    kreuzstich: { name: "Kreuzstich", hilfe: "Kleine Kästchen wie beim Sticken: je dunkler, desto mehr Stiche, mit feiner Rasterung.",
-      o: { arten: ["kreuzstich"], auto: true, detail: 550, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+      o: { arten: ["spirale"], auto: false, ton: 0.4, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        wabstand: 5, wamp: 0.45, wperiode: 5, wweiss: 0.06 } },
+    punkte: { name: "Punkte", hilfe: "Punkte, in dunklen Stellen dichter. Jeder Punkt ist ein kleiner Kreis, viele Stiftheber: langsam.",
+      o: { arten: ["punkte"], auto: false, ton: 0.4, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        zelle: 10.2, kstufen: 4, wweiss: 0.09 } },
+        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.08 } },
+    kreuzstich: { name: "Kreuzstich", hilfe: "Kleine Kästchen wie beim Sticken: je dunkler, desto mehr Stiche.",
+      o: { arten: ["kreuzstich"], auto: false, ton: 0.4, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        zelle: 10, kstufen: 3, wweiss: 0.12 } },
+    meister: { name: "Meisterzeichnung", hilfe: "Scharfe Konturen und feine Details, Gravurlinien den Formen folgend nur in dunklen Stellen, ruhiger Hintergrund.",
+      o: { arten: ["meister"], auto: true, detail: 1400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.35, abstand: 4, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, mdetail: 0.6 } },
     wellen: { name: "Wellenlinien", hilfe: "Waagrechte Zeilen, die in dunklen Stellen stärker und enger wellen; auf weißem Papier hebt der Stift. Wenige Stiftheber, schnell.",
-      o: { arten: ["wellen"], auto: true, detail: 600, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
-        verbinden: 0, rund: 0, rund2: 0, tol: 0.12, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
-        wabstand: 7.2, wamp: 0.46, wperiode: 6.4, wweiss: 0.05 } },
-    strichbild: { name: "Strichbild: feine Linien (FDoG)", hilfe: "Für Zeichnungen, Schrift, Logos und klare Fotokonturen: formfolgende Kantenlinien (FDoG) ohne Rauschen.",
-      o: { arten: ["xdog"], hoch: true, auto: true, detail: 900, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 5,
-        verbinden: 2.5, rund: 1, rund2: 1, tol: 0.55, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1.15, xeps: 0.075, fluss_r: 3 } },
+      o: { arten: ["wellen"], auto: false, ton: 0.4, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
+        wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.06 } },
+    strichbild: { name: "Strichbild: feine Linien (XDoG)", hilfe: "Für Zeichnungen, Schrift und Logos: feine Linien an allen Kanten (XDoG), ohne Schraffur. Wählt der Assistent bei wenig Mitteltönen.",
+      o: { arten: ["umriss"], ton: 0.35, usig: 1.5, uk: 0.12, hoch: true, auto: true, detail: 900, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
+        verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
     stich1: { name: "Stich leicht (Konturen + Formlinien)", hilfe: "Saubere Linienzeichnung: Konturen in drei Feinheiten plus Linien, die den Formen folgen.",
       o: { arten: ["xdog", "fluss"], xmulti: true, hoch: true, fmax: 45, auto: true, detail: 1100, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.03, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
         verbinden: 0, rund: 1, rund2: 1, tol: 0.8, abstand: 2.2, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
@@ -77,19 +76,19 @@
     neuronal: { name: "Neuronal: Linien aus Informative Drawings", hilfe: "Für Bilder, die der Linienzeichner (Informative Drawings) schon in Linien umgewandelt hat: zeichnet die Mittellinien der Striche mit allen feinen Details nach.",
       o: { arten: ["mittellinie"], hoch: true, detail: 1100, skal: 1, lokal: 0, schwauto: false, schwelle: 0.86, weich: 0, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 3,
         verbinden: 1, rund: 1, rund2: 0, tol: 0.6, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.05, fluss_r: 3 } },
-    kupfer: { name: "Kupferstich / Radierung (Flow)", hilfe: "Feine Konturen plus formfolgende Kupferstich-Strömungslinien mit Kreuzschatten in Tiefen: dunkel = dichter.",
-      o: { arten: ["xdog", "fluss"], auto: true, detail: 700, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4.5,
-        verbinden: 2.2, rund: 1, rund2: 1, tol: 0.45, abstand: 6.0, winkel: 35, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1.05, xeps: 0.056, fluss_r: 4 } },
-    tonwerte: { name: "Foto: Tonwert-Kreuzschraffur", hilfe: "Feine Konturen plus mehrlagige Kreuzschraffur mit weichen Übergängen je nach Helligkeit.",
-      o: { arten: ["xdog", "schraffur"], auto: true, detail: 700, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 4,
-        verbinden: 2.0, rund: 1, rund2: 1, tol: 0.45, abstand: 7.2, winkel: 45, stufen: 4, kreuz: true, hell: 0.24, dunkel: 0.89, luecke: 1, hweich: 0.8, invert: false, xsig: 1.05, xeps: 0.055, fluss_r: 3 } },
+    kupfer: { name: "Kupferstich / Radierung (Flow)", hilfe: "Feine Konturen plus Schraffur, deren Striche den Formen folgen: dunkel = dichter. Für Radierungen und Fotos.",
+      o: { arten: ["umriss", "fluss"], ton: 0.55, auto: true, detail: 640, skal: 1, lokal: 0.04, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 5,
+        verbinden: 1, rund: 1, rund2: 1, tol: 0.8, abstand: 2.6, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3 } },
+    tonwerte: { name: "Foto: Tonwert-Kreuzschraffur", hilfe: "Feine Konturen plus Kreuzschraffur in 4 Stufen je nach Helligkeit. Sieht aus wie das Foto, braucht aber viele Striche.",
+      o: { arten: ["umriss", "schraffur"], ton: 0.55, auto: true, detail: 640, skal: 1, lokal: 0.04, schwauto: true, schwelle: 0.5, weich: 1, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 3, minlen: 5,
+        verbinden: 1, rund: 1, rund2: 1, tol: 0.8, abstand: 4, winkel: 45, stufen: 4, kreuz: true, hell: 0.22, dunkel: 0.78, luecke: 1, hweich: 2, invert: false, xsig: 1, xeps: 0.04, fluss_r: 3 } },
     foto: { name: "Foto als Schraffur", hilfe: "Graustufen als Schraffur: je dunkler, desto mehr Linienlagen, dazu Konturen.",
       o: { arten: ["kontur", "schraffur"], detail: 400, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1.5, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 4, minlen: 6,
         verbinden: 0, rund: 0, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 4, kreuz: true, hell: 0.9, dunkel: 0.2, luecke: 2, hweich: 1.5, invert: false } }
   };
-  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } if (o.wabstand == null) { o.wabstand = 6; o.wamp = 0.45; o.wperiode = 6; o.wweiss = 0.06; } if (o.punktgroesse == null) o.punktgroesse = 0.18; if (o.zelle == null) { o.zelle = 10.2; o.kstufen = 4; } if (o.tonk == null) o.tonk = 0; if (o.mdetail == null) o.mdetail = 0.7; if (o.mhintergrund == null) o.mhintergrund = 0.35; });
+  Object.keys(PRESETS).forEach(function (k) { var o = PRESETS[k].o; if (o.xsig == null) o.xsig = 1; if (o.xeps == null) o.xeps = 0.04; if (o.fluss_r == null) o.fluss_r = 3; if (o.ink == null) { o.ink = 0.06; o.kgamma = 1.4; o.kmax = 3; o.kspread = 50; o.kstop = 0.03; o.kmax_pts = 300000; } if (o.kpen == null) { o.kpen = 2; o.kmin = 1.5; o.kflow = 0.7; o.kedge = 0.25; } if (o.kequal == null) { o.kequal = 0.3; o.khi = 0.97; o.kunsharp = 0.9; o.kthr = 0.15; } if (o.wabstand == null) { o.wabstand = 6; o.wamp = 0.45; o.wperiode = 6; o.wweiss = 0.06; } if (o.zelle == null) { o.zelle = 7; o.kstufen = 3; } if (o.tonk == null) o.tonk = 0; });
 
-  // ---------- styles of step 2: Tom picked C E F H O (Kreuzschraffur, Kupferstich, Spirale, Punkte, Kreuzstich) + Meisterzeichnung;
+  // ---------- styles of step 2: Tom picked C E F H O (Kreuzschraffur, Kupferstich, Spirale, Punkte, Kreuzstich);
   // Strich, Wellen and Kritzel stay behind "Mehr". "Empfohlen" is the automatic choice by the picture. ----------
   var STILE = [
     { id: "auto", name: "Empfohlen", preset: null },
@@ -116,7 +115,7 @@
 
   // second slider per style: [option key, label, min, max, step, unit] - unit "%" shows percent
   var ZWEIT = {
-    meister: ["mdetail", "Detailschärfe", 0.3, 1.0, 0.05, "%"],
+    meister: ["mdetail", "Feine Details", 0.2, 1, 0.05, "%"],
     schraffur: ["winkel", "Winkel", 0, 175, 5, "°"],
     kupfer: ["fluss_r", "Formtreue", 2, 8, 1, ""],
     spirale: ["wamp", "Wellenhöhe", 0.1, 0.5, 0.01, "%"],
@@ -136,8 +135,7 @@
       o.wabstand = rund(o.wabstand * f); o.wperiode = rund(o.wperiode * f);
     }
     if (s.id === "schraffur") o.abstand = rund(o.abstand * f);
-    if (s.id === "kupfer") o.abstand = rund(o.abstand * f);
-    if (s.id === "meister") o.abstand = rund(o.abstand * f);
+    if (s.id === "kupfer" || s.id === "meister") o.abstand = rund(o.abstand * f);
     if (s.id === "kreuzstich") o.zelle = rund(o.zelle * f);
     if (s.id === "strich") { o.xeps = rund(o.xeps * f); o.fleck = Math.round(o.fleck * f); o.minlen = rund(o.minlen * f); }
     if (s.id === "kritzel") o.ink = rund(o.ink * f);

@@ -136,8 +136,8 @@
   }
   // Fine settings: cards fold, and only what the chosen line types need is shown
   var zu = { r_bild: true, r_linien: true };
-  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen", "spirale", "punkte"] };
-  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss"], winkel: ["schraffur", "fluss"] };
+  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss", "meister"], r_wellen: ["wellen", "spirale", "punkte"] };
+  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss", "meister"], winkel: ["schraffur", "fluss", "meister"] };
   function kartenAnordnen() {
     var tab = $("fein"), a = st.o.arten;
     function braucht(l) { return l.some(function (x) { return a.indexOf(x) >= 0; }); }
@@ -217,7 +217,7 @@
     var img = P.grau(x.getImageData(0, 0, w, h).data, w, h);
     var o = S.optionen(s.id, st.dichte, st.auto, { kontrast: st.o.tonk || 0 });
     o.wabstand *= 0.6; o.wperiode *= 0.6; o.abstand = Math.max(2, o.abstand * 0.7); o.zelle = Math.max(3, o.zelle * 0.6);
-    o.fleck = Math.min(o.fleck, 1); o.minlen *= 0.5; o.ink *= 2; o.kmax_pts = 25000; o.skal = 1; o._daumen = true;
+    o.fleck = Math.min(o.fleck, 1); o.minlen *= 0.5; o.ink *= 2; o.kmax_pts = 25000; o.skal = 1;
     var linien = P.linienPlus(img, optionenFuer(o));
     var ziel = document.querySelector('#streifen button[data-stil="' + s.id + '"] canvas'); if (!ziel) return;
     var z = ziel.getContext("2d"), k = Math.min(ziel.width / w, ziel.height / h), ox = (ziel.width - w * k) / 2, oy = (ziel.height - h * k) / 2;
@@ -419,8 +419,7 @@
       lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk,
-      mdetail: o.mdetail, mhintergrund: o.mhintergrund, _daumen: o._daumen };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig, uk: o.uk, mdetail: o.mdetail };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;
@@ -433,7 +432,8 @@
         var w = st.img.w, h = st.img.h, rgba = st.bild.getContext("2d").getImageData(0, 0, w, h).data;
         var ids = F.reihenfolge(st.farben), bilder = F.trennen(rgba, w, h, ids);
         st.px = bilder.map(function (g, i) {
-          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0;
+          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0; o.ton = null;   // Farbauszuege nicht spreizen: blasse Farbe bliebe sonst voll schwarz
+          if (o.arten[0] === "punkte") o.wabstand *= 1.6;   // drei Lagen, sonst dreimal so viele Punkte
           return { farbe: ids[i], linien: P.linienPlus(g, o) };
         });
       } else st.px = [{ farbe: null, linien: P.linienPlus(st.img, opt) }];
