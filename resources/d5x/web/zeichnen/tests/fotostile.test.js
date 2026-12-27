@@ -47,6 +47,26 @@ test("Fotostile lassen weißes Papier frei und staffeln die Tonwerte", () => {
   }
 });
 
+test("Meisterzeichnung beruhigt eine unscharfe Hintergrundkante ohne Modellmaske", () => {
+  const foto = bild(560, 400, (x, y) => {
+    if (Math.hypot((x - 307) / 120, (y - 255) / 95) < 1) {
+      const streifen = (x + y) % 23;
+      return streifen >= 7 && streifen <= 15 ? 0.35 : 0.69;
+    }
+    const abstand = (y - 55 - 0.11 * x) / 9;
+    return 0.82 - 0.61 * Math.exp(-0.5 * abstand * abstand);
+  });
+  const linien = rechnen("meister", foto, { detail: foto.w });
+  let hintergrund = 0, motiv = 0;
+  segmente(linien, (x, y, xx, yy, len) => {
+    const mx = (x + xx) / 2, my = (y + yy) / 2;
+    if (my < 131) hintergrund += len;
+    if (mx > 220 && mx < 405 && my > 188 && my < 320) motiv += len;
+  });
+  assert(motiv > foto.w * 5, "Die scharfen Streifen bleiben lesbar");
+  assert(hintergrund < motiv / 10, "Die weiche Kante tritt zurück");
+});
+
 test("Meisterzeichnung hält Kartenlinien getrennt und dämpft schwache Hintergrundlinien", () => {
   const weiss = bild(190, 130, () => 1);
   const karte = bild(190, 130, (x, y) => y > 18 && y < 112 && [50, 54, 152].includes(x) ? 0.44 : 1);

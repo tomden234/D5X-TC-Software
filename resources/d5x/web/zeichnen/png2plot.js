@@ -1402,6 +1402,81 @@
     return { lokal: weich(fokus, w, h, Math.max(1, seite * 0.003)), umfeld: weich(fokus, w, h, seite * 0.025) };
   }
 
+  // Measure separation from the upper image border on a coarse grid.
+  // Crossing a sharp boundary costs more than following the same colour
+  // through a defocused background. This leaves room for off-centre subjects.
+  function meisterRandabstand(foto, fokus, w, h) {
+    var faktor = Math.min(1, 120 / Math.max(w, h));
+    var gw = Math.max(1, Math.round(w * faktor)), gh = Math.max(1, Math.round(h * faktor));
+    var grau = new Float32Array(gw * gh), scharf = new Float32Array(grau.length), scharfFelder = 0;
+    for (var y = 0, k = 0; y < gh; y++) for (var x = 0; x < gw; x++, k++) {
+      var mx = Math.floor(x * w / gw), nx = Math.floor((x + 1) * w / gw);
+      var my = Math.floor(y * h / gh), ny = Math.floor((y + 1) * h / gh);
+      var summe = 0, maximum = 0;
+      for (var yy = my; yy < ny; yy++) for (var xx = mx; xx < nx; xx++) {
+        var i = yy * w + xx;
+        summe += foto[i];
+        maximum = Math.max(maximum, fokus[i]);
+      }
+      grau[k] = summe / ((nx - mx) * (ny - my));
+      scharf[k] = einheit(maximum * 3);
+      if (scharf[k] >= 0.50) scharfFelder++;
+    }
+    // A few isolated edges do not give enough evidence to infer a
+    // foreground, for example in a photo of smooth tonal panels.
+    if (scharfFelder < grau.length * 0.11) return null;
+    var abstand = new Float32Array(grau.length).fill(Infinity);
+    for (k = 0; k < gw; k++) abstand[k] = 0;
+    for (y = 1; y < gh * 0.59; y++) {
+      if (scharf[y * gw] < 0.23) abstand[y * gw] = 0;
+      if (scharf[y * gw + gw - 1] < 0.23) abstand[y * gw + gw - 1] = 0;
+    }
+    for (var runde = 0; runde < 2; runde++) for (var dy of [1, -1]) for (var dx of [1, -1]) {
+      var nachbarn = [[dx, 0], [0, dy], [dx, dy], [-dx, dy]];
+      for (y = dy > 0 ? 0 : gh - 1; y >= 0 && y < gh; y += dy) {
+        for (x = dx > 0 ? 0 : gw - 1; x >= 0 && x < gw; x += dx) {
+          k = y * gw + x;
+          if (!abstand[k]) continue;
+          for (var normal of nachbarn) {
+            var a = x - normal[0], b = y - normal[1];
+            if (a < 0 || a >= gw || b < 0 || b >= gh) continue;
+            var j = b * gw + a, kontur = Math.max(scharf[k], scharf[j]);
+            var kosten = 0.003 + Math.abs(grau[k] - grau[j]) * (0.18 + 1.42 * kontur) + 0.045 * kontur;
+            abstand[k] = Math.min(abstand[k], abstand[j] + kosten);
+          }
+        }
+      }
+    }
+    return { g: abstand, w: gw, h: gh };
+  }
+
+  // Continue the shadow tone from a confident mask patch into attached
+  // dark areas. A light gap in the original stops the continuation.
+  function meisterSchattenanschluss(form, umfeld, w, h, randLicht) {
+    var faktor = Math.min(1, 150 / Math.max(w, h));
+    var gw = Math.max(1, Math.round(w * faktor)), gh = Math.max(1, Math.round(h * faktor));
+    var start = Math.floor(gh * 0.50);
+    var dunkel = new Float32Array(gw * gh), anschluss = new Float32Array(dunkel.length);
+    for (var y = start; y < gh; y++) for (var x = 0; x < gw; x++) {
+      var i = y * gw + x, px = (x + 0.5) * w / gw - 0.5, py = (y + 0.5) * h / gh - 0.5;
+      dunkel[i] = einheit((randLicht - probe(form, w, h, px, py) - 0.095) * 4.8);
+      anschluss[i] = dunkel[i] * einheit((probe(umfeld, w, h, px, py) - 0.10) * 4.1);
+    }
+    for (var dy of [1, -1]) for (var dx of [1, -1]) {
+      for (y = dy > 0 ? start : gh - 1; y >= start && y < gh; y += dy) {
+        for (x = dx > 0 ? 0 : gw - 1; x >= 0 && x < gw; x += dx) {
+          i = y * gw + x;
+          if (dunkel[i] < 0.28) continue;
+          var seite = x - dx >= 0 && x - dx < gw ? anschluss[i - dx] : 0;
+          var darueber = y - dy >= start && y - dy < gh ? anschluss[i - dy * gw] : 0;
+          var verlust = 0.015 + 0.32 * (1 - dunkel[i]) ** 2;
+          anschluss[i] = Math.max(anschluss[i], Math.max(seite, darueber) - verlust);
+        }
+      }
+    }
+    return { g: weich(anschluss, gw, gh, 1), w: gw, h: gh };
+  }
+
   // Pair the arms of each skeleton junction by their outgoing directions.
   // Keeping the pairs fixed makes a crossing independent of the tracing order.
   function skelettPfade(b, w, h) {
@@ -1543,6 +1618,26 @@
       }
       f /= linie.length; s /= linie.length;
       if (laengs < Math.max(2.5, seite * (0.0054 - 0.0025 * f - 0.002 * s))) continue;
+      if (laengs < seite * 0.048 && s < 0.78) {
+        // A faint line on a smooth surface often surrounds a fleck. Confirm
+        // short branches against the photo across the stroke's own normal.
+        var radius = Math.max(1.25, seite * 0.0028);
+        var belege = 0, anzahl = 0;
+        for (var k = 1; k < linie.length - 1; k++) {
+          var p = linie[k], a = linie[Math.max(0, k - 2)], b = linie[Math.min(linie.length - 1, k + 2)];
+          var dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+          if (!d) continue;
+          var l = probe(foto, w, h, p[0] - radius * dy / d, p[1] + radius * dx / d);
+          var r = probe(foto, w, h, p[0] + radius * dy / d, p[1] - radius * dx / d);
+          var mitte = foto[p[1] * w + p[0]];
+          belege += Math.max(Math.abs(l - r), 1.65 * ((l + r) / 2 - mitte));
+          anzahl++;
+        }
+        var bogig = 1 - dist(linie[0], linie[linie.length - 1]) / laengs;
+        var kurz = einheit(1 - laengs / (seite * 0.045));
+        var schwach = 0.45 + 0.55 * einheit((0.63 - s) * 2.8);
+        if (anzahl && belege / anzahl < schwach * (0.035 + 0.095 * kurz + 0.095 * bogig)) continue;
+      }
       var fein = linie.map(function (p, k) {
         var a = linie[Math.max(0, k - 1)], b = linie[Math.min(linie.length - 1, k + 1)];
         var dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
@@ -1698,25 +1793,26 @@
   // narrower shadow shapes with a full-length hatch.
   function meisterTonstriche(g, form, belegt, w, h, abstand, rand) {
     var seite = Math.max(w, h);
-    var raster = Math.max(2, seite / 245, abstand * 0.64);
+    var raster = Math.max(2, seite / 312, abstand * 0.44);
     var bx = Math.round(rand * w), by = Math.round(rand * h);
     var rnd = zufall(128324), out = [];
     for (var y = raster; y < h - raster; y += raster) for (var x = raster; x < w - raster; x += raster) {
       var px = x + (rnd() - 0.5) * raster * 0.76, py = y + (rnd() - 0.5) * raster * 0.76;
       var d = probe(g, w, h, px, py);
-      if (d < 0.025 || rnd() >= d) continue;
-      var r = Math.max(1.5, seite * 0.004);
+      var auswahl = rnd(), staffel = 0.70 + rnd() * 0.60;
+      if (d < 0.040 || auswahl >= d) continue;
+      var r = Math.max(1.5, seite * 0.003);
       var nx = probe(form, w, h, px + r, py) - probe(form, w, h, px - r, py);
       var ny = probe(form, w, h, px, py + r) - probe(form, w, h, px, py - r);
       var grad = Math.hypot(nx, ny);
       // In smooth tone keep the mark nearly round. Along a coherent shadow
       // run a short stroke tangent to the form.
-      var len = raster * (0.16 + 0.28 * einheit(grad * 21)) * (0.70 + rnd() * 0.60);
+      var len = raster * (0.13 + 0.47 * einheit(grad * 24)) * staffel;
       var ux = grad > 0.003 ? -ny / grad : 1, uy = grad > 0.003 ? nx / grad : 0;
       var lx = px - ux * len, ly = py - uy * len, rx = px + ux * len, ry = py + uy * len;
       if (Math.min(lx, rx) < bx || Math.max(lx, rx) >= w - bx || Math.min(ly, ry) < by || Math.max(ly, ry) >= h - by) continue;
-      if (Math.min(probe(g, w, h, lx, ly), probe(g, w, h, rx, ry)) < 0.018) continue;
-      if (Math.max(probe(belegt, w, h, lx, ly), probe(belegt, w, h, rx, ry)) > 0.14) continue;
+      if (Math.min(probe(g, w, h, lx, ly), probe(g, w, h, rx, ry)) < Math.max(0.018, d * 0.28)) continue;
+      if (Math.max(probe(belegt, w, h, lx, ly), probe(belegt, w, h, px, py), probe(belegt, w, h, rx, ry)) > 0.11) continue;
       out.push([[lx, ly], [rx, ry]]);
     }
     return out;
@@ -1736,24 +1832,36 @@
       var i = y * w + x, f = foto[i];
       if (motiv[i] >= 0.67 && f < 0.32 && form[i] - f >= 0.135 && (!gitter || gitter[i] < 0.17)) mask[i] = 1;
     }
-    for (var i = 0; i < mask.length; i++) {
-      if (mask[i] !== 1) continue;
-      var feld = [i], x0 = w, y0 = h, x1 = 0, y1 = 0, prio = 0;
-      mask[i] = 2;
-      for (var j = 0; j < feld.length; j++) {
-        var k = feld[j], x = k % w, y = Math.floor(k / w);
-        x0 = Math.min(x0, x); x1 = Math.max(x1, x);
-        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-        prio += (form[k] - foto[k]) * (1 - einheit(tinte[k] * 2.8));
-        for (var offset of nachbarn) {
-          var a = k + offset;
-          if (mask[a] === 1) { mask[a] = 2; feld.push(a); }
+    for (var streng of [false, true]) {
+      if (streng) {
+        // A pupil can touch a much wider eyelid shadow. Re-segment the
+        // rejected regions at a deeper level before giving up on the core.
+        for (i = 0; i < mask.length; i++) {
+          if (mask[i] === 2) mask[i] = foto[i] < 0.17 && form[i] - foto[i] >= 0.18 ? 1 : 0;
         }
       }
-      var breit = x1 - x0 + 1, hoch = y1 - y0 + 1;
-      if (breit <= max && hoch <= max && prio >= 0.045 * feld.length && feld.length >= 5 * raster * raster &&
-          feld.length >= 0.31 * breit * hoch) {
-        kerne.push({ feld: feld, x0: x0, x1: x1, y0: y0, y1: y1, prio: prio / Math.sqrt(feld.length) });
+      var breiteMax = streng ? max * 2.26 : max;
+      var hoeheMax = streng ? max * 1.48 : max;
+      for (var i = 0; i < mask.length; i++) {
+        if (mask[i] !== 1) continue;
+        var feld = [i], x0 = w, y0 = h, x1 = 0, y1 = 0, prio = 0;
+        mask[i] = 2;
+        for (var j = 0; j < feld.length; j++) {
+          var k = feld[j], x = k % w, y = Math.floor(k / w);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+          prio += (form[k] - foto[k]) * (1 - einheit(tinte[k] * 2.8));
+          for (var offset of nachbarn) {
+            var a = k + offset;
+            if (mask[a] === 1) { mask[a] = 2; feld.push(a); }
+          }
+        }
+        var breit = x1 - x0 + 1, hoch = y1 - y0 + 1;
+        if (breit <= breiteMax && hoch <= hoeheMax && prio >= 0.045 * feld.length && feld.length >= 5 * raster * raster &&
+            feld.length >= (streng ? 0.24 : 0.31) * breit * hoch) {
+          for (var index of feld) mask[index] = 5;
+          kerne.push({ feld: feld, x0: x0, x1: x1, y0: y0, y1: y1, prio: prio / Math.sqrt(feld.length) });
+        }
       }
     }
     kerne.sort(function (a, b) { return b.prio - a.prio; });
@@ -1784,12 +1892,34 @@
     var motiv = zeichengewicht(glatt, w, h);
     var maske = graufeld(o.maske, w, h), karte = graufeld(o.linienkarte, w, h);
     var fokus = maske ? null : meisterFokus(glatt, w, h);
+    var randabstand = fokus ? meisterRandabstand(glatt, fokus.lokal, w, h) : null;
     var vordergrund = maske ? weich(maske, w, h, Math.max(1, seite / 550)) :
       Float32Array.from(motiv, function (v, i) {
-        return einheit(v * (0.69 + 0.31 * einheit(fokus.umfeld[i] * 5)) + 0.15 * einheit((v - 0.49) * 2.4));
+        if (!randabstand) return einheit(v * (0.69 + 0.31 * einheit(fokus.umfeld[i] * 5)) + 0.15 * einheit((v - 0.49) * 2.4));
+        var x = i % w, y = Math.floor(i / w);
+        var ab = probe(randabstand.g, randabstand.w, randabstand.h,
+          (x + 0.5) * randabstand.w / w - 0.5, (y + 0.5) * randabstand.h / h - 0.5);
+        var getrennt = Math.max(einheit((ab - 0.14) * 3.4), einheit(fokus.umfeld[i] * 4.2));
+        return einheit(v * (0.41 + 0.59 * getrennt) + 0.15 * getrennt * einheit((v - 0.49) * 2.4));
       });
     var radiusUmfeld = Math.max(3, seite / 22);
     var umfeld = maske ? weich(maske, w, h, radiusUmfeld) : null;
+    var randLicht = 0;
+    if (maske) {
+      // The top border supplies the tone of a studio backdrop or tabletop
+      // when the saliency map omits adjacent clothing and cast shadows.
+      var randProben = [];
+      var randY = Math.floor(h * 0.035);
+      for (var x = 0; x < w; x += Math.max(1, Math.floor(w / 120))) {
+        var i = randY * w + x;
+        if (vordergrund[i] < 0.24) randProben.push(glatt[i]);
+      }
+      randProben.sort(function (a, b) { return a - b; });
+      if (randProben.length >= 8) {
+        var n = randProben.length;
+        if (randProben[Math.floor(n * 0.78)] - randProben[Math.floor(n * 0.22)] < 0.17) randLicht = randProben[Math.floor(n / 2)];
+      }
+    }
     var umfeldLicht = maske ? weich(Float32Array.from(vordergrund, function (v, i) {
       return v * einheit((glatt[i] - 0.55) * 2.2);
     }), w, h, radiusUmfeld) : null;
@@ -1815,7 +1945,7 @@
         var belegt = 0;
         for (var p of l) {
           var i = Math.round(p[1]) * w + Math.round(p[0]);
-          belegt += Math.max(einheit((vordergrund[i] - 0.28) * 2.6), einheit(fokus.lokal[i] * 3.2));
+          belegt += Math.max(einheit((vordergrund[i] - 0.28) * 2.6), einheit(fokus.lokal[i] * 3.0));
         }
         return belegt >= 0.37 * l.length;
       });
@@ -1854,6 +1984,12 @@
     var feinton = new Float32Array(ton.length);
     var weichTon = weich(ton, w, h, o.hweich == null ? 1 : o.hweich);
     var formRadius = Math.max(2, seite * 0.008), form = weich(glatt, w, h, formRadius);
+    var schattenanschluss = randLicht >= 0.48 ? meisterSchattenanschluss(form, umfeld, w, h, randLicht) : null;
+    var formFein = weich(glatt, w, h, Math.max(1, seite * 0.0025));
+    var gitterUmfeld = gitter ? weich(gitter, w, h, seite * 0.016) : null;
+    var gitterTextur = gitter ? weich(Float32Array.from(glatt, function (v, i) {
+      return Math.abs(v - formFein[i]);
+    }), w, h, Math.max(1, seite * 0.0035)) : null;
     var kartenUmfeld = karte ? weich(karte, w, h, formRadius) : null;
     var radiusForm = Math.max(4, seite * 0.021);
     var formUmfeld = weich(form, w, h, radiusForm);
@@ -1866,6 +2002,10 @@
         var fokusGewicht = Math.max(einheit(fokus.umfeld[i] * 6), einheit((vordergrund[i] - 0.32) * 2.4));
         var ort = Math.max(einheit((vordergrund[i] - 0.43) * 3), einheit(fokus.lokal[i] * 5));
         gewicht *= 0.27 + 0.73 * fokusGewicht * (0.32 + 0.68 * ort);
+        if (randabstand) {
+          var formImFokus = Math.max(einheit((vordergrund[i] - 0.30) * 3.8), einheit(fokus.lokal[i] * 4.5));
+          gewicht *= 0.24 + 0.76 * formImFokus;
+        }
       }
       if (maske) {
         var aussen = 1 - vordergrund[i], dunkel = einheit((0.43 - form[i]) / 0.37);
@@ -1873,7 +2013,15 @@
         // and contact shadows where the saliency map fades out.
         var unten = einheit((Math.floor(i / w) / h - 0.49) * 3);
         var anschluss = einheit(umfeld[i] * 4) * dunkel * unten;
-        gewicht = 0.065 + 0.20 * umfeld[i] + 0.63 * vordergrund[i] + aussen * (0.19 * textur + 0.28 * anschluss);
+        var schatten = 0;
+        if (schattenanschluss && unten > 0) {
+          var x = i % w, y = Math.floor(i / w);
+          schatten = unten * einheit((randLicht - form[i] - 0.095) * 4.8) *
+            probe(schattenanschluss.g, schattenanschluss.w, schattenanschluss.h,
+              (x + 0.5) * schattenanschluss.w / w - 0.5, (y + 0.5) * schattenanschluss.h / h - 0.5);
+        }
+        gewicht = 0.065 + 0.20 * umfeld[i] + 0.63 * vordergrund[i] +
+          aussen * (0.19 * textur + Math.max(0.28 * anschluss, 0.57 * schatten));
         hintergrund = 0.24 * aussen * Math.sqrt(einheit(umfeldLicht[i])) * dunkel * (1 - unten);
       }
       // The photo tone opens up low-key shots. Its local enhancement is useful
@@ -1881,12 +2029,20 @@
       var innen = einheit((vordergrund[i] - 0.48) * 2.5);
       var fotoAnteil = 0.28 + 0.20 * innen;
       var tiefe = d * (1 - fotoAnteil) + (1 - form[i]) * fotoAnteil;
-      var gewichtet = Math.pow(tiefe, 1.52) * gewicht;
+      // Flat sky and wall tones at the edge of a lattice are often
+      // dragged into the subject by a soft mask. Use the local photo texture
+      // to avoid hatching those gaps and areas around the structure.
+      var struktur = gitterUmfeld ? 1 - einheit(gitterUmfeld[i] * 2.4) *
+        (1 - einheit((gitterTextur[i] - 0.010) * 46)) : 1;
+      var gewichtet = Math.pow(tiefe, 1.52) * gewicht * (0.28 + 0.72 * struktur);
       // A low-frequency darkening inside the subject is a form shadow. Blend
       // it into the lighter tones where the global exposure loses small forms.
       var streuung = Math.sqrt(Math.max(0, formQuadrat[i] - formUmfeld[i] ** 2));
       var formschatten = einheit((formUmfeld[i] + 0.65 * streuung - form[i] - 0.012) * 3);
-      var modellierung = 0.37 * formschatten * innen * (1 - 0.72 * tiefe);
+      var modellierung = 0.23 * formschatten * innen * (1 - 0.72 * tiefe);
+      // A finer scale retains the shade beneath an eyelid or on a small
+      // cheek where the broad form would average it together with the light.
+      var feinschatten = einheit((form[i] + 0.32 * streuung - formFein[i] - 0.009) * 7.5);
       var licht = einheit((glatt[i] - form[i] - 0.023) * 7);
       if (kartenUmfeld) {
         // A white opening in the line map can be an iris or a narrow strip
@@ -1899,13 +2055,21 @@
       var kraeusel = Math.max(0, gewichtet - 0.43) * einheit((textur - 0.07) * 3) * platz;
       // Hatching carries the continuous tone. Points soften its approach in
       // midtones, and a little scribble ink belongs to textured deep shadows.
-      var strichton = gewichtet * (0.34 + 0.66 * platz) * (1 - 0.75 * rasterung);
+      var strichton = gewichtet * (0.20 + 0.80 * platz) * (1 - 0.75 * rasterung);
       schraffurton[i] = 1 - einheit(strichton + modellierung * platz * 1.6 - 0.48 * kraeusel);
       punkte[i] = 1 - einheit((2.5 * Math.max(0, gewichtet - 0.075) * Math.max(0, 0.66 - gewichtet) + 1.25 * modellierung + hintergrund) * platz);
       kritzelton[i] = 1 - einheit(kraeusel * 1.25);
-      var mittelton = einheit((0.71 - glatt[i]) * 2.1) * einheit((glatt[i] - 0.19) * 3.2);
-      var ruhig = 1 - 0.74 * textur;
-      feinton[i] = innen * innen * platz * ruhig * (0.43 * mittelton * (1 - gewichtet) + 1.48 * modellierung);
+      var mittelton = einheit((0.79 - formFein[i]) / 0.37) * einheit((formFein[i] - 0.15) / 0.27);
+      var ruhig = (1 - 0.92 * textur) * (1 - rasterung) * struktur;
+      if (fokus && gitterUmfeld) {
+        // A broad tone field can spill across an open structure into the
+        // sky. Short accents there need local detail or strong foreground.
+        var belegtForm = Math.max(einheit(fokus.lokal[i] * 5 + fokus.umfeld[i] * 3.2),
+          einheit((vordergrund[i] - 0.66) * 3.5));
+        ruhig *= 0.19 + 0.81 * belegtForm;
+      }
+      feinton[i] = innen * ruhig * (1 - 0.85 * licht) *
+        (mittelton ** 1.7 * (0.75 + 0.76 * feinschatten) * (1 - gewichtet) ** 2 + modellierung);
     }
     var rr = Math.max(0, Math.min(0.4, o.rand || 0));
     if (rr) {
@@ -1914,7 +2078,8 @@
       bildrandWeiss(kritzelton, w, h, rr);
     }
     var schraffur = fotoSchraffur(schraffurton, w, h, Object.assign({}, o, {
-      abstand: abstand, dunkel: o.dunkel == null ? 0.73 : Math.min(0.94, o.dunkel + 0.087),
+      abstand: abstand, dunkel: o.dunkel == null ? 0.73 : Math.min(0.94, o.dunkel + 0.10),
+      kreuz: false, dreh: o.kreuz ? 37 : o.dreh,
       fmax: seite * 0.047, fmin: Math.max(5, seite * 0.0066)
     }), false, form).filter(function (l) {
       var p = l[Math.floor(l.length / 2)];
@@ -1924,7 +2089,7 @@
     var stippen = fotoPunkte(punkte, w, h, { wabstand: abstand * 1.42, punktgroesse: 0.055, wweiss: 0.039 }, []);
     var dunkelkerne = meisterDunkelkerne(glatt, form, vordergrund, tinte, gitter, w, h, o);
     var belegt = meisterTinte(kanten.concat(dunkelkerne, schraffur, kritzel, stippen), w, h);
-    var tonstriche = meisterTonstriche(feinton, form, belegt, w, h, abstand, rr);
+    var tonstriche = meisterTonstriche(feinton, formFein, belegt, w, h, abstand, rr);
     return kanten.concat(dunkelkerne, schraffur, kritzel, stippen, tonstriche);
   }
 
