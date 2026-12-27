@@ -45,7 +45,7 @@
     function hat(x) { return a.indexOf(x) >= 0; }
     function mal(k) { if (o[k] != null) o[k] = Math.round(o[k] * f * 1000) / 1000; }
     if (hat("wellen") || hat("spirale") || hat("punkte")) { mal("wabstand"); mal("wperiode"); }
-    if (hat("schraffur") || hat("fluss")) mal("abstand");
+    if (hat("schraffur") || hat("fluss") || hat("meister")) mal("abstand");
     if (hat("kreuzstich")) mal("zelle");
     if (hat("kritzel")) mal("ink");
     if (hat("xdog") && !hat("fluss") && !hat("schraffur")) mal("xeps");
@@ -54,7 +54,7 @@
   // which style value the second slider of step 2 changes
   function zweitDef() {
     var s = stilInfo(); if (s && S.ZWEIT[s.id]) return S.ZWEIT[s.id];
-    var a = st.o.arten, folge = [["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
+    var a = st.o.arten, folge = [["meister", "meister"], ["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
     for (var i = 0; i < folge.length; i++) if (a.indexOf(folge[i][0]) >= 0) return S.ZWEIT[folge[i][1]];
     return null;
   }
@@ -136,8 +136,8 @@
   }
   // Fine settings: cards fold, and only what the chosen line types need is shown
   var zu = { r_bild: true, r_linien: true };
-  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss"], r_wellen: ["wellen", "spirale", "punkte"] };
-  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss"], winkel: ["schraffur", "fluss"] };
+  var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss", "meister"], r_wellen: ["wellen", "spirale", "punkte"] };
+  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss", "meister"], winkel: ["schraffur", "fluss", "meister"] };
   function kartenAnordnen() {
     var tab = $("fein"), a = st.o.arten;
     function braucht(l) { return l.some(function (x) { return a.indexOf(x) >= 0; }); }
@@ -419,7 +419,7 @@
       lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig, uk: o.uk };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig, uk: o.uk, mdetail: o.mdetail };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;

@@ -401,9 +401,16 @@
     return { w: W, h: H, g: r };
   }
 
+  // "Meisterzeichnung" lives in meister.js (page: script tag, node: require)
+  function meister(img, o) {
+    var M = typeof module === "object" && module.exports ? require("./meister.js") : root.ZeichnenMeister;
+    return M.zeichne(img, o);
+  }
+
   // wie linienPlus, rechnet aber mit `skal`-facher Aufloesung (glattere Linien) und gibt die Linien im Bildmass zurueck
   function linienPlus(img, o) {
     o = o || {};
+    if (o.arten && o.arten.indexOf("meister") >= 0) return meister(img, o);
     var f = o.skal > 1 ? o.skal : 1;
     if (f === 1) return linienPlus1(img, o);
     var up = hoch(img.g, img.w, img.h, f), o2 = {}, k;

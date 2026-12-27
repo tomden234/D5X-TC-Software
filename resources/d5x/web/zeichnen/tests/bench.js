@@ -13,7 +13,7 @@ const WEB = path.join(__dirname, "..");
   const browser = await chromium.launch();
   const pg = await browser.newPage();
   await pg.setContent("<!doctype html><meta charset=utf-8>");
-  for (const f of ["png2plot.js", "stile.js", "assistent.js"]) await pg.addScriptTag({ path: path.join(WEB, f) });
+  for (const f of ["meister.js", "png2plot.js", "stile.js", "assistent.js"]) await pg.addScriptTag({ path: path.join(WEB, f) });
   const bilder = fs.readdirSync(IN).filter(f => /\.(png|jpe?g)$/i.test(f)).sort();
   const alle = await pg.evaluate(() => window.ZeichnenStile.STILE.filter(s => s.preset).map(s => s.id));
   const stile = NUR ? NUR.split(",") : alle, zeiten = {};
