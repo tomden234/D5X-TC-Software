@@ -34,14 +34,23 @@
   function mittel(src, w, h, r) {
     var a = new Float32Array(w * h), b = new Float32Array(w * h), x, y, s;
     function cl(v, n) { return v < 0 ? 0 : v >= n ? n - 1 : v; }
+    var eintritt = new Int32Array(w), austritt = new Int32Array(w), breite = 2 * r + 1;
+    for (x = 0; x < w; x++) {
+      eintritt[x] = cl(x + r + 1, w);
+      austritt[x] = cl(x - r, w);
+    }
     for (y = 0; y < h; y++) {
-      for (s = 0, x = -r; x <= r; x++) s += src[y * w + cl(x, w)];
-      for (x = 0; x < w; x++) { a[y * w + x] = s / (2 * r + 1); s += src[y * w + cl(x + r + 1, w)] - src[y * w + cl(x - r, w)]; }
+      var zeile = y * w;
+      for (s = 0, x = -r; x <= r; x++) s += src[zeile + cl(x, w)];
+      for (x = 0; x < w; x++) {
+        a[zeile + x] = s / breite;
+        s += src[zeile + eintritt[x]] - src[zeile + austritt[x]];
+      }
     }
     // Advance all column sums together, reading each row in order.
-    var summe = new Float64Array(w), breite = 2 * r + 1;
+    var summe = new Float64Array(w);
     for (y = -r; y <= r; y++) {
-      var zeile = cl(y, h) * w;
+      zeile = cl(y, h) * w;
       for (x = 0; x < w; x++) summe[x] += a[zeile + x];
     }
     for (y = 0; y < h; y++) {
@@ -76,7 +85,7 @@
       var i = y * w + x;
       gx[i] = (g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - 1] - g[i + w - 1]) / 8;
       gy[i] = (g[i + w - 1] + 2 * g[i + w] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - w] - g[i - w + 1]) / 8;
-      m[i] = Math.hypot(gx[i], gy[i]);
+      m[i] = Math.sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
     }
     return { x: gx, y: gy, m: m };
   }
@@ -487,29 +496,32 @@
       }
       if (lid.length - anfang > 1) striche.push(lid.slice(anfang));
     }
-    var ry = 0.60 * r;
-    if (glanz) px += 0.20 * (glanz[0] - px);
-    for (var y = py - ry + stift * 0.4; y < py + ry; y += stift * 0.96) {
-      var lauf = [], rx = 0.70 * r * Math.sqrt(1 - Math.pow((y - py) / ry, 2));
-      for (var x = px - rx; x <= px + rx + 1; x += 1) {
-        if (x <= px + rx && zwischen(g, w, x, y) < schwelle &&
-            (!glanz || Math.hypot(x - glanz[0], y - glanz[1]) > 1.24 * stift)) lauf.push(x);
+    var ry = 0.63 * r;
+    // Leave paper between two sweeps where the photo has a lighter iris.
+    // Slant the pen slightly so the dark core does not read as stacked bars.
+    var neigung = 0.23;
+    for (var y = py - ry + stift * 0.45; y < py + ry; y += stift * 1.16) {
+      var lauf = [], rx = 0.72 * r * Math.sqrt(1 - Math.pow((y - py) / ry, 2));
+      for (var x = px - rx; x <= px + rx + 0.65; x += 0.65) {
+        var q = y + neigung * (x - px);
+        if (x <= px + rx && zwischen(g, w, x, q) < schwelle &&
+            (!glanz || Math.hypot(x - glanz[0], q - glanz[1]) > 1.45 * stift)) lauf.push([x, q]);
         else if (lauf.length) {
-          if (lauf.length > 1) striche.push([[lauf[0], y], [lauf[lauf.length - 1], y]]);
+          if (lauf.length > 1) striche.push([lauf[0], lauf[lauf.length - 1]]);
           lauf = [];
         }
       }
     }
     // The iris may have a dark middle tone between pupil and rim. Preserve its
     // gradient with spaced, short arcs. The sharp photo target decides which stay.
-    for (var dy = 0.12 * r; dy <= 0.78 * r; dy += 1.35 * stift) {
+    for (var dy = 0.18 * r; dy <= 0.75 * r; dy += 1.52 * stift) {
       var lauf = [], rx = 0.79 * r * Math.sqrt(1 - dy * dy / (r * r));
       for (var dx = -rx; dx <= rx + 1; dx += 1) {
         var x = f.x + dx, y = f.y + dy - 0.17 * r * dx * dx / (rx * rx);
-        if (dx <= rx && zwischen(g, w, x, y) < Math.min(0.46, dunkel + 0.29) &&
+        if (dx <= rx && zwischen(g, w, x, y) < Math.min(0.51, dunkel + 0.37) &&
             (!glanz || Math.hypot(x - glanz[0], y - glanz[1]) > 1.05 * stift)) lauf.push([x, y]);
         else if (lauf.length) {
-          if (lauf.length > 2) irisSchatten.push(lauf);
+          if (lauf.length > Math.max(2, 1.05 * stift)) irisSchatten.push(lauf);
           lauf = [];
         }
       }
@@ -537,7 +549,7 @@
         var dist = Math.hypot((x - f.x) / (2.45 * r), (y - f.y) / (1.6 * r));
         if (dist >= 1) continue;
         var i = y * w + x;
-        var tiefe = Math.hypot(x - f.x, y - f.y) < 0.79 * r ? 0.82 : 0.62;
+        var tiefe = Math.hypot(x - f.x, y - f.y) < 0.88 * r ? 0.88 : 0.62;
         var tint = tiefe * klemme((hellton - g[i]) / Math.max(0.12, hellton - dunkel));
         if (glanz && Math.hypot(x - glanz[0], y - glanz[1]) < 1.0 * stift) tint = 0;
         augeZiel.push({ i: i, tinte: tint, gewicht: 0.77 * klemme((1 - dist) * 2.8) });
@@ -945,7 +957,8 @@
     var kohaerenz = new Float32Array(n), textur = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var energie = Math.max(0, wxx[i] + wyy[i]);
-      var ko = klemme(Math.hypot(wxx[i] - wyy[i], 2 * wxy[i]) / (energie + 1e-9));
+      var d = wxx[i] - wyy[i], e = 2 * wxy[i];
+      var ko = klemme(Math.sqrt(d * d + e * e) / (energie + 1e-9));
       kohaerenz[i] = ko;
       var korn = klemme((0.55 - ko) / 0.28) * klemme((kontrast[i] - 0.055) / 0.06);
       textur[i] = korn * klemme((Math.sqrt(energie) * S - 0.011) / 0.024);
@@ -1084,7 +1097,8 @@
     for (i = 0; i < n; i++) {
       var d = a[i] - b[i];
       tal[i] = Math.max(d * (0.5 + 0.5 * a[i]), breit[i] - b[i]);
-      var ko = Math.hypot(fxx[i] - fyy[i], 2 * fxy[i]) / (fxx[i] + fyy[i] + 1e-9);
+      var dxy = fxx[i] - fyy[i], e = 2 * fxy[i];
+      var ko = Math.sqrt(dxy * dxy + e * e) / (fxx[i] + fyy[i] + 1e-9);
       var hellerFaden = klemme((a[i] - 0.40) / 0.32) * ko;
       hoch[i] = (0.016 + 0.16 * kontrast[i]) * strenge * (1 + 1.3 * laub[i]) * (1 + 0.75 * (1 - ko) - 0.39 * hellerFaden);
       tief[i] = 0.48 * hoch[i];
@@ -1094,7 +1108,8 @@
     // Find bright strand crests with a wider surround. The local strand direction
     // is measured at its own scale even when a wider tensor sees many crossing strands.
     for (i = 0; i < n; i++) {
-      var ko = Math.hypot(fxx[i] - fyy[i], 2 * fxy[i]) / (fxx[i] + fyy[i] + 1e-9);
+      var dxy = fxx[i] - fyy[i], e = 2 * fxy[i];
+      var ko = Math.sqrt(dxy * dxy + e * e) / (fxx[i] + fyy[i] + 1e-9);
       var hellerFaden = klemme((a[i] - 0.38) / 0.32) * klemme((ko - 0.20) / 0.55);
       tal[i] = Math.max(0, a[i] - b[i], (b[i] - breit[i]) * 0.80) * hellerFaden;
       hoch[i] = (0.008 + 0.10 * kontrast[i]) * strenge * (1 + 1.8 * laub[i] + 1.6 * textur[i]);
@@ -1218,7 +1233,7 @@
     var kx = new Float32Array(n), ky = new Float32Array(n), grob = gradient(weich, w, h);
     var gross = gradient(masse, w, h);
     for (i = 0; i < n; i++) {
-      var d = wxx[i] - wyy[i], e = 2 * wxy[i], m = Math.hypot(d, e), coh = m / (wxx[i] + wyy[i] + 1e-9);
+      var d = wxx[i] - wyy[i], e = 2 * wxy[i], m = Math.sqrt(d * d + e * e), coh = m / (wxx[i] + wyy[i] + 1e-9);
       var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(Math.max(0, wxx[i] + wyy[i])) / 0.02) * klemme(haupt[i] * 2 - 0.4) * (1 - laub[i]) * (1 - 0.72 * koernig[i]);   // else the plain angle
       // tangent = normal + 90 degrees -> double angle + 180 degrees
       var gx = grob.x[i], gy = grob.y[i], g2 = gx * gx + gy * gy;
