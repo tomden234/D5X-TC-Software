@@ -202,6 +202,28 @@
   // a catchlight stays white. Spots that come in crowds (cloth, leaves) are grain and stay out.
   function kerne(g, gewicht, w, h, S, belegt) {
     var funde = [], out = [];
+    // how much lighter it gets somewhere below a spot (skin under an eye, wrinkles skipped)
+    function unten(f, r) {
+      var m = 0;
+      for (var u = 2; u <= 4; u += 0.25) m = Math.max(m, g[Math.min(h - 1, Math.round(f.y + u * r)) * w + f.x] - f.d);
+      return m;
+    }
+    // the best two spots that lie like a pair of eyes: level, a face apart, similar size, light skin between them
+    function paar(l) {
+      var best = [], wert = 0;
+      for (var i = 0; i < l.length; i++) for (var j = i + 1; j < l.length; j++) {
+        var a = l[i], b = l[j], dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y), r = (a.r + b.r) / 2;
+        if (dx < 5 * r || dx > 22 * r || dy > 0.3 * dx || Math.max(a.r, b.r) > 2.5 * Math.min(a.r, b.r)) continue;
+        var wange = Math.min(unten(a, r), unten(b, r));
+        if (wange < 0.2) continue;
+        var steg = 0;                                                    // and a lit nose between
+        for (var t = 0.25; t <= 0.75; t += 0.05) steg = Math.max(steg, g[Math.round(a.y + t * (b.y - a.y) - r) * w + Math.round(a.x + t * (b.x - a.x))] - (a.d + b.d) / 2);
+        if (steg < 0.25) continue;
+        var v = (a.wert + b.wert + wange) * (1 - 2 * dy / dx);
+        if (v > wert) { wert = v; best = [a, b]; }
+      }
+      return best;
+    }
     // bright pixel with dark all round: a dot of light, not the edge of a bright area
     function insel(x, y, d) {
       var k = Math.max(4, Math.round(5 * S)), dunkel = 0;
@@ -246,9 +268,7 @@
     funde.sort(function (a, b) { return b.wert - a.wert || a.y - b.y || a.x - b.x; });
     var eins = [];
     funde.forEach(function (f) { if (eins.every(function (v) { return Math.hypot(v.x - f.x, v.y - f.y) > 1.5 * (v.r + f.r); })) eins.push(f); });
-    eins.filter(function (f) {
-      return eins.filter(function (v) { return Math.hypot(v.x - f.x, v.y - f.y) < 70 * S; }).length <= 2;
-    }).slice(0, 8).forEach(function (f) {
+    paar(eins).forEach(function (f) {
       var zurueck = false;
       for (var y = f.y - f.r; y <= f.y + f.r; y += 2) {
         var halb = Math.sqrt(Math.max(0, f.r * f.r - (y - f.y) * (y - f.y))), lauf = [];
@@ -269,7 +289,7 @@
     o = o || {};
     var w = img.w, h = img.h, n = w * h, i;
     if (w < 8 || h < 8) return [];
-    var S = Math.max(w, h) / 1400;                                        // all sizes below are meant for 1400 px
+    var S = Math.max(0.6, Math.max(w, h) / 1400);                         // all sizes below are meant for 1400 px
     var roh = new Float32Array(n);
     for (i = 0; i < n; i++) roh[i] = img.g[i];
     if (o.invert) for (i = 0; i < n; i++) roh[i] = 1 - roh[i];
@@ -287,7 +307,7 @@
     var kontrast = new Float32Array(n);                                   // local standard deviation
     for (i = 0; i < n; i++) { var dv = g1[i] - umfeld[i]; kontrast[i] = dv * dv; }
     kontrast = mittel(kontrast, w, h, rUm);
-    for (i = 0; i < n; i++) kontrast[i] = Math.sqrt(kontrast[i]);
+    for (i = 0; i < n; i++) kontrast[i] = Math.sqrt(Math.max(0, kontrast[i]));   // the running mean may end a hair below 0
 
     // where is the subject: sharp places (large local gradient against the local contrast), or the given mask
     var gewicht;
@@ -304,6 +324,27 @@
       }
     }
 
+    // the middle of the sheet is the subject: around it everything gets quieter (not with a given mask)
+    var haupt = new Float32Array(n), mitte = new Float32Array(n), sx = 0, sy = 0, sg = 0;
+    for (i = 0; i < n; i++) { var g4 = Math.pow(gewicht[i], 4); sx += g4 * (i % w); sy += g4 * ((i / w) | 0); sg += g4; }
+    var mx = sg ? (sx / sg + w / 2) / 2 : w / 2, my = sg ? (sy / sg + h / 2) / 2 : h / 2;
+    for (i = 0; i < n; i++) {
+      var er = Math.hypot(((i % w) - mx) / (0.39 * w), (((i / w) | 0) - my) / (0.5 * h));
+      mitte[i] = maske ? gewicht[i] : 1 - klemme((er - 0.75) / 0.45);
+      haupt[i] = gewicht[i] * (maske ? 1 : mitte[i]);
+    }
+    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
+    for (i = 0; i < n; i++) { jxx[i] = gr.x[i] * gr.x[i]; jyy[i] = gr.y[i] * gr.y[i]; jxy[i] = gr.x[i] * gr.y[i]; }
+    // tensor over a wide area: leaves and cloth cancel out, forms keep their direction
+    var rT = Math.max(3, Math.round(9 * S));
+    var wxx = mittel(mittel(jxx, w, h, rT), w, h, rT), wyy = mittel(mittel(jyy, w, h, rT), w, h, rT), wxy = mittel(mittel(jxy, w, h, rT), w, h, rT);
+    var masse = mittel(mittel(roh, w, h, 2 * rUm), w, h, 2 * rUm), laub = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var ko = Math.hypot(wxx[i] - wyy[i], 2 * wxy[i]) / (wxx[i] + wyy[i] + 1e-9);
+      laub[i] = klemme((0.55 - ko) / 0.25) * klemme((kontrast[i] - 0.06) / 0.05) * klemme((0.52 - masse[i]) / 0.14);
+    }
+    laub = mittel(mittel(laub, w, h, rUm), w, h, rUm);
+
     var belegt = Belegung(w, h), linien = [];
     // lines from one response: strongest first, parts that lie on an earlier line are cut away
     function nimm(ketten, minlen, abstand) {
@@ -316,12 +357,12 @@
             var l = laenge(stueck), a = stueck[0], e = stueck[stueck.length - 1];
             var x = Math.round(stueck[stueck.length >> 1][0]), y = Math.round(stueck[stueck.length >> 1][1]), j = y * w + x;
             // short strokes need to be strong and in the subject; in calm background only long clear lines stay
-            var soll = minlen * (1 + 3.5 * (1 - gewicht[j])) / Math.min(1.8, Math.max(0.7, k.staerke));
+            var soll = minlen * (1 + 3.5 * (1 - gewicht[j]) + 1.2 * (1 - haupt[j]) + 1.8 * laub[j]) / Math.min(1.8, Math.max(0.7, k.staerke));
             var gerade = Math.hypot(e[0] - a[0], e[1] - a[1]) > 0.995 * l;
             // short crooked scraps are grain (cloth, leaves), not form
             var krumm = l < 45 * S && Math.hypot(e[0] - a[0], e[1] - a[1]) < 0.7 * l && k.staerke < 1.6;
             if (l >= soll && !krumm && !(gerade && gewicht[j] < 0.35)) { var fein = glatt(stueck, 3); linien.push(fein); belegt.setze(fein, abstand);
-              if (l > 70 * S && gewicht[j] > 0.6 && k.staerke > 1.35 && Math.hypot(e[0] - a[0], e[1] - a[1]) > 0.6 * l) linien.push(daneben(fein, 1.3 * S));       // main contour: heavier
+              if (l > 70 * S && haupt[j] > 0.6 && laub[j] < 0.3 && k.staerke > 1.35 && Math.hypot(e[0] - a[0], e[1] - a[1]) > 0.6 * l) linien.push(daneben(fein, 1.3 * S));       // main contour: heavier
             }
           }
           stueck = [];
@@ -336,14 +377,12 @@
     var tal = new Float32Array(n), tx = new Float32Array(n), ty = new Float32Array(n);
     for (i = 0; i < n; i++) tal[i] = linienkarte ? Math.max(0, 1 - linienkarte[i]) : Math.max(0, b[i] - a[i]);
     // normal of the valley: main direction of the structure tensor
-    var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
-    for (i = 0; i < n; i++) { jxx[i] = gr.x[i] * gr.x[i]; jyy[i] = gr.y[i] * gr.y[i]; jxy[i] = gr.x[i] * gr.y[i]; }
     var fxx = gauss(jxx, w, h, 2.5 * S), fyy = gauss(jyy, w, h, 2.5 * S), fxy = gauss(jxy, w, h, 2.5 * S);
     for (i = 0; i < n; i++) { var th = 0.5 * Math.atan2(2 * fxy[i], fxx[i] - fyy[i]); tx[i] = Math.cos(th); ty[i] = Math.sin(th); }
     var tief = new Float32Array(n), hoch = new Float32Array(n), strenge = 1.5 - detail;
     for (i = 0; i < n; i++) {
       // texture (foliage, tweed) raises the threshold, blurred background too
-      var t = (linienkarte ? 0.3 : (0.022 + 0.2 * kontrast[i]) * strenge) * (1 + 0.8 * (1 - gewicht[i]));
+      var t = (linienkarte ? 0.3 : (0.022 + 0.2 * kontrast[i]) * strenge) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.8 * laub[i]);
       hoch[i] = t; tief[i] = t * 0.5;
     }
     nimm(grate(tal, tx, ty, w, h, tief, hoch), 13 * S, 3.2 * S);
@@ -353,7 +392,7 @@
     for (i = 0; i < n; i++) if (gr.m[i] > 0) { nx[i] = gr.x[i] / gr.m[i]; ny[i] = gr.y[i] / gr.m[i]; }
     var rohM = mittel(gr.m, w, h, Math.max(3, Math.round(10 * S)));
     for (i = 0; i < n; i++) {
-      var t2 = (0.020 / Math.max(0.6, S) * strenge + 0.95 * rohM[i]) * (1 + 0.8 * (1 - gewicht[i]));
+      var t2 = (0.020 / Math.max(0.6, S) * strenge + 0.95 * rohM[i]) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.7 * laub[i]);
       hoch[i] = t2; tief[i] = t2 * 0.5;
     }
     nimm(grate(gr.m, nx, ny, w, h, tief, hoch), 18 * S, 4 * S);
@@ -363,21 +402,26 @@
     // 3) tone: engraving lines along the forms, only where really dark
     var ton = gauss(roh, w, h, 4 * S), ab = Math.max(0.3, (o.abstand || 4) / 4) * S, d1 = new Float32Array(n), d2 = new Float32Array(n);
     var schwarz = Math.min(0.56, Math.max(0.38, perzentil(ton, 0.6))) + 0.12 * tonk;   // a dark picture is not hatched all over
+    var weich = gauss(roh, w, h, 11 * S);                                 // tone of whole masses
+    var nahLaub = mittel(mittel(laub, w, h, 2 * rUm), w, h, 2 * rUm);
     for (i = 0; i < n; i++) {
-      var dunkel = klemme((schwarz - ton[i]) / (schwarz - 0.08));         // 0 at the limit, 1 = black
+      var t = ton[i] + (weich[i] - ton[i]) * laub[i];
+      var dunkel = klemme((schwarz - t) / (schwarz - 0.08));              // 0 at the limit, 1 = black
       dunkel *= maske ? gewicht[i] : 0.12 + 0.88 * gewicht[i];
-      if (dunkel > 0.16) d1[i] = Math.min(14 * ab, Math.max(3.4 * ab, 3.1 * ab / Math.pow(dunkel, 1.2)));
-      if (dunkel > 0.62) d2[i] = Math.min(12 * ab, Math.max(4.4 * ab, 3.6 * ab / Math.pow((dunkel - 0.45) * 2, 0.9)));
+      var h1 = klemme(haupt[i] * 1.6 - 0.3);                             // 1 = subject, 0 = surroundings
+      // a black area in the middle belongs to the subject even where it shows no detail (a dark coat)
+      var schwarzfleck = klemme((0.15 - ton[i]) / 0.06) * klemme(mitte[i] * 2 - 1) * (1 - klemme(nahLaub[i] * 6));
+      if (schwarzfleck > 0) { dunkel = Math.max(dunkel, klemme((schwarz - t) / (schwarz - 0.08)) * schwarzfleck); h1 = Math.max(h1, schwarzfleck); }
+      var eng = (4.1 + 3.8 * (1 - h1) + 1.2 * laub[i]) * ab;             // closest spacing, wider than the pen: never solid black
+      if (dunkel > 0.16) d1[i] = Math.min(15 * ab, Math.max(eng, eng / Math.pow(dunkel, 1.2)));
+      if (dunkel > 0.55 && h1 > 0.6 && gewicht[i] > 0.4 && nahLaub[i] < 0.07) d2[i] = Math.min(12 * ab, Math.max(6.6 * ab, 5 * ab / Math.pow((dunkel - 0.4) * 2, 0.9)));
     }
     // direction: along the forms where they are clear, else the chosen angle; averaged as double angles
     var w0 = (o.winkel == null ? 45 : o.winkel) * Math.PI / 180, c0 = Math.cos(2 * w0), s2 = Math.sin(2 * w0);
-    // tensor over a wide area: leaves and cloth cancel out and get the plain angle, forms keep their direction
-    var rT = Math.max(3, Math.round(9 * S));
-    fxx = mittel(mittel(jxx, w, h, rT), w, h, rT); fyy = mittel(mittel(jyy, w, h, rT), w, h, rT); fxy = mittel(mittel(jxy, w, h, rT), w, h, rT);
     var kx = new Float32Array(n), ky = new Float32Array(n);
     for (i = 0; i < n; i++) {
-      var d = fxx[i] - fyy[i], e = 2 * fxy[i], m = Math.hypot(d, e), coh = m / (fxx[i] + fyy[i] + 1e-9);
-      var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(fxx[i] + fyy[i]) / 0.02);
+      var d = wxx[i] - wyy[i], e = 2 * wxy[i], m = Math.hypot(d, e), coh = m / (wxx[i] + wyy[i] + 1e-9);
+      var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(Math.max(0, wxx[i] + wyy[i])) / 0.02) * klemme(haupt[i] * 2 - 0.4) * (1 - laub[i]);   // else the plain angle
       // tangent = normal + 90 degrees -> double angle + 180 degrees
       kx[i] = staerke * -(m ? d / m : 0) + 0.2 * c0; ky[i] = staerke * -(m ? e / m : 0) + 0.2 * s2;
     }
@@ -387,6 +431,10 @@
     for (i = 0; i < n; i++) { winkel[i] = 0.5 * Math.atan2(ky[i], kx[i]); quer[i] = winkel[i] + 1.15; }
     var schatten = stromlinien(w, h, winkel, d1, belegt, 14 * S);
     var kreuz = stromlinien(w, h, quer, d2, belegt, 11 * S);
+    schatten = schatten.filter(function (l) {                             // around the subject only calm long strokes, no ticks
+      var q = l[l.length >> 1];
+      return mitte[(q[1] | 0) * w + (q[0] | 0)] > 0.6 || laenge(l) > 45 * S;
+    });
 
     var tol = o.tol == null ? 0.35 : o.tol;
     return linien.concat(fuell, schatten, kreuz).map(function (l) {
