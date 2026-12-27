@@ -83,7 +83,7 @@
 
   // Non maximum suppression of a response along the normals (nx, ny), then hysteresis. Returns chains of sub pixel
   // points with their mean response.
-  function grate(R, nx, ny, w, h, tief, hoch, bruecke) {
+  function grate(R, nx, ny, w, h, tief, hoch, bruecke, gerade) {
     var n = w * h, px = new Float32Array(n), py = new Float32Array(n), da = new Uint8Array(n), x, y, i;
     function probe(fx, fy) {
       var x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0, p = y0 * w + x0;
@@ -107,6 +107,7 @@
           var j = cur + nachbarn[k];
           if (!da[j] || gesehen[j]) continue;
           var dx = j % w - cx, dy = ((j / w) | 0) - cy, l = Math.hypot(dx, dy);
+          if (gerade && Math.abs(dx * nx[cur] + dy * ny[cur]) > 0.73 * l) continue;
           var s = (lx || ly ? (dx * lx + dy * ly) / l : 0) - 0.2 * l;
           if (s > bs) { bs = s; best = j; }
         }
@@ -238,9 +239,303 @@
     return out;
   }
 
+  function zwischen(g, w, x, y) {
+    var ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, i = iy * w + ix;
+    return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) +
+      (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+  }
+
+  // A reflection can be in the tear duct. Locate the iris by the rising
+  // brightness along its lower rim, then check both eyes at the same scale.
+  function irisPaar(g, w, h, augen, stift) {
+    if (augen.length !== 2) return [];
+    var richtungen = [];
+    for (var t = 0; t <= 12; t++) {
+      var a = Math.PI * t / 12;
+      richtungen.push([Math.cos(a), Math.sin(a)]);
+    }
+    var kandidaten = augen.map(function (f) {
+      var liste = [], schritt = Math.max(1, Math.round(0.13 * f.r));
+      for (var r = Math.max(3 * stift, 0.71 * f.r); r <= 1.58 * f.r; r += schritt) {
+        for (var y = f.y - 1.4 * f.r; y <= f.y + 0.85 * f.r; y += schritt) {
+          for (var x = f.x - 3.65 * f.r; x <= f.x + 3.65 * f.r; x += schritt) {
+            if (x < 2 * r || y < 2 * r || x >= w - 2 * r - 1 || y >= h - 2 * r - 1) continue;
+            var kern = zwischen(g, w, x, y - 0.37 * r);
+            var breite = zwischen(g, w, x - 1.2 * r, y) + zwischen(g, w, x + 1.2 * r, y);
+            if (0.5 * breite - kern < 0.055 || kern > 0.45) continue;
+            var plus = 0, treffer = 0, abschnitt = [0, 0, 0];
+            for (var j = 0; j < richtungen.length; j++) {
+              var dx = richtungen[j][0] * r, dy = richtungen[j][1] * r;
+              var hell = zwischen(g, w, x + 1.16 * dx, y + 1.16 * dy);
+              var dunkel = zwischen(g, w, x + 0.80 * dx, y + 0.80 * dy);
+              var d = hell - dunkel;
+              if (d > 0.035) { treffer++; abschnitt[Math.min(2, j >> 2)]++; }
+              plus += Math.max(-0.15, Math.min(0.26, d));
+            }
+            if (treffer < 9 || Math.min.apply(null, abschnitt) < 2) continue;
+            var wert = plus / richtungen.length + 0.13 * Math.min(0.25, 0.5 * breite - kern);
+            if (wert > 0.058) liste.push({ x: x, y: y, r: r, wert: wert });
+          }
+        }
+      }
+      liste.sort(function (a, b) { return b.wert - a.wert; });
+      return liste.slice(0, 32);
+    });
+    var beste = [], wert = 0;
+    kandidaten[0].forEach(function (a) {
+      kandidaten[1].forEach(function (b) {
+        var dx = Math.abs(a.x - b.x), r = (a.r + b.r) / 2;
+        if (dx < 5 * r || dx > 17 * r || Math.abs(a.y - b.y) > 0.17 * dx ||
+            Math.min(a.r, b.r) < 0.73 * Math.max(a.r, b.r)) return;
+        var v = (a.wert + b.wert) * Math.pow(Math.min(a.r, b.r) / Math.max(a.r, b.r), 0.5);
+        if (v > wert) { wert = v; beste = [a, b]; }
+      });
+    });
+    return beste;
+  }
+
+  // Fit the dark edges of the eye opening. Near the upper centre, the
+  // pupil can merge with the lid, so the two sides drive the fit.
+  function lidbogen(g, w, h, f, untenrum) {
+    var r = f.r, beste = null, max = untenrum ? 0.049 : 0.041;
+    var seite = untenrum ? -1 : 1, start = untenrum ? -1.72 : -1.14, ende = untenrum ? -1.21 : -0.53;
+    function kontrast(x, y) {
+      var oben = zwischen(g, w, x, y - seite * 0.23 * r);
+      var unten = zwischen(g, w, x, y + seite * 0.28 * r);
+      var mitte = zwischen(g, w, x, y);
+      return Math.max(unten - oben, 0.8 * (0.5 * (unten + oben) - mitte));
+    }
+    for (var halb = 1.85; halb <= 2.8; halb += 0.2) {
+      if (f.x < halb * r + 1 || f.x >= w - halb * r - 2 || f.y >= h - 2 * r - 2) continue;
+      for (var grund = start; grund < ende; grund += 0.12) {
+        for (var bogen = 0.75; bogen <= 1.6; bogen += 0.17) {
+          for (var neigung = -0.36; neigung <= 0.39; neigung += 0.18) {
+            var links = 0, rechts = 0;
+            for (var j = 0; j < 5; j++) {
+              var u = (untenrum ? 0.20 : 0.30) + j * 0.14, y = f.y + seite * r * (grund + bogen * u * u);
+              links += Math.min(0.23, kontrast(f.x - halb * r * u, y - neigung * r * u)) / 5;
+              rechts += Math.min(0.23, kontrast(f.x + halb * r * u, y + neigung * r * u)) / 5;
+            }
+            var wert = 0.70 * Math.min(links, rechts) + 0.30 * Math.max(links, rechts);
+            if (wert > max) { max = wert; beste = { halb: halb, grund: grund, bogen: bogen, neigung: neigung }; }
+          }
+        }
+      }
+    }
+    if (!beste) return null;
+    var p = [];
+    for (var j = -10; j <= 10; j++) {
+      var u = j / 10, x = f.x + u * beste.halb * r;
+      var y = f.y + r * (seite * (beste.grund + beste.bogen * u * u) + beste.neigung * u);
+      if (Math.abs(u) > 0.35) {
+        var wert = kontrast(x, y), alt = y;
+        for (var d = -0.17; d <= 0.18; d += 0.085) {
+          var v = kontrast(x, alt + d * r) - 0.11 * Math.abs(d);
+          if (v > wert) { wert = v; y = alt + d * r; }
+        }
+        if (Math.abs(u) > 0.86 && wert < 0.024) continue;
+      }
+      p.push([x, y]);
+    }
+    return glatt(p, 2);
+  }
+
+  // Follow slim photographic ridges in independent directions so a crossing
+  // does not redirect either arm of a grid into the other.
+  function feineStruktur(g, a, b, aktivitaet, w, h, S, stift) {
+    var n = w * h, anzahl = 12, kanten = [];
+    var seite = Math.max(1.8 * S, 1.05 * stift), schritt = Math.max(2.4 * S, 1.36 * stift);
+    var rand = Math.ceil(2 * schritt + seite + 2), aktiv = [], zelle = Math.max(10, Math.round(25 * S));
+    var gw = Math.ceil(w / zelle), gh = Math.ceil(h / zelle), raster = new Float32Array(gw * gh * anzahl);
+    for (var y = rand; y < h - rand; y++) for (var x = rand; x < w - rand; x++) {
+      var i = y * w + x;
+      if (a[i] - b[i] > 0.012 && b[i] < 0.71) aktiv.push(i);
+    }
+    if (aktiv.length < 2 * zelle) return { linien: [], zonen: null };
+    var antwort = new Float32Array(n), nx = new Float32Array(n), ny = new Float32Array(n);
+    var tief = new Float32Array(n).fill(0.018), hoch = new Float32Array(n).fill(0.034);
+    function streifen(x, y, dx, dy) {
+      return zwischen(g, w, x, y) - 0.5 * (zwischen(g, w, x + dx, y + dy) + zwischen(g, w, x - dx, y - dy));
+    }
+    function zelleVon(p) { return Math.floor(p[1] / zelle) * gw + Math.floor(p[0] / zelle); }
+    for (var k = 0; k < anzahl; k++) {
+      var a0 = k * Math.PI / anzahl, ux = Math.cos(a0), uy = Math.sin(a0);
+      var dx = -uy * seite, dy = ux * seite, tx = ux * schritt, ty = uy * schritt;
+      nx.fill(-uy); ny.fill(ux);
+      var richtung = k;
+      for (var j = 0; j < aktiv.length; j++) {
+        var i = aktiv[j], x = i % w, y = (i / w) | 0;
+        var mitte = Math.min(g[i] - zwischen(g, w, x + dx, y + dy), g[i] - zwischen(g, w, x - dx, y - dy));
+        if (mitte < 0.010) continue;
+        var v = streifen(x + tx, y + ty, dx, dy), r = streifen(x - tx, y - ty, dx, dy);
+        if (Math.min(v, r) < -0.024 || v + r < 0.033) continue;
+        var v2 = streifen(x + 2 * tx, y + 2 * ty, dx, dy), r2 = streifen(x - 2 * tx, y - 2 * ty, dx, dy);
+        antwort[i] = Math.min(mitte * 1.45, (2 * mitte + v + r + 0.5 * (v2 + r2)) / 5);
+      }
+      grate(antwort, nx, ny, w, h, tief, hoch, 0, true).forEach(function (kette) {
+        var p = kette.p, l = laenge(p);
+        if (l < 11 * S || Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 0.90 * l) return;
+        var mitte = Math.floor(p.length / 2);
+        if (l > 12 * S && kette.staerke > 0.93)
+          raster[zelleVon(p[mitte]) * anzahl + richtung] += Math.min(l, 34 * S) * Math.min(2.0, kette.staerke);
+        kanten.push({ p: glatt(p, 3), richtung: richtung, rang: l * kette.staerke });
+      });
+      antwort.fill(0);
+    }
+    // A single straight edge belongs to the normal contours. Require a local
+    // family of lines and a second direction before using the grid proposals.
+    var felder = new Float32Array(gw * gh);
+    for (var y = 0; y < gh; y++) for (var x = 0; x < gw; x++) {
+      var winkel = new Float32Array(anzahl), m = 0, beste = 0, sum = 0;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        if (x + dx < 0 || x + dx >= gw || y + dy < 0 || y + dy >= gh) continue;
+        var i = ((y + dy) * gw + x + dx) * anzahl;
+        for (var k = 0; k < anzahl; k++) winkel[k] += raster[i + k] / (1 + dx * dx + dy * dy);
+      }
+      for (var k = 0; k < anzahl; k++) {
+        if (winkel[k] > m) { m = winkel[k]; beste = k; }
+        sum += winkel[k];
+      }
+      var kreuzung = 0;
+      for (var k = 2; k <= anzahl - 2; k++) kreuzung = Math.max(kreuzung, winkel[(beste + k) % anzahl]);
+      var muster = (m + kreuzung) / (sum + 1e-6);
+      // A narrow object against quiet surroundings can have shorter bars.
+      // Demand quiet on opposite flanks to distinguish it from busy texture.
+      var cx = Math.floor((x + 0.5) * zelle), cy = Math.floor((y + 0.5) * zelle), isoliert = 0;
+      for (var k = 0; k < 4; k++) {
+        var dx = Math.round(2.6 * zelle * Math.cos(k * Math.PI / 4));
+        var dy = Math.round(2.6 * zelle * Math.sin(k * Math.PI / 4));
+        if (cx - Math.abs(dx) < 0 || cx + Math.abs(dx) >= w || cy - Math.abs(dy) < 0 || cy + Math.abs(dy) >= h) continue;
+        var rand = Math.max(aktivitaet[(cy - dy) * w + cx - dx], aktivitaet[(cy + dy) * w + cx + dx]);
+        isoliert = Math.max(isoliert, klemme((0.011 - rand * S) / 0.008));
+      }
+      var dichte = klemme((m / S - 23) / 34) * klemme((kreuzung / S - 14) / 24);
+      felder[y * gw + x] = dichte * Math.max(isoliert, klemme((muster - 0.58) / 0.23));
+    }
+    kanten.sort(function (a, b) { return b.rang - a.rang; });
+    var frei = [], aus = [];
+    for (var k = 0; k < anzahl; k++) frei.push(Belegung(w, h));
+    kanten.forEach(function (k) {
+      var p = k.p, i = k.richtung;
+      if (felder[zelleVon(p[p.length >> 1])] < 0.29) return;
+      var gut = 0;
+      for (var j = 0; j < p.length; j++) if (frei[i].frei(p[j][0], p[j][1])) gut++;
+      if (gut < 0.76 * p.length) return;
+      for (var d = -1; d <= 1; d++) frei[(i + d + anzahl) % anzahl].setze(p, 1.2 * stift);
+      aus.push(p);
+    });
+    return { linien: aus, zonen: mittel(mittel(felder, gw, gh, 1), gw, gh, 1), zelle: zelle, spalten: gw };
+  }
+
+  function irisStriche(g, w, h, stift, f, irisSchatten, augeZiel) {
+    var p = [], r = f.r;
+    // Refine each point of the visible iris rim against the local gradient.
+    for (var j = 0; j <= 16; j++) {
+      var a = Math.PI * j / 16, ux = Math.cos(a), uy = Math.sin(a), bester = -Infinity, rand = r;
+      for (var d = 0.84; d <= 1.17; d += 0.055) {
+        var t = d * r, innen = t - 0.16 * r, aussen = t + 0.16 * r;
+        var wert = zwischen(g, w, f.x + aussen * ux, f.y + aussen * uy) -
+          zwischen(g, w, f.x + innen * ux, f.y + innen * uy) - 0.23 * Math.abs(d - 1);
+        if (wert > bester) { bester = wert; rand = t; }
+      }
+      p.push([f.x + ux * rand, f.y + uy * rand]);
+    }
+    var striche = [glatt(p, 2)], lid = lidbogen(g, w, h, f, false);
+    var unterlid = lidbogen(g, w, h, f, true);
+    if (unterlid) striche.push(unterlid);
+    var px = f.x, py = f.y - 0.38 * r, dunkel = Infinity;
+    for (var dy = -0.56 * r; dy <= 0.02 * r; dy += 1) for (var dx = -0.32 * r; dx <= 0.32 * r; dx += 1) {
+      var x = f.x + dx, y = f.y + dy, s = 0.24 * r;
+      var d = (zwischen(g, w, x - s, y) + zwischen(g, w, x + s, y) +
+        zwischen(g, w, x, y - s) + zwischen(g, w, x, y + s)) / 4;
+      var wert = d + 0.09 * Math.hypot(dx / r, dy / r + 0.38);
+      if (wert < dunkel) { dunkel = wert; px = x; py = y; }
+    }
+    var iris = zwischen(g, w, f.x, f.y + 0.55 * r);
+    var schwelle = dunkel + Math.max(0.078, Math.min(0.175, 0.75 * (iris - dunkel)));
+    var glanz = null, hell = 0.061;
+    for (var dy = -0.80 * r; dy <= 0.26 * r; dy += 1) for (var dx = -0.56 * r; dx <= 0.56 * r; dx += 1) {
+      var x = f.x + dx, y = f.y + dy;
+      var mitte = zwischen(g, w, x, y), s = 0.24 * r;
+      var um = (zwischen(g, w, x - s, y) + zwischen(g, w, x + s, y) +
+        zwischen(g, w, x, y - s) + zwischen(g, w, x, y + s)) / 4;
+      if (mitte - um > hell && um < schwelle + 0.08 && mitte > dunkel + 0.16) {
+        hell = mitte - um;
+        glanz = [x, y];
+      }
+    }
+    if (lid) {
+      // Split only when the white reflection lies under the pen's footprint.
+      var anfang = 0;
+      for (var j = 0; j < lid.length; j++) {
+        if (glanz && Math.hypot(lid[j][0] - glanz[0], lid[j][1] - glanz[1]) < 1.02 * stift) {
+          if (j - anfang > 1) striche.push(lid.slice(anfang, j));
+          anfang = j + 1;
+        }
+      }
+      if (lid.length - anfang > 1) striche.push(lid.slice(anfang));
+    }
+    var ry = 0.63 * r;
+    if (glanz) px += 0.20 * (glanz[0] - px);
+    for (var y = py - ry + stift * 0.4; y < py + ry; y += stift * 0.96) {
+      var lauf = [], rx = 0.77 * r * Math.sqrt(1 - Math.pow((y - py) / ry, 2));
+      for (var x = px - rx; x <= px + rx + 1; x += 1) {
+        if (x <= px + rx && zwischen(g, w, x, y) < schwelle &&
+            (!glanz || Math.hypot(x - glanz[0], y - glanz[1]) > 1.01 * stift)) lauf.push(x);
+        else if (lauf.length) {
+          if (lauf.length > 1) striche.push([[lauf[0], y], [lauf[lauf.length - 1], y]]);
+          lauf = [];
+        }
+      }
+    }
+    // The iris may have a dark middle tone between pupil and rim. Preserve its
+    // gradient with spaced, short arcs. The sharp photo target decides which stay.
+    for (var dy = -0.07 * r; dy <= 0.72 * r; dy += 1.65 * stift) {
+      var lauf = [], rx = 0.79 * r * Math.sqrt(1 - dy * dy / (r * r));
+      for (var dx = -rx; dx <= rx + 1; dx += 1) {
+        var x = f.x + dx, y = f.y + dy - 0.17 * r * dx * dx / (rx * rx);
+        if (dx <= rx && zwischen(g, w, x, y) < Math.min(0.46, dunkel + 0.29) &&
+            (!glanz || Math.hypot(x - glanz[0], y - glanz[1]) > 1.05 * stift)) lauf.push([x, y]);
+        else if (lauf.length) {
+          if (lauf.length > 2) irisSchatten.push(lauf);
+          lauf = [];
+        }
+      }
+    }
+    var hellton = Math.max(0.32, 0.5 * (zwischen(g, w, f.x - 1.6 * r, f.y + 0.14 * r) +
+      zwischen(g, w, f.x + 1.6 * r, f.y + 0.14 * r)));
+    // A few strokes at the eye corners preserve the real shadows that a
+    // false reflection used to turn into a round black spot.
+    for (var dy = -0.91 * r; dy <= 0.85 * r; dy += 1.52 * stift) {
+      var lauf = [], rx = 2.45 * r * Math.sqrt(1 - dy * dy / (1.3 * r * 1.3 * r));
+      for (var dx = -rx; dx <= rx + 1; dx += 1) {
+        var x = f.x + dx, y = f.y + dy + 0.15 * r * dx * dx / (rx * rx);
+        if (dx <= rx && Math.hypot(dx, dy) > r + 0.5 * stift && x >= 0 && x < w - 1 &&
+            zwischen(g, w, x, y) < hellton * 0.68) lauf.push([x, y]);
+        else if (lauf.length) {
+          if (lauf.length > 1.15 * stift) irisSchatten.push(lauf);
+          lauf = [];
+        }
+      }
+    }
+    for (var y = Math.ceil(f.y - 1.6 * r); y <= f.y + 1.6 * r; y++) {
+      for (var x = Math.ceil(f.x - 2.45 * r); x <= f.x + 2.45 * r; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        var dist = Math.hypot((x - f.x) / (2.45 * r), (y - f.y) / (1.6 * r));
+        if (dist >= 1) continue;
+        var i = y * w + x;
+        var tiefe = Math.hypot(x - f.x, y - f.y) < 0.79 * r ? 0.82 : 0.62;
+        var tint = tiefe * klemme((hellton - g[i]) / Math.max(0.12, hellton - dunkel));
+        if (glanz && Math.hypot(x - glanz[0], y - glanz[1]) < 0.68 * stift) tint = 0;
+        augeZiel.push({ i: i, tinte: tint, gewicht: 0.77 * klemme((1 - dist) * 2.8) });
+      }
+    }
+    return striche;
+  }
+
   // round glossy dark spots with lighter sides (irises, shiny buttons): filled with short rows, so the eyes look at you;
   // a catchlight stays white. Spots that come in crowds (cloth, leaves) are grain and stay out.
-  function kerne(g, gewicht, w, h, S, belegt, kleineAugen) {
+  function kerne(g, gewicht, w, h, S, stift, kleineAugen, irisSchatten, augeZiel) {
     var funde = [], out = [];
     // how much lighter it gets somewhere below a spot (skin under an eye, wrinkles skipped)
     function unten(f, r) {
@@ -336,6 +631,14 @@
       });
       augen = paar(getrennt(kompakt, 64), true);
     }
+    var iris = klein ? [] : irisPaar(g, w, h, augen, stift);
+    if (iris.length && !iris.some(function (f, i) {
+      return Math.hypot(f.x - augen[i].x, f.y - augen[i].y) > 0.9 * augen[i].r;
+    })) iris = [];
+    if (iris.length) return {
+      striche: iris.reduce(function (a, f) { return a.concat(irisStriche(g, w, h, stift, f, irisSchatten, augeZiel)); }, []),
+      iris: iris
+    };
     augen.forEach(function (f) {
       var zurueck = false;
       for (var y = f.y - f.r; y <= f.y + f.r; y += 2) {
@@ -347,7 +650,7 @@
               var z = [[lauf[0], y], [lauf[lauf.length - 1], y]];
               if (zurueck) z.reverse();
               if (klein) kleineAugen.push(z);
-              else { out.push(z); belegt.setze(z, 2); }
+              else out.push(z);
               zurueck = !zurueck;
             }
             lauf = [];
@@ -355,7 +658,7 @@
         }
       }
     });
-    return out;
+    return { striche: out, iris: iris };
   }
 
   // Rasterize the simplified toolpath with round caps and joins. The half-pixel ramp approximates
@@ -392,7 +695,7 @@
 
   // Compare paper coverage on two scales. The wide blur sees masses of tone between hatch lines.
   // The narrow one measures ink close to a contour, with some freedom for subpixel alignment.
-  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen) {
+  function rueckkopplung(w, h, S, radius, ton, kanten, laub, gruppen, nachziehen, augeZiel) {
     var n = w * h, rt = Math.max(2, Math.round(5 * S)), rk = Math.max(1, Math.round(S));
     var tinte = new Float32Array(n), raster = Stiftraster(w, h), striche = [], kosten = 0;
     function schalten(s, an) {
@@ -421,15 +724,26 @@
       var deckung = new Float32Array(n);
       for (var i = 0; i < n; i++) deckung[i] = klemme(tinte[i]);
       var masse = mittel(mittel(deckung, w, h, rt), w, h, rt), fein = mittel(deckung, w, h, rk);
-      var fehler = kosten;
+      var fehler = kosten, tonfehler = new Float32Array(n);
+      var augenkorrektur = augeZiel.map(function (p) {
+        var d = p.tinte - fein[p.i];
+        fehler += p.gewicht * d * d;
+        return p.gewicht * d;
+      });
       for (i = 0; i < n; i++) {
         var dt = ton[i] - masse[i], fleck = Math.max(0, masse[i] - 0.59);
         var dk = 0.68 - fein[i], k = kanten[i] * 0.62;
         fehler += dt * dt + 4 * fleck * fleck + k * dk * dk;
+        tonfehler[i] = dt;
         masse[i] = dt - 4 * fleck;
         fein[i] = k * dk;
       }
-      return { fehler: fehler, masse: masse, fein: fein };
+      augeZiel.forEach(function (p, j) { fein[p.i] += augenkorrektur[j]; });
+      // A small local error is less visible than the same error across a
+      // whole shadow. The wider tone term balances large forms and reflections.
+      var gross = mittel(tonfehler, w, h, 3 * rt);
+      for (i = 0; i < n; i++) fehler += 0.64 * gross[i] * gross[i];
+      return { fehler: fehler, masse: masse, fein: fein, gross: gross };
     }
     var stand = messen();
     function verbessern(runden, details) {
@@ -437,7 +751,9 @@
       for (var runde = 0; runde < runden; runde++) {
         var korrektur = mittel(mittel(stand.masse, w, h, rt), w, h, rt);
         var kontur = mittel(stand.fein, w, h, rk), vorschlaege = [];
-        for (var i = 0; i < n; i++) korrektur[i] = 2 * (korrektur[i] + kontur[i]);
+        var flaeche = mittel(stand.gross, w, h, 3 * rt);
+        flaeche = mittel(mittel(flaeche, w, h, rt), w, h, rt);
+        for (var i = 0; i < n; i++) korrektur[i] = 2 * (korrektur[i] + kontur[i] + 0.64 * flaeche[i]);
         striche.forEach(function (s) {
           if (details !== Boolean(s.detail)) return;
           var nutzen = s.an ? s.kosten : -s.kosten;
@@ -525,7 +841,8 @@
     for (i = 0; i < n; i++) scharf[i] = Math.min(1, scharf[i] * S / 0.045);
     var gewicht = mittel(mittel(scharf, w, h, rW), w, h, rW);
     var top = Math.max(0.05, perzentil(gewicht, 0.95));
-    if (perzentil(gewicht, 1) === 0) gewicht.fill(top);                   // nothing to tell apart (one flat tone)
+    var flachesBild = perzentil(gewicht, 1) === 0;
+    if (flachesBild) gewicht.fill(top);                   // nothing to tell apart (one flat tone)
     for (i = 0; i < n; i++) {
       var xx = (i % w) / w - 0.5, yy = ((i / w) | 0) / h - 0.5;
       gewicht[i] = klemme((gewicht[i] / top - 0.12) / 0.5) * (1 - 0.35 * klemme((Math.hypot(xx, yy) - 0.38) / 0.25));
@@ -534,7 +851,7 @@
     // The mask is a prior for the subject. Preserve sharp structures and dark masses outside it.
     if (maske) {
       var motiv = gauss(maske, w, h, 3 * S);
-      for (i = 0; i < n; i++) gewicht[i] = Math.max(gewicht[i] * 0.75, motiv[i] * 0.94);
+      for (i = 0; i < n; i++) gewicht[i] = Math.max(gewicht[i] * 0.84, motiv[i] * 0.94);
     }
 
     // Away from the main subject the hatch field and contour selection get quieter.
@@ -567,8 +884,27 @@
     laub = mittel(mittel(laub, w, h, rUm), w, h, rUm);
     textur = mittel(textur, w, h, rUm);
 
+    // Only substantial boundaries should interrupt the continuous grading on
+    // mottled surfaces. Measure the fine, directionless signal separately.
+    var koernig = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var g2 = Math.sqrt(Math.max(0, wxx[i] + wyy[i])) * S;
+      koernig[i] = klemme((0.63 - kohaerenz[i]) / 0.44) *
+        klemme((g2 - 0.006) / 0.013) * klemme((0.10 - kontrast[i]) / 0.051);
+    }
+    var a = gauss(klar, w, h, Math.max(0.9, 1.4 * S)), b = gauss(klar, w, h, Math.max(0.9, 1.4 * S) * 2.2);
+    var rohM = mittel(gr.m, w, h, Math.max(3, Math.round(10 * S)));
+    var struktur = feineStruktur(nahbild, a, b, rohM, w, h, S, stift), gitter = [];
     var belegt = Belegung(w, h), linien = [], kantenreserve = [], schwer = [], tragend = [];
     var kanten = new Float32Array(n), guide = Stiftraster(w, h);
+    var kleineAugen = [], irisSchatten = [], augeZiel = [];
+    var auge = kerne(nahbild, gewicht, w, h, S, stift, kleineAugen, irisSchatten, augeZiel);
+    var fuell = auge.striche, irisfrei = Belegung(w, h);
+    if (auge.iris.length) fuell.forEach(function (l) { irisfrei.setze(l, 0.72 * stift); });
+    auge.iris.forEach(function (f) {
+      irisfrei.setze([[f.x, f.y]], f.r + 0.55 * stift);
+      belegt.setze([[f.x, f.y]], f.r + 0.92 * stift);
+    });
     function leitlinie(p, staerke) {
       var f = guide(p, stift * 0.5 + 2.1 * S);
       for (var j = 0; j < f.pixel.length; j++) {
@@ -592,6 +928,7 @@
             // Short, weak marks in a busy patch remain subordinate to longer boundaries.
             var kleinteilig = textur[j] * (1 - 0.75 * haupt[j]) * klemme((2.1 - k.staerke) / 0.85);
             var soll = minlen * (1 + 3.5 * (1 - fokus) + 1.2 * (1 - haupt[j]) + 2.4 * laub[j] + 4.5 * kleinteilig) / Math.min(1.8, Math.max(0.7, k.staerke));
+            soll += 26 * S * koernig[j] * klemme((1.89 - k.staerke) / 0.80);
             var gerade = Math.hypot(e[0] - a[0], e[1] - a[1]) > 0.995 * l;
             // short crooked scraps are grain (cloth, leaves), not form
             var krumm = l < 45 * S && Math.hypot(e[0] - a[0], e[1] - a[1]) < 0.7 * l && k.staerke < 1.6;
@@ -617,13 +954,18 @@
           }
           stueck = [];
         }
-        for (var i = 0; i < p.length; i++) { if (frei.frei(p[i][0], p[i][1])) stueck.push(p[i]); else fertig(); }
+        for (var i = 0; i < p.length; i++) { if (frei.frei(p[i][0], p[i][1]) && irisfrei.frei(p[i][0], p[i][1])) stueck.push(p[i]); else fertig(); }
         fertig();
       });
     }
 
     // 1) thin dark lines (eyelids, wrinkles, windows, seams): valleys of a difference of Gaussians
-    var s0 = Math.max(0.9, 1.4 * S), a = gauss(klar, w, h, s0), b = gauss(klar, w, h, s0 * 2.2);
+    struktur.linien.forEach(function (l) {
+      if (!l.every(function (p) { return irisfrei.frei(p[0], p[1]); })) return;
+      gitter.push(l);
+      leitlinie(l, 0.68);
+      belegt.setze(l, 0.76 * stift);
+    });
     var tal = new Float32Array(n), tx = new Float32Array(n), ty = new Float32Array(n);
     for (i = 0; i < n; i++) tal[i] = Math.max(0, b[i] - a[i]);
     // normal of the valley: main direction of the structure tensor
@@ -640,20 +982,22 @@
     // 2) contours between areas: gradient ridges
     var nx = new Float32Array(n), ny = new Float32Array(n);
     for (i = 0; i < n; i++) if (gr.m[i] > 0) { nx[i] = gr.x[i] / gr.m[i]; ny[i] = gr.y[i] / gr.m[i]; }
-    var rohM = mittel(gr.m, w, h, Math.max(3, Math.round(10 * S)));
     for (i = 0; i < n; i++) {
       var t2 = (0.020 / Math.max(0.6, S) * strenge + 0.95 * rohM[i]) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.7 * laub[i]);
       hoch[i] = t2; tief[i] = t2 * 0.5;
     }
     nimm(grate(gr.m, nx, ny, w, h, tief, hoch), 18 * S, Math.max(4 * S, stift), linien, belegt, false);
 
-    var kleineAugen = [], fuell = kerne(nahbild, gewicht, w, h, S, belegt, kleineAugen);
+    fuell.forEach(function (l) {
+      belegt.setze(l, Math.max(2, 0.8 * stift));
+      leitlinie(l, auge.iris.length ? 1.22 : 0.42);
+    });
     kleineAugen.forEach(function (l) { leitlinie(l, 0.96); });
 
     // Reserve: coherent edges that the strict first pass skipped, plus bright strands and
     // wider dark ridges. Exclude the immediate footprint of the main contours.
     var frei = Belegung(w, h);
-    linien.concat(fuell).forEach(function (l) { frei.setze(l, Math.max(2.2 * S, stift)); });
+    linien.concat(fuell, gitter).forEach(function (l) { frei.setze(l, Math.max(2.2 * S, stift)); });
     for (i = 0; i < n; i++) {
       hoch[i] = 0.67 * hoch[i]; tief[i] = 0.47 * hoch[i];
     }
@@ -679,7 +1023,7 @@
       hoch[i] = (0.008 + 0.10 * kontrast[i]) * strenge * (1 + 1.8 * laub[i] + 1.6 * textur[i]);
       tief[i] = 0.36 * hoch[i];
     }
-    nimm(grate(tal, tx, ty, w, h, tief, hoch, Math.ceil(2.4 * S)), 15 * S, Math.max(4.3 * S, 1.15 * stift), kantenreserve, frei, true);
+    nimm(grate(tal, tx, ty, w, h, tief, hoch, Math.ceil(3.1 * S)), 13 * S, Math.max(4.3 * S, 1.15 * stift), kantenreserve, frei, true);
 
     if (linienkarte) {
       // Trace the geometry of the card itself. It often suppresses texture or includes
@@ -713,14 +1057,24 @@
     var klein = new Float32Array(n);
     for (i = 0; i < n; i++) klein[i] = klemme((breit[i] - a[i] - 0.026) / 0.12) * klemme((0.79 - a[i]) / 0.35);
     var dichtKlein = mittel(mittel(klein, w, h, rUm), w, h, rUm);
+    var form = mittel(koernig, w, h, rUm);
     var dunkelkerne = [], kernabstand = Math.max(2, Math.round(0.82 * stift));
     var schwarz = Math.min(0.56, Math.max(0.38, perzentil(ton, 0.6))) + 0.12 * tonk;   // a dark picture is not hatched all over
     var weich = gauss(roh, w, h, 11 * S);                                 // tone of whole masses
     var nahLaub = mittel(mittel(laub, w, h, 2 * rUm), w, h, 2 * rUm);
     for (i = 0; i < n; i++) {
       if ((bx || by) && imRand(i)) { kanten[i] = 0; continue; }
-      var glatten = Math.max(laub[i], 0.5 * textur[i] * (1 - haupt[i]));
+      var glatten = Math.max(laub[i], 0.5 * textur[i] * (1 - haupt[i]), 0.66 * koernig[i]);
       var t = ton[i] + (weich[i] - ton[i]) * glatten;
+      // Preserve the paper at a highlight on a shaded surface even when the
+      // lower-frequency modelling around it still calls for ink.
+      var glanz = klemme((ton[i] - weich[i] - 0.038) / 0.14) * klemme((ton[i] - 0.48) / 0.29);
+      t += (1 - t) * 0.8 * glanz;
+      var ruhiggrund = klemme((0.0065 - rohM[i] * S) / 0.0053) * klemme((t - 0.185) / 0.12);
+      var ruhe = struktur.zonen ? struktur.zonen[Math.floor(i / w / struktur.zelle) * struktur.spalten +
+        Math.floor(i % w / struktur.zelle)] : 0;
+      ruhiggrund *= flachesBild ? 0 : klemme((ruhe - 0.018) / 0.11);
+      if (motiv) ruhiggrund *= 1 - 0.72 * motiv[i];
       var dunkel = klemme((schwarz - t) / (schwarz - 0.08));              // 0 at the limit, 1 = black
       dunkel *= 0.12 + 0.88 * gewicht[i];
       var h1 = klemme(haupt[i] * 1.6 - 0.3);                             // 1 = subject, 0 = surroundings
@@ -728,6 +1082,7 @@
       var schwarzfleck = klemme((0.15 - ton[i]) / 0.06) * klemme(mitte[i] * 2 - 1) * (1 - klemme(nahLaub[i] * 6));
       if (schwarzfleck > 0) { dunkel = Math.max(dunkel, klemme((schwarz - t) / (schwarz - 0.08)) * schwarzfleck); h1 = Math.max(h1, schwarzfleck); }
       var eng = Math.max(1.55 * stift, (4.1 + 3.8 * (1 - h1) + 1.2 * laub[i]) * ab);
+      dunkel *= 1 - 0.93 * ruhiggrund;
       if (dunkel > 0.16) d1[i] = Math.min(Math.max(eng, 15 * ab), eng / Math.pow(dunkel, 1.2));
       if (dunkel > 0.61 && h1 > 0.6 && gewicht[i] > 0.45 && nahLaub[i] < 0.14 && kontrast[i] > 0.036)
         d2[i] = Math.min(Math.max(2.45 * stift, 13 * ab), Math.max(2.45 * stift, 7.5 * ab / Math.pow((dunkel - 0.4) * 2, 0.9)));
@@ -735,14 +1090,17 @@
       var tiefe = 0.535 * klemme(1.25 - 0.48 * ab / S);
       var ruhig = 1 - klemme(kontrast[i] / 0.1);
       var papier = Math.max(schwarzfleck * 0.84, (0.20 + 0.80 * gewicht[i]) * (1 - 0.25 * ruhig * (1 - haupt[i] * 0.55)));
-      if (motiv) papier *= 1 - 0.30 * (1 - motiv[i]) * (0.60 + 0.40 * ruhig);
-      tonziel[i] = tiefe * papier * Math.pow(schattenziel, 1.25) * (1 - 0.27 * laub[i]);
+      if (motiv) papier *= 1 - 0.24 * (1 - motiv[i]) * (0.60 + 0.40 * ruhig);
+      tonziel[i] = tiefe * papier * Math.pow(schattenziel, 1.25) * (1 - 0.27 * laub[i]) * (1 - 0.90 * ruhiggrund);
       // Set off pale shapes with ink on their darker side. A soft silhouette
       // can read through nearby tone while its light strands stay on the paper.
       var saum = Math.min(klemme((umfeld[i] - t - 0.035) / 0.12), klemme((umfeld[i] - 0.42) / 0.24));
       saum *= klemme((0.53 - t) / 0.17) * (1 - 0.8 * laub[i]);
-      tonziel[i] = Math.max(tonziel[i], 0.76 * tiefe * saum);
-      if (tonziel[i] > 0.075) d3[i] = Math.max(1.8 * stift, eng, stift / (1.45 * tonziel[i]));
+      tonziel[i] = Math.max(tonziel[i], 0.76 * tiefe * saum * (1 - ruhiggrund));
+      var flaeche = form[i] * klemme((haupt[i] - 0.39) / 0.38) * (1 - glanz);
+      if (tonziel[i] > 0.054) tonziel[i] += 0.105 * flaeche * klemme((0.71 - t) / 0.35);
+      if (tonziel[i] > 0.075 - 0.04 * flaeche)
+        d3[i] = Math.max(1.8 * stift, eng, stift / (1.45 * tonziel[i]));
       // Small, dark details have a separate narrow target. The broad tone blur alone
       // would average a pupil or lid into nearby skin. Use local contrast for their seeds.
       // Many small dark peaks in the same neighbourhood read as texture from a distance.
@@ -750,7 +1108,8 @@
       var unruhe = klemme((dichtKlein[i] - 0.085) / 0.24) * (1 - 0.5 * kohaerenz[i]);
       var fokus = gewicht[i] * gewicht[i];
       var detaildunkel = klein[i] * (1 - 0.87 * unruhe) * (1 - 0.72 * laub[i]) * (0.24 + 0.76 * fokus);
-      if (detaildunkel > 0.29) {
+      detaildunkel *= (1 - 0.75 * koernig[i]) * (1 - glanz);
+      if (detaildunkel > 0.29 && irisfrei.frei(i % w, (i / w) | 0)) {
         kanten[i] = Math.max(kanten[i], 1.34 * detaildunkel);
         tonziel[i] += 0.12 * detaildunkel;
         dAkzent[i] = Math.max(1.38 * stift, 2.8 * ab);
@@ -770,11 +1129,11 @@
     var gross = gradient(masse, w, h);
     for (i = 0; i < n; i++) {
       var d = wxx[i] - wyy[i], e = 2 * wxy[i], m = Math.hypot(d, e), coh = m / (wxx[i] + wyy[i] + 1e-9);
-      var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(Math.max(0, wxx[i] + wyy[i])) / 0.02) * klemme(haupt[i] * 2 - 0.4) * (1 - laub[i]);   // else the plain angle
+      var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(Math.max(0, wxx[i] + wyy[i])) / 0.02) * klemme(haupt[i] * 2 - 0.4) * (1 - laub[i]) * (1 - 0.72 * koernig[i]);   // else the plain angle
       // tangent = normal + 90 degrees -> double angle + 180 degrees
       var gx = grob.x[i], gy = grob.y[i], g2 = gx * gx + gy * gy;
-      var grossform = 0.35 * klemme(grob.m[i] * S / 0.011) * (1 - 0.55 * staerke);
-      var f = 0.24 * (1 - 0.8 * staerke) * klemme(gross.m[i] * S / 0.005);
+      var grossform = (0.35 - 0.24 * form[i]) * klemme(grob.m[i] * S / 0.011) * (1 - 0.55 * staerke);
+      var f = (0.24 + 0.92 * form[i]) * (1 - 0.8 * staerke) * klemme(gross.m[i] * S / 0.005);
       var ux = gross.x[i], uy = gross.y[i], u2 = ux * ux + uy * uy || 1;
       kx[i] = 0.19 * c0 - staerke * (m ? d / m : 0) - grossform * (g2 ? (gx * gx - gy * gy) / g2 : 0) - f * (ux * ux - uy * uy) / u2;
       ky[i] = 0.19 * s2 - staerke * (m ? e / m : 0) - grossform * (g2 ? 2 * gx * gy / g2 : 0) - f * 2 * ux * uy / u2;
@@ -808,15 +1167,17 @@
           abstand[i] = Math.max(2.4 * stift, stift / (1.7 * rest[i]));
       }
       return stromlinien(w, h, winkel, abstand, { frei: function (x, y) {
-        return puffer[(y + 0.5 | 0) * w + (x + 0.5 | 0)] < 0.14;
+        return puffer[(y + 0.5 | 0) * w + (x + 0.5 | 0)] < 0.14 && irisfrei.frei(x, y);
       } }, 21 * S, 68 * S, 4).map(vereinfachen);
     }
     var gruppen = [
       { linien: linien,         an: true,  kosten: 0.010, unruhe: 1.8 },
+      { linien: gitter,         an: true,  kosten: 0.020, unruhe: 1.4 },
       { linien: fuell,          an: true,  kosten: 0.003, unruhe: 0 },
       { linien: schatten,       an: true,  kosten: 0.018, unruhe: 0.3 },
       { linien: kantenreserve, an: false, kosten: 0.026, unruhe: 3.5 },
       { linien: schwer,        an: false, kosten: 0.041, unruhe: 2 },
+      { linien: irisSchatten,  an: false, kosten: 0.040, unruhe: 0 },
       { linien: kleineAugen,   an: true,  kosten: 0.005, unruhe: 0, detail: true },
       { linien: akzente,       an: false, kosten: 0.061, unruhe: 2.5, detail: true },
       { linien: kreuz,         an: false, kosten: 0.045, unruhe: 1 },
@@ -825,7 +1186,7 @@
     gruppen.forEach(function (gruppe) {
       gruppe.linien = gruppe.linien.map(vereinfachen);
     });
-    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen);
+    return rueckkopplung(w, h, S, stift * 0.5, tonziel, kanten, laub, gruppen, nachziehen, augeZiel);
   }
 
   // drop points that lie (almost) on a straight line
