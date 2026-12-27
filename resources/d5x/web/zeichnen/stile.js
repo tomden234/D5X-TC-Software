@@ -32,7 +32,7 @@
     meister: { name: "Meisterzeichnung (kombiniert)", hilfe: "Kombiniert gestochen scharfe Konturen, feine formfolgende Gravurlinien, zarte Punkte in Gesichtern und ruhigen Hintergrund — wie eine Meisterfederzeichnung.",
       o: { arten: ["meister"], auto: true, detail: 1050, skal: 1, lokal: 0, schwauto: true, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 2, minlen: 0,
         verbinden: 1.5, rund: 1, rund2: 0, tol: 0.24, abstand: 5.2, winkel: 38, stufen: 3, kreuz: true, hell: 0.22, dunkel: 0.88, luecke: 1, hweich: 0.8, invert: false,
-        xsig: 1.05, xeps: 0.048, fluss_r: 3, mdetail: 0.70, mhintergrund: 0.35 } },
+        xsig: 1.05, xeps: 0.048, fluss_r: 3, mdetail: 0.70, mhintergrund: 0 } },
     radierung: { name: "Radierung (Standard)", hilfe: "Mittellinien der Federstriche plus Schraffur in den Tonflächen, Rahmen und Papierrand werden ignoriert.",
       o: { arten: ["mittellinie", "schraffur"], detail: 400, skal: 2, lokal: 0.04, schwauto: false, schwelle: 0.9, weich: 1, rand: 0.12, rahmen: 0.4, rahmenlaenge: 0.4, fleck: 2, minlen: 4,
         verbinden: 2, rund: 1, rund2: 1, tol: 1, abstand: 3, winkel: 45, stufen: 3, kreuz: true, hell: 0.75, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
