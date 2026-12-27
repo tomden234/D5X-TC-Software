@@ -45,7 +45,7 @@
     function hat(x) { return a.indexOf(x) >= 0; }
     function mal(k) { if (o[k] != null) o[k] = Math.round(o[k] * f * 1000) / 1000; }
     if (hat("wellen") || hat("spirale") || hat("punkte")) { mal("wabstand"); mal("wperiode"); }
-    if (hat("schraffur") || hat("fluss")) mal("abstand");
+    if (hat("schraffur") || hat("fluss") || hat("meister")) mal("abstand");
     if (hat("kreuzstich")) mal("zelle");
     if (hat("kritzel")) mal("ink");
     if (hat("xdog") && !hat("fluss") && !hat("schraffur")) mal("xeps");
@@ -54,7 +54,7 @@
   // which style value the second slider of step 2 changes
   function zweitDef() {
     var s = stilInfo(); if (s && S.ZWEIT[s.id]) return S.ZWEIT[s.id];
-    var a = st.o.arten, folge = [["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
+    var a = st.o.arten, folge = [["meister", "meister"], ["wellen", "wellen"], ["spirale", "spirale"], ["punkte", "punkte"], ["kreuzstich", "kreuzstich"], ["schraffur", "schraffur"], ["fluss", "kupfer"], ["kritzel", "kritzel"], ["xdog", "strich"]];
     for (var i = 0; i < folge.length; i++) if (a.indexOf(folge[i][0]) >= 0) return S.ZWEIT[folge[i][1]];
     return null;
   }
@@ -137,7 +137,7 @@
   // Fine settings: cards fold, and only what the chosen line types need is shown
   var zu = { r_bild: true, r_linien: true };
   var NUR = { r_kritzel: ["kritzel"], r_schraffur: ["schraffur", "fluss", "meister"], r_wellen: ["wellen", "spirale", "punkte"] };
-  var SLIDER_ART = { xsig: ["xdog", "meister"], xeps: ["xdog", "meister"], fluss_r: ["fluss", "meister"], abstand: ["schraffur", "fluss", "meister"], winkel: ["schraffur", "fluss", "meister"] };
+  var SLIDER_ART = { xsig: ["xdog"], xeps: ["xdog"], fluss_r: ["fluss"], abstand: ["schraffur", "fluss", "meister"], winkel: ["schraffur", "fluss", "meister"] };
   function kartenAnordnen() {
     var tab = $("fein"), a = st.o.arten;
     function braucht(l) { return l.some(function (x) { return a.indexOf(x) >= 0; }); }
@@ -416,10 +416,10 @@
   function optionenFuer(o) {
     return { arten: o.arten, invert: o.invert, rand: o.rand, rahmen: o.rahmen ? o.rahmenlaenge : 0, weich: o.weich, hweich: o.hweich,
       schwelle: o.schwauto ? undefined : o.schwelle, fleck: o.fleck, rund: o.rund, rund2: o.rund2, tol: o.tol, verbinden: o.verbinden, minlen: o.minlen,
-      lokal: o.lokal, fototon: o.fototon, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
+      lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk, ton: o.ton, usig: o.usig, uk: o.uk, mdetail: o.mdetail };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;
@@ -432,7 +432,8 @@
         var w = st.img.w, h = st.img.h, rgba = st.bild.getContext("2d").getImageData(0, 0, w, h).data;
         var ids = F.reihenfolge(st.farben), bilder = F.trennen(rgba, w, h, ids);
         st.px = bilder.map(function (g, i) {
-          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0;
+          var o = F.versatz(opt, opt.arten, i); o.auto = false; o.lokal = 0; o.ton = null;   // Farbauszuege nicht spreizen: blasse Farbe bliebe sonst voll schwarz
+          if (o.arten[0] === "punkte") o.wabstand *= 1.6;   // drei Lagen, sonst dreimal so viele Punkte
           return { farbe: ids[i], linien: P.linienPlus(g, o) };
         });
       } else st.px = [{ farbe: null, linien: P.linienPlus(st.img, opt) }];
@@ -888,19 +889,13 @@
     if (!text) return;
     var d; try { d = JSON.parse(text); } catch (e) { return; }
     if (!d || !d.o || !d.o.arten) return;
+    var alt = st.o, neu = {}; Object.keys(alt).forEach(function (k) { neu[k] = alt[k]; });
+    Object.keys(d.o).forEach(function (k) { neu[k] = d.o[k]; });
+    st.o = neu; st.preset = d.preset && S.PRESETS[d.preset] ? d.preset : null; if (d.zu) zu = d.zu;
     // settings of the first assistant: modus auto | xdog | wellen | eigen
     var stil = d.stil || { auto: "auto", xdog: "strich", wellen: "wellen", eigen: "eigen" }[d.modus];
-    var s = S.stil(stil);
-    if (s || stil === "eigen") st.stil = stil;
+    if (S.stil(stil) || stil === "eigen") st.stil = stil;
     if (isFinite(d.dichte)) st.dichte = Math.max(0, Math.min(100, +d.dichte));
-    var neu = Object.assign({}, st.o, { fototon: false }, d.o);
-    // Migrate built-in styles to the new spacing and tone settings, keeping the
-    // main sliders. Older custom settings keep their original drawing method.
-    if (d.o.fototon == null && s && s.preset && S.PRESETS[s.preset].o.fototon) {
-      var z = S.ZWEIT[s.id];
-      neu = S.optionen(s.id, st.dichte, st.auto, { zweit: z ? d.o[z[0]] : null, kontrast: d.o.tonk });
-    }
-    st.o = neu; st.preset = d.preset && S.PRESETS[d.preset] ? d.preset : null; if (d.zu) zu = d.zu;
     st.mehr = !!d.mehr || !!(S.stil(st.stil) && S.stil(st.stil).mehr);
     if (d.farbe === "drei" || d.farbe === "eins") st.farbe = d.farbe;
     if (Array.isArray(d.farben) && d.farben.length === 3) st.farben = d.farben.map(function (f) { return F.farbe(f).id; });

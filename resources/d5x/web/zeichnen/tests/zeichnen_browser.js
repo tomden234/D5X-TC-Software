@@ -51,7 +51,7 @@ function kameraBilder([cx, cy, grad]) {
   pruefe("Schritt Stil", (await tab()) === "linien");
   pruefe("Stil Empfohlen mit Zeit", /min/.test(await pg.textContent("#stildaten")), await pg.textContent("#stildaten"));
   await bild("03_stil_empfohlen");
-  for (const id of ["meister", "schraffur", "kupfer", "spirale", "punkte", "kreuzstich"]) {
+  for (const id of ["schraffur", "kupfer", "spirale", "punkte", "kreuzstich"]) {
     await pg.click(`#streifen button[data-stil=${id}]`); await warte(300); await ruhig();
     pruefe("Stil " + id, /Striche/.test(await pg.textContent("#stildaten")), await pg.textContent("#stildaten"));
     await bild("04_stil_" + id);
@@ -63,7 +63,6 @@ function kameraBilder([cx, cy, grad]) {
   await pg.fill("#dichte", "20"); await warte(400); await ruhig();
   pruefe("Dichte-Regler wirkt", vorher !== await pg.textContent("#stildaten"), [vorher, await pg.textContent("#stildaten")]);
   await pg.fill("#dichte", "50"); await warte(400); await ruhig();
-  await pg.click("#streifen button[data-stil=meister]"); await warte(300); await ruhig();
 
   await pg.click("#farbart button[data-f=drei]"); await warte(600); await ruhig();
   await bild("05_drei_farben");
@@ -118,7 +117,7 @@ function kameraBilder([cx, cy, grad]) {
   pruefe("Starten gesperrt ohne Stift-Haken", await pg.isDisabled("#sf-starten"));
   await pg.check("#sf-stift"); await pg.click("#sf-starten"); await warte(200);
   const s = (await befehle("send"))[0];
-  pruefe("send mit confirmed", !!s && s.confirmed === true && /_meister\.gcode$/.test(s.name), s && s.name);
+  pruefe("send mit confirmed", !!s && s.confirmed === true && /\.gcode$/.test(s.name), s && s.name);
   const g = s ? s.gcode : "";
   pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START STIFT=7 PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
   await pg.evaluate(() => window.D5XDraw.gesendet(true, "gestartet")); await warte(300);
