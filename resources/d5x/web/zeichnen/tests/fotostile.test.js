@@ -62,6 +62,52 @@ test("Meisterzeichnung hält Kartenlinien getrennt und dämpft schwache Hintergr
   assert.deepEqual(rechnen("meister", weiss, { linienkarte: karte.g.subarray(1), maske }), []);
 });
 
+test("Meisterzeichnung hält beide Diagonalen eines Kartenkreuzes durchgehend", () => {
+  const weiss = bild(180, 180, () => 1);
+  const karte = bild(180, 180, (x, y) => x >= 25 && x <= 155 && (x === y || x + y === 180) ? 0.18 : 1);
+  for (const skal of [1, 2]) {
+    const linien = rechnen("meister", weiss, { linienkarte: karte.g, maske: weiss.g, skal });
+    const lang = linien.filter(l => Math.abs(l[0][0] - l.at(-1)[0]) > 120 && Math.abs(l[0][1] - l.at(-1)[1]) > 120);
+    assert.equal(lang.length, 2);
+    assert(lang.some(l => l.every(([x, y]) => Math.abs(x - y) < 1.5)));
+    assert(lang.some(l => l.every(([x, y]) => Math.abs(x + y - 180) < 1.5)));
+  }
+});
+
+test("Meisterzeichnung zeichnet helle, gekreuzte Streben aus dem Foto", () => {
+  const imMotiv = (x, y) => x >= 38 && x <= 202 && y >= 38 && y <= 202;
+  const foto = bild(240, 240, (x, y) => {
+    if (!imMotiv(x, y)) return 0.6;
+    return (x - y + 250) % 26 <= 2 || (x + y) % 26 <= 2 ? 0.83 : 0.23;
+  });
+  const maske = bild(240, 240, (x, y) => imMotiv(x, y) ? 1 : 0);
+  const linien = rechnen("meister", foto, { maske, detail: 240, skal: 2 });
+  const richtungen = [0, 0];
+  for (const l of linien) {
+    if (l.some(([x, y]) => x < 42 || x > 198 || y < 42 || y > 198)) continue;
+    const dx = l.at(-1)[0] - l[0][0], dy = l.at(-1)[1] - l[0][1];
+    if (l.length === 2 && Math.abs(dx) > 18 && Math.abs(Math.abs(dy / dx) - 1) < 0.09) richtungen[dx * dy > 0 ? 0 : 1]++;
+  }
+  assert(richtungen.every(n => n >= 3), richtungen.join(", "));
+});
+
+test("Meisterzeichnung füllt einen kleinen Fotokern und lässt sein Glanzlicht frei", () => {
+  const foto = bild(520, 360, (x, y) => {
+    const abstand = ((x - 260) / 4) ** 2 + ((y - 180) / 3) ** 2;
+    if ((x - 261) ** 2 + (y - 179) ** 2 <= 1) return 0.93;
+    return abstand < 1 ? 0.09 : abstand < 1.65 ? 0.40 : 0.74;
+  });
+  const karte = bild(foto.w, foto.h, () => 1);
+  const linien = rechnen("meister", foto, { linienkarte: karte.g, maske: karte.g, detail: 520 });
+  const kern = linien.filter(l => l.every(([x, y]) => ((x - 260) / 4) ** 2 + ((y - 180) / 3) ** 2 < 1.05));
+  let weg = 0;
+  segmente(kern, (x, y, xx, yy, len) => {
+    for (let t = 0; t <= 1; t += 0.1) assert(Math.hypot(x + t * (xx - x) - 261, y + t * (yy - y) - 179) > 0.58);
+    weg += len;
+  });
+  assert(weg > 10);
+});
+
 test("dunkle Kreuzstichflächen behalten alle Stiche in wenigen Linienzügen", () => {
   const c = 10;
   const linien = rechnen("kreuzstich", bild(91, 91, () => 0), { zelle: c, kstufen: 3 });
