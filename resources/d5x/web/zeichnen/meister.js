@@ -268,8 +268,29 @@
       for (var u = 2; u <= 4; u += 0.25) m = Math.max(m, g[Math.min(h - 1, Math.round(f.y + u * r)) * w + f.x] - f.d);
       return m;
     }
+    // darkest pixel above a spot (upper eyelid / eyebrow)
+    function obenMin(x, y, r) {
+      var m = 1;
+      for (var u = 1.2; u <= 2.8; u += 0.3) {
+        var yy = Math.max(0, Math.round(y - u * r));
+        if (g[yy * w + x] < m) m = g[yy * w + x];
+      }
+      return m;
+    }
+    // reject periodic rows of 3+ similar dark spots (e.g. facade windows) for small eye candidates without a resolved catchlight
+    function istReihe(a, b, l) {
+      var vx = b.x - a.x, vy = b.y - a.y, dist = Math.hypot(vx, vy);
+      for (var k = 0; k < l.length; k++) {
+        var c = l[k];
+        if (c === a || c === b || Math.max(c.r, a.r) > 2.2 * Math.min(c.r, a.r)) continue;
+        if (Math.hypot(c.x - (a.x - vx), c.y - (a.y - vy)) < 0.35 * dist ||
+            Math.hypot(c.x - (b.x + vx), c.y - (b.y + vy)) < 0.35 * dist ||
+            Math.hypot(c.x - (a.x + b.x) * 0.5, c.y - (a.y + b.y) * 0.5) < 0.3 * dist) return true;
+      }
+      return false;
+    }
     // the best two spots that lie like a pair of eyes: level, a face apart, similar size, light skin between them
-    function paar(l) {
+    function paar(l, streng) {
       var best = [], wert = 0;
       for (var i = 0; i < l.length; i++) for (var j = i + 1; j < l.length; j++) {
         var a = l[i], b = l[j], dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y), r = (a.r + b.r) / 2;
@@ -277,65 +298,96 @@
         var wange = Math.min(unten(a, r), unten(b, r));
         if (wange < 0.2) continue;
         var steg = 0;                                                    // and a lit nose between
-        for (var t = 0.25; t <= 0.75; t += 0.05) steg = Math.max(steg, g[Math.round(a.y + t * (b.y - a.y) - r) * w + Math.round(a.x + t * (b.x - a.x))] - (a.d + b.d) / 2);
+        for (var t = 0.25; t <= 0.75; t += 0.05) {
+          var sy = Math.min(h - 1, Math.max(0, Math.round(a.y + t * (b.y - a.y) - r)));
+          var sx = Math.min(w - 1, Math.max(0, Math.round(a.x + t * (b.x - a.x))));
+          steg = Math.max(steg, g[sy * w + sx] - (a.d + b.d) / 2);
+        }
         if (steg < 0.25) continue;
+        if (streng && istReihe(a, b, l)) continue;
         var v = (a.wert + b.wert + wange) * (1 - 2 * dy / dx);
         if (v > wert) { wert = v; best = [a, b]; }
       }
       return best;
     }
     // bright pixel with dark all round: a dot of light, not the edge of a bright area
-    function insel(x, y, d) {
-      var k = Math.max(4, Math.round(5 * S)), dunkel = 0;
-      for (var a = 0; a < 8; a++) if (g[(y + Math.round(Math.sin(a * Math.PI / 4) * k)) * w + x + Math.round(Math.cos(a * Math.PI / 4) * k)] < d + 0.22) dunkel++;
+    function insel(x, y, r, d) {
+      var k = r <= 4 ? Math.max(2, Math.round(r * 0.85)) : Math.max(4, Math.round(5 * S)), dunkel = 0;
+      for (var a = 0; a < 8; a++) {
+        var ix = Math.min(w - 1, Math.max(0, x + Math.round(Math.cos(a * Math.PI / 4) * k)));
+        var iy = Math.min(h - 1, Math.max(0, y + Math.round(Math.sin(a * Math.PI / 4) * k)));
+        if (g[iy * w + ix] < d + 0.22) dunkel++;
+      }
       return dunkel >= 7;
     }
-    // a catchlight: a few bright pixels inside the dark disk. Shadows and grain have none, eyes and buttons do.
-    // bright pixel with dark all round: a dot of light, not the edge of a bright area
-    function insel(x, y, d) {
-      var k = Math.max(4, Math.round(5 * S)), dunkel = 0;
-      for (var a = 0; a < 8; a++) if (g[(y + Math.round(Math.sin(a * Math.PI / 4) * k)) * w + x + Math.round(Math.cos(a * Math.PI / 4) * k)] < d + 0.22) dunkel++;
-      return dunkel >= 7;
+    // dark on two opposite sides: a piece of a line or tube, not a round iris
+    function istRohr(x, y, r, d) {
+      for (var a = 0; a < 8; a++) {
+        var ux = Math.round(Math.cos(a * Math.PI / 8) * 2 * r), uy = Math.round(Math.sin(a * Math.PI / 8) * 2 * r);
+        var p = Math.min(h - 1, Math.max(0, y + uy)) * w + Math.min(w - 1, Math.max(0, x + ux));
+        var m = Math.min(h - 1, Math.max(0, y - uy)) * w + Math.min(w - 1, Math.max(0, x - ux));
+        if (g[p] < d + 0.14 && g[m] < d + 0.14) return true;
+      }
+      return false;
     }
     // a catchlight: a few bright pixels well inside a disk that is dark otherwise. Shadows have none, eyes and buttons do.
     function glanz(x, y, r, d) {
-      // dark on two opposite sides: a piece of a line or tube, not a spot
-      for (var a = 0; a < 8; a++) {
-        var ux = Math.round(Math.cos(a * Math.PI / 8) * 2 * r), uy = Math.round(Math.sin(a * Math.PI / 8) * 2 * r), p = (y + uy) * w + x + ux, m = (y - uy) * w + x - ux;
-        if (g[p] < d + 0.14 && g[m] < d + 0.14) return false;
-      }
+      if (istRohr(x, y, r, d)) return false;
       var hell = 0, dunkel = 0, alle = 0;
       for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) {
         var v = g[(y + dy) * w + x + dx]; alle++;
-        if (v < d + 0.14) dunkel++; else if (v > d + 0.4 && dx * dx + dy * dy <= 0.5 * r * r && insel(x + dx, y + dy, d)) hell++;
+        if (v < d + 0.14) dunkel++; else if (v > d + 0.4 && dx * dx + dy * dy <= 0.5 * r * r && insel(x + dx, y + dy, r, d)) hell++;
       }
       return hell >= 1 && hell < 0.14 * alle && dunkel > 0.78 * alle;
     }
-    [5, 8, 12, 17].forEach(function (grund) {
-      var r = Math.max(2, Math.round(grund * S)), innen = mittel(g, w, h, Math.round(r * 0.75)), um = mittel(g, w, h, r * 2);
-      for (var y = 2 * r; y < h - 2 * r; y += 2) for (var x = 2 * r; x < w - 2 * r; x += 2) {
+    // small dark iris in full-body portraits where a 1-px catchlight may blur away: compact dark disk under a darker brow/lid
+    function kleinKern(x, y, r, d) {
+      if (istRohr(x, y, r, d)) return false;
+      var dunkel = 0, alle = 0;
+      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) {
+        alle++;
+        if (g[(y + dy) * w + x + dx] < d + 0.16) dunkel++;
+      }
+      if (dunkel < 0.65 * alle) return false;
+      var uMax = unten({ x: x, y: y, d: d }, r) + d;
+      var oMin = obenMin(x, y, r);
+      return oMin < d + 0.35 && uMax - oMin > 0.10;
+    }
+    [3, 5, 8, 12, 17].forEach(function (grund) {
+      var r = Math.max(2, Math.round(grund * S)), klein = grund < 5;
+      var innen = mittel(g, w, h, klein ? Math.max(1, Math.round(r * 0.5)) : Math.round(r * 0.75)), um = mittel(g, w, h, r * 2);
+      var schritt = klein ? 1 : 2;
+      for (var y = 2 * r; y < h - 2 * r; y += schritt) for (var x = 2 * r; x < w - 2 * r; x += schritt) {
         var i = y * w + x, d = innen[i];
-        if (d > 0.22 || gewicht[i] < 0.6 || um[i] - d < 0.1) continue;
+        if (d > (klein ? 0.28 : 0.22) || gewicht[i] < 0.6 || um[i] - d < (klein ? 0.14 : 0.1)) continue;
         // left, right and three places below (above lies the lid): at least four are clearly lighter, edge is sharp
-        var e = Math.round(r * 1.5), q = Math.round(r * 1.06), k = Math.round(r * 0.6), qk = Math.round(r * 0.42);
+        var e = Math.round(r * 1.5), q = Math.round(r * 1.06), k = klein ? 1 : Math.round(r * 0.6), qk = klein ? 1 : Math.round(r * 0.42);
         var aussen = [g[i - e], g[i + e], g[i + e * w], g[i + q * w - q], g[i + q * w + q]];
         var nah = [g[i - k], g[i + k], g[i + k * w], g[i + qk * w - qk], g[i + qk * w + qk]];
         var scharfe = 0, hell = 0;
         for (var t = 0; t < 5; t++) { if (aussen[t] - nah[t] > 0.14) scharfe++; hell += (aussen[t] - d) / 5; }
-        if (scharfe >= 3 && hell > 0.18 && (aussen[0] - nah[0] > 0.14 || aussen[1] - nah[1] > 0.14) && aussen[2] - d > 0.14 && glanz(x, y, r, d)) funde.push({ x: x, y: y, r: r, d: d, wert: hell + um[i] - d });
+        if (scharfe >= 3 && hell > (klein ? 0.20 : 0.18) && (aussen[0] - nah[0] > 0.14 || aussen[1] - nah[1] > 0.14) && aussen[2] - d > 0.14) {
+          var hatGlanz = glanz(x, y, r, d);
+          if (hatGlanz || (klein && g[i] < 0.24 && kleinKern(x, y, r, d))) {
+            funde.push({ x: x, y: y, r: r, d: d, glanz: hatGlanz, wert: hell + um[i] - d });
+          }
+        }
       }
     });
-    funde.sort(function (a, b) { return b.wert - a.wert || a.y - b.y || a.x - b.x; });
+    funde.sort(function (a, b) { return (b.glanz - a.glanz) || (b.wert - a.wert) || a.y - b.y || a.x - b.x; });
     var eins = [];
     funde.forEach(function (f) { if (eins.every(function (v) { return Math.hypot(v.x - f.x, v.y - f.y) > 1.5 * (v.r + f.r); })) eins.push(f); });
-    paar(eins).forEach(function (f) {
-      var zurueck = false;
-      for (var y = f.y - f.r; y <= f.y + f.r; y += 2) {
+    var mitGlanz = eins.filter(function (f) { return f.glanz; });
+    var gefunden = paar(mitGlanz, false);
+    if (!gefunden.length) gefunden = paar(eins, true);
+    gefunden.forEach(function (f) {
+      var zurueck = false, schritt = f.r <= 4 ? 1 : 2, dT = f.r <= 4 ? 0.16 : 0.14, minL = f.r <= 4 ? 2 : 3;
+      for (var y = Math.max(0, f.y - f.r); y <= Math.min(h - 1, f.y + f.r); y += schritt) {
         var halb = Math.sqrt(Math.max(0, f.r * f.r - (y - f.y) * (y - f.y))), lauf = [];
-        for (var x = Math.round(f.x - halb); x <= f.x + halb + 1; x++) {
-          if (x <= f.x + halb && g[y * w + x] < f.d + 0.14) lauf.push(x);
+        for (var x = Math.max(0, Math.round(f.x - halb)); x <= Math.min(w - 1, Math.floor(f.x + halb)) + 1; x++) {
+          if (x <= f.x + halb && x < w && g[y * w + x] < f.d + dT) lauf.push(x);
           else if (lauf.length) {
-            if (lauf.length > 2) { var z = [[lauf[0], y], [lauf[lauf.length - 1], y]]; if (zurueck) z.reverse(); out.push(z); belegt.setze(z, 2); zurueck = !zurueck; }
+            if (lauf.length >= minL) { var z = [[lauf[0], y], [lauf[lauf.length - 1], y]]; if (zurueck) z.reverse(); out.push(z); belegt.setze(z, 2); zurueck = !zurueck; }
             lauf = [];
           }
         }
@@ -427,7 +479,8 @@
     var masse = mittel(mittel(roh, w, h, 2 * rUm), w, h, 2 * rUm), laub = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var ko = Math.hypot(wxx[i] - wyy[i], 2 * wxy[i]) / (wxx[i] + wyy[i] + 1e-9);
-      laub[i] = klemme((0.55 - ko) / 0.25) * klemme((kontrast[i] - 0.06) / 0.05) * klemme((0.52 - masse[i]) / 0.14);
+      // bright strands/highlights against a dark ground (e.g. light hair) are not dark foliage
+      laub[i] = klemme((0.55 - ko) / 0.25) * klemme((kontrast[i] - 0.06) / 0.05) * klemme((0.52 - masse[i]) / 0.14) * klemme((0.68 - g1[i]) / 0.22);
     }
     laub = mittel(mittel(laub, w, h, rUm), w, h, rUm);
 
@@ -531,6 +584,26 @@
     }
     var neuKante = nimm(grate(fehltR, nx, ny, w, h, tief, hoch), 16 * S, 3.2 * S, 1);
     for (i = 0; i < neuKante.length; i++) maleStrich(deck, rw, rh, neuKante[i], sxR, syR, rad);
+
+    // 3a-ii) recover missing bright strands against dark ground (e.g. light hair wisps, bright whiskers)
+    linieDa = blurR(deck, rw, rh, rE);
+    var fehltH = new Float32Array(n);
+    for (var hy = 0; hy < h; hy++) {
+      var hrRow = Math.min(rh - 1, Math.floor(hy * syR)) * rw, hRow = hy * w;
+      for (var hx = 0; hx < w; hx++) {
+        var idxH = hRow + hx;
+        if (weit[idxH] < 0.42 && g1[idxH] > 0.44 && gewicht[idxH] > 0.15 && laub[idxH] < 0.35 && linieDa[hrRow + Math.min(rw - 1, Math.floor(hx * sxR))] < 0.04) {
+          var br = a[idxH] - b[idxH];
+          if (br > 0) fehltH[idxH] = br;
+        }
+      }
+    }
+    for (i = 0; i < n; i++) {
+      var tH = (0.030 + 0.16 * kontrast[i]) * strenge * (1 + 0.5 * (1 - gewicht[i]));
+      hoch[i] = tH; tief[i] = tH * 0.5;
+    }
+    var neuHell = nimm(grate(fehltH, ptx, pty, w, h, tief, hoch), 11 * S, 2.8 * S, 1);
+    for (i = 0; i < neuHell.length; i++) maleStrich(deck, rw, rh, neuHell[i], sxR, syR, rad);
 
     // 3b) recover small crisp dark details inside the subject (small eyes, eyelids, dark accents)
     linieDa = blurR(deck, rw, rh, rE);
