@@ -758,8 +758,12 @@
     var tonk = (o.tonk || 0) / 100, detail = o.mdetail == null ? 0.6 : o.mdetail;
     var maske = karte(o.maske, n), linienkarte = karte(o.linienkarte, n);
 
-    var weit = gauss(roh, w, h, 9 * S), klar = new Float32Array(n);        // local contrast for the line search
-    for (i = 0; i < n; i++) klar[i] = klemme(roh[i] + 0.7 * (roh[i] - weit[i]));
+    var weit = gauss(roh, w, h, 9 * S), klar = new Float32Array(n);        // soft-cored local contrast: sharpens real edges without amplifying fine grain/mottle
+    for (i = 0; i < n; i++) {
+      var df = roh[i] - weit[i], ad = Math.abs(df);
+      var boost = 0.20 + 0.50 * klemme((ad - 0.025) / 0.055);
+      klar[i] = klemme(roh[i] + boost * df);
+    }
     var g1 = gauss(klar, w, h, Math.max(0.8, 1.2 * S)), gr = gradient(g1, w, h);
     var rUm = Math.max(4, Math.round(14 * S)), umfeld = mittel(mittel(roh, w, h, rUm), w, h, rUm);
     var kontrast = new Float32Array(n);                                   // local standard deviation
@@ -822,13 +826,21 @@
     // tensor over a wide area: leaves and cloth cancel out, forms keep their direction
     var rT = Math.max(3, Math.round(9 * S));
     var wxx = mittel(mittel(jxx, w, h, rT), w, h, rT), wyy = mittel(mittel(jyy, w, h, rT), w, h, rT), wxy = mittel(mittel(jxy, w, h, rT), w, h, rT);
-    var masse = mittel(mittel(roh, w, h, 2 * rUm), w, h, 2 * rUm), laub = new Float32Array(n);
+    var scharfNah = mittel(scharf, w, h, Math.max(2, Math.round(3 * S)));
+    var masse = mittel(mittel(roh, w, h, 2 * rUm), w, h, 2 * rUm), laub = new Float32Array(n), glattKorn = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var ko = Math.hypot(wxx[i] - wyy[i], 2 * wxy[i]) / (wxx[i] + wyy[i] + 1e-9);
       // bright strands/highlights against a dark ground (e.g. light hair) are not dark foliage
       laub[i] = klemme((0.55 - ko) / 0.25) * klemme((kontrast[i] - 0.06) / 0.05) * klemme((0.52 - masse[i]) / 0.14) * klemme((0.68 - g1[i]) / 0.22);
+      // smooth or low-contrast mottled areas (fruit peel, smooth skin, specular highlights):
+      // calm spurious contour scraps so clean 3D form hatching and bright highlights carry the shape
+      var sPeak = Math.max(scharf[i], scharfNah[i]);
+      var gMott = klemme((0.52 - ko) / 0.28) * klemme((0.55 - sPeak) / 0.28);
+      var gRamp = klemme((0.36 - sPeak) / 0.18);
+      glattKorn[i] = Math.max(gMott, gRamp);
     }
     laub = mittel(mittel(laub, w, h, rUm), w, h, rUm);
+    for (i = 0; i < n; i++) glattKorn[i] *= (1 - laub[i]);
 
     var belegt = Belegung(w, h), linien = [];
     // lines from one response: strongest first, parts that lie on an earlier line are cut away
@@ -846,7 +858,8 @@
             var wGew = modus === 1 ? 1.2 : modus === 2 ? 1.0 : 3.5;
             var wHpt = modus === 1 ? 0.4 : modus === 2 ? 0.4 : 1.2;
             var wLb = modus === 2 ? 0.6 : 1.8;
-            var soll = minlen * (1 + wGew * (1 - gewicht[j]) + wHpt * (1 - haupt[j]) + wLb * laub[j]) / Math.min(1.8, Math.max(0.7, k.staerke));
+            var wGk = modus === 2 ? 0.4 : 1.4;
+            var soll = minlen * (1 + wGew * (1 - gewicht[j]) + wHpt * (1 - haupt[j]) + wLb * laub[j] + wGk * glattKorn[j]) / Math.min(1.8, Math.max(0.7, k.staerke));
             var gerade = Math.hypot(e[0] - a[0], e[1] - a[1]) > 0.995 * l;
             // short crooked scraps are grain (cloth, leaves), not form
             var krumm = modus !== 2 && l < 45 * S && Math.hypot(e[0] - a[0], e[1] - a[1]) < 0.7 * l && k.staerke < 1.6;
@@ -884,8 +897,8 @@
     }
     var tief = new Float32Array(n), hoch = new Float32Array(n), strenge = 1.5 - detail;
     for (i = 0; i < n; i++) {
-      // texture (foliage, tweed) raises the threshold, blurred background too
-      var t = (linienkarte ? 0.28 : (0.022 + 0.2 * kontrast[i]) * strenge) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.8 * laub[i]);
+      // texture (foliage, tweed) and low-sharpness surface mottle raise the threshold, blurred background too
+      var t = (linienkarte ? 0.28 : (0.022 + 0.2 * kontrast[i]) * strenge) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.8 * laub[i]) * (1 + 1.15 * glattKorn[i]);
       hoch[i] = t; tief[i] = t * 0.5;
     }
     nimm(grate(tal, tx, ty, w, h, tief, hoch), 13 * S, 3.0 * S, 0);
@@ -895,7 +908,7 @@
     for (i = 0; i < n; i++) if (gr.m[i] > 0) { nx[i] = gr.x[i] / gr.m[i]; ny[i] = gr.y[i] / gr.m[i]; }
     var rohM = mittel(gr.m, w, h, Math.max(3, Math.round(10 * S)));
     for (i = 0; i < n; i++) {
-      var t2 = (0.020 / Math.max(0.6, S) * strenge + 0.95 * rohM[i]) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.7 * laub[i]);
+      var t2 = (0.020 / Math.max(0.6, S) * strenge + 0.95 * rohM[i]) * (1 + 0.8 * (1 - gewicht[i])) * (1 + 0.2 * (1 - haupt[i])) * (1 + 0.7 * laub[i]) * (1 + 1.25 * glattKorn[i]);
       hoch[i] = t2; tief[i] = t2 * 0.5;
     }
     nimm(grate(gr.m, nx, ny, w, h, tief, hoch), 18 * S, 3.6 * S, 0);
@@ -948,7 +961,7 @@
       var rRow = Math.min(rh - 1, Math.floor(fy * syR)) * rw, fRow = fy * w;
       for (var fx = 0; fx < w; fx++) {
         var idxF = fRow + fx;
-        if (laub[idxF] < 0.30 && linieDa[rRow + Math.min(rw - 1, Math.floor(fx * sxR))] < 0.04) fehltR[idxF] = gr.m[idxF];
+        if (laub[idxF] < 0.30 && glattKorn[idxF] < 0.50 && linieDa[rRow + Math.min(rw - 1, Math.floor(fx * sxR))] < 0.04) fehltR[idxF] = gr.m[idxF];
       }
     }
     for (i = 0; i < n; i++) {
@@ -986,7 +999,7 @@
       var trRow = Math.min(rh - 1, Math.floor(ty2 * syR)) * rw, tfRow = ty2 * w;
       for (var tx2 = 0; tx2 < w; tx2++) {
         var idxT = tfRow + tx2;
-        if (roh[idxT] < 0.36 && haupt[idxT] > 0.45 && laub[idxT] < 0.20 && linieDa[trRow + Math.min(rw - 1, Math.floor(tx2 * sxR))] < 0.08) fehltT[idxT] = talFoto[idxT];
+        if (roh[idxT] < 0.36 && haupt[idxT] > 0.45 && laub[idxT] < 0.20 && glattKorn[idxT] < 0.40 && linieDa[trRow + Math.min(rw - 1, Math.floor(tx2 * sxR))] < 0.08) fehltT[idxT] = talFoto[idxT];
       }
     }
     for (i = 0; i < n; i++) {
@@ -999,14 +1012,21 @@
     // 4) tone direction field: along the forms where they are clear, else the chosen angle; averaged as double angles
     var ton = gauss(roh, w, h, 4 * S), ab = Math.max(0.3, (o.abstand || 4) / 4) * S;
     var weich = gauss(roh, w, h, 11 * S);                                 // tone of whole masses
+    var gWeich = gradient(weich, w, h);                                   // macroscopic 3D shading flow for smooth forms
     var nahLaub = mittel(mittel(laub, w, h, 2 * rUm), w, h, 2 * rUm);
     var w0 = (o.winkel == null ? 45 : o.winkel) * Math.PI / 180, c0 = Math.cos(2 * w0), s2 = Math.sin(2 * w0);
     var kx = new Float32Array(n), ky = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var d = wxx[i] - wyy[i], e = 2 * wxy[i], m = Math.hypot(d, e), coh = m / (wxx[i] + wyy[i] + 1e-9);
       var staerke = klemme((coh - 0.2) / 0.5) * klemme(Math.sqrt(Math.max(0, wxx[i] + wyy[i])) / 0.02) * klemme(haupt[i] * 2 - 0.4) * (1 - laub[i]);   // else the plain angle
+      var formW = klemme((gWeich.m[i] - 0.0015 / S) / (0.0055 / S)) * klemme(haupt[i] * 2 - 0.3) * (1 - laub[i]);
+      var fAnteil = formW * (0.25 + 0.75 * glattKorn[i]) * (1 - 0.6 * staerke);
+      var gxW = gWeich.x[i], gyW = gWeich.y[i], gm2 = gxW * gxW + gyW * gyW;
+      var txW = gm2 > 1e-12 ? -(gxW * gxW - gyW * gyW) / gm2 : 0;
+      var tyW = gm2 > 1e-12 ? -(2 * gxW * gyW) / gm2 : 0;
       // tangent = normal + 90 degrees -> double angle + 180 degrees
-      kx[i] = staerke * -(m ? d / m : 0) + 0.2 * c0; ky[i] = staerke * -(m ? e / m : 0) + 0.2 * s2;
+      kx[i] = staerke * -(m ? d / m : 0) + fAnteil * txW + 0.16 * c0;
+      ky[i] = staerke * -(m ? e / m : 0) + fAnteil * tyW + 0.16 * s2;
     }
     var rF = Math.max(3, Math.round(12 * S));
     kx = mittel(mittel(kx, w, h, rF), w, h, rF); ky = mittel(mittel(ky, w, h, rF), w, h, rF);
