@@ -375,15 +375,29 @@
     var mG = maske ? gauss(maske, w, h, 3 * S) : null;
     var gewicht = new Float32Array(n);
     if (mG) {
-      var rWM = Math.max(6, Math.round(24 * S));
-      var autoM = mittel(mittel(scharf, w, h, rWM), w, h, rWM);
-      var topM = Math.max(0.05, perzentil(autoM, 0.95));
-      if (perzentil(autoM, 1) === 0) autoM.fill(topM);
+      // outside the core subject mask, keep sharp in-focus scene parts (forest, room, clothing)
+      // while blocking mask-silhouette bleed (sky/studio halo) and out-of-focus bokeh
+      var engW = gradient(gauss(roh, w, h, 4 * S), w, h).m;
+      var mKern = new Float32Array(n);
+      for (i = 0; i < n; i++) mKern[i] = klemme((mG[i] - 0.55) / 0.25);
+      var mSperr = mittel(mKern, w, h, Math.max(4, Math.round(9 * S)));
+      var scharfF = new Float32Array(n), scharfOut = new Float32Array(n), frei = new Float32Array(n);
+      for (i = 0; i < n; i++) {
+        var fokus = klemme((eng[i] / (engW[i] + 0.0015) - 1.25) / 0.75);
+        var f = 1 - klemme(mSperr[i] * 4.5);
+        frei[i] = f;
+        scharfF[i] = scharf[i] * fokus;
+        scharfOut[i] = scharfF[i] * f;
+      }
+      var autoF = mittel(mittel(scharfF, w, h, rW), w, h, rW);
+      var topF = Math.max(0.05, perzentil(autoF, 0.95));
+      var autoOut = mittel(mittel(scharfOut, w, h, rW), w, h, rW);
+      var freiAnteil = mittel(mittel(frei, w, h, rW), w, h, rW);
       for (i = 0; i < n; i++) {
         var xxM = (i % w) / w - 0.5, yyM = ((i / w) | 0) / h - 0.5;
-        var aM = klemme((autoM[i] / topM - 0.14) / 0.48) * (1 - 0.35 * klemme((Math.hypot(xxM, yyM) - 0.38) / 0.25));
-        var lokal = klemme((kontrast[i] - 0.025) / 0.055);
-        gewicht[i] = klemme(Math.max(mG[i], 0.78 * aM * (0.35 + 0.65 * lokal)));
+        var dichteOut = autoOut[i] / Math.max(0.25, freiAnteil[i]);
+        var aOut = klemme((dichteOut / topF - 0.14) / 0.48) * (1 - 0.35 * klemme((Math.hypot(xxM, yyM) - 0.38) / 0.25));
+        gewicht[i] = klemme(Math.max(mG[i], aOut));
       }
     } else {
       var autoG = mittel(mittel(scharf, w, h, rW), w, h, rW);
@@ -402,7 +416,7 @@
     for (i = 0; i < n; i++) {
       var er = Math.hypot(((i % w) - mx) / (0.39 * w), (((i / w) | 0) - my) / (0.5 * h));
       var mGeo = 1 - klemme((er - 0.75) / 0.45);
-      mitte[i] = mG ? Math.max(mG[i], mGeo * 0.85) : mGeo;
+      mitte[i] = mG ? Math.max(mG[i], mGeo) : mGeo;
       haupt[i] = gewicht[i] * (mG ? Math.max(mG[i], mGeo) : mGeo);
     }
     var jxx = new Float32Array(n), jyy = new Float32Array(n), jxy = new Float32Array(n);
@@ -565,9 +579,9 @@
     for (i = 0; i < rn; i++) {
       var tv = rTonMap[i] + (rWeich[i] - rTonMap[i]) * rLaub[i];
       var d0 = klemme((schwarz - tv) / Math.max(0.15, schwarz - 0.06));
-      var wF = mG ? (0.04 + 0.96 * rGewicht[i]) : (0.12 + 0.88 * rGewicht[i]);
+      var wF = mG ? (0.02 + 0.98 * rGewicht[i]) : (0.12 + 0.88 * rGewicht[i]);
       var dk = d0 * wF;
-      var sf = klemme((0.15 - rTonMap[i]) / 0.06) * klemme(rMitte[i] * 2 - 1) * (1 - klemme(rNahLaub[i] * 6));
+      var sf = klemme((0.15 - rTonMap[i]) / 0.06) * klemme(rMitte[i] * 2 - 1) * (1 - klemme(rNahLaub[i] * 6)) * (mG ? klemme(rGewicht[i] * 2.5) : 1);
       if (sf > 0) dk = Math.max(dk, d0 * sf);
       if (dk > 0.10) zielDeck[i] = maxDeck * Math.pow(dk, 1.05);
     }
@@ -640,7 +654,7 @@
           if (def <= schwDef) continue;
           var idxP = pRow2 + px2;
           var h1 = klemme(haupt[idxP] * 1.6 - 0.3);
-          var sfP = klemme((0.15 - ton[idxP]) / 0.06) * klemme(mitte[idxP] * 2 - 1) * (1 - klemme(nahLaub[idxP] * 6));
+          var sfP = klemme((0.15 - ton[idxP]) / 0.06) * klemme(mitte[idxP] * 2 - 1) * (1 - klemme(nahLaub[idxP] * 6)) * (mG ? klemme(gewicht[idxP] * 2.5) : 1);
           if (sfP > h1) h1 = sfP;
           if (istQuer && (zielDeck[qR] < 0.36 || h1 < 0.45 || gewicht[idxP] < 0.35 || nahLaub[idxP] >= 0.08)) continue;
           var cNeed = def / Math.max(0.25, 1 - istDeck[qR]);
