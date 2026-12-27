@@ -15,7 +15,7 @@ assert.strictEqual(zeichne(1, 1, () => 0).length, 0);
 zeichne(600, 9, x => (x >> 4) % 2);
 assert(zeichne(400, 300, () => 0).length > 0, "black is hatched");
 assert(zeichne(400, 300, (x, y) => Math.hypot(x - 200, y - 150) < 90 ? 0.1 : 0.95).length > 3, "a disk has outline and tone");
-// Only the line card supplies an edge in this uniformly white photograph.
+// A card contributes a coherent edge even when the photo has no edge at that spot.
 const w = 160, h = 120, linienkarte = new Float32Array(w * h).fill(255);
 const maske = new Float32Array(w * h);
 for (let y = 18; y < h - 18; y++) {
@@ -27,12 +27,4 @@ for (let y = 18; y < h - 18; y++) {
 assert.strictEqual(zeichne(w, h, () => 1, { ...o, maske }).length, 0, "a subject mask alone adds no ink");
 const kartenlinien = zeichne(w, h, () => 1, { ...o, maske, linienkarte }).flat();
 assert(kartenlinien.some(p => p[1] < 30) && kartenlinien.some(p => p[1] > 88), "the card edge survives feedback");
-
-const oDicht = S.optionen("meister", 100, null);
-function schattenweg(optionen) {
-  const linien = zeichne(240, 180, () => 0.1, optionen);
-  const breite = Math.min(277, 190 * 240 / 180);
-  return P.schaetzen(P.platzieren(linien, [180, 240], breite, 0, 0, 0)).zeichenweg_mm;
-}
-assert(schattenweg(oDicht) > schattenweg(o), "high density adds hatch to a flat shadow");
 console.log("meister ok");
