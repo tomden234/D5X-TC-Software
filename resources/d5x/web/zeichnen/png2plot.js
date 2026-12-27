@@ -1702,16 +1702,16 @@
   // Geodesic smooth-backdrop detector with denoised depth-of-field bokeh pass-through and top-backdrop luminance guard:
   // separates uniform/vignetted skies, studio walls, and out-of-focus bokeh (e.g. blurry garden hoses) from sharp secondary
   // scene content (dark portrait coats like Lincoln's shoulders, cast shadows, tweed, furniture, forest).
-  function meisterGlattHintergrund(orig, gFine, gW1, sharpMap, lkDark, fgMask, w, h, x0, y0, x1, y1) {
+  function meisterGlattHintergrund(orig, gFine, gW1, sharpMap, microTex, lkDark, fgMask, w, h, x0, y0, x1, y1) {
     var iw = x1 - x0 + 1, ih = y1 - y0 + 1;
     var sc = Math.min(1, 140 / Math.max(iw, ih));
     var sw = Math.max(4, Math.min(iw, Math.round(iw * sc))), sh = Math.max(4, Math.min(ih, Math.round(ih * sc))), sn = sw * sh;
     var sharpClean = box2(sharpMap, w, h, 1);
-    var sg = new Float32Array(sn), sFg = new Float32Array(sn), sEdge = new Float32Array(sn), sSharp = new Float32Array(sn), sMacro = new Float32Array(sn);
+    var sg = new Float32Array(sn), sFg = new Float32Array(sn), sEdge = new Float32Array(sn), sSharp = new Float32Array(sn), sMacro = new Float32Array(sn), sTex = new Float32Array(sn);
     var sLk = lkDark ? new Float32Array(sn) : null;
     var cnt = new Uint32Array(sn);
     var x, y, i;
-    // Single-pass block aggregation: mean for luminance/mask/macro-gradient, max for thin sharp boundaries so 1-px edges never get skipped
+    // Single-pass block aggregation: mean for luminance/mask/macro-gradient/micro-texture, max for thin sharp boundaries so 1-px edges never get skipped
     for (y = y0; y <= y1; y++) {
       var sy = Math.min(sh - 1, Math.floor((y - y0) * sh / ih)), rw = y * w, srw = sy * sw;
       for (x = x0; x <= x1; x++) {
@@ -1719,6 +1719,7 @@
         sg[idx] += orig[k];
         sFg[idx] += fgMask[k];
         sMacro[idx] += gW1[k];
+        if (microTex) sTex[idx] += microTex[k];
         cnt[idx]++;
         if (gFine[k] > sEdge[idx]) sEdge[idx] = gFine[k];
         if (sharpClean[k] > sSharp[idx]) sSharp[idx] = sharpClean[k];
@@ -1727,7 +1728,7 @@
     }
     for (i = 0; i < sn; i++) {
       var c = cnt[i] || 1;
-      sg[i] /= c; sFg[i] /= c; sMacro[i] /= c;
+      sg[i] /= c; sFg[i] /= c; sMacro[i] /= c; sTex[i] /= c;
     }
 
     var geo = new Float32Array(sn);
@@ -1790,16 +1791,17 @@
       for (y = yS; y !== yE; y += yD) for (x = xS; x !== xE; x += xD) {
         var idx2 = y * sw + x, best = geo[idx2], gv = sg[idx2], shv = sSharp[idx2];
         var isUpper = y < bokehY;
-        var inFlatLawn = flatLawnG && y >= lawnYG && sMacro[idx2] < 0.028 && sg[idx2] > 0.36 && sFg[idx2] < 0.22;
+        var inFlatLawn = flatLawnG && y >= lawnYG && sMacro[idx2] < 0.028 && sTex[idx2] < 0.022 && sg[idx2] > 0.36 && sFg[idx2] < 0.22;
         // Low resistance across smooth skies, studio vignettes, upper bokeh & flat sunlit lawns;
-        // strong outline/foliage barrier in lower third non-lawn so sky never floods sunlit tree canopies or furniture
+        // strong outline/foliage-texture barrier in lower third non-lawn so neither sky nor lawn floods sunlit tree canopies or furniture
         var lumW = inFlatLawn ? 0.14 : (isUpper ? (0.22 + 0.78 * shv) : (0.72 + 0.28 * shv));
         var eEff = inFlatLawn ? (sEdge[idx2] * 0.08) : (isUpper ? (sEdge[idx2] * shv) : (sEdge[idx2] * (0.68 + 0.32 * shv)));
         var eBar = Math.max(0, eEff - 0.024);
         var lBar = (sLk && !inFlatLawn) ? Math.max(0, (isUpper ? sLk[idx2] * shv : sLk[idx2]) - 0.08) : 0;
-        var mBar = (!isUpper && !inFlatLawn) ? Math.max(0, sMacro[idx2] - 0.019) : 0;
+        var mBar = (!isUpper && !inFlatLawn) ? Math.max(0, sMacro[idx2] - 0.018) : 0;
+        var tBar = (!isUpper && !inFlatLawn) ? Math.max(0, sTex[idx2] - 0.020) : 0;
         var fBar = Math.max(0, sFg[idx2] - 0.16);
-        var baseCost = eBar * (isUpper || inFlatLawn ? 9.0 : 18.0) + lBar * (isUpper ? 4.8 : 14.0) + mBar * 28.0 + fBar * 10.0 + 0.0008;
+        var baseCost = eBar * (isUpper || inFlatLawn ? 9.0 : 24.0) + lBar * (isUpper ? 4.8 : 16.0) + mBar * 30.0 + tBar * 44.0 + fBar * 10.0 + 0.0008;
         for (var d = 0; d < 8; d++) {
           var nx = x + dirs[d][0], ny = y + dirs[d][1];
           if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
@@ -2018,6 +2020,7 @@
       var nearBgTone = toneDiff < 0.14;
       if (nearBgTone && geo[i] < 0.38 && sSharp[i] < 0.28 && sDet[i] < detRef * 0.36) raw[i] *= Math.max(0, (geo[i] - 0.14) / 0.24) * 0.18;
       else if (nearBgTone && geo[i] < 0.24 && sDet[i] < detRef * 0.36) raw[i] *= Math.max(0, geo[i] / 0.24);
+      else if (bMed > 0.78 && !nearBgTone && toneDiff >= 0.12 && sBlur[i] < bMed - 0.12 && (geo[i] >= 0.14 || sSharpWide[i] >= 0.10)) raw[i] = Math.min(1, raw[i] + 0.13 * Math.min(1, (toneDiff - 0.10) / 0.18));
       else if (!nearBgTone && toneDiff >= 0.16 && (geo[i] >= 0.12 || sSharpWide[i] >= 0.12)) raw[i] = Math.min(1, raw[i] + 0.055 * Math.min(1, (toneDiff - 0.14) / 0.20));
     }
     var denom = Math.max(0.35, maxRaw - 0.15);
@@ -2302,7 +2305,7 @@
   // + edge-tracking momentum skeleton walker (never drops adjacent junction edges, walks dead straight through Eiffel
   // Tower X-trusses and stops cleanly at T-junctions instead of curling into noodles), depth-of-field bokeh gating,
   // incoherent fabric-weave & hazy-valley filtering, subpixel parabolic centering, and importance sorting.
-  function linienkarteVektorisieren(lkArr, orig, tone, gF1, gW1, coh, sharpMap, fgMask, fgNear, smoothBg, origBox12, origBox24, topMed, isDarkInterior, upperBgMed, flatLawn, lawnCutY, w, h, x0, y0, x1, y1, detailBoost, catchlight, daumen) {
+  function linienkarteVektorisieren(lkArr, orig, tone, gF1, gW1, coh, sharpMap, microTex, fgMask, fgNear, smoothBg, origBox12, origBox24, topMed, isDarkInterior, upperBgMed, flatLawn, lawnCutY, w, h, x0, y0, x1, y1, detailBoost, catchlight, daumen) {
     var m0x = x0 + 2, m1x = x1 - 2, m0y = y0 + 2, m1y = y1 - 2;
     var n = w * h, x, y, k, i;
     var D = new Float32Array(n);
@@ -2313,9 +2316,11 @@
     var Ds = gaussLight3x3(D, w, h);
     var toneAvg2 = box2(tone, w, h, 2);
     var lkDens = box2(D, w, h, 4);
+    var lkDensWide = box2(D, w, h, 10);
 
     // Effective strength E: trusts crisp dark-room architecture/furniture via Weber-law sharpMap & darkRoomBoost;
-    // kills blurry bokeh (Cat03 hose), faint mottled fruit/skin speckles (Red_Apple), and incoherent tweed-weave soup (Einstein)
+    // kills blurry bokeh (Cat03 hose), faint mottled fruit/skin speckles (Red_Apple), and high-microTex tweed-weave soup (Einstein)
+    // while keeping smooth-surface carved furniture (Napoleon lion-leg desk, grandfather clock dial/hands, Empire armchair) razor-crisp
     var E = new Float32Array(n);
     for (y = m0y; y <= m1y; y++) {
       var rw2 = y * w;
@@ -2340,17 +2345,18 @@
           }
         } else {
           var prGate = pr > 0.030 ? Math.min(1, (pr - 0.030) / 0.038) : 0;
-          var isTweedPix = lkDens[k] > 0.115 && gW1[k] < 0.044 && coh[k] < 0.46;
+          // True woven tweed has BOTH broad dense linework AND high photo salt-and-pepper micro-texture (microTex > 0.026);
+          // oil-painted carved wood/gold furniture & clocks have low microTex (< 0.024)
+          var isTweedPix = lkDens[k] > 0.115 && lkDensWide[k] > 0.115 && microTex[k] > 0.026 && gW1[k] < 0.048;
           // Preserve crisp dark-interior architecture & furniture (Napoleon grandfather clock dial/frame/hands,
           // lion-leg desk, candle, lamp & Empire armchair) without letting dense Einstein tweed grain through
-          var darkRoomBoost = (isDarkInterior && !isTweedPix && dv >= 0.16 && lkDens[k] <= 0.16 && (origBox12[k] < 0.68 || gF1[k] >= 0.018)) ? 0.96 : 0;
+          var darkRoomBoost = (isDarkInterior && !isTweedPix && dv >= 0.12 && lkDensWide[k] <= 0.16 && (origBox12[k] < 0.74 || gF1[k] >= 0.014)) ? 0.98 : 0;
           var sharpBg = Math.max(sharpMap[k], prGate, darkRoomBoost);
           var evBg = dv * (0.04 + 0.96 * sharpBg);
-          // Suppress dense incoherent woven-fabric clutter outside primary mask (Einstein tweed jacket where U-2-Net masks head only)
-          // while preserving coherent carved furniture, collars, lapels & buttons
-          if (isTweedPix && dv < 0.62) {
-            var macKeep = Math.max(0, Math.min(1, (gW1[k] - 0.024) / 0.020));
-            evBg *= 0.08 + 0.92 * macKeep;
+          // Suppress dense woven-fabric clutter outside primary mask (BOTH Einstein shoulders!) while preserving lapels & collars
+          if (isTweedPix && dv < 0.76) {
+            var macKeep = Math.max(0, Math.min(1, (gW1[k] - 0.026) / 0.022));
+            evBg *= 0.06 + 0.94 * macKeep;
           }
           E[k] = evBg;
         }
@@ -2398,13 +2404,13 @@
     // Hysteresis strictly along ridge pixels (never floods across light ironwork valleys!)
     var tHiFg = Math.max(0.14, 0.24 - 0.09 * detailBoost);
     var tHiBg = Math.max(0.22, 0.35 - 0.09 * detailBoost);
-    var tHiDarkArch = Math.max(0.16, tHiBg - 0.105);
+    var tHiDarkArch = Math.max(0.135, tHiBg - 0.135);
     var maskB = new Uint8Array(n), stack = new Int32Array(n), sp = 0;
     for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
       k = y * w + x;
       if (!ridge[k]) continue;
       var fg = fgMask[k];
-      var bgThr = (isDarkInterior && lkDens[k] <= 0.14 && !(lkDens[k] > 0.115 && gW1[k] < 0.044 && coh[k] < 0.46)) ? tHiDarkArch : tHiBg;
+      var bgThr = (isDarkInterior && lkDensWide[k] <= 0.16 && !(lkDens[k] > 0.115 && lkDensWide[k] > 0.115 && microTex[k] > 0.026 && gW1[k] < 0.048)) ? tHiDarkArch : tHiBg;
       var tHi = bgThr + (tHiFg - bgThr) * fg;
       if (ridge[k] >= tHi) { maskB[k] = 1; stack[sp++] = k; }
     }
@@ -2417,7 +2423,7 @@
         var j = yy * w + xx;
         if (maskB[j] || !ridge[j]) continue;
         var fg2 = fgMask[j];
-        var bgThr2 = (isDarkInterior && lkDens[j] <= 0.14 && !(lkDens[j] > 0.115 && gW1[j] < 0.044 && coh[j] < 0.46)) ? tHiDarkArch : tHiBg;
+        var bgThr2 = (isDarkInterior && lkDensWide[j] <= 0.16 && !(lkDens[j] > 0.115 && lkDensWide[j] > 0.115 && microTex[j] > 0.026 && gW1[j] < 0.048)) ? tHiDarkArch : tHiBg;
         var tLo = (bgThr2 + (tHiFg - bgThr2) * fg2) * 0.56;
         if (ridge[j] >= tLo) { maskB[j] = 1; stack[sp++] = j; }
       }
@@ -2483,8 +2489,19 @@
         mk |= 1 << dd; gd++;
       }
       nbMask[k] = mk; nbDeg[k] = gd;
-      if (gd === 1) endpoints.push(k);
-      else if (gd >= 3) junctions.push(k);
+    }
+    // Replace 2x2 skeleton squares at clean X-crossings with their two true diagonal continuations
+    for (y = m0y; y < m1y; y++) for (x = m0x; x < m1x; x++) {
+      k = y * w + x;
+      if (nbMask[k] === 37 && nbMask[k + 1] === 148 && nbMask[k + w] === 73 && nbMask[k + w + 1] === 82) {
+        nbMask[k] = 34; nbMask[k + 1] = 136; nbMask[k + w] = 136; nbMask[k + w + 1] = 34;
+        nbDeg[k] = 2; nbDeg[k + 1] = 2; nbDeg[k + w] = 2; nbDeg[k + w + 1] = 2;
+      }
+    }
+    for (y = m0y; y <= m1y; y++) for (x = m0x; x <= m1x; x++) {
+      k = y * w + x;
+      if (nbDeg[k] === 1) endpoints.push(k);
+      else if (nbDeg[k] >= 3) junctions.push(k);
     }
     endpoints.sort(function (a, b) { return D[b] - D[a]; });
     junctions.sort(function (a, b) { return D[b] - D[a]; });
@@ -2585,7 +2602,7 @@
         sumD2 += Ds[rk]; sumFg += fgMask[rk];
       }
       var avgD = sumD2 / raw.length, avgFg = sumFg / raw.length;
-      var minPtsKeep = avgFg >= 0.30 ? (avgD >= 0.28 ? 3 : 4) : (avgD >= 0.36 ? 4 : 6);
+      var minPtsKeep = (avgFg >= 0.30 || isDarkInterior) ? (avgD >= 0.24 ? 3 : 4) : (avgD >= 0.36 ? 4 : 6);
       if (raw.length < minPtsKeep) continue;
       if (randgerade(raw, x0, y0, x1, y1)) continue;
 
@@ -2607,7 +2624,7 @@
       }
       if (sub.length >= 6) sub = glaettenEcken(sub, 1, 0.85);
       var simp = vereinfachen(sub, 0.28);
-      if (simp.length >= 2 && laenge(simp) >= (avgFg >= 0.30 ? 1.8 : 3.6)) traced.push(simp);
+      if (simp.length >= 2 && laenge(simp) >= (avgFg >= 0.30 ? 1.8 : (isDarkInterior ? 2.4 : 3.6))) traced.push(simp);
     }
 
     // Reconnect strictly collinear micro-gaps across X/T-junction breaks without welding tight trusses into squiggles
@@ -2618,7 +2635,7 @@
       if (ln.length < 2 || len < 1.8) continue;
       var chdLk = Math.hypot(ln[ln.length - 1][0] - ln[0][0], ln[ln.length - 1][1] - ln[0][1]);
       var strLk = chdLk / len;
-      var sD = 0, sF = 0, sFN = 0, sSh = 0, sG1 = 0, sGW1 = 0, sCoh = 0, sO12 = 0, sO24 = 0, sSB = 0, sLkD = 0, sPr = 0, sY = 0, cnt2 = 0;
+      var sD = 0, sF = 0, sFN = 0, sSh = 0, sG1 = 0, sGW1 = 0, sCoh = 0, sO12 = 0, sO24 = 0, sSB = 0, sLkD = 0, sLkDW = 0, sMT = 0, sPr = 0, sY = 0, cnt2 = 0;
       for (var q = 0; q < ln.length; q++) {
         var qx = Math.max(m0x, Math.min(m1x, Math.round(ln[q][0])));
         var qy = Math.max(m0y, Math.min(m1y, Math.round(ln[q][1])));
@@ -2626,28 +2643,31 @@
         sD += Ds[qk]; sF += fgMask[qk]; sFN += fgNear[qk]; sSh += sharpMap[qk];
         sG1 += gF1[qk]; sGW1 += gW1[qk]; sCoh += coh[qk];
         sO12 += origBox12[qk]; sO24 += origBox24[qk]; sSB += smoothBg ? smoothBg[qk] : 0;
-        sLkD += lkDens[qk]; sPr += Math.max(0, toneAvg2[qk] - tone[qk]); sY += qy; cnt2++;
+        sLkD += lkDens[qk]; sLkDW += lkDensWide[qk]; sMT += microTex[qk]; sPr += Math.max(0, toneAvg2[qk] - tone[qk]); sY += qy; cnt2++;
       }
       var invC = 1 / Math.max(1, cnt2);
       var aD = sD * invC, aF = sF * invC, aFN = sFN * invC, aSh = sSh * invC;
       var aG1 = sG1 * invC, aGW1 = sGW1 * invC, aCoh = sCoh * invC;
-      var aO12 = sO12 * invC, aO24 = sO24 * invC, aSB = sSB * invC, aLkD = sLkD * invC, aPr = sPr * invC, avgY = sY * invC;
-      if (aF < 0.25 && len < 6.5 && aD < 0.46) continue;
+      var aO12 = sO12 * invC, aO24 = sO24 * invC, aSB = sSB * invC, aLkD = sLkD * invC, aLkDW = sLkDW * invC, aMT = sMT * invC, aPr = sPr * invC, avgY = sY * invC;
+      // Drop dense high-microTex woven-fabric clutter outside primary mask FIRST (BOTH shoulders of Einstein's tweed jacket!)
+      // while NEVER touching smooth-surface oil-painted furniture/carvings (Napoleon lion leg, clock & Empire chair have aMT < 0.024)
+      if (aF < 0.30 && aMT > 0.026 && aLkDW > 0.115 && aGW1 < 0.050 && !(len >= 30.0 && strLk >= 0.86)) continue;
+      if (aF < 0.30 && aLkD > 0.125 && aMT > 0.024 && aGW1 < 0.045 && aCoh < 0.56 && !(len >= 24.0 && strLk >= 0.88)) continue;
+      if (aLkD > 0.14 && aMT > 0.028 && aD < 0.50 && aGW1 < 0.032 && aCoh < 0.42 && len < 42.0 && strLk < 0.86) continue;
+      // Preserve crisp dark-interior architecture & furniture (Napoleon grandfather clock dial/frame/hands, lion-leg desk, candle, lamp, Empire armchair)
+      // evaluated BEFORE short-line & smoothBg filters so delicate clock hands and carved woodwork survive intact!
+      var keepDarkArch = isDarkInterior && aO12 < 0.76 && aLkDW <= 0.17 && aMT < 0.028 &&
+        ((aD >= 0.145 && len >= 6.5) || (aD >= 0.185 && len >= 3.2 && strLk >= 0.72) || (aD >= 0.24 && len >= 3.0)) &&
+        !(aSB > 0.82 && aD < 0.19 && len < 14.0);
+      if (!keepDarkArch && aF < 0.25 && len < 6.5 && aD < 0.46) continue;
       // Drop floating distant sunlit valley/road/village sticks in upper 66% on bright-top scenes (Neuschwanstein upper valley, Cat03 ticks)
       // while keeping dark dense foreground pine branches (aO24 < 0.30 && aLkD >= 0.11), long attached whiskers, dark interiors (Napoleon) & Eiffel horizon
       if (topMed >= 0.44 && !isDarkInterior && aF < 0.20 && avgY < upperCutY && !(aO24 < 0.30 && aLkD >= 0.11) && !(aFN >= 0.14 && len >= 22.0)) continue;
       if (upperBgMed >= 0.42 && aF < 0.18 && aFN < 0.06 && avgY < upperCutY && (aO24 > 0.34 || aLkD < 0.12)) continue;
       if (!isDarkInterior && aF < 0.16 && avgY < upperCutY && aO12 > 0.44) continue;
       // Drop faint grass dashes on flat sunlit lawns (Tour_Eiffel)
-      if (flatLawn && avgY >= lawnCutY && aF < 0.24 && aGW1 < 0.026) continue;
-      if (aF < 0.14 && aSB > 0.55 && aGW1 < 0.020 && aD < 0.48) continue;
-      // Drop dense incoherent woven-fabric clutter outside primary mask FIRST (Einstein tweed jacket where U-2-Net masks head only)
-      // before keepDarkArch so tweed grain never hijacks dark-interior furniture preservation!
-      if (aF < 0.30 && aLkD > 0.105 && aGW1 < 0.044 && aCoh < 0.48 && !(len >= 24.0 && strLk >= 0.88)) continue;
-      if (aLkD > 0.14 && aD < 0.50 && aGW1 < 0.032 && aCoh < 0.42 && len < 42.0 && strLk < 0.86) continue;
-      // Preserve crisp dark-interior architecture & furniture (Napoleon grandfather clock dial/frame/hands, lion-leg desk, lamp, Empire armchair)
-      // while still filtering faint stray wall ticks
-      var keepDarkArch = isDarkInterior && aO12 < 0.72 && aLkD <= 0.15 && ((aD >= 0.19 && len >= 8.5) || (aD >= 0.27 && len >= 4.8)) && !(aSB > 0.74 && aD < 0.25 && len < 16.0);
+      if (flatLawn && avgY >= lawnCutY && aF < 0.24 && aGW1 < 0.026 && aMT < 0.024) continue;
+      if (!keepDarkArch && aF < 0.14 && aSB > 0.55 && aGW1 < 0.020 && aD < 0.48) continue;
       if (!keepDarkArch && aF < 0.14 && aSB > 0.50 && aGW1 < 0.032 && aD < 0.58) continue;
       if (!keepDarkArch && aF < 0.18 && aG1 < 0.026 && aD < 0.48 && !(len >= 32.0 && strLk >= 0.95 && aSB < 0.42)) continue;
       // Drop curvy short background texture noise while keeping straight architecture & lapels
@@ -2657,9 +2677,9 @@
       // Drop weak outline rings on blurry peripheral body edges (Cat03 out-of-focus left back) and ear-tip ticks
       if (topMed >= 0.45 && aF < 0.78 && aSh < 0.09 && aGW1 < 0.030 && aD < 0.54) continue;
       if (!keepDarkArch && aF < 0.42 && len < 12.0 && (aSh < 0.24 || aG1 < 0.038)) continue;
-      // Drop smooth fruit/skin & short nose-bridge speckles (Red_Apple, Cat03, Lincoln pores) without touching dark eyes/pupils/windows or wrinkles
+      // Drop smooth fruit/skin & short bright nose-bridge speckles (Red_Apple, Cat03 nose bridge, Lincoln pores) without touching dark eyes/pupils/windows or wrinkles
       if (aF >= 0.30 && aD < 0.56 && aG1 < 0.062 && aGW1 < 0.034 && aPr < 0.032 && aCoh < 0.38 && strLk < 0.88 && len < 26.0) continue;
-      if (aF >= 0.30 && len < 9.5 && aD < 0.56 && aCoh < 0.36 && aG1 < 0.055 && aGW1 < 0.036 && aPr < 0.036 && aO12 >= 0.32) continue;
+      if (aF >= 0.30 && len < 11.5 && aD < 0.66 && aCoh < 0.40 && aG1 < 0.062 && aGW1 < 0.044 && aPr < 0.042 && aO12 >= 0.38) continue;
       if (aF >= 0.30 && len < 13.0 && strLk < 0.84 && aCoh < 0.30 && aGW1 < 0.034 && aD < 0.62 && aO12 >= 0.28) continue;
       var imp = Math.min(len, 220) * (0.35 + 0.65 * aD) * (0.45 + 0.55 * aF);
       scored.push({ line: ln, imp: imp });
@@ -2793,10 +2813,16 @@
         for (x = m0x; x <= m1x; x++) lkDark[rwLk + x] = Math.max(0, Math.min(1, 1 - lkArr[rwLk + x]));
       }
     }
+    // High-frequency photo micro-texture energy: cleanly separates woven tweed & leafy canopies (high)
+    // from oil-painted furniture/clocks, smooth fruit skin, and flat sunlit lawns (low)
+    var gMicro = weich(orig, w, h, 2), microDiff = new Float32Array(n);
+    for (i = 0; i < n; i++) microDiff[i] = Math.abs(orig[i] - gMicro[i]);
+    var microTex = box2(microDiff, w, h, 6);
+
     var origBox12 = box2(orig, w, h, Math.min(12, Math.max(2, Math.round(Math.max(w, h) * 0.0115))));
     var origBox24 = box2(orig, w, h, Math.min(24, Math.max(4, Math.round(Math.max(w, h) * 0.023))));
     var fgNear = box2(fgMask, w, h, Math.max(4, Math.round((y1 - y0) * 0.042)));
-    var bgInfo = meisterGlattHintergrund(orig, gFine, gW1, sharpMap, lkDark, fgMask, w, h, x0, y0, x1, y1);
+    var bgInfo = meisterGlattHintergrund(orig, gFine, gW1, sharpMap, microTex, lkDark, fgMask, w, h, x0, y0, x1, y1);
     var smoothBg = bgInfo.bg, topMed = bgInfo.topMed, flatLawn = !!bgInfo.flatLawn;
     var upperCutY = y0 + (y1 - y0) * 0.66, lawnCutY = y0 + (y1 - y0) * 0.80;
     var bgAllSamp = [], bgUpSamp = [], bgUpLimY = y0 + (y1 - y0) * 0.56;
@@ -2879,7 +2905,7 @@
 
     // --- Stage 1: Crisp Hero Contours (AI Line Map + Hybrid Photo Architectural/Detail Precision, or Subpixel Step + FDoG) ---
     if (lkArr) {
-      var vec = linienkarteVektorisieren(lkArr, orig, tone, gF1, gW1, coh, sharpMap, fgMask, fgNear, smoothBg, origBox12, origBox24, topMed, isDarkInterior, upperBgMed, flatLawn, lawnCutY, w, h, x0, y0, x1, y1, detailBoost, catchlight, daumen);
+      var vec = linienkarteVektorisieren(lkArr, orig, tone, gF1, gW1, coh, sharpMap, microTex, fgMask, fgNear, smoothBg, origBox12, origBox24, topMed, isDarkInterior, upperBgMed, flatLawn, lawnCutY, w, h, x0, y0, x1, y1, detailBoost, catchlight, daumen);
       lkDark = vec.D;
       var lkOcc = new Uint8Array(n), lkOcc1 = new Uint8Array(n);
       for (i = 0; i < vec.lines.length; i++) {
@@ -2997,6 +3023,7 @@
             }
             if (!totS) continue;
             var uncov = uncovS / totS, uncov1 = uncov1S / totS, aFgS = sFgS / totS, aFNS = sFNS / totS, aShS = sShS / totS, aStrS = sStrS / totS, aTonS = sTonS / totS, avgYS = sYS / totS, aO24S = sO24S / totS;
+            if (topMed >= 0.44 && !isDarkInterior && aFgS < 0.20 && aFNS < 0.08 && avgYS < upperCutY && aO24S > 0.26) continue;
             if (topMed >= 0.44 && !isDarkInterior && aFgS < 0.20 && avgYS < upperCutY && aO24S > 0.30 && !(aFNS >= 0.14 && slen >= 22.0)) continue;
             if (upperBgMed >= 0.42 && aFgS < 0.18 && aFNS < 0.06 && avgYS < upperCutY && aO24S > 0.34) continue;
             if (flatLawn && avgYS >= lawnCutY && aFgS < 0.24) continue;
@@ -3065,23 +3092,28 @@
 
       var fd = fdogFeld(orig, w, h, 1.0, x0, y0), fE = fd.E, fTx = fd.tx, fTy = fd.ty;
       // Temporarily mark top step contours in contourOcc to deduplicate FDoG ridges
-      var stepScored = [];
+      var stepScored = [], bokehTopY = y0 + (y1 - y0) * 0.55, valTopY = y0 + (y1 - y0) * 0.48, lowLawnY = y0 + (y1 - y0) * 0.85;
       for (i = 0; i < stepContours.length; i++) {
-        var sln = stepContours[i], slen = laenge(sln), sM = 0, sFg2 = 0, sFN2 = 0, sSB2 = 0, sO12a = 0, sO24a = 0, sCoh2 = 0, sGW2 = 0, sYa = 0;
+        var sln = stepContours[i], slen = laenge(sln), sM = 0, sFg2 = 0, sFN2 = 0, sSh2 = 0, sMT2 = 0, sSB2 = 0, sO12a = 0, sO24a = 0, sCoh2 = 0, sGW2 = 0, sYa = 0;
         for (var q2 = 0; q2 < sln.length; q2++) {
           var qx2 = Math.max(m0x, Math.min(m1x, Math.round(sln[q2][0])));
           var qy2 = Math.max(m0y, Math.min(m1y, Math.round(sln[q2][1])));
           var qk2 = qy2 * w + qx2;
-          sM += M[qk2]; sFg2 += fgMask[qk2]; sFN2 += fgNear[qk2]; sSB2 += smoothBg[qk2]; sO12a += origBox12[qk2]; sO24a += origBox24[qk2]; sCoh2 += coh[qk2]; sGW2 += gW1[qk2]; sYa += qy2;
+          sM += M[qk2]; sFg2 += fgMask[qk2]; sFN2 += fgNear[qk2]; sSh2 += sharpMap[qk2]; sMT2 += microTex[qk2]; sSB2 += smoothBg[qk2]; sO12a += origBox12[qk2]; sO24a += origBox24[qk2]; sCoh2 += coh[qk2]; sGW2 += gW1[qk2]; sYa += qy2;
         }
-        var invS2 = 1 / Math.max(1, sln.length), aFg2 = sFg2 * invS2, aFN2 = sFN2 * invS2, aSB2 = sSB2 * invS2, aO12a = sO12a * invS2, aO24a = sO24a * invS2, aCoh2 = sCoh2 * invS2, aGW2 = sGW2 * invS2, avgYa = sYa * invS2;
+        var invS2 = 1 / Math.max(1, sln.length), aFg2 = sFg2 * invS2, aFN2 = sFN2 * invS2, aSh2 = sSh2 * invS2, aMT2 = sMT2 * invS2, aSB2 = sSB2 * invS2, aO12a = sO12a * invS2, aO24a = sO24a * invS2, aCoh2 = sCoh2 * invS2, aGW2 = sGW2 * invS2, avgYa = sYa * invS2;
         var strS2 = slen > 1e-4 ? Math.hypot(sln[sln.length - 1][0] - sln[0][0], sln[sln.length - 1][1] - sln[0][1]) / slen : 1;
         if (aFg2 < 0.32 && slen < 9.0) continue;
         if (aFg2 < 0.18 && aSB2 > 0.55 && slen < 22.0) continue;
-        if (flatLawn && avgYa >= lawnCutY && aFg2 < 0.28 && aGW2 < 0.028) continue;
+        // Suppress blurry upper bokeh streaks touching ear tips (Cat03 red hose in meister-ohne)
+        if (topMed > 0.50 && !isDarkInterior && avgYa < bokehTopY && aFg2 < 0.58 && aSh2 < 0.16 && aO12a > 0.22) continue;
+        if (flatLawn && avgYa >= lawnCutY && aFg2 < 0.28 && aGW2 < 0.028 && aMT2 < 0.024) continue;
+        if (flatLawn && avgYa >= lowLawnY && aFg2 < 0.34 && aMT2 < 0.022 && slen < 18.0) continue;
         if (topMed >= 0.44 && !isDarkInterior && aFg2 < 0.22 && avgYa < upperCutY && aO24a > 0.30 && !(aFN2 >= 0.14 && slen >= 22.0)) continue;
+        if (topMed >= 0.44 && !isDarkInterior && aFg2 < 0.34 && aFN2 < 0.10 && avgYa < valTopY && aO24a > 0.34) continue;
         if (upperBgMed >= 0.42 && aFg2 < 0.22 && aFN2 < 0.06 && avgYa < upperCutY && aO24a > 0.34) continue;
-        // Suppress incoherent tweed-weave & spiky foliage/courtyard micro-scraps in meister-ohne while keeping crisp architecture, eyes & faces
+        // Suppress noisy woven-tweed grain (Einstein) & spiky foliage/courtyard micro-scraps (Neuschwanstein) in meister-ohne
+        if (aFg2 < 0.44 && aMT2 > 0.028 && aGW2 < 0.046 && !(slen >= 26.0 && strS2 >= 0.86)) continue;
         if (slen < 16.0 && strS2 < 0.85 && aCoh2 < 0.38 && aGW2 < 0.036 && aO12a >= 0.26) continue;
         if (aFg2 < 0.35 && slen < 26.0 && strS2 < 0.88 && aCoh2 < 0.44 && aGW2 < 0.042) continue;
         stepScored.push({ line: sln, imp: Math.min(slen, 180) * (sM * invS2) * (0.40 + 0.60 * aFg2) });
@@ -3137,20 +3169,24 @@
       ridgeClean = verbindenKanten(ridgeClean, 2.6, catchlight, w, h);
       var ridgeScored = [];
       for (i = 0; i < ridgeClean.length; i++) {
-        var rln = ridgeClean[i], rlen = laenge(rln), sF3 = 0, sFg3 = 0, sFN3 = 0, sSB3 = 0, sO12b = 0, sO24b = 0, sCoh3 = 0, sGW3 = 0, sYb = 0;
+        var rln = ridgeClean[i], rlen = laenge(rln), sF3 = 0, sFg3 = 0, sFN3 = 0, sSh3 = 0, sMT3 = 0, sSB3 = 0, sO12b = 0, sO24b = 0, sCoh3 = 0, sGW3 = 0, sYb = 0;
         for (var q3 = 0; q3 < rln.length; q3++) {
           var qx3 = Math.max(m0x, Math.min(m1x, Math.round(rln[q3][0])));
           var qy3 = Math.max(m0y, Math.min(m1y, Math.round(rln[q3][1])));
           var qk3 = qy3 * w + qx3;
-          sF3 += fE[qk3]; sFg3 += fgMask[qk3]; sFN3 += fgNear[qk3]; sSB3 += smoothBg[qk3]; sO12b += origBox12[qk3]; sO24b += origBox24[qk3]; sCoh3 += coh[qk3]; sGW3 += gW1[qk3]; sYb += qy3;
+          sF3 += fE[qk3]; sFg3 += fgMask[qk3]; sFN3 += fgNear[qk3]; sSh3 += sharpMap[qk3]; sMT3 += microTex[qk3]; sSB3 += smoothBg[qk3]; sO12b += origBox12[qk3]; sO24b += origBox24[qk3]; sCoh3 += coh[qk3]; sGW3 += gW1[qk3]; sYb += qy3;
         }
-        var invR3 = 1 / Math.max(1, rln.length), aFg3 = sFg3 * invR3, aFN3 = sFN3 * invR3, aSB3 = sSB3 * invR3, aO12b = sO12b * invR3, aO24b = sO24b * invR3, aCoh3 = sCoh3 * invR3, aGW3 = sGW3 * invR3, avgYb = sYb * invR3;
+        var invR3 = 1 / Math.max(1, rln.length), aFg3 = sFg3 * invR3, aFN3 = sFN3 * invR3, aSh3 = sSh3 * invR3, aMT3 = sMT3 * invR3, aSB3 = sSB3 * invR3, aO12b = sO12b * invR3, aO24b = sO24b * invR3, aCoh3 = sCoh3 * invR3, aGW3 = sGW3 * invR3, avgYb = sYb * invR3;
         var strR3 = rlen > 1e-4 ? Math.hypot(rln[rln.length - 1][0] - rln[0][0], rln[rln.length - 1][1] - rln[0][1]) / rlen : 1;
         if (aFg3 < 0.32 && rlen < 9.0) continue;
         if (aFg3 < 0.18 && aSB3 > 0.55 && rlen < 22.0) continue;
-        if (flatLawn && avgYb >= lawnCutY && aFg3 < 0.28 && aGW3 < 0.028) continue;
+        if (topMed > 0.50 && !isDarkInterior && avgYb < bokehTopY && aFg3 < 0.58 && aSh3 < 0.16 && aO12b > 0.22) continue;
+        if (flatLawn && avgYb >= lawnCutY && aFg3 < 0.28 && aGW3 < 0.028 && aMT3 < 0.024) continue;
+        if (flatLawn && avgYb >= lowLawnY && aFg3 < 0.34 && aMT3 < 0.022 && rlen < 18.0) continue;
         if (topMed >= 0.44 && !isDarkInterior && aFg3 < 0.22 && avgYb < upperCutY && aO24b > 0.30 && !(aFN3 >= 0.14 && rlen >= 22.0)) continue;
+        if (topMed >= 0.44 && !isDarkInterior && aFg3 < 0.34 && aFN3 < 0.10 && avgYb < valTopY && aO24b > 0.34) continue;
         if (upperBgMed >= 0.42 && aFg3 < 0.22 && aFN3 < 0.06 && avgYb < upperCutY && aO24b > 0.34) continue;
+        if (aFg3 < 0.44 && aMT3 > 0.028 && aGW3 < 0.046 && !(rlen >= 26.0 && strR3 >= 0.86)) continue;
         if (rlen < 16.0 && strR3 < 0.85 && aCoh3 < 0.38 && aGW3 < 0.036 && aO12b >= 0.26) continue;
         if (aFg3 < 0.35 && rlen < 26.0 && strR3 < 0.88 && aCoh3 < 0.44 && aGW3 < 0.042) continue;
         ridgeScored.push({ line: rln, imp: Math.min(rlen, 180) * (sF3 * invR3) * (0.40 + 0.60 * aFg3) });
@@ -3259,7 +3295,7 @@
     var sharpAreaWide = box2(sharpMap, w, h, 8);
     var fgBroad = maskArr ? box2(fgMask, w, h, Math.max(8, Math.round(Math.max(w, h) * 0.024))) : null;
     var shadWeight = new Float32Array(n), targetDark = new Float32Array(n);
-    var whiteCut = 0.07, gamma = 1.36, coatY = y0 + (y1 - y0) * 0.56, midY = y0 + (y1 - y0) * 0.50, bokehLimY = y0 + (y1 - y0) * 0.65;
+    var whiteCut = 0.07, gamma = 1.36, coatY = y0 + (y1 - y0) * 0.56, midY = y0 + (y1 - y0) * 0.50, bokehLimY = y0 + (y1 - y0) * 0.65, castY = y0 + (y1 - y0) * 0.74, valNoMaskY = y0 + (y1 - y0) * 0.48;
     var fgMinY = m1y, fgMaxY = m0y;
     for (y = 0; y < h; y++) {
       var rwS = y * w, isLowerZone = y > coatY, isUpperHalf = y < midY;
@@ -3277,16 +3313,20 @@
             var sBlur2 = Math.max(0, Math.min(1, sharpAreaWide[i] / 0.095));
             var mConf = Math.max(0, Math.min(1, (fgBroad[i] - 0.64) / 0.18));
             swVal = Math.max(sBlur2 * sBlur2, mConf * mConf * sBlur2);
+          } else if (!maskArr && topMed > 0.45 && topMed < 0.84 && fgv < 0.74 && sharpAreaWide[i] < 0.075 && orig[i] > 0.28) {
+            // Suppress blurry out-of-focus peripheral body lobes (Cat03 left back) in meister-ohne without touching Red_Apple (topMed ~0.94)
+            var sBlurN = Math.max(0, Math.min(1, sharpAreaWide[i] / 0.075));
+            swVal = sBlurN * sBlurN;
           } else if (!maskArr && topMed > 0.50 && fgv < 0.58 && sharpArea[i] < 0.08 && orig[i] > 0.28 && y < bokehLimY && Math.abs(orig[i] - topMed) < 0.36) {
             // Suppress blurry bokeh smudges touching ear tips in meister-ohne (Cat03 red hose) without touching dark/contrasty smooth fruit
             swVal = 0.22;
           } else {
             swVal = 1.0;
           }
-          if (!maskArr && flatLawn && y >= lawnCutY && fgv < 0.62 && gW1[i] < 0.026 && orig[i] > 0.36) {
+          if (!maskArr && flatLawn && y >= lawnCutY && fgv < 0.62 && gW1[i] < 0.026 && microTex[i] < 0.023 && orig[i] > 0.36) {
             swVal = 0;
-          } else if (!maskArr && fgv < 0.66 && orig[i] > 0.36 && gW1[i] < 0.022 && sharpArea[i] < 0.20) {
-            // Keep smooth sunlit meadows & lawns calm in meister-ohne too (fine grass grain has low macro-gradient gW1)
+          } else if (!maskArr && fgv < 0.66 && orig[i] > 0.36 && gW1[i] < 0.022 && sharpArea[i] < 0.20 && microTex[i] < 0.024) {
+            // Keep smooth sunlit meadows & lawns calm in meister-ohne too (fine grass grain has low macro-gradient gW1 & low microTex)
             var mCalm0 = Math.max(0, Math.min(1, (0.46 - orig[i]) / 0.10)) * 0.20 + Math.max(0, Math.min(1, (gW1[i] - 0.013) / 0.009)) * 0.80;
             swVal *= 0.05 + 0.95 * mCalm0;
           }
@@ -3295,12 +3335,18 @@
           if (topMed > 0.45 && sharpAreaWide[i] < 0.095 && orig[i] > 0.26 && fgv < 0.50) {
             // Suppress detached out-of-focus bokeh/body lobes on bright-backdrop photos (Cat03 blurry left back & ear ticks)
             swVal = 0;
-          } else if (flatLawn && y >= lawnCutY && fgv < 0.25 && orig[i] > 0.36 && gW1[i] < 0.028) {
-            // Flat sunlit bottom lawn (even with fine grass grain where sharpArea >= 0.18!) -> 100% scratch-free Eiffel lawn
+          } else if (topMed >= 0.44 && !isDarkInterior && y < upperCutY && fgv < 0.20 && fgNear[i] < 0.08 && (origBox24[i] > 0.30 || (lkDens && lkDens[i] < 0.08))) {
+            // Suppress floating Stage-2A diagonal hatch sticks on distant valley trees/roofs above Neuschwanstein
+            // while preserving the castle (fgv/fgNear), lower spruce forest (y >= upperCutY) & dense dark foreground pine branch
             swVal = 0;
-          } else if (orig[i] > 0.36 && fgv < 0.25 && gW1[i] < 0.020 && sharpArea[i] < 0.18) {
+          } else if (!maskArr && topMed >= 0.44 && !isDarkInterior && y < valNoMaskY && fgv < 0.34 && origBox24[i] > 0.36) {
+            swVal = 0;
+          } else if (flatLawn && y >= lawnCutY && fgv < 0.25 && orig[i] > 0.36 && gW1[i] < 0.028 && microTex[i] < 0.023) {
+            // Flat sunlit bottom lawn (low microTex) -> 100% scratch-free Eiffel lawn while leafy sunlit left trees (microTex >= 0.025) stay etched!
+            swVal = 0;
+          } else if (orig[i] > 0.36 && fgv < 0.25 && gW1[i] < 0.020 && sharpArea[i] < 0.18 && microTex[i] < 0.024) {
             // Sunlit upper meadows & lawns checked BEFORE dark lower coats -> calm Neuschwanstein meadow
-            // while textured sunlit left Eiffel trees (sharpArea >= 0.18 / gW1 >= 0.020) and dark coats (orig < 0.36) stay richly etched
+            // while textured sunlit left Eiffel trees (microTex >= 0.025 / sharpArea >= 0.18) and dark coats (orig < 0.36) stay richly etched
             var lawnFade = Math.max(0, Math.min(1, (0.44 - orig[i]) / 0.08)) * Math.max(0, Math.min(1, (gW1[i] - 0.013) / 0.007));
             swVal = invBg * 0.36 * lawnFade;
           } else if (topMed > 0.40 && !maskArr && isUpperHalf && orig[i] > 0.42 && fgv < 0.42 && gW1[i] < 0.026 && sharpArea[i] < 0.24) {
@@ -3320,8 +3366,11 @@
             swVal = invBg * 0.68;
           }
         }
-        // Preserve attached lower cast shadows (Red_Apple on white table) and dark lower portrait coats below a brighter backdrop
-        if (isLowerZone && topMed >= 0 && orig[i] < topMed - 0.18 && (fgNear[i] > 0.05 || (orig[i] < 0.28 && sharpAreaWide[i] >= 0.05))) {
+        // Preserve attached lower cast shadows (Red_Apple on white table) and dark lower portrait coats (Lincoln)
+        // WITHOUT reviving blurry out-of-focus midtone bokeh lobes (Cat03 left back!)
+        var isBlurryLobe = topMed > 0.45 && sharpAreaWide[i] < 0.080 && (fgBroad ? fgBroad[i] < 0.78 : fgv < 0.72) && orig[i] > 0.28;
+        var isCastOrDarkCoat = orig[i] < 0.34 || (topMed > 0.82 && y > castY && orig[i] < topMed - 0.22 && fgNear[i] > 0.08);
+        if (!isBlurryLobe && isCastOrDarkCoat && isLowerZone && topMed >= 0 && orig[i] < topMed - 0.18 && (fgNear[i] > 0.05 || (orig[i] < 0.28 && sharpAreaWide[i] >= 0.05))) {
           var castW = Math.max(0, Math.min(1, (topMed - 0.14 - orig[i]) / 0.26));
           var attached = (orig[i] < 0.32 ? 0.88 : 0.80) * castW;
           if (attached > swVal) swVal = attached;
@@ -3345,12 +3394,12 @@
       if (fgF < 0.42) {
         var secW = Math.max(0, Math.min(1, (0.42 - fgF) / 0.22));
         var c2s = probeLin(u2xSec, w, h, fx, fy), s2s = probeLin(u2ySec, w, h, fx, fy);
-        // Calm noisy woven-fabric herringbone ridges (e.g. Einstein tweed) into a graceful diagonal copperplate drape
-        var isNoisyWeave = (lkDens && probeLin(lkDens, w, h, fx, fy) > 0.08 && probeLin(gW1, w, h, fx, fy) < 0.045) ||
-                           (!lkArr && probeLin(gF1, w, h, fx, fy) > 0.035 && probeLin(gW1, w, h, fx, fy) < 0.036);
+        // Calm noisy woven-fabric herringbone ridges (e.g. BOTH shoulders of Einstein's tweed) into a graceful diagonal copperplate drape
+        var isNoisyWeave = (probeLin(microTex, w, h, fx, fy) > 0.025 && probeLin(gW1, w, h, fx, fy) < 0.048) ||
+                           (lkDens && probeLin(lkDens, w, h, fx, fy) > 0.08 && probeLin(gW1, w, h, fx, fy) < 0.045);
         if (isNoisyWeave) {
-          c2s = c2s * 0.24 + baseC2 * 0.76;
-          s2s = s2s * 0.24 + baseS2 * 0.76;
+          c2s = c2s * 0.20 + baseC2 * 0.80;
+          s2s = s2s * 0.20 + baseS2 * 0.80;
         }
         c2 = c2 * (1 - secW) + c2s * secW;
         s2 = s2 * (1 - secW) + s2s * secW;
@@ -3378,13 +3427,15 @@
         // Protect crisp open ironwork/window lattices from muddy curved over-hatching (never block secondary garment engraving!)
         if (latticeMask && latticeMask[ki] > 0.22) r += latticeMask[ki] * 0.85;
         if (lkDens && fgMask[ki] >= 0.35 && lkDens[ki] > 0.20 && targetDark[ki] < 0.65) r += lkDens[ki] * 0.55;
-        // Keep eyes, bright irises, delicate facial contours & shadowed portrait skin luminous against heavy hatching
+        // Keep eyes, bright irises, delicate facial contours, carved dark-room furniture & shadowed portrait skin luminous against heavy hatching
         if (isCross) {
           if (contourOcc[ki] && targetDark[ki] < 0.84) r += 0.30;
+          if (isDarkInterior && fgMask[ki] < 0.35 && contourOcc[ki] && targetDark[ki] < 0.92) r += 0.26;
           if (eyeOpen[ki] > 0.14 && targetDark[ki] < 0.86) r += eyeOpen[ki] * 0.36;
           if (fgMask[ki] >= 0.55 && targetDark[ki] < 0.86) r = r * 1.12 + 0.036;
         } else {
           if (contourOcc[ki] && targetDark[ki] < 0.56) r += 0.16;
+          if (isDarkInterior && fgMask[ki] < 0.35 && contourOcc[ki] && lkDens && lkDens[ki] > 0.08 && microTex[ki] < 0.025 && targetDark[ki] < 0.86) r += 0.16;
           if (eyeOpen[ki] > 0.14 && targetDark[ki] < 0.72) r += eyeOpen[ki] * 0.28;
         }
         return r;
@@ -3529,12 +3580,13 @@
     if (!daumen) runEngravingPass(-28, 0.84, 1.00, 0.72, 1.42, 0.185, false, 6, 320);
 
     // --- Stage 3: Delicate Facial/Midtone Stippling & 2-Scale Original-Exposure Form-Shadow Micro-Hatches ---
-    // Mask-normalized blur on original gClean (before CLAHE washes out small faces!) sculpts chiaroscuro on Napoleon & Einstein
-    var fgBin = new Float32Array(n), fgOrig = new Float32Array(n);
+    // Mask-normalized blur + local std on original gClean (before CLAHE washes out small faces!) sculpts chiaroscuro on Napoleon & Einstein
+    var fgBin = new Float32Array(n), fgOrig = new Float32Array(n), fgOrigSq = new Float32Array(n);
     for (i = 0; i < n; i++) {
       var mW3 = fgMask[i] >= 0.42 ? 1.0 : 0.0;
       fgBin[i] = mW3;
       fgOrig[i] = gClean[i] * mW3;
+      fgOrigSq[i] = gClean[i] * gClean[i] * mW3;
     }
     var sideM = Math.max(w, h);
     var rFmFine = Math.max(2, Math.round(sideM * 0.0022));
@@ -3544,12 +3596,13 @@
     var fmFineNum = weich(fgOrig, w, h, rFmFine), fmFineDen = weich(fgBin, w, h, rFmFine);
     var fmMidNum = weich(fgOrig, w, h, rFmMid), fmMidDen = weich(fgBin, w, h, rFmMid);
     var fmMid2Num = weich(fgOrig, w, h, rFmMid2), fmMid2Den = weich(fgBin, w, h, rFmMid2);
-    var fmBrdNum = weich(fgOrig, w, h, rFmBroad), fmBrdDen = weich(fgBin, w, h, rFmBroad);
+    var fmBrdNum = weich(fgOrig, w, h, rFmBroad), fmBrdSq = weich(fgOrigSq, w, h, rFmBroad), fmBrdDen = weich(fgBin, w, h, rFmBroad);
     var formShadow = new Float32Array(n);
     for (i = 0; i < n; i++) {
       if (fgMask[i] >= 0.50 && orig[i] < 0.89 && fmMidDen[i] > 0.15 && fmBrdDen[i] > 0.15) {
         var fMid3 = fmMidNum[i] / fmMidDen[i], fBrd3 = fmBrdNum[i] / fmBrdDen[i];
-        var broadFS = Math.max(0, Math.min(1, (fBrd3 - fMid3 - 0.009) * 5.8));
+        var fStd3 = Math.sqrt(Math.max(0, fmBrdSq[i] / fmBrdDen[i] - fBrd3 * fBrd3));
+        var broadFS = Math.max(0, Math.min(1, (fBrd3 + 0.42 * fStd3 - fMid3 - 0.009) * 6.0));
         var fineFS = 0;
         if (fmFineDen[i] > 0.15 && fmMid2Den[i] > 0.15) {
           fineFS = Math.max(0, Math.min(1, (fmMid2Num[i] / fmMid2Den[i] - fmFineNum[i] / fmFineDen[i] - 0.008) * 6.5));
@@ -3571,11 +3624,11 @@
       // Restore original facial chiaroscuro midtones partially lifted by CLAHE (stronger on low-key interiors like Napoleon)
       if (inHead && fgMask[kk] >= 0.66 && orig[kk] < 0.86) {
         var oDk = Math.max(0, Math.min(1, (1 - orig[kk] - 0.08) / 0.92));
-        var oBlend = isDarkInterior ? 0.55 : 0.22;
-        td0 = Math.max(td0, td0 * (1 - oBlend) + Math.pow(oDk, 1.32) * oBlend);
+        var oBlend = isDarkInterior ? 0.62 : 0.22;
+        td0 = Math.max(td0, td0 * (1 - oBlend) + Math.pow(oDk, 1.28) * oBlend);
       }
-      var fsLift = inHead ? 0.38 : 0.18;
-      return Math.min(0.65, td0 + fsLift * formShadow[kk] * (1 - td0));
+      var fsLift = inHead ? (isDarkInterior ? 0.46 : 0.38) : 0.18;
+      return Math.min(0.68, td0 + fsLift * formShadow[kk] * (1 - td0));
     }
     for (y = m0y; y <= m1y; y += stepSt) for (x = m0x; x <= m1x; x += stepSt) {
       k = y * w + x;
@@ -3608,8 +3661,8 @@
       var effT2 = stage3EffT(sk2, inHead2);
       var nd2 = effT2 - rend3[sk2];
       if (nd2 < (formShadow[sk2] > 0.14 ? 0.024 : 0.035)) continue;
-      var distFac = (inHead2 && (formShadow[sk2] > 0.10 || effT2 >= 0.14)) ? 0.44 : (inHead2 ? 0.62 : 0.78);
-      var minDist = Math.max(inHead2 ? 1.35 : 1.55, baseSp * (distFac / Math.sqrt(Math.max(0.06, nd2 * 2.45))));
+      var distFac = (inHead2 && (formShadow[sk2] > 0.08 || effT2 >= 0.14)) ? (isDarkInterior ? 0.40 : 0.44) : (inHead2 ? 0.62 : 0.78);
+      var minDist = Math.max(inHead2 ? 1.30 : 1.55, baseSp * (distFac / Math.sqrt(Math.max(0.06, nd2 * 2.55))));
       var gxi2 = Math.floor(sx2 / stCell), gyi2 = Math.floor(sy2 / stCell), okS = true;
       var radCells = Math.ceil(minDist / stCell);
       for (var cy3 = Math.max(0, gyi2 - radCells); cy3 <= Math.min(sgh - 1, gyi2 + radCells) && okS; cy3++) {
@@ -3629,8 +3682,8 @@
       if (!sGrid[cIdx]) sGrid[cIdx] = [];
       sGrid[cIdx].push([sx2, sy2, minDist]);
       var mark;
-      if ((nd2 >= 0.18 && coh[sk2] > 0.20) || (inHead2 && formShadow[sk2] > 0.10 && nd2 >= 0.065 && coh[sk2] > 0.08) || (formShadow[sk2] > 0.22 && nd2 >= 0.09 && coh[sk2] > 0.14)) {
-        var tLen = Math.min(inHead2 ? 2.30 : 1.35, (inHead2 ? 0.82 : 0.65) + nd2 * (inHead2 ? 2.50 : 1.35)), ttx = tx[sk2], tty = ty[sk2];
+      if ((nd2 >= 0.18 && coh[sk2] > 0.20) || (inHead2 && formShadow[sk2] > 0.08 && nd2 >= 0.060 && coh[sk2] > 0.05) || (formShadow[sk2] > 0.22 && nd2 >= 0.09 && coh[sk2] > 0.14)) {
+        var tLen = Math.min(inHead2 ? 2.55 : 1.35, (inHead2 ? 0.90 : 0.65) + nd2 * (inHead2 ? 2.75 : 1.35)), ttx = tx[sk2], tty = ty[sk2];
         mark = [[sx2 - ttx * tLen, sy2 - tty * tLen], [sx2 + ttx * tLen, sy2 + tty * tLen]];
       } else {
         // Ultra-delicate 2-point micro-dot (fast to plot, clean 0.4 mm pen dot)
