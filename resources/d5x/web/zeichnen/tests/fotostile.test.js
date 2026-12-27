@@ -243,3 +243,38 @@ test("Meisterzeichnung findet einen kleinen Dunkelkern in einer dunklen Umgebung
   });
   assert(weg > 35, `Der Kern muss trotz des dunklen Umfelds gefüllt werden (${weg})`);
 });
+
+test("Meisterzeichnung hält Fenster klar über einem ruhigen strukturierten Hang", () => {
+  const fassadenhoehe = (x, y) => y - 0.18 * (x - 140);
+  const foto = bild(640, 460, (x, y) => {
+    const hoehe = fassadenhoehe(x, y);
+    if (x >= 142 && x <= 492 && hoehe >= 119 && hoehe <= 309) {
+      if ((hoehe - 119) % 47 < 4 || (x - 142) % 70 < 3 || x >= 490) return 0.18;
+      const fensterX = (x - 146) % 70, fensterY = (hoehe - 125) % 47;
+      return fensterX > 18 && fensterX < 29 && fensterY > 10 && fensterY < 29 ? 0.13 : 0.78;
+    }
+    const hang = Math.sin(x * 0.078 + y * 0.063) * Math.cos(y * 0.11 - x * 0.04);
+    const textur = Math.sin(x * 0.27 + y * 0.11) * Math.cos(y * 0.25 - x * 0.078);
+    return Math.max(0.07, 0.60 - Math.min(0.38, y / 460 * 0.42) * (0.63 + 0.7 * (hang + 0.36 * textur)));
+  });
+  const linien = rechnen("meister", foto, { detail: foto.w });
+  let fassade = 0, hang = 0;
+  const fenster = new Array(20).fill(0);
+  segmente(linien, (x, y, xx, yy, len) => {
+    for (let schritt = 0; schritt < 5; schritt++) {
+      const t = (schritt + 0.5) / 5;
+      const mx = x + (xx - x) * t, my = y + (yy - y) * t;
+      const hoehe = fassadenhoehe(mx, my), weg = len / 5;
+      if (mx > 138 && mx < 496 && hoehe > 115 && hoehe < 314) fassade += weg;
+      if (my > 398 && mx > 100 && mx < 540) hang += weg;
+      const spalte = Math.floor((mx - 146) / 70), zeile = Math.floor((hoehe - 125) / 47);
+      const fensterX = (mx - 146) % 70, fensterY = (hoehe - 125) % 47;
+      if (spalte >= 0 && spalte < 5 && zeile >= 0 && zeile < 4 &&
+          fensterX >= 16 && fensterX <= 31 && fensterY >= 8 && fensterY <= 31) {
+        fenster[zeile * 5 + spalte] += weg;
+      }
+    }
+  });
+  assert(fenster.every(weg => weg >= 36), "Alle Fenster bleiben sichtbar");
+  assert(hang > 50 && hang < fassade * 0.18, "Der Hang trägt einen leichten Ton");
+});

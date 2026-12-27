@@ -198,12 +198,19 @@
   // ======================= extended pipeline (Tom 2026-12-10): lines combinable, everything adjustable =======================
   function box1(src, dst, w, h, k, hor) {
     var n = hor ? w : h, m = hor ? h : w, d = 2 * k + 1, i, j;
+    var step = hor ? 1 : w;
+    // All parallel scan lines use the same clamped window offsets.
+    var enter = new Int32Array(n), leave = new Int32Array(n);
+    for (i = 0; i < n; i++) {
+      enter[i] = Math.min(n - 1, i + k + 1) * step;
+      leave[i] = Math.max(0, i - k) * step;
+    }
     for (j = 0; j < m; j++) {
-      var base = hor ? j * w : j, step = hor ? 1 : w, sum = 0;
+      var base = hor ? j * w : j, sum = 0;
       for (i = -k; i <= k; i++) sum += src[base + Math.min(n - 1, Math.max(0, i)) * step];
       for (i = 0; i < n; i++) {
         dst[base + i * step] = sum / d;
-        sum += src[base + Math.min(n - 1, i + k + 1) * step] - src[base + Math.max(0, i - k) * step];
+        sum += src[base + enter[i]] - src[base + leave[i]];
       }
     }
   }
@@ -1376,13 +1383,17 @@
     var grob = weich(g, w, h, Math.max(4, seite * 0.056));
     var gewicht = new Float32Array(g.length);
     var links = Math.floor(w * 0.045), rechts = w - links - 1;
+    var mitteX = Float64Array.from({ length: w }, function (_, x) {
+      return Math.sin(Math.PI * (x / Math.max(1, w - 1))) ** 0.85;
+    });
     for (var y = 0, i = 0; y < h; y++) {
       var amRandLinks = grob[y * w + links], amRandRechts = grob[y * w + rechts];
+      var mitteY = Math.sin(Math.PI * (0.16 + 0.68 * (y / Math.max(1, h - 1))));
       for (var x = 0; x < w; x++, i++) {
-        var u = x / Math.max(1, w - 1), v = y / Math.max(1, h - 1);
+        var u = x / Math.max(1, w - 1);
         var kontrast = Math.abs(lokal[i] - ((1 - u) * amRandLinks + u * amRandRechts));
         var struktur = Math.abs(g[i] - grob[i]);
-        var mitte = Math.sin(Math.PI * u) ** 0.85 * Math.sin(Math.PI * (0.16 + 0.68 * v));
+        var mitte = mitteX[x] * mitteY;
         gewicht[i] = einheit(0.17 + 0.31 * mitte + 1.60 * kontrast + 1.75 * struktur);
       }
     }
@@ -1775,7 +1786,7 @@
 
   // Repeated crossings, rather than one long highlight, distinguish an
   // open lattice from folds, hair and individual edges on a facade.
-  function meisterGitter(geraden, w, h) {
+  function meisterGitter(geraden, w, h, bau) {
     var seite = Math.max(w, h);
     var links = [], rechts = [];
     for (var linie of geraden) {
@@ -1785,6 +1796,12 @@
       (dx * dy < 0 ? links : rechts).push(linie);
     }
     if (links.length < 4 || rechts.length < 4) return null;
+    // In a scene with strong masonry edges, small local crossings can
+    // be roof texture or window rims. Keep the lattice pass for longer bars.
+    if (bau) {
+      var lang = function (l) { return dist(l[0], l[l.length - 1]) >= seite * 0.040; };
+      if (links.filter(lang).length < 8 || rechts.filter(lang).length < 8) return null;
+    }
     var l = weich(meisterTinte(links, w, h), w, h, seite * 0.034);
     var r = weich(meisterTinte(rechts, w, h), w, h, seite * 0.034);
     return Float32Array.from(l, function (v, i) {
@@ -1921,6 +1938,60 @@
     });
   }
 
+  // Several nearby straight edges in different directions support a
+  // structure more reliably than an isolated branch or path through grass.
+  function meisterBaukanten(linien, foto, w, h) {
+    var rand = [];
+    var y = Math.floor(h * 0.035);
+    for (var x = 0; x < w; x += Math.max(1, Math.floor(w / 120))) rand.push(foto[y * w + x]);
+    rand.sort(function (a, b) { return a - b; });
+    var randton = rand[rand.length >> 1];
+    if (randton < 0.32 || randton > 0.76) return null;
+    var seite = Math.max(w, h);
+    var faktor = Math.min(1, 120 / seite);
+    var gw = Math.max(1, Math.round(w * faktor)), gh = Math.max(1, Math.round(h * faktor));
+    var senkrecht = new Float32Array(gw * gh), quer = new Float32Array(gw * gh);
+    for (var l of linien) {
+      var a = l[0], b = l[l.length - 1], dx = b[0] - a[0], dy = b[1] - a[1];
+      var d = Math.hypot(dx, dy);
+      if (d < seite * 0.016 || d < 0.95 * laenge(l)) continue;
+      var steile = Math.abs(dy) / d;
+      var senk = einheit((steile - 0.945) * 22);
+      var qu = einheit((0.94 - steile) * 12);
+      var n = Math.ceil(d * faktor * 2), anteil = d * faktor / n;
+      for (var j = 0; j < n; j++) {
+        var t = (j + 0.5) / n;
+        var x = Math.round((a[0] + dx * t + 0.5) * gw / w - 0.5);
+        var y = Math.round((a[1] + dy * t + 0.5) * gh / h - 0.5);
+        if (x < 0 || x >= gw || y < 0 || y >= gh) continue;
+        var i = y * gw + x;
+        senkrecht[i] += senk * anteil;
+        quer[i] += qu * anteil;
+      }
+    }
+    senkrecht = weich(senkrecht, gw, gh, 3);
+    quer = weich(quer, gw, gh, 3);
+    var feld = new Float32Array(gw * gh), stark = 0;
+    for (var i = 0; i < feld.length; i++) {
+      var wert = Math.sqrt(senkrecht[i] * quer[i]);
+      feld[i] = einheit((wert - 0.036) * 9.5);
+      if (wert >= 0.09) stark++;
+    }
+    if (stark < feld.length * 0.075) return null;
+    // Smooth only the connected structural patches. A stray bright roof
+    // or a clump of branches contributes to the environmental tone.
+    var b = Uint8Array.from(feld, function (v) { return v >= 0.52 ? 1 : 0; });
+    var zusammen = entflecken({ b: b, w: gw, h: gh }, Math.round(feld.length * 0.034));
+    var summe = 0, hoehe = 0;
+    for (i = 0; i < feld.length; i++) {
+      feld[i] *= zusammen.b[i];
+      summe += feld[i];
+      hoehe += feld[i] * (Math.floor(i / gw) + 0.5);
+    }
+    if (summe < feld.length * 0.025) return null;
+    return { g: weich(feld, gw, gh, 2), w: gw, h: gh, mitte: hoehe / (summe * gh) };
+  }
+
   function meisterzeichnung(quelle, ton, w, h, o) {
     var seite = Math.max(w, h);
     var abstand = Math.max(seite / 255, (o.abstand || 6.6) * seite / (o.detail || seite));
@@ -1988,8 +2059,10 @@
     }
     kanten = meisterKurzlinien(kanten, glatt, w, h);
     var geraden = meisterHelleGeraden(glatt, vordergrund, w, h, o);
-    var gitter = meisterGitter(geraden, w, h);
+    var bau = meisterBaukanten(kanten.concat(geraden), glatt, w, h);
+    var gitter = meisterGitter(geraden, w, h, bau);
     if (gitter) {
+      bau = null;
       geraden = geraden.filter(function (l) {
         var p = l[Math.floor(l.length / 2)];
         return probe(gitter, w, h, p[0], p[1]) >= 0.23;
@@ -2004,6 +2077,22 @@
         var strecke = dist(l[0], l[l.length - 1]);
         return nah < 0.65 * l.length && (imGitter < 0.77 * l.length || strecke >= 0.93 * laenge(l));
       }).concat(geraden);
+    }
+    if (bau) {
+      // Keep structural contours and confidently masked details. Detached
+      // texture may contribute a quiet tone without tracing every fragment.
+      kanten = kanten.filter(function (l) {
+        var gut = 0;
+        var len = laenge(l), gerade = dist(l[0], l[l.length - 1]);
+        var ausserhalb = gerade >= seite * 0.024 && gerade >= len * 0.96 ? 0.13 : 0.37;
+        for (var p of l) {
+          var x = p[0], y = p[1];
+          var b = probe(bau.g, bau.w, bau.h, (x + 0.5) * bau.w / w - 0.5, (y + 0.5) * bau.h / h - 0.5);
+          var m = maske ? einheit((probe(vordergrund, w, h, x, y) - 0.21) * 2.8) : 0;
+          gut += Math.max(b, m);
+        }
+        return gut / l.length >= ausserhalb;
+      });
     }
     // Dense photo textures can otherwise spend most of the plot on lifts.
     // Keep the longer and more salient contours before adding the tone layers,
@@ -2031,6 +2120,7 @@
     var radiusForm = Math.max(4, seite * 0.021);
     var formUmfeld = weich(form, w, h, radiusForm);
     var formQuadrat = weich(Float32Array.from(form, function (v) { return v * v; }), w, h, radiusForm);
+    var kernMotiv = bau ? new Float32Array(ton.length) : vordergrund;
     for (var i = 0; i < ton.length; i++) {
       var d = 1 - weichTon[i];
       var textur = einheit(Math.abs(glatt[i] - form[i]) * 6);
@@ -2101,9 +2191,31 @@
       // White areas of a line map also occur inside unlit hair and cloth.
       // Let the photograph decide which of them are highlights in a shadow.
       var lichtreserve = Math.max(fotolicht, 0.27 * licht);
+      var umgebung = 0, tieferSchatten = 1, boden = 0;
+      if (bau) {
+        var x = i % w, bauY = Math.floor(i / w);
+        var b = probe(bau.g, bau.w, bau.h, (x + 0.5) * bau.w / w - 0.5, (bauY + 0.5) * bau.h / h - 0.5);
+        var sicher = maske ? einheit((vordergrund[i] - 0.29) * 2.6) : 0;
+        var strukturBelegt = einheit((b - 0.10) * 1.65);
+        var motivton = Math.max(sicher, strukturBelegt);
+        umgebung = 1 - motivton;
+        tieferSchatten = Math.max(sicher, strukturBelegt * einheit((form[i] - 0.10) * 4));
+        kernMotiv[i] = vordergrund[i] * (0.25 + 0.75 * einheit(motivton * 1.55));
+        boden = einheit((bauY / h - bau.mitte + 0.22) * 2.65);
+      }
       var schattenkern = schattentiefe * schattenFokus * struktur * (1 - 0.93 * rasterung) * (1 - 0.87 * lichtreserve);
-      var dunkelton = 0.98 * schattenkern * (1 - 0.13 * einheit(tinte[i] * 3.6));
-      verdichtung[i] = schattenkern ** 1.65;
+      var dunkelton = 0.98 * schattenkern * (0.14 + 0.86 * tieferSchatten) * (1 - 0.13 * einheit(tinte[i] * 3.6));
+      if (bau) {
+        // Dark terrain below the architectural detail supports the motif.
+        // Leave more paper around disconnected edges higher in the frame.
+        var ruhigerTon = 0.245 * einheit((0.39 - form[i]) / 0.32) * (0.36 + 0.64 * boden);
+        strichton += umgebung * (ruhigerTon - strichton);
+        modellierung *= 1 - umgebung;
+        kraeusel *= 1 - umgebung;
+        gewichtet *= 1 - umgebung * (0.82 - 0.24 * boden);
+        innen *= 1 - 0.9 * umgebung;
+      }
+      verdichtung[i] = (schattenkern * tieferSchatten) ** 1.65;
       schraffurton[i] = 1 - einheit(Math.max(strichton, dunkelton) + modellierung * platz * 1.6 - 0.48 * kraeusel);
       punkte[i] = 1 - einheit((2.5 * Math.max(0, gewichtet - 0.075) * Math.max(0, 0.66 - gewichtet) + 1.25 * modellierung + hintergrund) * platz);
       kritzelton[i] = 1 - einheit(kraeusel * 1.25);
@@ -2135,7 +2247,7 @@
     });
     var kritzel = fotoKritzel(kritzelton, w, h, { ink: 0.68, kedge: 0, kgamma: 1.45, kspread: 32, kthr: 0.10 });
     var stippen = fotoPunkte(punkte, w, h, { wabstand: abstand * 1.42, punktgroesse: 0.055, wweiss: 0.039 }, []);
-    var dunkelkerne = meisterDunkelkerne(glatt, form, formUmfeld, vordergrund, tinte, gitter, w, h, o);
+    var dunkelkerne = meisterDunkelkerne(glatt, form, formUmfeld, kernMotiv, tinte, gitter, w, h, o);
     var belegt = meisterTinte(kanten.concat(dunkelkerne, schraffur, kritzel, stippen), w, h);
     var tonstriche = meisterTonstriche(feinton, formFein, belegt, w, h, abstand, rr);
     return kanten.concat(dunkelkerne, schraffur, kritzel, stippen, tonstriche);
