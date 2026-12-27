@@ -1786,7 +1786,7 @@
 
   // Repeated crossings, rather than one long highlight, distinguish an
   // open lattice from folds, hair and individual edges on a facade.
-  function meisterGitter(geraden, w, h, bau) {
+  function meisterGitter(geraden, foto, w, h, bau) {
     var seite = Math.max(w, h);
     var links = [], rechts = [];
     for (var linie of geraden) {
@@ -1802,6 +1802,23 @@
       var lang = function (l) { return dist(l[0], l[l.length - 1]) >= seite * 0.040; };
       if (links.filter(lang).length < 8 || rechts.filter(lang).length < 8) return null;
     }
+    // A real bar stays bright across a wider profile. Narrow raised yarn
+    // can look straight for a few millimetres, then merge into the next rib.
+    var laengeGesamt = 0, gestuetzt = 0;
+    var proben = [0.18, 0.34, 0.50, 0.66, 0.82], radius = Math.max(2.8, seite * 0.005);
+    for (var linie of links.concat(rechts)) {
+      var a = linie[0], b = linie[linie.length - 1], span = dist(a, b);
+      var nx = radius * (b[1] - a[1]) / span, ny = -radius * (b[0] - a[0]) / span;
+      var kontrast = 0;
+      for (var t of proben) {
+        var x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+        var m = probe(foto, w, h, x, y);
+        kontrast += m - Math.max(probe(foto, w, h, x - nx, y - ny), probe(foto, w, h, x + nx, y + ny));
+      }
+      laengeGesamt += span;
+      gestuetzt += span * einheit((kontrast / proben.length - 0.013) * 15);
+    }
+    if (gestuetzt < 0.565 * laengeGesamt) return null;
     var l = weich(meisterTinte(links, w, h), w, h, seite * 0.034);
     var r = weich(meisterTinte(rechts, w, h), w, h, seite * 0.034);
     return Float32Array.from(l, function (v, i) {
@@ -1840,7 +1857,7 @@
 
   // Fill the dark interior of small isolated features such as eyes or
   // windows. Narrow pen runs preserve openings and photographic catchlights.
-  function meisterDunkelkerne(foto, form, umfeld, motiv, tinte, gitter, w, h, o) {
+  function meisterDunkelkerne(foto, form, umfeld, motiv, tinte, gitter, koernung, w, h, o) {
     var seite = Math.max(w, h);
     var raster = Math.max(1, Math.round(seite / 740));
     var max = Math.max(5, Math.round(seite * 0.019));
@@ -1865,17 +1882,17 @@
           mask[i] = (tief || eingefasst) && motiv[i] >= 0.67 && (!gitter || gitter[i] < 0.17) ? 1 : 0;
         }
       }
-      var breiteMax = streng ? max * 2.26 : max;
       var hoeheMax = streng ? max * 1.48 : max;
       for (var i = 0; i < mask.length; i++) {
         if (mask[i] !== 1) continue;
-        var feld = [i], x0 = w, y0 = h, x1 = 0, y1 = 0, prio = 0;
+        var feld = [i], x0 = w, y0 = h, x1 = 0, y1 = 0, prio = 0, summe = 0;
         mask[i] = 2;
         for (var j = 0; j < feld.length; j++) {
           var k = feld[j], x = k % w, y = Math.floor(k / w);
           x0 = Math.min(x0, x); x1 = Math.max(x1, x);
           y0 = Math.min(y0, y); y1 = Math.max(y1, y);
           var kontrast = (streng ? Math.max(form[k], umfeld[k] - 0.048) : form[k]) - foto[k];
+          summe += foto[k];
           prio += kontrast * (1 - (streng ? 0.73 : 1) * einheit(tinte[k] * 2.8));
           for (var offset of nachbarn) {
             var a = k + offset;
@@ -1883,6 +1900,17 @@
           }
         }
         var breit = x1 - x0 + 1, hoch = y1 - y0 + 1;
+        // A deeply dark compact form can extend into a lid or shadow. At a
+        // lattice, wider connected shadows tend to merge multiple details.
+        var breiteMax = max;
+        if (streng) {
+          var satt = !gitter && summe < 0.112 * feld.length && prio > 0.078 * feld.length;
+          breiteMax *= satt ? 3.8 : 2.26;
+        }
+        if (koernung && Math.max(breit, hoch) < seite * 0.017 &&
+            probe(koernung.umfeld, koernung.w, koernung.h, (x0 + x1) / (2 * koernung.schritt), (y0 + y1) / (2 * koernung.schritt)) > 0.54) {
+          continue;
+        }
         if (breit <= breiteMax && hoch <= hoeheMax && prio >= 0.045 * feld.length && feld.length >= 5 * raster * raster &&
             feld.length >= (streng ? 0.24 : 0.31) * breit * hoch) {
           for (var index of feld) mask[index] = 5;
@@ -1908,6 +1936,65 @@
       // Only connect adjacent runs through existing ink.
       var x = Math.round((a[0] + b[0]) / 2), y = Math.round((a[1] + b[1]) / 2);
       return mask[y * w + x] === 4;
+    });
+  }
+
+  // Repeated bright and dark extrema at the scale of the pen indicate
+  // surface grain. A single edge rises in one direction across this window.
+  function meisterKoernung(foto, w, h) {
+    var seite = Math.max(w, h);
+    var schritt = Math.max(1, Math.round(seite / 740));
+    var gw = Math.ceil(w / schritt), gh = Math.ceil(h / schritt);
+    var hoehen = new Float32Array(gw * gh), tiefen = new Float32Array(hoehen.length);
+    var abstand = Math.max(1, Math.round(seite / 1050));
+    var achsen = [1, w, w - 1, w + 1];
+    for (var y = 2; y < gh - 2; y++) for (var x = 2; x < gw - 2; x++) {
+      var i = y * schritt * w + x * schritt;
+      var oben = 0, unten = 0, mitte = foto[i];
+      for (var a of achsen) {
+        var d = a * abstand;
+        var links = foto[i - d], rechts = foto[i + d];
+        var l = mitte - links, r = mitte - rechts;
+        var l2 = mitte - foto[i - 2 * d], r2 = mitte - foto[i + 2 * d];
+        oben = Math.max(oben, Math.min(l, r), 0.72 * Math.min(l2, r2));
+        unten = Math.max(unten, -Math.max(l, r), -0.72 * Math.max(l2, r2));
+      }
+      var k = y * gw + x;
+      hoehen[k] = einheit((oben - 0.021) * 13);
+      tiefen[k] = einheit((unten - 0.021) * 13);
+    }
+    var radius = Math.max(1, Math.round(Math.max(gw, gh) * 0.017));
+    hoehen = weich(hoehen, gw, gh, radius);
+    tiefen = weich(tiefen, gw, gh, radius);
+    for (var k = 0; k < hoehen.length; k++) hoehen[k] = einheit((Math.min(hoehen[k], tiefen[k]) - 0.085) * 6);
+    return { g: hoehen, umfeld: weich(hoehen, gw, gh, radius * 2.4), w: gw, h: gh, schritt: schritt };
+  }
+
+  // Texture needs tone. Keep separated folds and other strong edges through
+  // a grainy patch if the brightness step persists across the wider profile.
+  function meisterGewebelinien(linien, foto, koernung, w, h) {
+    var seite = Math.max(w, h), radius = Math.max(2.2, seite * 0.0075);
+    var grob = weich(foto, w, h, Math.max(1.5, seite * 0.0032));
+    return linien.filter(function (l) {
+      var len = laenge(l);
+      if (len >= seite * 0.070 || l.length < 3) return true;
+      var profil = 0, korn = 0, anzahl = 0;
+      var schritt = Math.max(2, Math.floor(l.length / 16));
+      for (var k = 1; k < l.length - 1; k += schritt) {
+        var p = l[k], a = l[Math.max(0, k - 2)], b = l[Math.min(l.length - 1, k + 2)];
+        var dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+        if (d < 0.5) continue;
+        var nx = radius * dy / d, ny = -radius * dx / d;
+        var links = probe(grob, w, h, p[0] - nx, p[1] - ny), rechts = probe(grob, w, h, p[0] + nx, p[1] + ny);
+        var mitte = probe(grob, w, h, p[0], p[1]);
+        profil += Math.max(Math.abs(links - rechts), 1.10 * Math.min(links - mitte, rechts - mitte));
+        korn += probe(koernung.g, koernung.w, koernung.h, p[0] / koernung.schritt, p[1] / koernung.schritt);
+        anzahl++;
+      }
+      var flaeche = einheit((korn / Math.max(1, anzahl) - 0.48) * 2.3);
+      if (flaeche <= 0) return true;
+      var bogig = 1 - dist(l[0], l[l.length - 1]) / len;
+      return profil >= anzahl * flaeche * (0.20 + 0.12 * bogig);
     });
   }
 
@@ -2060,7 +2147,7 @@
     kanten = meisterKurzlinien(kanten, glatt, w, h);
     var geraden = meisterHelleGeraden(glatt, vordergrund, w, h, o);
     var bau = meisterBaukanten(kanten.concat(geraden), glatt, w, h);
-    var gitter = meisterGitter(geraden, w, h, bau);
+    var gitter = meisterGitter(geraden, glatt, w, h, bau);
     if (gitter) {
       bau = null;
       geraden = geraden.filter(function (l) {
@@ -2094,6 +2181,8 @@
         return gut / l.length >= ausserhalb;
       });
     }
+    var koernung = bau || gitter ? null : meisterKoernung(quelle, w, h);
+    if (koernung) kanten = meisterGewebelinien(kanten, glatt, koernung, w, h);
     // Dense photo textures can otherwise spend most of the plot on lifts.
     // Keep the longer and more salient contours before adding the tone layers,
     // leaving room for pen-up travel optimisation even at 2× smoothing.
@@ -2203,6 +2292,19 @@
         kernMotiv[i] = vordergrund[i] * (0.25 + 0.75 * einheit(motivton * 1.55));
         boden = einheit((bauY / h - bau.mitte + 0.22) * 2.65);
       }
+      if (koernung) {
+        var tx = i % w / koernung.schritt, ty = Math.floor(i / w) / koernung.schritt;
+        var korn = probe(koernung.g, koernung.w, koernung.h, tx, ty);
+        var textil = probe(koernung.umfeld, koernung.w, koernung.h, tx, ty);
+        var gewebe = einheit((0.64 * korn + 0.36 * textil - 0.45) * 2.6) * einheit((0.63 - form[i]) * 4.1);
+        var deckung = (1 - form[i]) * (0.49 + 0.15 * vordergrund[i]);
+        strichton += gewebe * (1 - 0.52 * licht) * (deckung - strichton);
+        kraeusel *= 1 - 0.9 * gewebe;
+        // Dark folds interrupt the grain inside a piece of fabric. The
+        // surrounding texture still supports the shadow across the fold.
+        var stoffschatten = einheit((textil - 0.46) * 3.1) * einheit((0.39 - form[i]) * 4.8);
+        schattenFokus = Math.max(schattenFokus, 0.75 * stoffschatten);
+      }
       var schattenkern = schattentiefe * schattenFokus * struktur * (1 - 0.93 * rasterung) * (1 - 0.87 * lichtreserve);
       var dunkelton = 0.98 * schattenkern * (0.14 + 0.86 * tieferSchatten) * (1 - 0.13 * einheit(tinte[i] * 3.6));
       if (bau) {
@@ -2247,7 +2349,7 @@
     });
     var kritzel = fotoKritzel(kritzelton, w, h, { ink: 0.68, kedge: 0, kgamma: 1.45, kspread: 32, kthr: 0.10 });
     var stippen = fotoPunkte(punkte, w, h, { wabstand: abstand * 1.42, punktgroesse: 0.055, wweiss: 0.039 }, []);
-    var dunkelkerne = meisterDunkelkerne(glatt, form, formUmfeld, kernMotiv, tinte, gitter, w, h, o);
+    var dunkelkerne = meisterDunkelkerne(glatt, form, formUmfeld, kernMotiv, tinte, gitter, koernung, w, h, o);
     var belegt = meisterTinte(kanten.concat(dunkelkerne, schraffur, kritzel, stippen), w, h);
     var tonstriche = meisterTonstriche(feinton, formFein, belegt, w, h, abstand, rr);
     return kanten.concat(dunkelkerne, schraffur, kritzel, stippen, tonstriche);

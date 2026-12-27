@@ -244,6 +244,59 @@ test("Meisterzeichnung findet einen kleinen Dunkelkern in einer dunklen Umgebung
   assert(weg > 35, `Der Kern muss trotz des dunklen Umfelds gefüllt werden (${weg})`);
 });
 
+test("Meisterzeichnung füllt einen breiten Dunkelkern am Lid und hält den Glanzpunkt frei", () => {
+  const cx = 315, cy = 176;
+  const foto = bild(640, 460, (x, y) => {
+    const dx = x - cx, dy = y - cy;
+    if ((dx - 3) ** 2 + (dy + 3) ** 2 <= 5) return 0.89;
+    if ((dx / 11) ** 2 + (dy / 6.7) ** 2 < 1) return 0.075;
+    if (Math.abs(dx) <= 20 && Math.abs(dy + 4 - 0.0105 * dx ** 2) < 2.8) return 0.082;
+    return (dx / 28) ** 2 + (dy / 14) ** 2 < 1 ? 0.25 : 0.69;
+  });
+  const weiss = bild(foto.w, foto.h, () => 1).g;
+  for (const karten of [{}, { linienkarte: weiss, maske: weiss }]) {
+    const linien = rechnen("meister", foto, { ...karten, detail: foto.w });
+    let kernweg = 0;
+    segmente(linien, (x, y, xx, yy, len) => {
+      for (let schritt = 0; schritt < 20; schritt++) {
+        const t = (schritt + 0.5) / 20;
+        const dx = x + t * (xx - x) - cx, dy = y + t * (yy - y) - cy;
+        const licht = Math.hypot(dx - 3, dy + 3);
+        assert(licht > 1.4, "Der Glanzpunkt braucht Platz für die Stiftbreite");
+        if ((dx / 8) ** 2 + (dy / 4.6) ** 2 < 1 && licht > 3.2) kernweg += len / 20;
+      }
+    });
+    assert(kernweg > 96, `Die Pupille am Lid muss dunkel gefüllt werden (${kernweg})`);
+  }
+});
+
+test("Meisterzeichnung zeichnet eine Falte im Gewebe mit ruhiger Tonlage", () => {
+  const imStoff = (x, y) => x >= 60 && x <= 583 && y >= 132 && y <= 432;
+  const zurFalte = (x, y) => y - 245 - 0.22 * (x - 140);
+  const foto = bild(640, 460, (x, y) => {
+    if (!imStoff(x, y)) return 0.85;
+    const phase = 1.17 * x + 0.81 * y + 0.7 * Math.sin(0.056 * y + 0.025 * x);
+    const korn = 0.12 * Math.sin(phase) +
+      0.10 * Math.sin(1.11 * y - 0.94 * x + 0.73 * Math.sin(0.21 * phase)) +
+      0.082 * Math.cos(1.57 * x - 0.29 * y);
+    const schatten = 0.30 * Math.exp(-0.5 * ((zurFalte(x, y) + 8) / 8) ** 2);
+    return Math.max(0.035, 0.48 - 0.15 * x / 640 + korn - schatten);
+  });
+  const maske = bild(foto.w, foto.h, (x, y) => Number(imStoff(x, y))).g;
+  for (const karten of [{}, { maske }]) {
+    let gewebeton = 0, falte = 0;
+    segmente(rechnen("meister", foto, { ...karten, detail: foto.w }), (x, y, xx, yy, len) => {
+      const mx = (x + xx) / 2, my = (y + yy) / 2;
+      if (mx <= 92 || mx >= 555 || my <= 153 || my >= 404) return;
+      const abstand = zurFalte(mx, my);
+      if (abstand > -15 && abstand < -2) falte += len;
+      if (Math.abs(abstand) > 40) gewebeton += len;
+    });
+    assert(gewebeton > 6000 && gewebeton < 18000, `Ruhige Schraffur im Gewebe (${gewebeton})`);
+    assert(falte > 2050, `Die Falte bleibt dicht gezeichnet (${falte})`);
+  }
+});
+
 test("Meisterzeichnung hält Fenster klar über einem ruhigen strukturierten Hang", () => {
   const fassadenhoehe = (x, y) => y - 0.18 * (x - 140);
   const foto = bild(640, 460, (x, y) => {
