@@ -220,3 +220,26 @@ test("Die Kritzelkurve bleibt durchgehend und erzeugt wenige abrupte Kehrtwenden
   }
   assert(kehren < linie.length / 10);
 });
+
+test("Meisterzeichnung findet einen kleinen Dunkelkern in einer dunklen Umgebung", () => {
+  const cx = 312, cy = 190;
+  const foto = bild(620, 390, (x, y) => {
+    const dx = x - cx, dy = y - cy;
+    if ((dx - 2) ** 2 + (dy + 1) ** 2 <= 2) return 0.92;
+    if ((dx / 6) ** 2 + (dy / 4) ** 2 < 1) return 0.095;
+    if ((dx / 16) ** 2 + (dy / 10) ** 2 < 1) return 0.15;
+    return 0.78;
+  });
+  const weiss = bild(foto.w, foto.h, () => 1).g;
+  const linien = rechnen("meister", foto, { linienkarte: weiss, maske: weiss, detail: foto.w });
+  let weg = 0;
+  segmente(linien, (x, y, xx, yy, len) => {
+    for (let schritt = 0; schritt < 20; schritt++) {
+      const t = (schritt + 0.5) / 20;
+      const dx = x + t * (xx - x) - cx, dy = y + t * (yy - y) - cy;
+      assert(Math.hypot(dx - 2, dy + 1) > 0.9, "Das Glanzlicht bleibt frei");
+      if ((dx / 5) ** 2 + (dy / 3) ** 2 < 1) weg += len / 20;
+    }
+  });
+  assert(weg > 35, `Der Kern muss trotz des dunklen Umfelds gefüllt werden (${weg})`);
+});
