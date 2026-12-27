@@ -262,7 +262,7 @@
   // (outer iris rim, dark pupil, spaced iris fibers, protected white catchlight, upper lid check)
   // so eyes stay crisp and expressive instead of collapsing into solid black ink blobs.
   function kerne(roh, g, gewicht, mitte, laub, w, h, S, penPx, belegt) {
-    var funde = [], out = [], glanzKreise = [];
+    var funde = [], out = [], glanzKreise = [], irisKreise = [];
     var pen = Math.max(1.2, penPx);
     var gKlein = gauss(roh, w, h, Math.max(0.5, 0.55 * S));
     function clX(x) { return x < 0 ? 0 : x >= w ? w - 1 : x; }
@@ -275,16 +275,17 @@
       for (var u = 2; u <= 4; u += 0.25) m = Math.max(m, src[clY(Math.round(f.y + u * r)) * w + clX(f.x)] - f.d);
       return m;
     }
-    // darkest pixel above a spot (upper eyelid / eyebrow)
+    // darkest upper-eyelid / eyebrow band above a spot (3-point horizontal mean rejects stray folds and flat badges)
     function obenMin(src, x, y, r) {
-      var m = 1;
-      for (var u = 1.1; u <= 2.8; u += 0.3) {
-        var v = src[clY(Math.round(y - u * r)) * w + clX(x)];
+      var m = 1, dx = Math.max(1, Math.round(0.35 * r));
+      for (var u = 1.0; u <= 3.2; u += 0.25) {
+        var yy = clY(Math.round(y - u * r));
+        var v = (src[yy * w + clX(x - dx)] + src[yy * w + clX(x)] + src[yy * w + clX(x + dx)]) / 3;
         if (v < m) m = v;
       }
       return m;
     }
-    // reject periodic rows of 3+ similar dark spots (e.g. facade windows) for small eye candidates without a resolved catchlight
+    // reject periodic rows of 3+ similar dark spots (e.g. facade windows)
     function istReihe(a, b, l) {
       var vx = b.x - a.x, vy = b.y - a.y, dist = Math.hypot(vx, vy);
       for (var k = 0; k < l.length; k++) {
@@ -296,111 +297,172 @@
       }
       return false;
     }
-    // the best two spots that lie like a pair of eyes: roughly level, a face apart, similar size, light skin between them
+    // the best two spots that lie like a pair of eyes: roughly level, a face apart, matching size and brightness, continuous lit nose bridge directly between them
     function paar(l, streng) {
       var best = [], wert = 0;
-      var maxNeig = streng ? 0.30 : 0.48;
-      var minWange = streng ? 0.15 : 0.18;
-      var minSteg = streng ? 0.16 : 0.22;
+      var maxNeig = streng ? 0.24 : 0.40;
+      var minWange = streng ? 0.16 : 0.17;
+      var minSteg = streng ? 0.18 : 0.18;
+      var minStegMittel = streng ? 0.12 : 0.09;
+      var maxRatio = streng ? 1.42 : 1.52;
       for (var i = 0; i < l.length; i++) for (var j = i + 1; j < l.length; j++) {
         var a = l[i], b = l[j], dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y), r = (a.r + b.r) / 2;
-        if (dx < 5 * r || dx > 22 * r || dy > maxNeig * dx || Math.max(a.r, b.r) > 2.5 * Math.min(a.r, b.r)) continue;
+        var minDx = r >= 14 ? 3.6 * r : 4.6 * r;
+        var maxDx = r <= 4.5 ? 19 * r : 16 * r;
+        if (dx < minDx || dx > maxDx || dy > maxNeig * dx || Math.max(a.r, b.r) > maxRatio * Math.min(a.r, b.r)) continue;
+        if (Math.abs(a.d - b.d) > (streng ? 0.14 : 0.17)) continue;
+        if (istReihe(a, b, l)) continue;
+        if (!streng && dy > 0.34 * dx && (laub[a.y * w + a.x] > 0.30 || laub[b.y * w + b.x] > 0.30)) continue;
         var srcP = (a.klein || b.klein) ? gKlein : g;
-        var wange = Math.min(unten(srcP, a, r), unten(srcP, b, r));
+        var links = a.x < b.x ? a : b, rechts = a.x < b.x ? b : a;
+        // both eyes must sit inside the head/subject, not perched right on a pure-white silhouette edge
+        if (streng && (at(srcP, links.x - 1.8 * r, links.y) > 0.96 || at(srcP, rechts.x + 1.8 * r, rechts.y) > 0.96)) continue;
+        var uA = unten(srcP, a, r), uB = unten(srcP, b, r);
+        var wange = Math.min(uA, uB);
         if (wange < minWange) continue;
-        var steg = 0;                                                    // and a lit nose between
+        if (Math.abs((a.d + uA) - (b.d + uB)) > (streng ? 0.26 : 0.34)) continue;
+        // continuous lit nose bridge directly on the eye-to-eye line (rejects dark stems/bars between two spots)
+        var dAvg = (a.d + b.d) * 0.5, steg = 0, stegSum = 0, stegMin = 1, stegCnt = 0;
         for (var t = 0.25; t <= 0.75; t += 0.05) {
-          var sy = clY(Math.round(a.y + t * (b.y - a.y) - r));
+          var sy0 = clY(Math.round(a.y + t * (b.y - a.y)));
           var sx = clX(Math.round(a.x + t * (b.x - a.x)));
-          steg = Math.max(steg, srcP[sy * w + sx] - (a.d + b.d) / 2);
+          var dv = srcP[sy0 * w + sx] - dAvg;
+          if (dv > steg) steg = dv;
+          if (t >= 0.30 && t <= 0.70) {
+            stegSum += dv; stegCnt++;
+            if (dv < stegMin) stegMin = dv;
+          }
         }
-        if (steg < minSteg) continue;
-        if (streng && istReihe(a, b, l)) continue;
-        var v = (a.wert + b.wert + wange) * (1 - 1.4 * dy / dx);
+        if (steg < minSteg || (stegCnt && stegSum / stegCnt < minStegMittel)) continue;
+        if (streng && stegMin < 0.05) continue;
+        if (streng) {
+          var mxB = clX(Math.round((a.x + b.x) * 0.5)), myB = clY(Math.round((a.y + b.y) * 0.5));
+          if (laub[myB * w + mxB] > 0.35) continue;
+        }
+        var groessenSym = 1 - 0.5 * Math.abs(a.r - b.r) / r;
+        var v = (a.wert + b.wert + wange) * (1 - 1.4 * dy / dx) * groessenSym;
         if (v > wert) { wert = v; best = [a, b]; }
       }
       return best;
     }
-    // bright pixel with dark all round: a dot of light, not the edge of a bright area
+    // bright pixel with dark all round inside the iris: a dot of light, not the edge of a bright area
     function insel(src, x, y, r, d) {
-      var k = r <= 4 ? Math.max(2, Math.round(r * 0.85)) : Math.max(4, Math.round(5 * S)), dunkel = 0;
+      var k = Math.max(2, Math.min(Math.round(4 * S), Math.round(0.60 * r))), dunkel = 0;
       for (var a = 0; a < 8; a++) {
         var ix = clX(x + Math.round(Math.cos(a * Math.PI / 4) * k));
         var iy = clY(y + Math.round(Math.sin(a * Math.PI / 4) * k));
-        if (src[iy * w + ix] < d + 0.22) dunkel++;
+        if (src[iy * w + ix] < d + 0.24) dunkel++;
       }
-      return dunkel >= 7;
+      return dunkel >= 6;
     }
     // dark continuously on two opposite sides: a piece of a line or tube, not a round iris
     function istRohr(src, x, y, r, d, klein) {
       for (var a = 0; a < 8; a++) {
         var ca = Math.cos(a * Math.PI / 8), sa = Math.sin(a * Math.PI / 8);
-        var ux = Math.round(ca * 2 * r), uy = Math.round(sa * 2 * r);
+        // small and matte eyes sit inside horizontal eyelid creases, so check further out along near-horizontal angles
+        var fOut = (klein && Math.abs(sa) < 0.45) ? 2.8 : 2.0;
+        var fIn = (klein && Math.abs(sa) < 0.45) ? 1.8 : 1.25;
+        var ux = Math.round(ca * fOut * r), uy = Math.round(sa * fOut * r);
         var p = clY(y + uy) * w + clX(x + ux), m = clY(y - uy) * w + clX(x - ux);
         if (src[p] < d + 0.14 && src[m] < d + 0.14) {
           if (!klein) return true;
-          var ux1 = Math.round(ca * 1.25 * r), uy1 = Math.round(sa * 1.25 * r);
+          var ux1 = Math.round(ca * fIn * r), uy1 = Math.round(sa * fIn * r);
           var p1 = clY(y + uy1) * w + clX(x + ux1), m1 = clY(y - uy1) * w + clX(x - ux1);
-          if (src[p1] < d + 0.16 && src[m1] < d + 0.16) return true;
+          if (src[p1] < d + 0.14 && src[m1] < d + 0.14) return true;
         }
       }
       return false;
     }
-    // a catchlight: a few bright pixels well inside a disk that is dark otherwise. Shadows have none, eyes do.
+    // a catchlight: a few bright pixels well inside a disk that is dark otherwise, beneath an upper lid/brow.
     function glanz(src, x, y, r, d, schw) {
       if (istRohr(src, x, y, r, d, false)) return false;
       var hell = 0, dunkel = 0, alle = 0;
       for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) {
         var v = src[(y + dy) * w + x + dx]; alle++;
-        if (v < d + 0.14) dunkel++;
-        else if (v > d + schw && dx * dx + dy * dy <= 0.55 * r * r && insel(src, x + dx, y + dy, r, d)) hell++;
+        if (v < d + 0.16) dunkel++;
+        else if (v > d + schw && dx * dx + dy * dy <= 0.58 * r * r && insel(src, x + dx, y + dy, r, d)) hell++;
       }
-      return hell >= 1 && hell < 0.16 * alle && dunkel > 0.74 * alle;
+      if (!(hell >= 1 && hell < 0.16 * alle && dunkel > 0.70 * alle)) return false;
+      var uMaxG = unten(src, { x: x, y: y, d: d }, r) + d;
+      var oMinG = obenMin(src, x, y, r);
+      return oMinG < d + 0.36 && uMaxG - oMinG > 0.06;
     }
-    // small dark iris in full-body portraits where a 1-px catchlight may blur away: compact dark disk under a darker brow/lid
-    function kleinKern(src, x, y, r, d) {
+    // compact dark iris in matte or full-body portraits where a catchlight is faint or blurred away
+    function mattKern(src, x, y, r, d) {
       if (istRohr(src, x, y, r, d, true)) return false;
-      var dunkel = 0, alle = 0;
-      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) {
-        alle++;
-        if (src[(y + dy) * w + x + dx] < d + 0.18) dunkel++;
+      // reject dark stems or protruding strokes, and require lighter skin/sclera beneath
+      var dunkelStrahl = 0;
+      for (var a = 0; a < 8; a++) {
+        var ca = Math.cos(a * Math.PI / 4), sa = Math.sin(a * Math.PI / 4);
+        var v1 = at(src, x + ca * 1.6 * r, y + sa * 1.6 * r);
+        var v2 = at(src, x + ca * 2.3 * r, y + sa * 2.3 * r);
+        if (v1 < d + 0.12 && v2 < d + 0.12) dunkelStrahl++;
       }
-      if (dunkel < 0.62 * alle) return false;
+      if (dunkelStrahl >= 3) return false;
+      var uL = at(src, x - 1.3 * r, y + 1.5 * r), uM = at(src, x, y + 1.8 * r), uR = at(src, x + 1.3 * r, y + 1.5 * r);
+      if (Math.max(uL, uM, uR) < d + 0.12) return false;
+      var dunkel = 0, alle = 0, ryE = Math.max(1, 0.85 * r);
+      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+        var ex = dx / r, ey = dy / ryE;
+        if (ex * ex + ey * ey <= 1) {
+          alle++;
+          if (src[(y + dy) * w + x + dx] < d + 0.18) dunkel++;
+        }
+      }
+      if (dunkel < 0.58 * alle) return false;
       var uMax = unten(src, { x: x, y: y, d: d }, r) + d;
       var oMin = obenMin(src, x, y, r);
-      return oMin < d + 0.36 && uMax - oMin > 0.08;
+      return oMin < d + 0.30 && uMax - oMin > 0.12;
     }
-    [3, 5, 8, 12, 17].forEach(function (grund) {
-      var r = Math.max(2, Math.round(grund * S)), klein = grund < 5;
+    var gesehenR = {};
+    [3, 4, 5.5, 7.5, 10, 13.5, 17].forEach(function (grund) {
+      var r = Math.max(2, Math.round(grund * S)), klein = grund <= 4.5;
+      if (gesehenR[r] || 2 * r >= Math.min(w, h) / 2) return;
+      gesehenR[r] = 1;
       var src = klein ? gKlein : g;
-      var innen = mittel(src, w, h, klein ? Math.max(1, Math.round(r * 0.45)) : Math.round(r * 0.75)), um = mittel(src, w, h, r * 2);
-      var schritt = klein ? 1 : 2;
+      var rIn = r <= 3 ? 0 : Math.max(1, Math.round(r * 0.45));
+      var innen = rIn ? mittel(src, w, h, rIn) : src;
+      var um = mittel(src, w, h, r * 2);
+      var schritt = r <= 3 ? 1 : (grund >= 16 ? 3 : 2);
+      var e = Math.round(r * 1.5), e2 = Math.round(r * 2.2), q = Math.round(r * 1.06), k = klein ? 1 : Math.round(r * 0.6), qk = klein ? 1 : Math.round(r * 0.42);
       for (var y = 2 * r; y < h - 2 * r; y += schritt) for (var x = 2 * r; x < w - 2 * r; x += schritt) {
         var i = y * w + x, d = innen[i];
-        if (d > (klein ? 0.34 : 0.22) || gewicht[i] < (klein ? 0.55 : 0.6) || um[i] - d < (klein ? 0.12 : 0.1)) continue;
-        if (klein && (mitte[i] < 0.35 || laub[i] > 0.25)) continue;
+        if (d > (klein ? 0.42 : 0.30) || gewicht[i] < (klein ? 0.50 : 0.58) || um[i] - d < (klein ? 0.08 : 0.09)) continue;
+        if (klein && (mitte[i] < 0.35 || laub[i] > 0.35)) continue;
+        if (!klein && laub[i] > 0.55) continue;
         // left, right and three places below (above lies the lid): at least three are clearly lighter, edge is sharp
-        var e = Math.round(r * 1.5), q = Math.round(r * 1.06), k = klein ? 1 : Math.round(r * 0.6), qk = klein ? 1 : Math.round(r * 0.42);
-        var aussen = [src[i - e], src[i + e], src[i + e * w], src[i + q * w - q], src[i + q * w + q]];
+        var untenA = Math.max(src[i + e * w], src[clY(y + e2) * w + x]);
+        var aussen = [src[i - e], src[i + e], untenA, src[i + q * w - q], src[i + q * w + q]];
         var nah = [src[i - k], src[i + k], src[i + k * w], src[i + qk * w - qk], src[i + qk * w + qk]];
-        var scharfe = 0, hell = 0, sT = klein ? 0.12 : 0.14;
+        var scharfe = 0, hell = 0, sT = klein ? 0.07 : 0.095;
         for (var t = 0; t < 5; t++) { if (aussen[t] - nah[t] > sT) scharfe++; hell += (aussen[t] - d) / 5; }
-        if (scharfe >= 3 && hell > (klein ? 0.16 : 0.18) && (aussen[0] - nah[0] > sT || aussen[1] - nah[1] > sT) && aussen[2] - d > sT) {
-          var hatGlanz = glanz(g, x, y, r, d, 0.38) || (!klein && glanz(gKlein, x, y, r, d, 0.36));
-          if (hatGlanz || (klein && gKlein[i] < 0.30 && kleinKern(gKlein, x, y, r, d))) {
+        if (scharfe >= 3 && hell > (klein ? 0.10 : 0.12) && (aussen[0] - nah[0] > sT || aussen[1] - nah[1] > sT) && aussen[2] - d > sT) {
+          var hatGlanz = !klein && glanz(g, x, y, r, d, r <= 8 ? 0.26 : 0.32);
+          if (!hatGlanz && grund <= 13.5 && laub[i] <= 0.50 && d <= (klein ? 0.36 : 0.28)) {
+            hatGlanz = glanz(gKlein, x, y, r, d, klein ? 0.22 : 0.25);
+          }
+          var hatMatt = !hatGlanz && grund <= 11 && mitte[i] >= 0.35 && laub[i] <= 0.50 && d <= (klein ? 0.42 : 0.28) &&
+            mattKern(klein ? gKlein : g, x, y, r, d);
+          if (hatGlanz || hatMatt) {
             funde.push({ x: x, y: y, r: r, d: d, klein: klein, glanz: hatGlanz, wert: hell + um[i] - d });
           }
         }
       }
     });
+    // scale-aware non-maximum suppression so a coarse eye-socket match never erases the true iris at a finer scale
     funde.sort(function (a, b) { return (b.glanz - a.glanz) || (b.wert - a.wert) || a.y - b.y || a.x - b.x; });
     var eins = [];
-    funde.forEach(function (f) { if (eins.every(function (v) { return Math.hypot(v.x - f.x, v.y - f.y) > 1.5 * (v.r + f.r); })) eins.push(f); });
+    funde.forEach(function (f) {
+      if (eins.every(function (v) {
+        var aehnlich = Math.max(v.r, f.r) <= 1.55 * Math.min(v.r, f.r);
+        return !aehnlich || Math.hypot(v.x - f.x, v.y - f.y) > 1.5 * (v.r + f.r);
+      })) eins.push(f);
+    });
     var mitGlanz = eins.filter(function (f) { return f.glanz; });
     var gefunden = paar(mitGlanz, false);
     if (!gefunden.length) gefunden = paar(eins, true);
 
-    function zeichneAuge(f) {
+    function messeAuge(f) {
       var src = f.r <= 4 ? gKlein : roh;
       // 1) core darkness and gentle re-centering on the actual dark iris
       var vals = [], rCore = Math.max(1, Math.round(0.55 * f.r)), sx = 0, sy = 0, sw = 0, dx, dy;
@@ -443,10 +505,26 @@
       var rx = Math.max(Math.max(2, 0.65 * f.r), Math.min(1.15 * f.r, 0.5 * (hR[1] + hR[2])));
       var vR = [strahlR(Math.PI * 0.5), strahlR(Math.PI * 0.5 - 0.35), strahlR(Math.PI * 0.5 + 0.35)];
       vR.sort(function (u, v) { return u - v; });
-      var ry = Math.max(Math.max(2, 0.68 * rx), Math.min(Math.min(1.45 * rx, 1.2 * f.r), vR[1]));
-      var rMin = Math.min(rx, ry);
+      var ry = Math.max(Math.max(2, 0.68 * rx), Math.min(Math.min(1.35 * rx, 1.15 * f.r), vR[1]));
+      return { f: f, cx: cx, cy: cy, rx: rx, ry: ry, dCore: dCore, hellUm: hellUm, grenze: grenze };
+    }
+
+    var vermessen = gefunden.map(messeAuge);
+    // harmonize pair radii under side lighting so a shadowed eye never balloons wider than its lit partner
+    if (vermessen.length === 2) {
+      var minRx = Math.min(vermessen[0].rx, vermessen[1].rx), minRy = Math.min(vermessen[0].ry, vermessen[1].ry);
+      for (var vi = 0; vi < 2; vi++) {
+        vermessen[vi].rx = Math.min(vermessen[vi].rx, 1.18 * minRx);
+        vermessen[vi].ry = Math.min(vermessen[vi].ry, 1.18 * minRy);
+      }
+    }
+
+    function zeichneAuge(m) {
+      var cx = m.cx, cy = m.cy, rx = m.rx, ry = m.ry, dCore = m.dCore, hellUm = m.hellUm, grenze = m.grenze;
+      var rMin = Math.min(rx, ry), dx, dy;
 
       // 3) locate catchlight inside the iris on unblurred luminance and size its pen-aware white clearance
+      // so the 0.4 mm pen leaves a genuine white highlight without swallowing the dark pupil core
       var gx = cx, gy = cy, bestS = -1e9, bestV = dCore;
       var rxI = Math.ceil(rx), ryI = Math.ceil(ry);
       for (dy = -ryI; dy <= ryI; dy++) for (dx = -rxI; dx <= rxI; dx++) {
@@ -455,33 +533,37 @@
         var px = Math.round(cx + dx), py = Math.round(cy + dy);
         if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) continue;
         var vr = 0.65 * roh[py * w + px] + 0.35 * gKlein[py * w + px];
-        var sc = vr - 0.025 * Math.max(0, ey);
+        var sc = vr - 0.03 * Math.max(0, ey);
         if (sc > bestS) { bestS = sc; bestV = vr; gx = px; gy = py; }
       }
-      var rGlanz = 0.18 * rMin;
+      var rGlanz = 0.14 * rMin;
       var kGlanz = bestV - dCore;
-      if (kGlanz >= 0.07) {
-        var gSchw = dCore + 0.52 * kGlanz, cntG = 0, gLim = Math.ceil(0.45 * rMin);
+      var echterGlanz = kGlanz >= 0.12;
+      if (echterGlanz) {
+        var gSchw = dCore + 0.65 * kGlanz, cntG = 0, gLim = Math.ceil(0.40 * rMin);
         for (dy = -gLim; dy <= gLim; dy++) for (dx = -gLim; dx <= gLim; dx++) {
           if (dx * dx + dy * dy <= gLim * gLim && at(roh, gx + dx, gy + dy) >= gSchw) cntG++;
         }
-        rGlanz = Math.min(0.38 * rMin, Math.sqrt(cntG / Math.PI));
+        rGlanz = Math.min(0.28 * rMin, Math.sqrt(cntG / Math.PI));
       } else {
         var lHell = at(gKlein, cx - 2 * rx, cy), rHell = at(gKlein, cx + 2 * rx, cy);
-        gx = cx + (rHell >= lHell ? 0.28 : -0.28) * rx;
-        gy = cy - 0.24 * ry;
+        gx = cx + (rHell >= lHell ? 0.34 : -0.34) * rx;
+        gy = cy - 0.26 * ry;
       }
-      var rSperr = rMin < 1.9 * pen
-        ? Math.min(rMin * 0.70, Math.max(1.2, pen * 0.68))
-        : Math.min(rMin * 0.55, Math.max(pen * 0.90, rGlanz + pen * 0.52));
-      glanzKreise.push({ x: gx, y: gy, r: rSperr * 0.85 });
+      var rSperr = rMin < 2.0 * pen
+        ? Math.min(rMin * 0.48, Math.max(pen * 0.72, rGlanz + pen * 0.38))
+        : rMin < 4.6 * pen
+          ? Math.min(rMin * 0.44, Math.max(pen * (echterGlanz ? 0.96 : 0.80), rGlanz + pen * 0.48))
+          : Math.min(rMin * 0.46, Math.max(pen * (echterGlanz ? 0.98 : 0.84), rGlanz + pen * 0.50));
+      glanzKreise.push({ x: gx, y: gy, r: rSperr });
+      irisKreise.push({ cx: cx, cy: cy, rx: rx, ry: ry, rMin: rMin });
 
       var aGlanz = Math.atan2(gy - cy, gx - cx);
       function darf(x, y) {
         return x >= 1 && y >= 1 && x <= w - 2 && y <= h - 2 && Math.hypot(x - gx, y - gy) >= rSperr;
       }
       function bogen(radX, radY, a0, a1, nPts, pruef) {
-        var seg = [], minSeg = Math.max(1.4, pen * 0.65);
+        var seg = [], minSeg = Math.max(1.2, pen * 0.55);
         for (var k = 0; k <= nPts; k++) {
           var ang = a0 + (a1 - a0) * k / nPts;
           var px = cx + radX * Math.cos(ang), py = cy + radY * Math.sin(ang);
@@ -489,6 +571,15 @@
           else { if (seg.length >= 2 && laenge(seg) >= minSeg) out.push(seg); seg = []; }
         }
         if (seg.length >= 2 && laenge(seg) >= minSeg) out.push(seg);
+      }
+      function kernPunkt(pxC, pyC, len) {
+        if (darf(pxC - len, pyC) && darf(pxC + len, pyC)) {
+          out.push([[pxC - len, pyC], [pxC + len, pyC]]);
+        } else if (darf(pxC, pyC)) {
+          var ux = cx - gx, uy = cy - gy, ul = Math.hypot(ux, uy) || 1;
+          var tx = -uy / ul * len, ty = ux / ul * len;
+          if (darf(pxC - tx, pyC - ty) && darf(pxC + tx, pyC + ty)) out.push([[pxC - tx, pyC - ty], [pxC + tx, pyC + ty]]);
+        }
       }
       function oberlid() {
         // reinforce the upper eyelid arc if it was not already drawn by the contour passes
@@ -506,55 +597,111 @@
             if (scL < bestSc) { bestSc = scL; bestY = yy; }
           }
           tot++;
-          if (!belegt.frei(x, bestY) || !belegt.frei(x, clY(bestY - 1)) || !belegt.frei(x, clY(bestY + 1))) daCnt++;
+          if (!belegt.frei(x, bestY)) daCnt++;
           if (gKlein[bestY * w + x] < hellUm - 0.04 && Math.hypot(x - gx, bestY - gy) >= rSperr) pts.push([x, bestY]);
         }
-        if (tot && daCnt / tot < 0.42 && pts.length >= 3) {
+        if (tot && daCnt / tot < 0.58 && pts.length >= 3) {
           var lid = glatt(pts, 2);
           out.push(lid);
           belegt.setze(lid, Math.max(1.5, 0.7 * pen));
         }
       }
 
-      if (rMin < 1.9 * pen) {
-        // small eye (e.g. full-body portrait): crisp open iris ring + upper eyelid, never a solid dot
-        bogen(0.82 * rx, 0.82 * ry, aGlanz, aGlanz + Math.PI * 2, 20, null);
+      if (rMin < 2.0 * pen) {
+        // small eye (e.g. full-body portrait): crisp iris rim + offset dark pupil core + visible glint + upper eyelid
+        bogen(0.88 * rx, 0.88 * ry, aGlanz, aGlanz + Math.PI * 2, 22, null);
+        var ox = cx, oy = cy;
+        var ux0 = cx - gx, uy0 = cy - gy, ul0 = Math.hypot(ux0, uy0) || 1;
+        if (rMin >= 1.50 * pen) {
+          if (!darf(ox, oy)) { ox = cx + ux0 / ul0 * 0.22 * rx; oy = cy + uy0 / ul0 * 0.22 * ry; }
+          kernPunkt(ox, oy, Math.min(1.0, 0.30 * rMin));
+        } else {
+          if (!darf(ox, oy)) { ox = cx + ux0 / ul0 * 0.28 * rx; oy = cy + uy0 / ul0 * 0.28 * ry; }
+          kernPunkt(ox, oy, 0.65);
+        }
         oberlid();
-      } else if (rMin < 3.4 * pen) {
-        // medium eye: crisp outer iris rim + physically separated dark pupil core + upper eyelid check
-        bogen(0.92 * rx, 0.92 * ry, aGlanz, aGlanz + Math.PI * 2, 28, function (x, y) { return at(gKlein, x, y) < grenze + 0.14; });
-        var pRad = Math.min(0.40 * rMin, 0.92 * rMin - 1.32 * pen);
-        if (pRad >= 0.9) {
-          var ps = pRad / rMin;
-          bogen(ps * rx, ps * ry, aGlanz, aGlanz + Math.PI * 2, 16, null);
-          if (pRad > 0.8 * pen && darf(cx, cy)) out.push([[cx - 0.8, cy], [cx + 0.8, cy]]);
-        } else if (darf(cx, cy)) {
-          out.push([[cx - 0.8, cy], [cx + 0.8, cy]]);
+      } else if (rMin < 4.6 * pen) {
+        // medium eye: crisp limbus + solid dark pupil separated by a clean white iris ring + airy upper-iris depth
+        bogen(0.92 * rx, 0.92 * ry, aGlanz, aGlanz + Math.PI * 2, 28, function (x, y) { return at(gKlein, x, y) < grenze + 0.18; });
+        var pRad = Math.min(0.40 * rMin, Math.max(0.42 * pen, 0.92 * rMin - 1.38 * pen));
+        var ps = pRad / rMin;
+        bogen(ps * rx, ps * ry, aGlanz, aGlanz + Math.PI * 2, 20, null);
+        var lastPrM = pRad;
+        for (var prM = pRad - 1.08 * pen; prM >= 0.85; prM -= 1.08 * pen) {
+          var fsm = prM / rMin;
+          bogen(fsm * rx, fsm * ry, aGlanz, aGlanz + Math.PI * 2, 14, null);
+          lastPrM = prM;
+        }
+        if (lastPrM > 0.55 * pen || pRad < 1.15 * pen) {
+          kernPunkt(cx, cy, Math.min(1.1, Math.max(0.65, 0.45 * lastPrM)));
+        }
+        // sparse upper-iris spokes only when enough white space exists between pupil and limbus
+        if (rMin >= 3.2 * pen) {
+          var tm0 = (pRad + 0.60 * pen) / rMin, tm1 = 0.92 - 0.58 * pen / rMin;
+          if (tm1 - tm0 >= 0.12) {
+            var rMidM = 0.5 * (tm0 + tm1) * Math.sqrt(rx * ry);
+            var nRayM = Math.max(5, Math.min(9, Math.floor(2 * Math.PI * rMidM / (2.1 * pen))));
+            for (var rkm = 0; rkm < nRayM; rkm++) {
+              var angM = aGlanz + (rkm + 0.5) * (Math.PI * 2) / nRayM;
+              var caM = Math.cos(angM), saM = Math.sin(angM);
+              var tMidM = 0.5 * (tm0 + tm1);
+              var vMidM = at(gKlein, cx + tMidM * rx * caM, cy + tMidM * ry * saM);
+              if (saM > 0.25 && vMidM >= dCore + 0.14) continue;
+              if (vMidM >= dCore + 0.26) continue;
+              var mSeg = [];
+              for (var tsm = 0; tsm <= 4; tsm++) {
+                var tfm = tm0 + (tm1 - tm0) * tsm / 4;
+                var mxP = cx + tfm * rx * caM, myP = cy + tfm * ry * saM;
+                if (darf(mxP, myP) && at(gKlein, mxP, myP) < grenze + 0.12) mSeg.push([mxP, myP]);
+                else { if (mSeg.length >= 2 && laenge(mSeg) >= 1.2) out.push(mSeg); mSeg = []; }
+              }
+              if (mSeg.length >= 2 && laenge(mSeg) >= 1.2) out.push(mSeg);
+            }
+          }
         }
         oberlid();
       } else {
-        // large eye: outer limbal ring, upper-lid shadow arc, dark pupil core, spaced radial iris fibers
+        // large eye: outer limbal ring, subtle upper-lid shadow arc, shape-aware dark pupil, spaced radial iris fibers
         bogen(0.94 * rx, 0.94 * ry, aGlanz, aGlanz + Math.PI * 2, 36, function (x, y) { return at(gKlein, x, y) < grenze + 0.14; });
-        if (0.94 * rMin - 1.08 * pen > 0.46 * rMin) {
-          bogen(0.94 * rx - 1.08 * pen, 0.94 * ry - 1.08 * pen, -Math.PI * 0.85, -Math.PI * 0.15, 16, function (x, y) { return at(gKlein, x, y) < dCore + 0.24; });
+        if (0.94 * rMin - 1.25 * pen > 0.52 * rMin) {
+          bogen(0.94 * rx - 1.25 * pen, 0.94 * ry - 1.25 * pen, -Math.PI * 0.85, -Math.PI * 0.15, 16, function (x, y) { return at(gKlein, x, y) < dCore + 0.22; });
         }
-        // pupil: outer ring + concentric inner rings spaced >= 1.12 * pen so pupil reads dark without touching the catchlight
-        var pScale = 0.42, lastPr = pScale * rMin;
-        bogen(pScale * rx, pScale * ry, aGlanz, aGlanz + Math.PI * 2, 24, null);
-        for (var pr = pScale * rMin - 1.12 * pen; pr >= 0.9; pr -= 1.12 * pen) {
-          var fs = pr / rMin;
-          bogen(fs * rx, fs * ry, aGlanz, aGlanz + Math.PI * 2, 16, function (x, y) { return at(gKlein, x, y) < dCore + 0.26; });
+        // measure dark pupil aspect ratio so vertical slit pupils (e.g. animals) keep their shape while round pupils stay round
+        var pScale = 0.42, pRx = pScale * rx, pRy = pScale * ry;
+        var pvx = 0, pvy = 0, pvw = 0, prLim = Math.ceil(0.65 * Math.max(rx, ry));
+        for (dy = -prLim; dy <= prLim; dy++) for (dx = -prLim; dx <= prLim; dx++) {
+          var pex = dx / rx, pey = dy / ry;
+          if (pex * pex + pey * pey > 0.65 * 0.65) continue;
+          var vp = at(gKlein, cx + dx, cy + dy);
+          if (vp < dCore + 0.10) { var pw = dCore + 0.10 - vp; pvx += pw * dx * dx; pvy += pw * dy * dy; pvw += pw; }
+        }
+        if (pvw > 0.15) {
+          var pRatio = Math.sqrt((pvx / pvw + 0.25) / (pvy / pvw + 0.25));
+          if (pRatio < 0.72) {
+            pRy = Math.min(0.64 * ry, pScale * ry * 1.18);
+            pRx = Math.max(0.18 * rx, pRy * Math.max(0.32, pRatio));
+          }
+        }
+        var pMin = Math.min(pRx, pRy), lastPr = pMin;
+        bogen(pRx, pRy, aGlanz, aGlanz + Math.PI * 2, 24, null);
+        for (var pr = pMin - 1.10 * pen; pr >= 0.9; pr -= 1.10 * pen) {
+          var fs = pr / pMin;
+          bogen(fs * pRx, fs * pRy, aGlanz, aGlanz + Math.PI * 2, 16, function (x, y) { return at(gKlein, x, y) < dCore + 0.26; });
           lastPr = pr;
         }
         if (lastPr > 0.75 * pen && darf(cx, cy)) out.push([[cx - 0.9, cy], [cx + 0.9, cy]]);
-        // radial iris fibers spaced >= 1.58 * pen so white paper breathes between strokes
-        var t0 = pScale + 0.58 * pen / rMin, t1 = 0.94 - 0.52 * pen / rMin;
-        if (t1 - t0 >= 0.12) {
-          var rMid = 0.5 * (t0 + t1) * Math.sqrt(rx * ry);
-          var nRays = Math.max(8, Math.min(20, Math.floor(2 * Math.PI * rMid / (1.58 * pen))));
+        // radial iris fibers spaced >= 1.75 * pen so white paper breathes between strokes
+        var t1 = 0.94 - 0.54 * pen / rMin;
+        var t0Avg = Math.min(0.58, 0.5 * (pRx / rx + pRy / ry)) + 0.58 * pen / rMin;
+        if (t1 - t0Avg >= 0.10) {
+          var rMid = 0.5 * (t0Avg + t1) * Math.sqrt(rx * ry);
+          var nRays = Math.max(8, Math.min(18, Math.floor(2 * Math.PI * rMid / (1.75 * pen))));
           for (var rk = 0; rk < nRays; rk++) {
             var ang = aGlanz + (rk + 0.5) * (Math.PI * 2) / nRays;
             var ca = Math.cos(ang), sa = Math.sin(ang);
+            var tPup = 1 / Math.hypot(rx * ca / pRx, ry * sa / pRy);
+            var t0 = tPup + 0.58 * pen / rMin;
+            if (t1 - t0 < 0.10) continue;
             var tMid = 0.5 * (t0 + t1);
             var vMid = at(gKlein, cx + tMid * rx * ca, cy + tMid * ry * sa);
             var oben = sa < -0.2;
@@ -575,8 +722,8 @@
       belegt.setze([[cx, cy]], Math.max(rx, ry) + 0.45 * pen);
     }
 
-    gefunden.forEach(zeichneAuge);
-    return { linien: out, glanz: glanzKreise };
+    vermessen.forEach(zeichneAuge);
+    return { linien: out, glanz: glanzKreise, iriden: irisKreise };
   }
 
   // grey picture {w, h, g: 0..1} -> polylines in pixels
@@ -742,7 +889,8 @@
     var penPx = Math.max(1.0, Math.min(4.5 * S, 0.4 / mmProPx));
     var augen = kerne(roh, gauss(roh, w, h, S), gewicht, mitte, laub, w, h, S, penPx, belegt);
     var fuell = augen.linien;
-    if (augen.glanz.length) {
+    if (augen.glanz.length || augen.iriden.length) {
+      // clear coarse contour strokes from inside detected irises and catchlights so the structured eye stays crisp
       var bereinigt = [];
       for (i = 0; i < linien.length; i++) {
         var pl = linien[i], seg = [];
@@ -750,6 +898,15 @@
           var pt = pl[pk], drin = false;
           for (var gk = 0; gk < augen.glanz.length; gk++) {
             if (Math.hypot(pt[0] - augen.glanz[gk].x, pt[1] - augen.glanz[gk].y) < augen.glanz[gk].r) { drin = true; break; }
+          }
+          if (!drin) {
+            for (var ik = 0; ik < augen.iriden.length; ik++) {
+              var ir = augen.iriden[ik];
+              var sX = ir.rMin < 2.0 * penPx ? 0.65 : 0.80;
+              var sY = ir.rMin < 2.0 * penPx ? 0.65 : (pt[1] < ir.cy ? 0.74 : 0.82);
+              var exI = (pt[0] - ir.cx) / (sX * ir.rx), eyI = (pt[1] - ir.cy) / (sY * ir.ry);
+              if (exI * exI + eyI * eyI < 1) { drin = true; break; }
+            }
           }
           if (!drin) seg.push(pt);
           else { if (seg.length >= 2 && laenge(seg) >= 1.5) bereinigt.push(seg); seg = []; }
