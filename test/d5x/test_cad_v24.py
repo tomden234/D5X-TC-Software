@@ -153,7 +153,9 @@ def test_v24_pen_slot_may_change_at_the_start_of_a_plot_from_a_file():
         macro("DX_PEN_SLOT", {}, state="printing", **params)
     out = macro("DX_PEN_SLOT", {}, state="printing", START="1", **params)
     assert "VARIABLE=d5x_pen_slot VALUE=7" in out
-    with pytest.raises(ValueError):  # T7 is on the head: the pen cannot be there
+    with pytest.raises(
+        ValueError
+    ):  # T7 is on the head: the pen cannot be there
         macro("DX_PEN_SLOT", {}, tool=7, state="printing", START="1", **params)
 
 
