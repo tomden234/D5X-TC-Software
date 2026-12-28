@@ -156,6 +156,7 @@ if __name__ == "__main__":
         sim.zeit(10)
         sim.gcode(
             "D5X_SET_TOOL T=0\nSAVE_VARIABLE VARIABLE=dx_tool_docked VALUE=0"
+            "\nDX_SIM_WAAGE KOPF=0"
         )
         sim.gcode("G28")
         sim.zeit(20)

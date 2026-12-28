@@ -147,6 +147,16 @@ def test_v24_pen_slot_is_set_and_cleared_only_by_hand():
             macro("DX_PEN_SLOT", saved, tool=tool, **params)
 
 
+def test_v24_pen_slot_may_change_at_the_start_of_a_plot_from_a_file():
+    params = {"SLOT": "7", "CONFIRM": "1"}
+    with pytest.raises(ValueError):  # by hand in the middle of a print
+        macro("DX_PEN_SLOT", {}, state="printing", **params)
+    out = macro("DX_PEN_SLOT", {}, state="printing", START="1", **params)
+    assert "VARIABLE=d5x_pen_slot VALUE=7" in out
+    with pytest.raises(ValueError):  # T7 is on the head: the pen cannot be there
+        macro("DX_PEN_SLOT", {}, tool=7, state="printing", START="1", **params)
+
+
 @pytest.mark.parametrize(
     "saved,params,slot",
     [
@@ -166,7 +176,7 @@ def test_v24_plot_start_names_the_dock_of_the_pen(saved, params, slot):
         "save_variables": {"variables": saved},
     }
     out = env.from_string(head).render(printer=printer, params=params)
-    assert "DX_PEN_SLOT SLOT=%d CONFIRM=1" % slot in out
+    assert "DX_PEN_SLOT SLOT=%d CONFIRM=1 START=1" % slot in out
 
 
 def test_only_the_simulation_raises_the_carriage_joint_limit():
