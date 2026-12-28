@@ -18,6 +18,7 @@
 # Copyright (C) 2026  DTC project (Hendrik Schuster, Tom Denner)
 # SPDX-License-Identifier: GPL-3.0-or-later
 import logging
+import math
 import mmap
 import os
 import struct
@@ -34,6 +35,10 @@ AMBIENT = 22.0
 # heating and cooling in K per simulated second (close to the heat model of the virtual board)
 HEAT_RATES = {"extruder": (7.0, 4.0), "heater_bed": (1.5, 0.4)}
 OTHER_RATES = (0.3, 0.1)
+# Nozzle height over chamber temperature: (mm per K, time constant in s). Fitted to the curve "CFK" in
+# werkzeuge/toleranz-v24/ergebnis/tabellen.md on main (calculated, not measured): the plastic shells of the arms push
+# the nozzle down within minutes, the aluminium towers lift it within an hour.
+FRAME_PARTS = ((-0.0067, 180.0), (0.0190, 1620.0))
 
 
 def heat_factor(path=None):
@@ -48,8 +53,10 @@ def heat_factor(path=None):
 class IdealHeating:
     """Replaces the temperature readings of one heater by a value that depends only on target and time."""
 
-    def __init__(self, heater, name):
+    def __init__(self, heater, name, max_temp=None, on_temp=None):
         self.heater = heater
+        self.max_temp = max_temp
+        self.on_temp = on_temp
         self.temp = AMBIENT
         self.last = None
         self.rates = HEAT_RATES.get(name, OTHER_RATES)
@@ -68,9 +75,13 @@ class IdealHeating:
             read_time if self.last is None else max(read_time, self.last)
         )
         goal = self.heater.target_temp or AMBIENT
+        if self.max_temp is not None:
+            goal = min(goal, self.max_temp)
         up, down = self.rates
         x = heat_factor()
         self.temp += max(-down * x * dt, min(up * x * dt, goal - self.temp))
+        if self.on_temp is not None:
+            self.on_temp(self.temp, x * dt)
         self.report(self.last, self.temp)
         with self.heater.lock:
             self.heater.smoothed_temp = self.temp
@@ -78,6 +89,26 @@ class IdealHeating:
                 self.temp >= self.heater.min_extrude_temp
                 or self.heater.cold_extrude
             )
+
+
+class WarmFrame:
+    """How far the nozzle has moved up because the printer is warm (waermeweg): a warm chamber stretches towers and arms,
+    the nozzle rises by some 0.1 mm within an hour. The simulated bed (d5x_instant.py) sinks by that much."""
+
+    def __init__(self, factor):
+        self.factor = factor
+        self.warm = [0.0] * len(FRAME_PARTS)  # K above ambient, per part
+
+    def update(self, chamber, dt):
+        for i, (_, tau) in enumerate(FRAME_PARTS):
+            self.warm[i] += (chamber - AMBIENT - self.warm[i]) * (
+                1.0 - math.exp(-dt / tau)
+            )
+
+    def rise(self):
+        return self.factor * sum(
+            k * w for (k, _), w in zip(FRAME_PARTS, self.warm)
+        )
 
 
 def swap_factor(new, path=ZEIT_FILE):
@@ -109,8 +140,20 @@ class D5XSim:
         self.before = None  # factor to go back to after the homing move
         self.ideal_heating = config.getboolean("ideal_heating", True)
         self.heating = []
+        self.frame = WarmFrame(config.getfloat("waermeweg", 0.0, minval=0.0))
+        self.bed_higher = config.getfloat("bett_hoeher", 0.0)
+        # a chamber heater that is too weak (test of the time limit in d5x_warmstart.py)
+        self.chamber_max = config.getfloat("kammer_max", None)
+        self.switches = [0.0] * 3  # mm each tower switch sits too high
+        self.homed_at = [0.0] * 3  # ... at the last homing
+        self.printer.lookup_object("gcode").register_command(
+            "DX_SIM_ENDSCHALTER",
+            self.cmd_SWITCHES,
+            desc="Nur Simulation: Endschalter verrutschen lassen, A=0.2 B=0 C=0 (mm, zählt ab der nächsten Referenzfahrt)",
+        )
         reg = self.printer.register_event_handler
         reg("klippy:connect", self._connect)
+        reg("homing:home_rails_end", self._switches_homed)
         reg("homing:homing_move_begin", self._slow)
         reg("homing:homing_move_end", self._fast)
         reg("gcode:command_error", self._fast)
@@ -133,7 +176,38 @@ class D5XSim:
         if not self.ideal_heating or self.heating:
             return
         heaters = self.printer.lookup_object("heaters").heaters
-        self.heating = [IdealHeating(h, n) for n, h in heaters.items()]
+        self.heating = [
+            IdealHeating(h, n, self.chamber_max, self.frame.update)
+            if n == "chamber"
+            else IdealHeating(h, n)
+            for n, h in heaters.items()
+        ]
+
+    def cmd_SWITCHES(self, gcmd):
+        """Slipped tower end stops: as on the printer this counts from the next homing on. Klipper does not know about
+        it, the nozzle is just not where it should be."""
+        self.switches = [
+            gcmd.get_float(k, 0.0, minval=-3.0, maxval=3.0) for k in "ABC"
+        ]
+        gcmd.respond_info(
+            "Simulation: Endschalter A %.2f, B %.2f, C %.2f mm zu hoch, ab der"
+            " nächsten Referenzfahrt" % tuple(self.switches)
+        )
+
+    def _switches_homed(self, homing_state, rails):
+        if homing_state.homing_successful and len(rails) == 3:
+            self.homed_at = list(self.switches)
+
+    def bed_shift(self, x=0.0, y=0.0):
+        """How far the simulated bed stands higher than in d5x_instant.py at (x, y), seen from the nozzle."""
+        shift = self.bed_higher - self.frame.rise()
+        if any(self.homed_at):
+            geo = self.printer.lookup_object("toolhead").get_kinematics().geo
+            arms = geo.head_ik(geo.pose7(x, y, 0.0))
+            arms = [h + self.homed_at[k // 2] for k, h in enumerate(arms)]
+            pose, _ = geo.head_fk(arms, (x, y, 0.0, 0.0, 0.0, 0.0))
+            shift -= pose[2]
+        return shift
 
     def _slow(self, *args):
         cap = self.max_factor
