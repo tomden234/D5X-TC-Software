@@ -137,6 +137,23 @@ def at(moves, t, last=None):
     return pos, last.start_v + last.accel * dt, last
 
 
+def read_prints(path):
+    """The lines of the log that sum up a print. A power cut can leave a broken line, the others still count."""
+    rows = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    if row["art"] == "druck" and row["spitze_g"]:
+                        rows.append(row)
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    return rows
+
+
 class D5XAnstoss:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -437,12 +454,7 @@ class D5XAnstoss:
 
     def _list_prints(self, gcmd):
         """The highest forces of the last prints: the limit belongs clearly above those of good prints."""
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                rows = [json.loads(line) for line in f if line.strip()]
-        except (OSError, ValueError):
-            rows = []
-        rows = [r for r in rows if r.get("art") == "druck"][-10:]
+        rows = read_prints(self.path)[-10:]
         if not rows:
             gcmd.respond_info("Noch kein Druck im Protokoll.")
             return

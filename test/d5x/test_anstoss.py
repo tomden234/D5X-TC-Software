@@ -318,3 +318,18 @@ def test_the_limit_is_marked_as_not_measured():
     cfg = (ROOT / "config/d5x/d5x_anstoss.cfg").read_text(encoding="utf-8")
     assert re.search(r"^limit_measured: False", cfg, re.M)
     assert re.search(r"^limit_force:.*UNGEMESSEN", cfg, re.M)
+
+
+def test_a_line_broken_by_a_power_cut_does_not_hide_the_other_prints(tmp_path):
+    log = tmp_path / "anstoss.jsonl"
+    good = {"art": "druck", "spitze_g": {"T1": 95.6}, "zeit": "x"}
+    hit = {"art": "stoss", "kraft_g": 900}
+    log.write_text(
+        "\n".join([json.dumps(good), json.dumps(hit), '{"art": "dru'])
+        + json.dumps(good)
+        + "\n"
+        + json.dumps(good)
+        + "\n"
+    )
+    assert A.read_prints(log) == [good, good]
+    assert A.read_prints(tmp_path / "missing") == []
