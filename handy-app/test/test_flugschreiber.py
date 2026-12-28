@@ -178,6 +178,8 @@ def test_stoss_karte_in_der_app(anlage):
         text = pg.inner_text("#flug")
         assert "Kraft 900 g" in text and "Der Druck läuft weiter" in text
         pg.wait_for_function("document.querySelector('#flug img')?.naturalWidth > 0")
+        assert pg.evaluate("document.querySelector('#livekarte').nextElementSibling.id") == "flug"      # gleich zu sehen
+        pg.locator("#flug").scroll_into_view_if_needed()
         bild(pg, "stoss_karte")
         pg.click("#flug >> text=Ansehen")
         pg.wait_for_function("document.querySelector('.fl-buehne img')?.naturalWidth > 0")
@@ -190,7 +192,7 @@ def test_stoss_karte_in_der_app(anlage):
         schalter = pg.locator("#stossw input")
         pg.wait_for_function("document.querySelector('#stossw input')?.checked === false")
         assert "Grenze noch nicht gemessen" in pg.inner_text("#stossw")
-        schalter.scroll_into_view_if_needed()
+        pg.evaluate("document.querySelector('#stossw').scrollIntoView({block: 'center'})")
         bild(pg, "stoss_schalter")
         anlage.gcode("SIM STOSS 900")
         time.sleep(2.5)

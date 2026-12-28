@@ -29,14 +29,16 @@ Am echten Handy nur, wenn der Phantom-Drucker im WLAN erreichbar ist (heute bind
 
 ## Funktionen
 Fortschritt, Restzeit, Fertig-Uhrzeit, Schicht · Temperaturen (Düse aktives Werkzeug, Bett, Kammer) antippen = ändern ·
-Werkzeuge T0–T9 (T0–T3 und T6–T9 Düsen, T4 leer, T5 Stift) mit Material/Farbe/Düse und „Spule leer“ (aus `d5x_ace`) · Kamera K1–K4 immer Livestream, Vollbild ·
-Pause/Fortsetzen · Stopp mit Rückfrage · NOT-AUS mit zwei Bestätigungen · Licht an/aus (`LICHT_UMSCHALTEN`) ·
+Werkzeuge T0–T7 mit Dockplan (T0 0,25 mm, T1–T6 0,5 mm, T7 1,0 mm). Werkzeugdaten und das konfigurierte Stift-Dock liefert `d5x_ace`. Den Zeichenstift von Hand einsetzen. Kamera K1–K4 mit Livebild und Vollbild.
+Pause/Fortsetzen · Stopp durch eine Sekunde Halten · Not-Aus mit zwei Bestätigungen · Licht an/aus (`LICHT_UMSCHALTEN`) ·
 Dateien wählen und starten (Vorschaubild, Dauer) · Druckverlauf mit „Nochmal drucken“ · Meldungen über die App
 (Pause, Abbruch, Fehler, fertig, Filament leer, Fehlererkennung, Drucker offline > 30 s) · Login nur einmal, kein PIN.
 
-## Tom 22.12.: Startseite E
-- Beim Drucken ohne Scrollen: Modell, Kamera, Fortschritt, Temperaturen, zehn Werkzeuge, Kameras, EIN Licht-Knopf, Pause/Stopp. Darunter Zeitleiste, Tempo, Kurve, Wartung.
-- Ohne Druck: Warteschlange und letzte Dateien zum direkten Drucken.
+## B2 Kamera zuerst (Version 1.7.0)
+
+- Beim Drucken kommen zuerst Livebild, Fortschritt und Kamerawahl. Unter Temperaturen, Tempo und dem Werkzeug am Kopf stehen Pause, Stopp und Not-Aus. Darunter folgen Zeitleiste, Temperaturkurve und Wartung.
+- Ohne Druck folgen auf das Livebild der nächste Auftrag mit „Bett leer?“, die restliche Warteschlange und die Temperaturen.
+- In der Fehleransicht wechselt der Kamerarücklauf zwischen der Schleife aus den letzten 15 Sekunden des Flugschreibers und dem Livebild.
 - Beim Öffnen sofort der letzte Stand (`js/stand.js`), mit Hinweis bis verbunden.
 - Druck während Druck stellt sich hinten an. Braucht am Drucker `[job_queue]` und `queue_gcode_uploads` in `moonraker.conf` (`klipper/moonraker.conf`). Weiterdrucken nur per Tipp („Bett leer?“), nie von selbst.
 
@@ -79,7 +81,7 @@ Während eines Drucks liegen die letzten 2 Minuten im Speicher (`seconds`, `data
 
 Grenzen: Kraft nur, wenn Klipper eine Waage meldet (`load_cell_probe.force_g`), und dann mit 10 Werten je Sekunde, jeder über 0,5 s gemittelt. Der Speicherbedarf hängt von der Bildgröße der Kameras ab (2 Bilder je Sekunde und Kamera über 2 Minuten sind 240 Bilder je Kamera). Am echten Drucker noch nicht probiert. Test: `handy-app/test/test_flugschreiber.py`.
 
-### Stoß gespürt (ab 1.7.0)
+### Stoß gespürt (ab 1.9.0)
 
 Der Anstoß-Wächter in Klipper (`d5x_anstoss.py`, Issue 147 Punkt 19) spürt eine unerwartete Kraft am Kopf und ruft `d5x_flug_stoss` auf. Der Flugschreiber speichert dann 1 s später die letzten 2 Minuten, **der Druck und die Aufzeichnung laufen weiter**. Die App zeigt eine Karte mit dem Kamerabild vom Stoß, „Ansehen“ öffnet den Film an dieser Stelle.
 
