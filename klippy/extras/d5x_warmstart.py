@@ -115,7 +115,13 @@ class D5XWarmstart:
         module = self.printer.lookup_object("d5x_kinematics")
         target = min(gcmd.get_float("S", minval=0.0), module.chamber_max)
         heater = module.chamber_heater
-        if module.dry_run or heater is None or target <= 0.0:
+        if target <= 0.0:
+            return
+        if module.dry_run or heater is None:
+            gcmd.respond_info(
+                "D5X Start: wartet nicht auf die Kammer (%s)"
+                % ("Trockenlauf" if module.dry_run else "keine Kammerheizung")
+            )
             return
         self._run("M141 S%.1f" % target)
         self._reset("kammer")

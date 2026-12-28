@@ -92,6 +92,37 @@ def test_only_the_temperature_protection_counts(tmp_path):
     assert saved["ergebnisse"]["uebertemp heater_bed"]["ok"] is True
 
 
+class Printer:
+    command_error = RuntimeError
+
+    def __init__(self):
+        self.said = []
+
+    def lookup_object(self, name):
+        return self
+
+    def respond_info(self, text):
+        self.said.append(text)
+
+
+def test_full_disk_never_stops_the_printer_with_a_lowered_limit(tmp_path):
+    s = running(tmp_path, "uebertemp", grenze=50.0)
+    s.printer, s.path = Printer(), str(tmp_path / "missing" / "s.json")
+    s.limited, limits = s._heating, []
+    s._limit = lambda heater, limit: limits.append(limit)
+    s._heating.last_temp = 58.0
+    s._tick(101.0)
+    assert s._tick(106.5) == Reactor.NEVER
+    assert limits == [None] and s._heating.target == 0.0
+    assert s.results["uebertemp heater_bed"]["durchgefallen"]
+    assert "Neustart" in s.printer.said[0]
+    # and a test that cannot be written down does not start
+    with pytest.raises(RuntimeError):
+        s._watch("uebertemp", "heater_bed", s._heating, 60.0, grenze=50.0)
+    assert s.active is None and limits[-1] is None
+    assert s._heating.target == 0.0
+
+
 def test_a_running_heater_test_does_not_survive_a_restart(tmp_path):
     (tmp_path / "s.json").write_text(
         json.dumps({"aktiv": {"test": "strom", "wagen": {}, "t": 1}})

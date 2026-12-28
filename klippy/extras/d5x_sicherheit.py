@@ -43,6 +43,7 @@ SENSOR_REACT = 10.0  # s, the board needs about 1.2 s
 HOT_WAIT = 1800.0  # s, time to reach the lowered limit
 HOT_REACT = 5.0  # s above the lowered limit; the target is only 10 K above it
 MOVED = 0.02  # mm
+NOT_SAVED = "Die Datei lässt sich nicht schreiben, ist die Speicherkarte voll?"
 
 
 def sag(before, travel, endstop):
@@ -105,13 +106,21 @@ class D5XSicherheit:
             logging.exception("d5x_sicherheit: %s not readable", self.path)
 
     def _save(self):
-        """On the disk before the power goes off, therefore fsync."""
+        """On the disk before the power goes off, therefore fsync.
+
+        False if that fails (disk full): an exception from here would stop
+        the printer and leave a lowered limit on the board."""
         tmp = self.path + ".neu"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"aktiv": self.active, "ergebnisse": self.results}, f)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self.path)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"aktiv": self.active, "ergebnisse": self.results}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except OSError:
+            logging.exception("d5x_sicherheit: %s not written", self.path)
+            return False
+        return True
 
     def _finish(self, ok, **values):
         a, self.active = self.active, None
@@ -120,7 +129,10 @@ class D5XSicherheit:
         if a.get("heizer"):
             self.results[key]["heizer"] = a["heizer"]
         self._stop_timer()
-        self._save()
+        if not self._save():
+            self.printer.lookup_object("gcode").respond_info(
+                "DTC: Ergebnis gilt nur bis zum Neustart. " + NOT_SAVED
+            )
 
     def _stop_timer(self):
         if self.timer is not None:
@@ -190,7 +202,9 @@ class D5XSicherheit:
         if test in WARM_TESTS:
             self.active["kammer"] = self._chamber()
         self._same_session = True
-        self._save()
+        if not self._save():
+            self.active = None
+            raise gcmd.error("DTC: Test nicht gestartet. " + NOT_SAVED)
         gcmd.respond_info(
             "DTC: Höhe gemerkt (Z %.1f). Jetzt abschalten, danach G28."
             % (self.active["z"],)
@@ -294,7 +308,11 @@ class D5XSicherheit:
         self._since = self.reactor.monotonic()
         self._bad_since = None
         self._last_good = heater.last_temp
-        self._save()
+        if not self._save():
+            self.stop(NOT_SAVED)
+            raise self.printer.command_error(
+                "DTC: Test nicht gestartet. " + NOT_SAVED
+            )
         self.timer = self.reactor.register_timer(self._tick, self.reactor.NOW)
         heater.set_temp(target)
 

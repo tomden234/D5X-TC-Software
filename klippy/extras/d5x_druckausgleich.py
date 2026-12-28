@@ -142,14 +142,16 @@ class D5XDruckausgleich:
 
     def _store(self):
         temp = self.path + ".tmp"
-        with open(temp, "w", encoding="utf-8") as f:
-            json.dump(
-                {"version": STATE_VERSION, "werte": self.values},
-                f,
-                indent=1,
-                ensure_ascii=False,
+        data = {"version": STATE_VERSION, "werte": self.values}
+        try:
+            with open(temp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1, ensure_ascii=False)
+            os.replace(temp, self.path)
+        except OSError:  # disk full: no reason to stop the printer
+            logging.exception("d5x_druckausgleich: %s not written", self.path)
+            self.printer.lookup_object("gcode").respond_info(
+                "DTC: Druckausgleich gilt nur bis zum Neustart. Die Datei lässt sich nicht schreiben, ist die Speicherkarte voll?"
             )
-        os.replace(temp, self.path)
 
     # ------------------------------------------------------------ values
     def _head(self, tool):
