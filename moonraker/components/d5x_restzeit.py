@@ -109,8 +109,8 @@ def plan_moves(moves, scv, ratio):
     return times
 
 
-def read_gcode(path, limits):
-    """Table of the G-code: plan seconds by file position and the blocks that are no moves."""
+def read_gcode(path, limits, factor=1.0):
+    """Table of the G-code: plan seconds by file position and the blocks that are no moves. factor: M220"""
     vmax = float(limits.get("max_velocity") or 1000.0)
     amax = accel = float(limits.get("max_accel") or 18000.0)
     scv = float(limits.get("square_corner_velocity") or 8.0)
@@ -120,7 +120,7 @@ def read_gcode(path, limits):
     queue, ends = [], []
     done = last = 0.0
     x = y = z = e = 0.0
-    speed, absolute, e_absolute = 25.0, True, True
+    speed, absolute, e_absolute = 25.0 * factor, True, True
     tool, block, block_moves = None, None, 0
     offset = 0
 
@@ -177,7 +177,7 @@ def read_gcode(path, limits):
                     elif k == b"E":
                         ne = val if e_absolute and absolute else e + val
                     elif k == b"F":
-                        speed = val / 60.0
+                        speed = val / 60.0 * factor
                     elif k == b"I":
                         i = val
                     elif k == b"J":

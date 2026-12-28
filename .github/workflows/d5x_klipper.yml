@@ -41,7 +41,7 @@ jobs:
       - name: Pakete
         run: |
           pip install -r scripts/klippy-requirements.txt -r scripts/requirements_dev.txt
-          pip install ./.d5x-twin
+          pip install ./.d5x-twin cryptography segno      # without these two, the tests of the push messages and the spectator page are skipped
           python -c "import numpy, d5x_twin"
       - name: Tests
         run: python -m pytest -n auto -rs test/d5x

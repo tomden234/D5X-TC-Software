@@ -98,11 +98,11 @@ PAGES['Überwachung'] = {icon: '◎', render() {
       cameras.map(c => `<div class="line"><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-wcam="${esc(c.id)}" ${W.cams.includes(c.id) ? 'checked' : ''}></div>`).join('') +
       '<p class="muted">Erkennt vor allem Fadensalat (Spaghetti) und abgelöste Teile, nicht jeden Fehler. Während eines Werkzeugwechsels wird erst danach pausiert. Die Bilder bleiben auf dem Drucker-PC.</p>')}</div>
     <div class="col">${card('Jetzt', '<div id="wnow"></div><div class="row" style="margin-top:8px"><button id="wcheck">Alle Kameras jetzt prüfen</button></div>')}</div>
-    <div class="col">${card('Meldung aufs Handy', '', 'phones')}</div></div>`;
+    <div class="col">${card('Meldung aufs Handy', '', 'phones')}${card('Zuschauer', '', 'zuschauer')}</div></div>`;
   this.watch();
   const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = fn; };
   on('wcheck', () => run(dbSet('watch_check', Date.now()), 'Prüfung läuft'));
-  pairing = null; drawPhones(); loadPhones();
+  pairing = null; drawPhones(); loadPhones(); ZUSCHAUER.load();
 }, watch() { html($('#wnow'), watchNow()); }};
 
 // ---------------------------------------------------------------- time-lapse

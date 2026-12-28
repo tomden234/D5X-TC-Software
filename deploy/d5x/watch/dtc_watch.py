@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 
 import dtc_push
+import dtc_zuschauer
 import numpy as np
 from PIL import Image
 
@@ -447,7 +448,7 @@ def klippy_call(method, params, timeout=5):
         return klippy_request(connection, method, params)
 
 
-def instant_server(push):
+def instant_server(push, spectators=None):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
@@ -464,7 +465,13 @@ def instant_server(push):
                     self.command, path[6:], self.headers, body
                 )
             elif push.allowed(self.headers):
-                return False
+                if spectators is None or not path.startswith("/zuschauer/"):
+                    return False
+                code, out = spectators.http(
+                    self.command, path[11:], self.headers
+                )
+                kind = "application/json"
+                out = json.dumps(out, ensure_ascii=False).encode()
             else:
                 code, kind = 401, "application/json"
                 out = json.dumps({"error": "Anmeldung nötig"}).encode()
@@ -748,7 +755,15 @@ def main():
         os.path.join(DATA, "push"),
         service_due,
     )
-    threading.Thread(target=instant_server, args=(push,), daemon=True).start()
+    try:
+        spectators = dtc_zuschauer.Spectators(call, picture, cameras)
+        threading.Thread(target=spectators.run, daemon=True).start()
+    except OSError as e:  # port taken: everything else goes on
+        spectators = None
+        print("Zuschauer-Seite:", e, flush=True)
+    threading.Thread(
+        target=instant_server, args=(push, spectators), daemon=True
+    ).start()
     # own thread: detection, video and a pause that waits for a tool change must not delay a message
     threading.Thread(target=push.run, daemon=True).start()
     watch = Watch(push)
