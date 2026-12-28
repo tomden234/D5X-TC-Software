@@ -34,7 +34,7 @@ Daraus kommt der Hinweis „Zuerst Turm … prüfen“. Grenzen:
 
 ## 50 Wechsel (`config/d5x/d5x_abnahme.cfg`)
 
-`DX_WECHSELTEST ANZAHL=50` holt reihum T0, T1, T2, T3, T6, T7, T8, T9. In der Simulation dauert das 523 s (Hubtempo 200 mm/s,
+`DX_WECHSELTEST ANZAHL=50` holt reihum T0 bis T7. In der Simulation dauert das 523 s (Hubtempo 200 mm/s,
 am Drucker steht es noch auf 50, also länger). Klipper zählt nur Wechsel ohne Fehlermeldung. Ob ein Werkzeug schief sitzt oder
 gefallen ist, trägt ein Mensch ein.
 

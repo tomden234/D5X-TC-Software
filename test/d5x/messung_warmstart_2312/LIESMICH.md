@@ -1,6 +1,6 @@
 # Erst warm werden, dann messen: Messung in der Simulation
 
-Belegung: T0 0,25 · T1–T3 0,5 · T4 leer · T5 Stift · T6–T8 0,5 · T9 1,0 mm
+Belegung: T0 0,25 · T1 bis T6 0,5 · T7 1,0 mm, der Stift hat keine T-Nummer (Tom 25.12.2026)
 
 **Alles hier ist simuliert, der Wärmeweg ist gerechnet** (`werkzeuge/toleranz-v24` auf `main`). Am Drucker ist nichts gemessen.
 

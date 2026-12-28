@@ -1,0 +1,23 @@
+{
+ "flug": {
+  "art": "stoss",
+  "datei": "k.gcode",
+  "zeit": "2026-12-23T22:13:01+00:00",
+  "kraft_g": 886,
+  "id": "20261223-221301",
+  "grund": "Stoß gespürt: T1, 886 g, Schicht 2. Der Druck läuft weiter. Die Grenze (400 g) ist noch nicht gemessen.",
+  "anstoss": {
+   "t": -1.4,
+   "quelle": "Anstoß-Wächter"
+  },
+  "von": -13.29,
+  "schicht": 2
+ },
+ "warnung_nach_s": 0.49,
+ "aufnahme_nach_s": 1.51,
+ "bild_gegen_stoss_s": -0.31,
+ "bilder_nach_dem_stoss": 3,
+ "kraft_in_den_werten": 105,
+ "druck_nach_dem_stoss": "printing",
+ "ende": "complete"
+}

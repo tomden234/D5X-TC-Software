@@ -38,7 +38,7 @@ const check = (ok, s) => { if (!ok) throw new Error(s); log('ok: ' + s); };
   await start();
   await page.waitForFunction(() => P['gcode_macro DX_WECHSELTEST'].stand === 'fehler', null, {timeout: 90000}); await page.waitForTimeout(500);
   const f = await state(); check(await val('wechsel') === f.geschafft && f.bei === 7, `Fehler beim Wechsel zu T${f.bei} erkannt, vorher ${f.geschafft}`); await shot('04_fehler', '#ab section:nth-of-type(4)');
-  await send('SAVE_VARIABLE VARIABLE=d5x_dock_t7_x VALUE=105'); await idle();
+  await send('SAVE_VARIABLE VARIABLE=d5x_dock_t7_x VALUE=147'); await idle();
   // the real one: 50 changes
   const a = Date.now(), pt = await page.evaluate(() => P.toolhead.print_time); await start(); await page.waitForFunction(() => P['gcode_macro DX_WECHSELTEST'].geschafft === 9, null, {timeout: 120000}); await shot('02_wechsel', '#ab section:nth-of-type(4)');
   await page.waitForFunction(() => P['gcode_macro DX_WECHSELTEST'].stand !== 'laeuft', null, {timeout: 240000}); await page.waitForTimeout(500);
@@ -47,7 +47,7 @@ const check = (ok, s) => { if (!ok) throw new Error(s); log('ok: ' + s); };
   await put('d_A', 'abc'); await page.waitForTimeout(200); check(await val('d_A') === undefined, '„abc“ wird nicht genommen');
   await put('d_A', '6'); await page.waitForTimeout(200); check(await val('d_A') === undefined, '6 mm Durchmesser wird nicht genommen');
   for (const [k, v] of Object.entries({d_A: '59,88', d_B: '59,9', d_C: '59.86', d_quer: '59,92', m_A: '139,52', m_B: '139,72', m_C: '139,66', wechselfehler: '0'})) await put(k, v);
-  let i = 0; for (const t of [0, 1, 2, 3, 6, 7, 8]) for (const x of 'xy') await put(`v${t}_${x}`, ['0,03', '-0,05', '0', '0,02', '−0,01'][i++ % 5]);   // T9 is left out on purpose
+  let i = 0; for (const t of [0, 1, 2, 3, 4, 5, 6]) for (const x of 'xy') await put(`v${t}_${x}`, ['0,03', '-0,05', '0', '0,02', '−0,01'][i++ % 5]);   // T7 is left out on purpose
   await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(1200);
   check((await page.textContent('#abarms')).includes('Zuerst Turm A prüfen'), 'Hinweis auf Turm A');
   await page.evaluate(() => { main.scrollTop = 0; }); await shot('01_seite');

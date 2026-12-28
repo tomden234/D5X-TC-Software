@@ -5,7 +5,7 @@
 "use strict";
 const AB_ZERO = {name: '', material: '', geraet: '', werte: {}, urteil: null, lauf: 0, gesehen: {}};
 const AB_ARM = 80, AB_ALL = 140, AB_DISC = 60, AB_CHANGES = 50, AB_FINE = 0.05;   // nominal mm; finer than AB_FINE a caliper does not tell
-const AB_TOWER = {A: 220, B: 320, C: 90}, AB_NOZZLE = {0: '0,25', 1: '0,5', 2: '0,5', 3: '0,5', 6: '0,5', 7: '0,5', 8: '0,5', 9: '1,0'};
+const AB_TOWER = {A: 220, B: 320, C: 90}, AB_NOZZLE = {0: '0,25', 1: '0,5', 2: '0,5', 3: '0,5', 4: '0,5', 5: '0,5', 6: '0,5', 7: '1,0'};
 let AB = structuredClone(AB_ZERO), abLoaded = false, abDraft = {};
 
 const abRange = (lo, hi) => v => v >= lo && v <= hi;

@@ -113,9 +113,9 @@ def test_every_change_takes_another_real_tool():
         assert now != tool
         tool = now
         seen.append(now)
-    assert seen == [1, 2, 3, 6, 7, 8, 9, 0] * 2
-    # pen or empty place on the head: starts with T0
-    assert "T0" in macro("_DX_WECHSELTEST_SCHRITT", state(5))
+    assert seen == [1, 2, 3, 4, 5, 6, 7, 0] * 2
+    # pen on the head: starts with T0
+    assert "T0" in macro("_DX_WECHSELTEST_SCHRITT", state(8))
 
 
 def test_ends_after_the_last_change_and_after_a_stop():
@@ -208,7 +208,7 @@ def test_empty_sheet_invents_nothing():
 
 
 def test_sheet_shows_what_was_typed():
-    w = {"d_A": 59.9, "m_A": 139.55, "v9_x": -0.04, "wechsel": 50}
+    w = {"d_A": 59.9, "m_A": 139.55, "v7_x": -0.04, "wechsel": 50}
     w.update({"kammer_b": 54.6, "b_C": 1.25, "halten": 10.1, "alarm": 0})
     ab = {
         "name": "P",

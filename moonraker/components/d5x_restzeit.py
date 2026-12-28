@@ -289,7 +289,7 @@ def read_gcode(path, limits, factor=1.0):
                 try:
                     tool = int(
                         p.get(
-                            b"TOOL", b"5" if cmd == b"DX_PLOT_START" else b"0"
+                            b"TOOL", b"8" if cmd == b"DX_PLOT_START" else b"0"
                         )
                     )
                 except ValueError:
