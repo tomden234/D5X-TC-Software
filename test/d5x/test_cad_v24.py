@@ -178,7 +178,35 @@ def test_v24_plot_start_names_the_dock_of_the_pen(saved, params, slot):
         "save_variables": {"variables": saved},
     }
     out = env.from_string(head).render(printer=printer, params=params)
-    assert "DX_PEN_SLOT SLOT=%d CONFIRM=1 START=1" % slot in out
+    assert "DX_PEN_SLOT S=0 SLOT=%d CONFIRM=1 START=1" % slot in out
+
+
+def test_v24_eight_pens_each_block_their_dock():
+    saved = {"d5x_pen_s": 0, "d5x_pen_slot": 7, "d5x_pen_s3": 4}
+    for dock in ("7", "4"):
+        with pytest.raises(ValueError, match="Dock %s" % dock):
+            macro("_TOOLCHANGE", saved, T=dock)
+    macro("_TOOLCHANGE", saved, T="5")
+    with pytest.raises(ValueError, match="Stift S3"):  # dock taken
+        macro("DX_PEN_SLOT", saved, S="1", SLOT="4", CONFIRM="1")
+    out = macro("DX_PEN_SLOT", saved, S="1", SLOT="5", CONFIRM="1")
+    assert "VARIABLE=d5x_pen_s1 VALUE=5" in out
+    assert "d5x_pen_slot" not in out  # the chosen pen stays S0
+
+
+def test_v24_choosing_another_pen():
+    saved = {"d5x_pen_s": 0, "d5x_pen_slot": 7, "d5x_pen_s3": 4}
+    out = macro("_DX_PEN_WAEHLEN", saved, tool=8, S="3")
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    assert lines == [
+        "_TOOLCHANGE T=8 PUT_ONLY=1",  # S0 goes home first
+        "SAVE_VARIABLE VARIABLE=d5x_pen_s0 VALUE=7",
+        "SAVE_VARIABLE VARIABLE=d5x_pen_s VALUE=3",
+        "SAVE_VARIABLE VARIABLE=d5x_pen_slot VALUE=4",
+    ]
+    assert "_DX_PEN_WAEHLEN S=3" in macro("DX_STIFT", saved, S="3")
+    with pytest.raises(ValueError, match="keinem Dock"):
+        macro("DX_STIFT", saved, S="2")
 
 
 def test_only_the_simulation_raises_the_carriage_joint_limit():
