@@ -59,6 +59,41 @@ def test_one_lucky_moment_does_not_set_the_mark(monkeypatch):
         assert not mon.add(None, {"A": (None, None)}, None, 20, near=0)
 
 
+def test_dimmed_light_is_no_missing_outline():
+    """A beige part on the beige plate has weak edges. When the chamber light went down they fell below the fixed limit
+    (good print 73004 of the bench with the v24 machine)."""
+    cam = sb.Camera(CAM)
+    soll = sb.expected(cam, sb.parse_gcode(gcode()), 12)
+    none = np.zeros((cam.h, cam.w), bool)
+    weak = np.repeat(100.0 + 26.0 * soll["A"][0][..., None], 3, 2)
+    img = lambda light: (weak * light).astype(np.uint8)
+
+    def run(told):
+        mon = sb.PartMonitor()
+        for layer in range(11, 31):
+            mon.add(img(1.0), soll, none, layer)
+        for layer in range(31, 51):
+            mon.add(img(0.62), soll, none, layer, light=0.62 if told else 1.0)
+        return mon.failed
+
+    assert run(told=False) == {"A"} and run(told=True) == set()
+
+
+def test_head_mask_covers_the_head_of_v15_and_v24():
+    """A piece of the head outside the mask counts as filament on the plate."""
+    import json
+    from pathlib import Path
+
+    from scipy.spatial import ConvexHull
+
+    folder = Path(sb.__file__).with_name("firmware")
+    points = lambda name: np.array(json.loads((folder / name).read_text(encoding="utf-8"))["points"])
+    plane = ConvexHull(points(sb.HEAD_HULL)).equations
+    v24 = np.array([(2.2, 26.3, 216.0), (22.6, 34.0, 214.5), (33.0, 68.0, 20.0), (-33.0, 68.0, 20.0)])      # outermost corners of the CAD v24
+    for p in (points("head_hull_v15.json"), v24):
+        assert (p @ plane[:, :3].T + plane[:, 3]).max() < 0.1
+
+
 def test_hidden_outline_is_not_judged():
     cam = sb.Camera(CAM)
     soll = sb.expected(cam, sb.parse_gcode(gcode()), 20)

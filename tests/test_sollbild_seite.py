@@ -82,6 +82,20 @@ def test_lifted_corner_is_found(masks):
     assert 25 <= first["ecke"] <= 28 or 25 <= first["fremd"] <= 28
 
 
+def test_wall_of_a_part_that_hardly_stands_out_is_not_judged(masks, monkeypatch):
+    """Beige on beige: the top stood out in 3 of 38 looks, by chance, and the wall then "vanished" (good print 75011 of the
+    bench with the v24 machine). A part that did stand out and vanishes is still found."""
+    def shown(n):
+        if n >= 30:
+            return room()
+        return paint(room(), masks[n]["A"][0] if n < 20 else sb.expected(CAM, se.without_top(CAM, PARTS, n, 6.0), n)["A"][0])
+
+    assert "ecke" not in run(shown, masks)[1]
+    assert "ecke" in run(lambda n: room() if n >= 30 else paint(room(), masks[n]["A"][0]), masks)[1]
+    monkeypatch.setattr(se.SideMonitor, "OFTEN", 0.0)
+    assert "ecke" in run(shown, masks)[1]
+
+
 def test_thread_beside_the_part_is_found(masks):
     def shown(n):
         img = paint(room(), masks[n]["A"][0])

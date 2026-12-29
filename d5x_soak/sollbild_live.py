@@ -29,7 +29,7 @@ class Monitor(threading.Thread):
         self.hub, self.feeds, self.gdir, self.clock = hub, feeds, Path(gdir), clock
         self.cid, self.cam = cam["id"], sb.Camera(cam, (1280, 720))
         self.hexa = Hexapod(kin.m)
-        self.hull = json.loads((Path(__file__).with_name("firmware") / "head_hull_v15.json").read_text(encoding="utf-8"))["points"]
+        self.hull = json.loads((Path(__file__).with_name("firmware") / sb.HEAD_HULL).read_text(encoding="utf-8"))["points"]
         self.bed = sb.bed_mask(self.cam)
         env = lambda k, d: float(os.environ.get(k, d))
         self.guard = sb.Guard(self._pause, self._warn, timeout=env("D5X_SOLLBILD_WARN_S", 30), pause_after=env("D5X_SOLLBILD_PAUSE_S", 120),
@@ -202,7 +202,7 @@ class Monitor(threading.Thread):
                 self.told_full = True
                 self._warn("Der Druck füllt die Platte: die Fehlererkennung kann nichts vergleichen")
             return self.scene.full
-        self.outlines.add(rgb, self.soll, hidden, done)
+        self.outlines.add(rgb, self.soll, hidden, done, light=self.scene.light)
         skip = self._skip()
         lost = {n for n in self.outlines.failed if n in self.soll and not self.scene.vouches(n)}
         self.guard.found(lost - skip, px, gone - skip)

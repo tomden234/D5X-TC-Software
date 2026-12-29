@@ -44,6 +44,7 @@ class SideMonitor(sb.SceneMonitor):
     WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
     FLAT = 3                                              # finished layers from which a part has an edge that can be judged
     SIDEWAYS = 7                                          # the same for the left and right edge
+    OFTEN = 0.5                                           # a part whose top stands out in fewer looks than this is not judged by its wall
     TORN = 25                                             # px of a part that had shown it and now show what is behind it
 
     def __init__(self, cam: sb.Camera, empty: np.ndarray, hidden: np.ndarray, top: float, **kw):
@@ -51,6 +52,7 @@ class SideMonitor(sb.SceneMonitor):
         self.cam = cam
         self.width = self.WIDTH if abs(cam.R[2][2]) < 0.2 else self.WIDTH_STEEP
         self.tone: dict[str, tuple[int, np.ndarray]] = {}              # per part: looks that showed its top, colour of it
+        self.asked: dict[str, int] = {}                                  # looks at the top of a part, whether it stood out or not
         self.short: dict[str, int] = {}                                  # pictures in a row in which the top is missing
         self.stopped: set[str] = set()                                   # parts that no longer grow
         self.torn: dict[str, int] = {}
@@ -113,7 +115,8 @@ class SideMonitor(sb.SceneMonitor):
             self.wall[wall & free & (self.step > self.APART)] += 1
             open_px = (self.wall >= 3) & (self.bare >= self.need) & wall
             # a white wall in front of a white line of the plate tells nothing, and a beige part hardly anywhere anything
-            open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART if self.tone.get(name, (0,))[0] >= 3 else False
+            shown = self.tone.get(name, (0,))[0]
+            open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART if shown >= 3 and shown >= self.OFTEN * self.asked[name] else False
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
@@ -128,6 +131,7 @@ class SideMonitor(sb.SceneMonitor):
             # and at the far edge of the plate, where wall and plate meet, hardly any colour does
             here = np.stack([c[strip] for c in self.now], 1) / self.light
             looks, colour = self.tone.get(name, (0, here.mean(0)))
+            self.asked[name] = self.asked.get(name, 0) + 1
             clear = looks >= 3 and float((self._stands_out(colour)[strip] > self.APART).mean()) >= self.CLEAR
             if shows >= self.CLEAR:
                 self.tone[name] = looks + 1, 0.8 * colour + 0.2 * here.mean(0)

@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter
 LINE_WIDTH = 0.45          # mm, extruded line
 SKIP_LAYERS = 10           # the first layers are too flat to be judged
 WINDOW = 8                 # median over the last pictures
+HEAD_HULL = "head_hull_v15_v24.json"        # both head shapes together: a piece of the head outside the mask counts as filament on the plate
 GOOD, BAD = 0.80, 0.50     # a part that once reached GOOD (share of its own baseline) and falls below BAD is gone
 
 
@@ -243,13 +244,14 @@ class PartMonitor:
         self.failed: set[str] = set()
 
     def add(self, rgb: np.ndarray, soll: dict, hidden: np.ndarray, layer: int, busy=False, tolerance=2,
-            near: np.ndarray | None = None) -> set[str]:
-        """busy: tool change, wipe/purge or pause: the picture is not counted. Returns the parts newly failed.
+            near: np.ndarray | None = None, light=1.0) -> set[str]:
+        """light: brightness against the first picture. In half the light every edge is half as strong, so the limit goes down with it.
+        busy: tool change, wipe/purge or pause: the picture is not counted. Returns the parts newly failed.
         near: grow(edges(rgb), tolerance) if the caller has it already (it is the costly step)."""
         if busy or layer <= self.skip_layers:
             return set()
         if near is None:
-            near = grow(edges(rgb), tolerance)
+            near = grow(edges(rgb, 18.0 * min(max(light, 0.5), 1.0)), tolerance)
         new = set()
         for name, (_, line) in soll.items():
             s = outline_score(near, line, hidden)

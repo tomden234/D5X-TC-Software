@@ -96,3 +96,37 @@ Zwei Abnahmen habe ich vorher abgebrochen: Die erste (ab 30101) gab in 21 guten 
 Die Ursachen (Rand zwischen Platte und Rückwand, dunkler Schrank hinter der Düse, lückenhafte erste Schichten, beige Teile auf der beigen Platte, Farbsaum
 der JPEG-Bilder, schräg gesehene Seitenkanten in K2) sind behoben. Danach lief die Reihe oben mit neuen Nummern und ohne weitere Änderung an der Erkennung.
 Alle Einzelergebnisse: `ergebnisse.jsonl`.
+
+## Nachtrag 29.12.2026: mit den Formen aus CAD v24
+
+Geprüft auf `twin-cad-v24` zusammen mit diesem Zweig, Baugruppen aus CAD v24 Fassung 4, Kameras an den Stellen aus dem v24-CAD. Belegung v24: T0 0,25 · T1 bis T6 0,5 ·
+T7 1,0 mm. Weiter alles Simulation.
+
+Mit dem Stand oben gab es auf v24 Fehlalarme: 2 in 20 guten Drucken (73001–73020, Ursache 1 und 2). Nach den ersten beiden Korrekturen blieben 2 in 24 (75001–75024, Ursache 3). Alle drei sind behoben:
+
+1. **Kopfform aus v15.** Die Erkennung blendet den Kopf im Bild aus und nahm dafür noch die alte Form. Der v24-Kopf ragt oben bis zu 15 mm darüber hinaus,
+   das Stück galt als Filament auf der Platte. Jetzt gilt die Hülle beider Köpfe zusammen (`head_hull_v15_v24.json`, nur für die Kamerabilder).
+2. **Licht gedimmt.** Die Grenze für „hier ist eine Kante“ war fest. Bei weniger Licht verschwanden die schwachen Kanten beiger Teile. Jetzt sinkt die Grenze mit dem Licht.
+3. **Beiges Teil auf beiger Platte.** K2 beurteilte die Wand eines Teils, das nur in 3 von 38 Bildern zu erkennen war. Jetzt zählt die Wand nur, wenn sich das Teil
+   in mindestens der Hälfte der Bilder abhebt.
+
+Danach neue Drucke ohne weitere Änderung:
+
+| Art | Drucke | Ergebnis |
+|---|---|---|
+| gut, alle Farben (76001–76024) | 24 | kein Fehlalarm |
+| gut, nur beige und braun (aus 76101–76160) | 9 | kein Fehlalarm |
+| Klumpen an der Düse | 4 | 4 gefunden |
+| Spaghetti | 4 | 4 gefunden |
+| Schichten versetzt | 4 | 4 gefunden |
+| Teil löst sich | 8, davon 4 beige | 8 gefunden |
+| es kommt nichts mehr | 8, davon 4 beige | 7 gefunden |
+| Ecke steht hoch | 8, davon 4 beige | 4 gefunden |
+
+Null in 33 heißt mit 95 % Sicherheit: höchstens rund 9 von 100 guten Drucken. Eine hochstehende Ecke bleibt der schwächste Fall. An den gespeicherten Bildern
+nachgerechnet kostet die neue Regel (3) keinen Fund, in einem Druck kommt der Alarm 4 Schichten später. Nicht noch einmal gemessen: v21 und v23.
+Einzelergebnisse: `ergebnisse_v24.jsonl`. Zum Einstellen verbraucht: 73001–73020, 74001–74005, 75001–75024, 75101–75105.
+
+![Kamera K2 mit der Lage aus v23 und aus v24](kamera_k2_v24.png)
+
+Das Bild zeigt K2 an der Stelle aus v23 (links) und aus dem v24-CAD (rechts). Die Lagen in `d5x_machine.json` sind hier nicht geändert.
