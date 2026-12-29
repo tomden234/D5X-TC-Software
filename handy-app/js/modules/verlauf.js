@@ -37,9 +37,9 @@ async function flugListe(box) {
   const neueste = fluege[0];
   const liste = h('<div class="fl-liste"></div>');
   const kopf = box.querySelector('summary');
-  kopf.querySelector('small').textContent = [aufnahmeDatum(neueste), neueste.grund].filter(Boolean).join(' · ');
+  kopf.querySelector('small').textContent = [aufnahmeDatum(neueste), flug.titel(neueste)].filter(Boolean).join(' · ');
   for (const f of fluege) {
-    const z = h(`<button><b>${esc(f.grund)}</b><small>${esc([flug.unterzeile(f), aufnahmeDatum(f)].filter(Boolean).join(' · '))}</small></button>`);
+    const z = h(`<button><b>${esc(flug.titel(f))}</b><small>${esc([flug.unterzeile(f), aufnahmeDatum(f)].filter(Boolean).join(' · '))}</small></button>`);
     z.onclick = () => flug.film(f.id);
     liste.append(z);
   }
