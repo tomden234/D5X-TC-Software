@@ -119,9 +119,9 @@ Danach neue Drucke ohne weitere Änderung:
 | Klumpen an der Düse | 4 | 4 gefunden |
 | Spaghetti | 4 | 4 gefunden |
 | Schichten versetzt | 4 | 4 gefunden |
-| Teil löst sich | 8, davon 4 beige | 8 gefunden |
-| es kommt nichts mehr | 8, davon 4 beige | 7 gefunden |
-| Ecke steht hoch | 8, davon 4 beige | 4 gefunden |
+| Teil löst sich | 8, davon 5 beige | 8 gefunden |
+| es kommt nichts mehr | 8, davon 5 beige | 7 gefunden |
+| Ecke steht hoch | 8, davon 5 beige | 4 gefunden |
 
 Null in 33 heißt mit 95 % Sicherheit: höchstens rund 9 von 100 guten Drucken. Eine hochstehende Ecke bleibt der schwächste Fall. An den gespeicherten Bildern
 nachgerechnet kostet die neue Regel (3) keinen Fund, in einem Druck kommt der Alarm 4 Schichten später. Nicht noch einmal gemessen: v21 und v23.
