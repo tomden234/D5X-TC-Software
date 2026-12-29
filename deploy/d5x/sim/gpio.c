@@ -12,6 +12,7 @@
 //   brake  <enable_a> <enable_b> <enable_c> <brake_gpio>   (safety test, see below)
 //   dcok   <gpio>        (24 V power supply is alive)
 //   notaus <gpio>        (signal contact of the red button: 0 while it is pressed)
+//   alarm  <gpio>        (alarm output of a tower driver, ^! pin: reads 1 = no alarm)
 
 #include <fcntl.h>
 #include <math.h> // fabs
@@ -40,6 +41,7 @@ struct gpio_line {
     int is_probe;
     int is_dcok;
     int is_notaus;
+    int is_alarm;
 };
 static struct gpio_line gpio_lines[MAX_GPIO_LINES];
 
@@ -234,6 +236,8 @@ load_rig(void)
             gpio_lines[a].is_dcok = 1;
         } else if (sscanf(line, "notaus %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
             gpio_lines[a].is_notaus = 1;
+        } else if (sscanf(line, "alarm %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
+            gpio_lines[a].is_alarm = 1;
         } else if (sscanf(line, "heater %d %d %lf %lf", &a, &b, &gain, &tau)
                    == 4 && heater_count < 8) {
             heaters[heater_count++] = (struct sim_heater){
@@ -440,6 +444,8 @@ gpio_in_read(struct gpio_in g)
     if (g.line->is_dcok) {
         return fault.on && fault.supply;
     }
+    if (g.line->is_alarm)
+        return 1;
     if (g.line->is_notaus)
         return fault.motor || !fault.supply;
     if (!g.line->stop_axis)

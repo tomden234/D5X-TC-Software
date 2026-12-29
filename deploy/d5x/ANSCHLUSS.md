@@ -26,7 +26,7 @@ Fertig ist es erst, wenn `ALLES LÄUFT` dasteht, darunter stehen die Adressen:
 
 ## Vor dem ersten Start ausfüllen (`~/printer_data/config/printer.cfg`)
 - [ ] USB-Namen beider Boards: `ls /dev/serial/by-id/`
-- [ ] Kraken-Pins S1 bis S3 (STEP, DIR, EN, STOP), Bremse und DC-OK aus dem BTT-Pinplan
+- [ ] Kraken-Pins S1 bis S3 (STEP, DIR, EN, STOP), Bremse, DC-OK und die 3 Treiber-Alarme (`FILL_ALARM_A` bis `C`) aus dem BTT-Pinplan
 - [ ] Boards mit diesem Klipper flashen (`make menuconfig`, `make flash`)
 
 ## In printer_v15.cfg prüfen (alles mit "assumed")

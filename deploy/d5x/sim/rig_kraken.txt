@@ -8,3 +8,7 @@ xyprobe 21
 brake 2 6 10 22
 dcok 23
 notaus 24
+# tower driver alarms (d5x_alarm): no alarm
+alarm 25
+alarm 26
+alarm 27
