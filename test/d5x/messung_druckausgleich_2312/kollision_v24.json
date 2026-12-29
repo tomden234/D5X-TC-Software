@@ -1,0 +1,38 @@
+{
+ "stellungen": 92,
+ "messplatz": [
+  -198.5,
+  -148.6,
+  35.0
+ ],
+ "kleinster_abstand_mm": {
+  "hinueber": {
+   "Kopf und Arme": [
+    4.7,
+    "Arm_A2",
+    "Motor_A"
+   ],
+   "Wagen": [
+    1.0,
+    "Riemenklemme_A_oben",
+    "Schienenanschlag_A_innen_2"
+   ]
+  },
+  "hinunter": {
+   "Kopf und Arme": "über 6",
+   "Wagen": [
+    1.0,
+    "Riemenklemme_A_oben",
+    "Schienenanschlag_A_innen_1"
+   ]
+  },
+  "messen": {
+   "Kopf und Arme": "über 6",
+   "Wagen": [
+    2.8,
+    "Riemenklemme_C_oben",
+    "Daemmstreifen_Rueck_3"
+   ]
+  }
+ }
+}

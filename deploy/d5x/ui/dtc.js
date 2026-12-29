@@ -23,7 +23,7 @@ const EN = {'Hochladen': 'Upload', 'Notaus': 'E-stop', 'Dashboard': 'Dashboard',
   'Stopp': 'Stop', 'Drucken': 'Print', 'Löschen': 'Delete', 'Nochmal drucken': 'Print again', 'Kalibrieren': 'Calibrate', 'Selbsttest': 'Self test', 'Filament rein': 'Load filament',
   'Filament raus': 'Unload filament', 'Licht': 'Light', 'Kopf parken': 'Park head', 'Düse reinigen': 'Clean nozzle', 'Abkühlen': 'Cool down', 'Senden': 'Send', 'Speichern': 'Save',
   'Abbrechen': 'Cancel', 'Ja': 'Yes', 'Foto': 'Photo', 'Schließen': 'Close', 'Neustart': 'Restart', 'Ausschalten': 'Shut down', 'Konfiguration': 'Configuration', 'System': 'System',
-  'Protokolle': 'Logs', 'Aussehen': 'Appearance', 'Startseite': 'Home page', 'Meldungen': 'Notifications', 'Sprache': 'Language', 'Statistik': 'Statistics', 'im Kopf': 'in head', 'im Dock': 'docked',
+  'Protokolle': 'Logs', 'Aussehen': 'Appearance', 'Startseite': 'Home page', 'Meldungen': 'Notifications', 'Nachtmodus': 'Night mode', 'Sprache': 'Language', 'Statistik': 'Statistics', 'im Kopf': 'in head', 'im Dock': 'docked',
   'bereit': 'ready', 'druckt': 'printing', 'pausiert': 'paused', 'fertig': 'done', 'abgebrochen': 'cancelled', 'Fehler': 'error', 'kein Auftrag': 'no job'};
 const T = s => S.lang === 'en' ? EN[s] || s : s;
 
@@ -64,7 +64,7 @@ darkQuery.addEventListener('change', applyLook);
 const matList = v => { if (Array.isArray(v)) return v.map(String); let t = String(v || '').trim(); if (t.startsWith('[')) { try { return JSON.parse(t).map(String); } catch (e) { t = t.replace(/[\[\]"']/g, ''); } } return t ? t.split(/[;,]/).map(x => x.trim()) : []; };
 const matText = v => { const l = matList(v); return l.length ? [...new Set(l.filter(Boolean))].join(' / ') : '–'; };
 const OBJECTS = ['webhooks', 'print_stats', 'idle_timeout', 'virtual_sdcard', 'display_status', 'motion_report', 'toolhead', 'extruder', 'heater_bed', 'heater_generic chamber',
-  'd5x_kinematics', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
+  'd5x_kinematics', 'd5x_sicherheit', 'gcode_macro DX_WECHSELTEST', 'gcode_macro DX_WARMTEST', 'save_variables', 'tools_calibrate', 'd5x_eddy_xy', 'fan', 'output_pin light_chamber', 'output_pin light_station', 'output_pin light_cam_k1', 'output_pin light_cam_k2', 'bed_mesh'];
 let P = {}, meta = {}, metaName = '', lastState = null, measuredRest = null;
 const printing = () => ['printing', 'paused'].includes(P.print_stats?.state);
 const activeTool = () => P.d5x_kinematics?.tool_known === false || Number(P.save_variables?.variables?.dx_tool_docked) === 1 ? -1 : (P.d5x_kinematics?.tool ?? -1);
@@ -262,7 +262,7 @@ async function job(what) {
 }
 async function startPrint(file) {
   if (printing()) return toast('Es läuft schon ein Druck', true);
-  if (await ask('Drucken?', file, 'Drucken')) { run(post('printer/print/start?filename=' + encodeURIComponent(file)), 'Druck gestartet'); location.hash = '#Dashboard'; }
+  if (await NACHT.askStart(file)) { run(post('printer/print/start?filename=' + encodeURIComponent(file)), 'Druck gestartet'); location.hash = '#Dashboard'; }
 }
 async function setTemp(heater, now) {
   const m = $('#modal');
@@ -300,7 +300,8 @@ function restTime(pr, used) {
 function jobHtml() {
   const ps = P.print_stats || {}, pr = P.display_status?.progress || 0, used = ps.print_duration || 0;
   // measured speed and tool changes (moonraker/components/d5x_restzeit.py); the slicer's percent only until the G-code is read
-  const rest = printing() && measuredRest != null ? measuredRest : restTime(pr, used);
+  // with the night mode the speed changes on the way: then its own finish time counts (moonraker/components/d5x_nacht.py)
+  const rest = NACHT.rest() ?? (printing() && measuredRest != null ? measuredRest : restTime(pr, used));
   // the slicer's time leaves out heating and the start macro: show the real total next to it
   const total = rest ? ` · gesamt ca. ${dur((ps.total_duration || 0) + rest)}${meta.estimated_time ? ' (Slicer ' + dur(meta.estimated_time) + ' ohne Aufheizen)' : ''}` : '';
   const layer = ps.info?.current_layer != null ? ` · Lage ${ps.info.current_layer}/${ps.info.total_layer || '?'}` : '';
@@ -309,7 +310,7 @@ function jobHtml() {
   const dir = ps.filename.includes('/') ? ps.filename.slice(0, ps.filename.lastIndexOf('/') + 1) : '';
   return `<div class="row">${th ? `<img class="thumb" src="server/files/gcodes/${path(dir + th.relative_path)}" alt="">` : ''}<b style="word-break:break-all;flex:1">${esc(ps.filename)}</b></div>
   <div class="row"><span class="big">${Math.floor(pr * 100)} %</span><span class="muted">${rest ? 'Rest ' + dur(rest) + ' · fertig ' + new Date(Date.now() + rest * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) + total : dur(ps.total_duration)}${layer}</span></div>
-  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>
+  <div class="bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${NACHT.line()}${STROM.line()}
   <div class="row fill">${printing() ? `<button class="primary" data-job="${ps.state === 'paused' ? 'resume' : 'pause'}">${T(ps.state === 'paused' ? 'Weiter' : 'Pause')}</button><button class="danger" data-job="cancel">${T('Stopp')}</button>` : `<button class="primary" data-print="${esc(ps.filename)}">${T('Nochmal drucken')}</button>`}</div>`;
 }
 function toolsHtml() {
@@ -506,7 +507,7 @@ const PAGES = {
   Verlauf: {icon: '↺', async render() {
     main.innerHTML = card(T('Statistik'), '<div class="stats" id="stats"></div>') + `<div class="cols" style="margin-top:12px"><div class="col">${card('Druckstunden je Tag (14 Tage)', '<div class="chart" id="chart"></div>')}</div><div class="col" style="flex:1.5">${card(T('Letzte Drucke'), '<div class="scroll" id="hist">lädt …</div>')}</div></div>`;
     try {
-      const [tot, list, db] = await Promise.all([api('server/history/totals'), api('server/history/list?limit=100&order=desc'), api('server/database/item?namespace=dtc').catch(() => ({}))]);
+      const [tot, list, db] = await Promise.all([api('server/history/totals'), api('server/history/list?limit=100&order=desc'), api('server/database/item?namespace=dtc').catch(() => ({})), STROM.get()]);
       const t = tot.job_totals, jobs = list.jobs, done = jobs.filter(j => j.status === 'completed').length, ended = jobs.filter(j => j.status !== 'in_progress' && (j.status === 'completed' || j.print_duration >= 60)).length;   // jobs stopped within a minute are start-ups that never printed, not failed prints
       $('#stats').innerHTML = [[t.total_jobs | 0, 'Drucke'], [ended ? Math.round(done / ended * 100) + ' %' : '–', 'erfolgreich'], [dur(t.total_print_time), 'Druckzeit'], [(t.total_filament_used / 1000).toFixed(1) + ' m', 'Filament']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('');
       const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return d; });
@@ -519,7 +520,7 @@ const PAGES = {
 
   Maschine: {icon: '⚙', file: null, async render() {
     main.innerHTML = `<div class="cols"><div class="col">${card(T('Neustart'), `<div class="row fill"><button data-sys="printer/restart">Klipper</button><button data-sys="printer/firmware_restart">Firmware</button></div><div class="row fill" style="margin-top:8px"><button data-sys="machine/reboot">Rechner neu</button><button class="danger" data-sys="machine/shutdown">${T('Ausschalten')}</button></div>`)}
-      ${card(T('System'), 'lädt …', 'sys')}${card(T('Protokolle'), '<div class="row fill"><a class="btn" href="server/files/klippy.log" download>klippy.log</a><a class="btn" href="server/files/moonraker.log" download>moonraker.log</a></div><p class="muted">Experten-Ansicht (Mainsail) läuft auf Port <a href="" id="mainsail">81</a>.</p>')}</div>
+      ${card(T('System'), 'lädt …', 'sys')}${card('Stromzähler', STROM.card(), 'strom')}${card(T('Protokolle'), '<div class="row fill"><a class="btn" href="server/files/klippy.log" download>klippy.log</a><a class="btn" href="server/files/moonraker.log" download>moonraker.log</a></div><p class="muted">Experten-Ansicht (Mainsail) läuft auf Port <a href="" id="mainsail">81</a>.</p>')}</div>
       <div class="col" style="flex:1.8">${card(T('Konfiguration'), '<div id="cfg">lädt …</div>')}</div></div>`;
     $('#mainsail').href = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8110/' : `http://${location.hostname}:81/`;
     this.list(); this.update(true);
@@ -551,6 +552,7 @@ const PAGES = {
       } catch (e) { toast('Nicht gespeichert: ' + e.message, true); }
     };
   }, at: 0, async update(now) {
+    html($('#strom'), STROM.card());
     if (!now && Date.now() - this.at < 5000) return; this.at = Date.now();
     try {
       const [st, info] = await Promise.all([api('machine/proc_stats'), api('server/info')]);
@@ -569,7 +571,7 @@ const PAGES = {
         sel('form', 'Form', [['rund', 'rund'], ['weich', 'sehr rund'], ['eckig', 'eckig']]) + sel('menu', 'Menü', [['text', 'mit Text'], ['icons', 'nur Symbole']]) + sel('lang', T('Sprache'), [['de', 'Deutsch'], ['en', 'English']]))}
       ${card(T('Kameras'), sw('fps', 'FPS im Bild') + sw('camName', 'Name im Bild') + cameras.map(c => `<div class="line"><span>${esc(c.name)}</span><input type="checkbox" class="sw" data-camera="${esc(c.id)}" ${!S.cams.length || S.cams.includes(c.id) ? 'checked' : ''}></div>`).join('') + sel('mainCam', 'Hauptkamera', cameras.map(c => [c.id, c.name])) + '<div class="line"><span>Fehlererkennung und Handy</span><a class="btn" href="#Überwachung">einstellen</a></div>')}</div>
       <div class="col">${card(T('Startseite'), panelRows)}${card(T('Dateien'), columns)}</div>
-      <div class="col">${card(T('Meldungen'), sw('noteDone', 'Druck fertig') + sw('noteError', 'Fehler oder Pause') + `<div class="line"><span>Windows-Meldungen</span>${!window.Notification ? '<span class="muted">hier nicht möglich</span>' : Notification.permission === 'granted' ? '<span class="pill ok">erlaubt</span>' : '<button id="allow">erlauben</button>'}</div>`)}
+      <div class="col">${card(T('Nachtmodus'), NACHT.settings())}${card(T('Meldungen'), sw('noteDone', 'Druck fertig') + sw('noteError', 'Fehler oder Pause') + `<div class="line"><span>Windows-Meldungen</span>${!window.Notification ? '<span class="muted">hier nicht möglich</span>' : Notification.permission === 'granted' ? '<span class="pill ok">erlaubt</span>' : '<button id="allow">erlauben</button>'}</div>`)}
       ${card('Nachfragen', sw('askStop', 'Vor Stopp') + sw('askMove', 'Vor Bewegen im Druck') + sw('askOff', 'Vor Ausschalten') + sw('askSave', 'Vor Speichern'))}
       ${card('Slicer', sel('window', 'Browserfenster öffnen', [['druck', 'wenn ich drucke'], ['immer', 'bei jedem Slicer-Start'], ['nie', 'nie']]))}
       ${card('Konsole', sw('stamps', 'Uhrzeit') + sw('hideTemps', 'Temperaturmeldungen ausblenden') + sw('newestFirst', 'Neueste oben'))}
@@ -581,7 +583,7 @@ const PAGES = {
 function historyTable(jobs, db = {}) {
   const photos = db.foto || {};
   const result = {completed: ['fertig', 'ok'], cancelled: ['abgebrochen', 'warn'], in_progress: ['druckt', 'ok'], klippy_disconnect: ['unterbrochen', 'warn'], klippy_shutdown: ['Klipper-Fehler', 'bad'], interrupted: ['unterbrochen', 'warn']};
-  return jobs.length ? '<table>' + jobs.map(j => { const [t, c] = result[j.status] || [j.status, 'bad']; const img = photos[j.job_id]; return `<tr>${img && img.startsWith('data:image/jpeg;base64,') ? `<td><img src="${esc(img)}" alt="" style="width:80px;border-radius:6px;display:block"></td>` : '<td></td>'}<td class="muted">${day(j.start_time)}</td><td style="word-break:break-all">${esc(j.filename)}</td><td><span class="pill ${c}">${T(t)}</span></td><td>${dur(j.print_duration > 30 ? j.print_duration : j.total_duration)}</td><td>${j.exists ? `<button data-print="${esc(j.filename)}" title="${T('Nochmal drucken')}">↻</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<p class="muted">noch keine Drucke</p>';
+  return jobs.length ? '<table>' + jobs.map(j => { const [t, c] = result[j.status] || [j.status, 'bad']; const img = photos[j.job_id]; return `<tr>${img && img.startsWith('data:image/jpeg;base64,') ? `<td><img src="${esc(img)}" alt="" style="width:80px;border-radius:6px;display:block"></td>` : '<td></td>'}<td class="muted">${day(j.start_time)}</td><td style="word-break:break-all">${esc(j.filename)}</td><td><span class="pill ${c}">${T(t)}</span></td><td>${dur(j.print_duration > 30 ? j.print_duration : j.total_duration)}</td>${STROM.now?.eingerichtet ? `<td>${STROM.of(j)}</td>` : ''}<td>${j.exists ? `<button data-print="${esc(j.filename)}" title="${T('Nochmal drucken')}">↻</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<p class="muted">noch keine Drucke</p>';
 }
 
 // ------------------------------------------------------------------ events

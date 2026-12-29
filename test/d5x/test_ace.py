@@ -154,6 +154,9 @@ class Printer:
     def register_event_handler(self, event, func):
         self.events[event] = func
 
+    def send_event(self, event, *args):
+        pass
+
     def register_command(self, name, func, desc=None):
         old = self.handlers.pop(name, None)
         if func is not None:
@@ -427,6 +430,35 @@ def test_failed_change_pauses_and_goes_back_to_the_print(printer):
     printer.kin.active_tool = 3  # the change never took T6
     printer.run("RESUME")
     assert printer.log[-2:] == ["change T6", "RESUME"]
+
+
+@pytest.mark.parametrize(
+    "known, stop", [(True, "PAUSE"), (False, "BASE_PAUSE")]
+)
+def test_failed_seat_check_keeps_the_temperature(printer, known, stop):
+    """The seat check (d5x_sitz.cfg) switches the nozzle off: RESUME still has to heat it. And with a tool that may hang
+    half on the head nothing moves, so no parking (PAUSE)."""
+    heater = types.SimpleNamespace(target_temp=215.0)
+    printer.objects["extruder"] = types.SimpleNamespace(
+        get_heater=lambda: heater
+    )
+    printer.register_command("BASE_PAUSE", printer.note)
+    printer.register_command("SET_GCODE_VARIABLE", printer.note)
+    printer.same_filament(3, 6)
+    printer.start(3)
+    swap = printer.handlers["_DX_ACE_SWAP"]
+
+    def failed(g):
+        heater.target_temp, printer.kin.tool_known = 0.0, known
+        swap(g)
+
+    printer.handlers["_DX_ACE_SWAP"] = failed
+    printer.swap_error = True
+    printer.empty(3)
+    assert printer.log[-2:] == [
+        stop,
+        "SET_GCODE_VARIABLE MACRO=PAUSE VARIABLE=hot_c VALUE=215.0",
+    ]
 
 
 def test_heads_file_survives_a_restart(tmp_path):

@@ -127,7 +127,7 @@ class TemplateWrapperJinja:
         except Exception as e:
             msg = "Error evaluating '%s': %s" % (
                 self.name,
-                traceback.format_exception_only(type(e), e)[-1],
+                traceback.format_exception_only(type(e), e)[-1].strip(),
             )
             logging.exception(msg)
             raise self.gcode.error(msg)
@@ -211,7 +211,7 @@ class TemplateWrapperPython:
         except Exception as e:
             msg = "Error evaluating '%s': %s" % (
                 self.name,
-                traceback.format_exception_only(type(e), e)[-1],
+                traceback.format_exception_only(type(e), e)[-1].strip(),
             )
             logging.exception(msg)
             raise self.gcode.error(msg)

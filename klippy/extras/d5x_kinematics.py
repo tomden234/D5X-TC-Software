@@ -97,6 +97,7 @@ class D5XKinematicsModule:
             "D5X_POSE_CHECK": self.cmd_D5X_POSE_CHECK,
             "D5X_DRY_RUN": self.cmd_D5X_DRY_RUN,
             "D5X_SET_TOOL": self.cmd_D5X_SET_TOOL,
+            "D5X_TOOL_UNKNOWN": self.cmd_D5X_TOOL_UNKNOWN,
             "D5X_PRINT_TOP": self.cmd_D5X_PRINT_TOP,
             "D5X_STATUS": self.cmd_D5X_STATUS,
             "D5X_DUMP_TRAPQ": self.cmd_D5X_DUMP_TRAPQ,
@@ -561,6 +562,7 @@ class D5XKinematicsModule:
             self.gcode.run_script_from_command(
                 "SAVE_VARIABLE VARIABLE=d5x_nummern VALUE=%d" % (NUMBERING,)
             )
+        self.printer.send_event("d5x:tool_changed")
         if tool == PEN_TOOL and self.pen_heater is not None:
             self.pen_heater.set_temp(
                 0.0
@@ -569,6 +571,15 @@ class D5XKinematicsModule:
             "D5X tool T%d active, offset %s"
             % (tool, self.tool_offsets.get(tool))
         )
+
+    def cmd_D5X_TOOL_UNKNOWN(self, gcmd, words=()):
+        """After a failed tool change: nobody knows what the head carries, also not after a restart (dx_tool -1).
+        Changes and calibrations refuse until D5X_SET_TOOL."""
+        self.tool_known = False
+        if self.printer.lookup_object("save_variables", None) is not None:
+            self.gcode.run_script_from_command(
+                "SAVE_VARIABLE VARIABLE=dx_tool VALUE=-1"
+            )
 
     def cmd_D5X_PRINT_TOP(self, gcmd, words=()):
         """PRINT_START sends RESET=1: the bed is empty, remember the highest printed z from now on."""
