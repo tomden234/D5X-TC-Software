@@ -159,7 +159,7 @@ def evaluate(folder: Path, debug=False) -> dict:
     parts = sb.parse_gcode((folder / "teile.gcode").read_text(encoding="utf-8"))
     kin = Kinematics(load_machine())
     cam = sb.Camera(next(c for c in camera_list(kin.m.raw) if c["id"] == meta["cam"]), (1280, 720))
-    hull = json.loads((ROOT / "d5x_soak" / "firmware" / "head_hull_v15.json").read_text(encoding="utf-8"))["points"]
+    hull = json.loads((ROOT / "d5x_soak" / "firmware" / sb.HEAD_HULL).read_text(encoding="utf-8"))["points"]
     hexa = getattr(kin, "hexapod", None)
     if hexa is None:
         from d5x_twin.kinematics import Hexapod

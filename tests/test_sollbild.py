@@ -1,5 +1,6 @@
 """Soll-Bild: Kamera, G-Code, Umriss-Score und Fremdfilament (synthetische Bilder)."""
 import numpy as np
+import pytest
 
 from d5x_soak import sollbild as sb
 
@@ -56,6 +57,41 @@ def test_one_lucky_moment_does_not_set_the_mark(monkeypatch):
     monkeypatch.setattr(sb, "outline_score", lambda *a, **k: scores.pop(0))
     while scores:
         assert not mon.add(None, {"A": (None, None)}, None, 20, near=0)
+
+
+def test_dimmed_light_is_no_missing_outline():
+    """A beige part on the beige plate has weak edges. When the chamber light went down they fell below the fixed limit
+    (good print 73004 of the bench with the v24 machine)."""
+    cam = sb.Camera(CAM)
+    soll = sb.expected(cam, sb.parse_gcode(gcode()), 12)
+    none = np.zeros((cam.h, cam.w), bool)
+    weak = np.repeat(100.0 + 26.0 * soll["A"][0][..., None], 3, 2)
+    img = lambda light: (weak * light).astype(np.uint8)
+
+    def run(told):
+        mon = sb.PartMonitor()
+        for layer in range(11, 31):
+            mon.add(img(1.0), soll, none, layer)
+        for layer in range(31, 51):
+            mon.add(img(0.62), soll, none, layer, light=0.62 if told else 1.0)
+        return mon.failed
+
+    assert run(told=False) == {"A"} and run(told=True) == set()
+
+
+def test_head_mask_covers_the_head_of_v15_and_v24():
+    """A piece of the head outside the mask counts as filament on the plate."""
+    import json
+    from pathlib import Path
+
+    from scipy.spatial import ConvexHull
+
+    folder = Path(sb.__file__).with_name("firmware")
+    points = lambda name: np.array(json.loads((folder / name).read_text(encoding="utf-8"))["points"])
+    plane = ConvexHull(points(sb.HEAD_HULL)).equations
+    v24 = np.array([(2.2, 26.3, 216.0), (22.6, 34.0, 214.5), (33.0, 68.0, 20.0), (-33.0, 68.0, 20.0)])      # outermost corners of the CAD v24
+    for p in (points("head_hull_v15.json"), v24):
+        assert (p @ plane[:, :3].T + plane[:, 3]).max() < 0.1
 
 
 def test_hidden_outline_is_not_judged():
@@ -220,6 +256,12 @@ class FakeHub:
     def pause(self):
         self.stopped = True
         self.pauses.append(self.ph.current["layer"])
+
+
+@pytest.fixture(autouse=True)
+def only_k2(monkeypatch):
+    """These prints deliver pictures of K2 alone; K3 has its own tests (test_sollbild_seite.py)."""
+    monkeypatch.setenv("D5X_SOLLBILD_SEITE", "")
 
 
 def live(tmp_path, broken, layers=20, per_layer=3, head=None, on_pause=None, fill=False, wait=99):
