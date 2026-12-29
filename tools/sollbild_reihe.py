@@ -35,6 +35,9 @@ CLOSEST_S = 1.5                   # but never closer than this. A real camera de
 FIRST_LAYER = 9                   # prints with a fault: no pictures before this layer (saves time; good prints are watched from layer 1)
 LAST_LAYER = 55                   # a good print is watched up to here
 AFTER = 12                        # a print with a fault is watched this many layers after its begin
+AFTER_SLOW = {"kein_material": 30, "warp_corner": 20, "nozzle_clog": 20, "under_extrusion": 20, "over_extrusion": 20, "nozzle_blob": 20, "filament_snap": 20,
+              "stringing": 20}     # these show little at first
+CAMS = ("K2", "K3")
 WITHIN = 10                       # found within so many layers counts as found
 COLOURS = ("#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63", "#F2F2F2",
            "#1C1C1C", "#D8B98A", "#2F6B3A")          # the ten of the twin, then white, black, beige (like the plate), dark green
@@ -93,16 +96,40 @@ class Browser:
                 self.proc.kill()
 
 
+def shapes(visual):
+    """The twin draws torn filament as a strand at the nozzle while the part goes on growing. Here the part stops growing,
+    as it does when nothing comes out any more (torn filament, clogged nozzle): kind 'kein_material' of the bench."""
+    def shape(kind: str, inst: dict, running: bool) -> list[dict]:
+        if inst["params"].get("nichts_kommt"):
+            seg = inst["anchor"].get("seg")
+            return [] if seg is None else [{"k": "cut", "seg": seg}]
+        return visual(kind, inst, running)
+
+    return shape
+
+
+def shifted(text: str, layer: int, dx: float, dy: float) -> str:
+    """The file as a printer prints it that lost steps at the beginning of `layer`: everything from there on lies beside."""
+    out, on = [], False
+    for line in text.splitlines():
+        on = on or line == f"SET_PRINT_STATS_INFO CURRENT_LAYER={layer}"
+        if on and line[:3] in ("G0 ", "G1 "):
+            line = re.sub(r"([XY])(-?[\d.]+)", lambda m: f"{m[1]}{float(m[2]) + (dx if m[1] == 'X' else dy):.2f}", line)
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
 class Bench:
     """Phantom printer and browser of one worker; prints one job after the other."""
 
     def __init__(self, port: int, work: Path):
         import uvicorn
 
-        from d5x_soak import camrender, config, phantom
+        from d5x_soak import camrender, config, faultfx, phantom
         from d5x_twin.moonraker_mock import _ws_impl
 
         self.phantom = phantom
+        faultfx.visual = shapes(faultfx.visual)
         self.app = phantom.create_app(config.load(None, workdir=str(work)), work / "phantom", 1.0, work / "daten", headless=False)
         self.hub, self.ph, self.feeds = self.app.state.hub, self.app.state.phantom, self.app.state.camera_feeds
         self.pr = self.ph.pr
@@ -127,14 +154,15 @@ class Bench:
         self.server.should_exit = True
         self.app.state.shutdown()
 
-    def load(self, name: str, text: str):
-        """Like Phantom._play up to the first motion, but the clock stands still: the bench moves it."""
+    def load(self, name: str, text: str, printed: str | None = None):
+        """Like Phantom._play up to the first motion, but the clock stands still: the bench moves it.
+        printed: what the printer really does, when that is not what the file says."""
         from d5x_soak import timeline
 
         ph, pr, hub = self.ph, self.pr, self.hub
         ph.store(name, text.encode())
         hub.clear_faults()
-        tl = timeline.build(text, pr.kin, None, -1)
+        tl = timeline.build(printed or text, pr.kin, None, -1)
         job = {"name": name, "state": "druckt", "findings": [], "progress": 0.0, "key": f"{name}@{time.time():.3f}", "layer": 0}
         colors, types = timeline.filament_info(text)
         extra = {"colors": colors, "types": types, "notes": []}
@@ -169,8 +197,13 @@ class Bench:
         from d5x_soak.sollbild_live import Monitor
 
         wall = time.time()
-        tl, job = self.load(name, text)
-        player, faults, cam = self.pr.player, self.hub.faults, "K2"
+        way = (0.0, 0.0)
+        if kind == "versatz":                                  # lost steps: the head believes to be where the file wants it
+            rg = random.Random(name)
+            size, turn = rg.uniform(3.0, 8.0), rg.uniform(0, 2 * math.pi)
+            way = (round(size * math.cos(turn), 2), round(size * math.sin(turn), 2))
+        tl, job = self.load(name, text, shifted(text, at, *way) if kind == "versatz" else None)
+        player, faults, cam = self.pr.player, self.hub.faults, CAMS[0]
         self.hub.lights["light_chamber"] = info["licht"]
         now = [0.0]
         mon = Monitor(self.hub, self.feeds, self.cams[cam], self.kin, self.ph.gdir, clock=lambda: now[0])
@@ -179,7 +212,7 @@ class Bench:
             m = re.search(r"Schicht (\d+)", s["label"])
             if m:
                 starts.setdefault(int(m.group(1)), float(s["t"]))
-        last = min(max(starts), to if at is None else at + AFTER)
+        last = min(max(starts), to if at is None else at + AFTER_SLOW.get(kind, AFTER))
         end = starts.get(last + 1, tl.duration)
         res = {"alarm": None, "alarm_schicht": None, "fehler_schicht": None, "warnungen": [], "pausiert": False}
         t, frames, looks, spent, begun = 1.0, 0, [], 0.0, None
@@ -190,18 +223,24 @@ class Bench:
             job["layer"] = layer
             if layer >= info.get("licht_ab", 1e9):
                 self.hub.lights["light_chamber"] = info["licht_dann"]
-            if kind != "gut" and begun is None and layer >= at:
+            if kind == "versatz" and begun is None and layer >= at:
+                begun, res["fehler_schicht"], res["versatz_mm"] = t, layer, round(math.hypot(*way), 1)
+            elif kind not in ("gut", "versatz") and begun is None and layer >= at:
                 faults.n = zlib.crc32(name.encode()) % 100000      # the shape of the fault hangs on this number: same print, same fault
-                faults.inject(kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else None, force=True, delay=0, seed=at, trigger="now")
+                faults.inject("filament_snap" if kind == "kein_material" else kind, self.hub.fault_ctx(), params={"cam": cam} if kind.startswith("cam_") else {"nichts_kommt": True} if kind == "kein_material" else None, force=True, delay=0, seed=at, trigger="now")
                 begun, res["fehler_schicht"] = t, layer
             elif faults.items:
                 faults.advance(dt, {**self.hub.fault_ctx(), "time_scale": 1.0})
-            pic = self.browser.picture(cam)
-            if pic is None:
-                raise OSError("kein Bild")
-            data = base64.b64decode(pic["jpg"])
-            self.feeds.tcp[cam] = ",".join(f"{v:.2f}" for v in pic["tcp"])
-            self.feeds.put(cam, data)
+            shot = {}
+            for c in CAMS:
+                pic = self.browser.picture(c)
+                if pic is None:
+                    raise OSError("kein Bild")
+                shot[c] = base64.b64decode(pic["jpg"])
+                if kind == "versatz" and begun is not None:
+                    pic["tcp"] = [pic["tcp"][0] - way[0], pic["tcp"][1] - way[1], pic["tcp"][2]]
+                self.feeds.tcp[c] = ",".join(f"{v:.2f}" for v in pic["tcp"])
+                self.feeds.put(c, shot[c])
             w = time.time()
             if not record:
                 mon.step()
@@ -209,8 +248,9 @@ class Bench:
             frames += 1
             if keep:
                 keep.mkdir(parents=True, exist_ok=True)
-                (keep / f"{frames - 1:04d}.jpg").write_bytes(data)
-                looks.append({"file": f"{frames - 1:04d}.jpg", "layer": layer, "tcp": pic["tcp"], "t": round(t, 1), "seit": None if begun is None else round(t - begun, 1)})
+                for c, data in shot.items():
+                    (keep / f"{frames - 1:04d}_{c}.jpg").write_bytes(data)
+                looks.append({"file": f"{frames - 1:04d}", "layer": layer, "tcp": pic["tcp"], "tool": self.hub.fault_ctx()["tool"], "t": round(t, 1), "seit": None if begun is None else round(t - begun, 1)})
             if mon.info.get("found"):
                 res.update(alarm=mon.info["found"], alarm_schicht=layer, nach_s=None if begun is None else round(t - begun, 1), pausiert=self.hub.paused())
                 break
@@ -254,11 +294,12 @@ def _fill(poly: list, step: float, along_x: bool) -> list[tuple]:
     return out
 
 
-def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[str, dict]:
-    """A print that differs in everything the camera sees: number, form, size and place of the parts, filament colour, tool, light."""
-    rg = random.Random(f"{'gross' if big else 'breit'}-{seed}")
+def wide_print(seed: int, height_layers: int = 75, form: str = "breit") -> tuple[str, dict]:
+    """A print that differs in everything the camera sees: number, form, size and place of the parts, filament colour, tool, light.
+    form: 'breit'; 'gross' one large part; 'hoch' with layers of 0.6 mm, so that the parts soon stand higher than camera K3."""
+    rg = random.Random(f"{form}-{seed}")
     n, parts = rg.choice((1, 2, 3, 3, 4)), []
-    if big:                                               # one large part in the middle, up to nearly the whole plate
+    if form == "gross":                                               # one large part in the middle, up to nearly the whole plate
         n, size = 1, rg.uniform(120, 290)
         parts.append(((0.0, 0.0), size, outline_of(rg, size)))
     while len(parts) < n:
@@ -269,7 +310,7 @@ def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[s
     tool, colour, light = rg.choice((0, 1, 2, 3, 6, 7, 8, 9)), rg.choice(COLOURS), round(rg.uniform(0.6, 1.0), 2)
     cols = list(COLOURS[:10])
     cols[tool] = colour
-    lh = 0.2
+    lh = 0.6 if form == "hoch" else 0.2
     out = ["; filament_colour = " + ";".join(cols), "M82", "G90", "M104 S215", "M140 S60", "G28", f"T{tool}", "M109 S215"]
     for i, ((x, y), _, poly) in enumerate(parts):
         out.append(f"EXCLUDE_OBJECT_DEFINE NAME=TEIL_{i} CENTER={x:.1f},{y:.1f} POLYGON={json.dumps([[round(a, 2), round(b, 2)] for a, b in poly]).replace(' ', '')}")
@@ -318,7 +359,7 @@ def wide_print(seed: int, height_layers: int = 75, big: bool = False) -> tuple[s
 
 
 def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
-    """(G-code, layer of the fault, what is special). form 'drei': the print of the old series; 'breit', 'gross': see wide_print."""
+    """(G-code, layer of the fault, what is special). form 'drei': the print of the old series; 'breit', 'gross', 'hoch': see wide_print."""
     import sollbild_pruefstand as old
 
     rg = random.Random(f"{form}-{seed}-{kind}")
@@ -326,7 +367,7 @@ def job_of(seed: int, kind: str, form: str) -> tuple[str, int | None, dict]:
         tool = rg.choice((0, 1, 2, 3))
         text, info = old.gcode(old.trial_parts(seed), tool), {"teile": 3, "farbe": COLOURS[tool], "werkzeug": tool, "licht": 1.0}
     else:
-        text, info = wide_print(seed, big=form == "gross")
+        text, info = wide_print(seed, form=form)
     at = rg.randint(16, 30)
     return text, {"gut": None, "first_layer": 1 + at % 2}.get(kind, at), info
 
@@ -386,7 +427,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ordner")
     ap.add_argument("--arten", default="gut,part_detach,spaghetti")
-    ap.add_argument("--formen", default="drei", help="drei = drei Würfel wie im alten Prüfstand, breit = wechselnde Teile, Farben und Licht, gross = ein großes Teil")
+    ap.add_argument("--formen", default="drei", help="drei = drei Würfel wie im alten Prüfstand, breit = wechselnde Teile, Farben und Licht, gross = ein großes Teil, hoch = wie breit mit 0,6 mm Schichthöhe")
     ap.add_argument("--farben", help="nur Drucke in diesen Farben, z. B. #D8B98A,#8D6E63 (fast wie die Platte)")
     ap.add_argument("--start", type=int, default=1000)
     ap.add_argument("--n", type=int, default=10, help="Drucke je Art und Form")
