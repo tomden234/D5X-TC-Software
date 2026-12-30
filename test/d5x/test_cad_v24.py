@@ -194,6 +194,23 @@ def test_v24_eight_pens_each_block_their_dock():
     assert "d5x_pen_slot" not in out  # the chosen pen stays S0
 
 
+def test_v24_a_plot_start_may_move_a_dock_to_another_pen():
+    saved = {"d5x_pen_s": 0, "d5x_pen_slot": 7, "d5x_pen_s1": 4}
+    out = macro("DX_PEN_SLOT", saved, S="1", SLOT="7", CONFIRM="1", START="1")
+    assert "VARIABLE=d5x_pen_slot VALUE=-1" in out  # S0 has left dock 7
+    assert "VARIABLE=d5x_pen_s1 VALUE=7" in out
+    with pytest.raises(ValueError, match="Stift S0"):  # S0 is on the head
+        macro(
+            "DX_PEN_SLOT",
+            saved,
+            tool=8,
+            S="1",
+            SLOT="7",
+            CONFIRM="1",
+            START="1",
+        )
+
+
 def test_v24_choosing_another_pen():
     saved = {"d5x_pen_s": 0, "d5x_pen_slot": 7, "d5x_pen_s3": 4}
     out = macro("_DX_PEN_WAEHLEN", saved, tool=8, S="3")
