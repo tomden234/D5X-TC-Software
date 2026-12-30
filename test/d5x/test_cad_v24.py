@@ -201,7 +201,13 @@ def test_v24_a_plot_start_may_move_a_dock_to_another_pen():
     assert "VARIABLE=d5x_pen_s1 VALUE=7" in out
     with pytest.raises(ValueError, match="Stift S0"):  # S0 is on the head
         macro(
-            "DX_PEN_SLOT", saved, tool=8, S="1", SLOT="7", CONFIRM="1", START="1"
+            "DX_PEN_SLOT",
+            saved,
+            tool=8,
+            S="1",
+            SLOT="7",
+            CONFIRM="1",
+            START="1",
         )
 
 
