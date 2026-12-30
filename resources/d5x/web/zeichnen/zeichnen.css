@@ -218,3 +218,10 @@ input[type=color] { width: 100%; height: 28px; border: 1px solid var(--line); bo
   #seite { width: 290px; }
   #ansicht-live .bilder { grid-template-columns: 1fr; }
 }
+
+/* pens in the docks (Tom 30.12., choice C): the eight docks as on the printer */
+#docks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 8px 0; padding: 8px 6px; border-radius: 10px; background: var(--platte); }
+#docks button { display: flex; flex-direction: column; justify-content: space-between; align-items: center; height: 58px; padding: 3px 0; font: inherit; font-size: 11px;
+  color: var(--tx); background: var(--card); border: 0; border-bottom: 5px solid transparent; border-radius: 4px 4px 10px 10px; cursor: pointer; }
+#docks button:disabled { cursor: default; }
+#docks button[aria-pressed=true] { outline: 3px solid var(--org); }

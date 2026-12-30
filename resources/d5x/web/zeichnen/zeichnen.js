@@ -16,7 +16,7 @@
     o: null, preset: null, stil: "auto", dichte: S.DICHTE_STANDARD, mehr: false,
     farbe: "eins", farben: F.DREI.slice(), stifte: [], stiftId: "kuli",
     x0: 0, y0: 0, breite: 190, dreh: 0, rahmen: "keiner", px: [], ebenen: [], mm: [], aussen: 0,
-    elemente: [], aktiv: -1, blatt: null, blattGelegt: false, rechnen: 0, rechnet: false, fertigZahl: 0
+    docks: null, sn: 0, farbStifte: [0, 1, 2], elemente: [], aktiv: -1, blatt: null, blattGelegt: false, rechnen: 0, rechnet: false, fertigZahl: 0
   };
   var cv = $("leinwand"), ctx = cv.getContext("2d"), view = { k: 1, cx: 0, cy: 0, dpr: 1 }, zug = null;
 
@@ -24,6 +24,41 @@
   function merkliste() { try { var m = JSON.parse(localStorage.getItem("d5xPens") || "[]"); return Array.isArray(m) ? m : []; } catch (e) { return []; } }
   function stiftListe() { return F.mitMerkliste(F.liste(st.stifte), merkliste()); }
   function stift() { return F.finde(stiftListe(), st.stiftId); }
+
+  // the pens in the docks; st.sn = the chosen one, its pen type is st.stiftId
+  function dockListe() {
+    st.docks = F.docks(st.docks, st.stiftId);
+    if (!st.docks[st.sn]) st.sn = st.docks.findIndex(function (e) { return e; });
+    return st.docks;
+  }
+  function stiftVon(s) { return F.finde(stiftListe(), dockListe()[s].stift); }
+  function farbStift(i) { var l = dockListe(), s = st.farbStifte[i]; return l[s] ? s : st.sn; }
+  function dockAntippen(d) {
+    var l = dockListe(), s = F.imDock(l, d);
+    if (s < 0) { s = l.indexOf(null); if (s < 0) { toast("Mehr als 7 Stifte passen nicht."); return; } l[s] = { dock: d, stift: st.stiftId }; }
+    st.sn = s; st.stiftId = l[s].stift; stiftFelder(); farbFelder(); platzieren(); vorschauZeichnen();
+  }
+  function stiftRaus() {
+    var l = dockListe(); l[st.sn] = null;
+    st.sn = l.findIndex(function (e) { return e; }); if (st.sn >= 0) st.stiftId = l[st.sn].stift;
+    stiftFelder(); farbFelder(); platzieren(); vorschauZeichnen();
+  }
+  function docksZeigen() {
+    var l = dockListe(), w = $("docks"); w.textContent = "";
+    for (var d = 0; d < 8; d++) (function (d) {
+      var s = F.imDock(l, d), b = document.createElement("button"), o = document.createElement("span"), u = document.createElement(s < 0 ? "span" : "b");
+      b.type = "button"; b.dataset.dock = d; o.textContent = "T" + d; u.textContent = s < 0 ? "Düse" : "S" + s;
+      b.appendChild(o); b.appendChild(u);
+      if (s >= 0) b.style.borderBottomColor = stiftVon(s).farbe;
+      b.setAttribute("aria-pressed", String(s === st.sn));
+      b.setAttribute("aria-label", "Dock T" + d + (s < 0 ? ", Düse" : ", Stift S" + s + " " + stiftVon(s).name));
+      if (d === 0) b.disabled = true; else b.onclick = function () { dockAntippen(d); };
+      w.appendChild(b);
+    })(d);
+    $("stiftwahl").textContent = "S" + st.sn + " in Dock T" + l[st.sn].dock;
+    $("stiftraus").hidden = l.filter(Boolean).length < 2;
+    $("stiftraus").textContent = "S" + st.sn + " aus Dock T" + l[st.sn].dock + " nehmen";
+  }
 
   // ---------- style and settings ----------
   function stilInfo() { return S.stil(st.stil) ? S.aufgeloest(st.stil, st.auto) : null; }
@@ -460,9 +495,9 @@
     st.elemente.forEach(function (el) { extra = extra.concat(elementLinien(el)); });
     var ebenen;
     if (st.farbe === "drei" && bild.length === 3) {
-      ebenen = bild.map(function (b) { var f = F.farbe(b.farbe), t = {}; Object.keys(s).forEach(function (k) { t[k] = s[k]; }); t.farbe = f.wert; return { titel: f.name, stift: t, mm: b.mm }; });
+      ebenen = bild.map(function (b) { var f = F.farbe(b.farbe), n = farbStift(Math.max(0, st.farben.indexOf(b.farbe))), p = stiftVon(n), t = {}; Object.keys(p).forEach(function (k) { t[k] = p[k]; }); t.farbe = f.wert; return { titel: f.name, s: n, stift: t, mm: b.mm }; });
       ebenen[2].mm = ebenen[2].mm.concat(extra);             // extras with the darkest pen, drawn last
-    } else ebenen = [{ titel: s.name, stift: s, mm: (bild[0] ? bild[0].mm : []).concat(extra) }];
+    } else ebenen = [{ titel: s.name, s: (dockListe(), st.sn), stift: s, mm: (bild[0] ? bild[0].mm : []).concat(extra) }];
     return ebenen.filter(function (e) { return e.mm.length; });
   }
   function platzieren() {
@@ -510,8 +545,8 @@
   function artName() { return st.stil === "eigen" ? st.o.arten.join("+") : stilInfo().id; }
   function dateiName() { return (st.name || (st.elemente[0] && st.elemente[0].typ) || "zeichnung") + "_" + (st.img ? artName() : "extra") + ".gcode"; }
   function gcodeBauen() {
-    var lagen = st.ebenen.map(function (e) { return { titel: e.titel, stift: e.stift, lines: e.mm.length < 40000 ? P.reihenfolge(e.mm) : e.mm }; });
-    return P.gcodeStifte(lagen, { name: (st.name || "Zeichnung") + " (" + (st.img ? artName() : "extra") + ")" });
+    var lagen = st.ebenen.map(function (e) { return { titel: e.titel, s: e.s, stift: e.stift, lines: e.mm.length < 40000 ? P.reihenfolge(e.mm) : e.mm }; });
+    return P.gcodeStifte(lagen, { name: (st.name || "Zeichnung") + " (" + (st.img ? artName() : "extra") + ")", docks: dockListe().map(function (e) { return e ? e.dock : -1; }) });
   }
   function bereit() { return !st.rechnet && st.mm.length > 0 && !st.aussen; }
 
@@ -536,7 +571,8 @@
     var neben = nebenBlatt();
     if (neben) blatt = "Achtung: Teile liegen neben dem Blatt und kämen auf die Platte";
     L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt && !neben, stiftName: st.ebenen[0].titel,   // first layer: in three-colour mode a colour
-      wechsel: st.ebenen.map(function (e) { return e.titel; }), bild: b, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
+      wechsel: st.ebenen.map(function (e) { return e.titel; }), bild: b, hand: g.text.indexOf("\nPAUSE\n") >= 0,
+      docks: dockListe().map(function (e, s) { return e ? "S" + s + " in Dock T" + e.dock : ""; }).filter(Boolean).join(", "), pen: "S" + st.ebenen[0].s + " in Dock T" + dockListe()[st.ebenen[0].s].dock, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
       function () {
         if (!post({ cmd: "send", name: name, gcode: g.text, confirmed: true })) { toast("Senden geht nur im Slicer. Hier: G-Code speichern."); return; }
         senden.offen = { gcode: g.text, name: name, breite: stift().breite };
@@ -859,9 +895,11 @@
     });
   }
   function stiftFelder() {
+    dockListe();
     var l = stiftListe(), s = stift(), w = $("stift"); w.textContent = "";
     l.forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name + " (" + String(p.breite).replace(".", ",") + " mm)"; w.appendChild(o); });
     w.value = s.id;
+    docksZeigen();
     [["s_name", "name"], ["s_farbe", "farbe"], ["s_breite", "breite"], ["s_tempo", "tempo"], ["s_spitze", "spitze"], ["s_druck", "druck"]].forEach(function (f) { var e = $(f[0]); if (document.activeElement !== e) e.value = s[f[1]]; });
   }
   function stiftAendern() {
@@ -881,7 +919,7 @@
   var letzte = "";
   function einstellungen() {
     return JSON.stringify({ o: st.o, preset: st.preset || null, stil: st.stil, dichte: st.dichte, mehr: st.mehr, farbe: st.farbe, farben: st.farben,
-      stifte: st.stifte, stiftId: st.stiftId, zu: zu, bildzeigen: $("bildzeigen").checked, kamerazeigen: $("kamerazeigen").checked,
+      stifte: st.stifte, stiftId: st.stiftId, docks: st.docks, sn: st.sn, farbStifte: st.farbStifte, zu: zu, bildzeigen: $("bildzeigen").checked, kamerazeigen: $("kamerazeigen").checked,
       rasterzeigen: $("rasterzeigen").checked, blattauto: $("blattauto").checked, rahmen: st.rahmen });
   }
   function einstellungenLaden(text) {
@@ -900,6 +938,8 @@
     if (Array.isArray(d.farben) && d.farben.length === 3) st.farben = d.farben.map(function (f) { return F.farbe(f).id; });
     if (Array.isArray(d.stifte)) st.stifte = d.stifte.slice(0, 23).map(F.pruefen);
     if (d.stiftId) st.stiftId = String(d.stiftId);
+    st.docks = F.docks(d.docks, st.stiftId); st.sn = st.docks[d.sn] ? +d.sn : st.docks.findIndex(Boolean); st.stiftId = st.docks[st.sn].stift;
+    if (Array.isArray(d.farbStifte) && d.farbStifte.length === 3) st.farbStifte = d.farbStifte.map(Number);
     if (E.RAHMEN.some(function (r) { return r.id === d.rahmen; })) st.rahmen = d.rahmen;
     ["bildzeigen", "kamerazeigen", "rasterzeigen", "blattauto"].forEach(function (id) { if (typeof d[id] === "boolean") $(id).checked = d[id]; });
     anzeigen();
@@ -918,7 +958,12 @@
   function farbFelder() {
     document.querySelectorAll("#farbart button").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.f === st.farbe)); });
     $("farbwahl").hidden = st.farbe !== "drei";
-    document.querySelectorAll("#farbwahl select").forEach(function (s, i) { s.value = st.farben[i]; });
+    document.querySelectorAll("#farbwahl .kanal").forEach(function (s, i) { s.value = st.farben[i]; });
+    document.querySelectorAll("#farbwahl .kanalstift").forEach(function (s, i) {
+      s.textContent = "";
+      dockListe().forEach(function (e, n) { if (!e) return; var o = document.createElement("option"); o.value = n; o.textContent = "S" + n; s.appendChild(o); });
+      s.value = farbStift(i);
+    });
   }
 
   function bind() {
@@ -951,7 +996,10 @@
     $("zweit").oninput = function () { var z = zweitDef(); if (!z) return; st.o[z[0]] = +this.value; optionenFelder(); neuRechnen(150); };
     $("kontrast").oninput = function () { st.o.tonk = +this.value; stilFelder(); clearTimeout(dw); dw = setTimeout(function () { daumenNeu(); }, 600); neuRechnen(150); };
     document.querySelectorAll("#farbart button").forEach(function (b) { b.onclick = function () { st.farbe = b.dataset.f; farbFelder(); neuRechnen(0); }; });
-    document.querySelectorAll("#farbwahl select").forEach(function (sel, i) {
+    document.querySelectorAll("#farbwahl .kanalstift").forEach(function (sel, i) {
+      sel.onchange = function () { st.farbStifte[i] = +sel.value; platzieren(); };
+    });
+    document.querySelectorAll("#farbwahl .kanal").forEach(function (sel, i) {
       F.FARBEN.forEach(function (f) { var o = document.createElement("option"); o.value = f.id; o.textContent = f.name; sel.appendChild(o); });
       sel.onchange = function () { st.farben[i] = sel.value; neuRechnen(0); };
     });
@@ -984,12 +1032,13 @@
       platzieren();
     };
 
-    $("stift").onchange = function () { st.stiftId = this.value; stiftFelder(); platzieren(); vorschauZeichnen(); };
+    $("stiftraus").onclick = stiftRaus;
+    $("stift").onchange = function () { st.stiftId = this.value; dockListe()[st.sn].stift = this.value; stiftFelder(); platzieren(); vorschauZeichnen(); };
     $("stiftneu").onclick = function () {
       var l = stiftListe();
       if (l.length >= F.MAX_EIGENE + F.STANDARD.length) { toast("Mehr Stifte passen nicht."); return; }
       var s = stift(), neu = F.pruefen({ id: F.neueId(l), name: "Mein Stift " + (l.length - 2), farbe: s.farbe, breite: s.breite, tempo: s.tempo, spitze: s.spitze, druck: s.druck });
-      st.stifte.push(neu); st.stiftId = neu.id; stiftFelder(); $("stiftfein").open = true; platzieren();
+      st.stifte.push(neu); st.stiftId = neu.id; dockListe()[st.sn].stift = neu.id; stiftFelder(); $("stiftfein").open = true; platzieren();
     };
     ["s_name", "s_farbe", "s_breite", "s_tempo", "s_spitze", "s_druck"].forEach(function (id) { $(id).onchange = stiftAendern; });
 

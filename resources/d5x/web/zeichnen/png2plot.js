@@ -750,15 +750,26 @@
     // Travel height for the whole file: the highest of all pens, set before D5X_PLOT_START (which already lifts the
     // pen) and kept at every pen change (RESUME returns to the height saved with the pen used before).
     var oben = Math.max.apply(null, layers.map(function (l) { return stiftHoehen(l.stift || {}).oben; }));
-    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + PEN_DOCK + ", erzeugt im Slicer-Tab Zeichnen",
+    // opt.docks: dock of the pens S0..S7 (-1 = not in the machine), layers[i].s: the pen of the layer. The printer
+    // is told all eight first (empty ones first, so a dock is free before another pen is put there).
+    var docks = opt.docks, pen = docks ? layers[0].s : 0, dock = docks ? docks[pen] : PEN_DOCK;
+    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + dock + (docks ? " (S" + pen + ")" : "") + ", erzeugt im Slicer-Tab Zeichnen",
       "; Linienzüge: " + alle.length + ", Stifte: " + layers.length,
-      "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
-      "D5X_PLOT_START STIFT=" + PEN_DOCK + area(alle), "G90", "M204 S1500"];
+      "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben];
+    if (docks) [false, true].forEach(function (belegt) {
+      docks.forEach(function (d, s) { if ((d >= 0) === belegt) L.push("DX_PEN_SLOT S=" + s + " SLOT=" + d + " CONFIRM=1 START=1"); });
+    });
+    L.push("D5X_PLOT_START STIFT=" + dock + area(alle) + (docks ? " PEN=" + pen : ""), "G90", "M204 S1500");
+    var farbeIn = {};                                  // colour last drawn with each pen
     var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
     layers.forEach(function (lage, n) {
       var st = lage.stift || {}, v = st.tempo || opt.v || 60, z = stiftHoehen(st);
       var titel = sauber(lage.titel || st.name || "Stift");
-      if (n > 0) L.push("PEN_UP", "M117 Stift wechseln: " + titel, "RESPOND MSG=\"Stift wechseln: " + titel + ", dann Weiter\"", "PAUSE", "M117");
+      // Another pen S: the printer changes it itself. The same pen with another colour: the person changes it.
+      var s = docks ? lage.s : 0, hand = n > 0 && (!docks || farbeIn[s] !== undefined && farbeIn[s] !== titel);
+      if (docks && s !== pen) { L.push("PEN_UP", "S" + s, "G90", "M204 S1500"); pen = s; }
+      farbeIn[s] = titel;
+      if (hand) L.push("PEN_UP", "M117 Stift wechseln: " + titel, "RESPOND MSG=\"Stift wechseln: " + titel + ", dann Weiter\"", "PAUSE", "M117");
       L.push("; STIFT " + (n + 1) + "/" + layers.length + " " + titel + " " + sauber(st.farbe || "#141414"),
         "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_down VALUE=" + z.unten,
         "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben,
