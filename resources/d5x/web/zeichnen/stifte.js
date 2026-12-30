@@ -100,7 +100,21 @@
     return k;
   }
 
-  var api = { mitMerkliste: mitMerkliste, STANDARD: STANDARD, FARBEN: FARBEN, DREI: DREI, MAX_EIGENE: MAX_EIGENE, pruefen: pruefen, liste: liste, finde: finde, neueId: neueId,
+  // The pens in the docks (CAD v24): index = pen number S0..S7, value {dock: 1..7, stift: pen id} or null.
+  // Dock 0 stays a nozzle (T0 measures), a dock holds one pen, and there is always at least one pen.
+  function docks(gespeichert, stiftId) {
+    var g = Array.isArray(gespeichert) ? gespeichert : [], belegt = {}, out = [], n = 0;
+    for (var s = 0; s < 8; s++) {
+      var e = g[s], d = e ? Number(e.dock) : -1;
+      if (d >= 1 && d <= 7 && d % 1 === 0 && !belegt[d]) { belegt[d] = true; out.push({ dock: d, stift: String(e.stift || stiftId) }); n++; }
+      else out.push(null);
+    }
+    if (!n) out[0] = { dock: 7, stift: String(stiftId) };
+    return out;
+  }
+  function imDock(l, dock) { for (var s = 0; s < l.length; s++) if (l[s] && l[s].dock === dock) return s; return -1; }
+
+  var api = { docks: docks, imDock: imDock, mitMerkliste: mitMerkliste, STANDARD: STANDARD, FARBEN: FARBEN, DREI: DREI, MAX_EIGENE: MAX_EIGENE, pruefen: pruefen, liste: liste, finde: finde, neueId: neueId,
     farbe: farbe, helligkeit: helligkeit, reihenfolge: reihenfolge, trennen: trennen, versatz: versatz };
   if (typeof module === "object" && module.exports) module.exports = api; else wurzel.ZeichnenStifte = api;
 })(this);

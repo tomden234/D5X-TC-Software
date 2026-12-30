@@ -117,7 +117,8 @@
             </div>
             <div id="farbwahl" hidden>
               <div class="drei"><select class="kanal" aria-label="Farbe 1"></select><select class="kanal" aria-label="Farbe 2"></select><select class="kanal" aria-label="Farbe 3"></select></div>
-              <div class="klein">Von hell nach dunkel; dazwischen hält der Drucker an und du wechselst den Stift.</div>
+              <div class="drei"><select class="kanalstift" aria-label="Stift der Farbe"></select><select class="kanalstift" aria-label="Stift der Farbe"></select><select class="kanalstift" aria-label="Stift der Farbe"></select></div>
+              <div class="klein">Von hell nach dunkel. Verschiedene Stifte wechselt der Drucker selbst; bei gleichem Stift hält er an und du tauschst ihn.</div>
             </div>
           </div>
           <details id="fein">
@@ -193,7 +194,10 @@
             <label class="reihe">Rahmen ums Bild <select id="rahmen"></select></label>
           </div>
           <div class="karte" id="stiftkarte">
-            <div class="kopf">Stift <span class="klein">steckt in Dock T7</span></div>
+            <div class="kopf">Stift <span class="klein" id="stiftwahl"></span></div>
+            <div id="docks" role="group" aria-label="Docks"></div>
+            <div class="klein">Dock antippen: Stift wählen oder dort einen neuen einsetzen.</div>
+            <div class="zeile"><button class="btn klein-btn" id="stiftraus" type="button" hidden></button></div>
             <div class="zeile"><select id="stift" aria-label="Stift"></select><button class="btn" id="stiftneu" type="button">Neuer Stift</button></div>
             <details id="stiftfein">
               <summary>Stift einstellen</summary>
@@ -268,7 +272,7 @@
       <figure><canvas id="sf-bild"></canvas><figcaption id="sf-dauer"></figcaption></figure>
     </div>
     <ul id="sf-liste"></ul>
-    <label id="sf-stiftzeile"><input type="checkbox" id="sf-stift"> Ja, der Stift steckt in Dock T7. Die Düse wird nicht geheizt.</label>
+    <label id="sf-stiftzeile"><input type="checkbox" id="sf-stift"> <span id="sf-stifttext"></span></label>
     <div class="zeile schritte"><button class="btn" id="sf-abbrechen" type="button">Abbrechen</button><button class="btn pri" id="sf-starten" type="button">Starten</button></div>
   </div>
 </div>

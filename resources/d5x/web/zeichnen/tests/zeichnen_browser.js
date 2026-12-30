@@ -98,6 +98,10 @@ function kameraBilder([cx, cy, grad]) {
   await bild("07_zusaetze");
 
   // pens
+  await pg.click('#docks [data-dock="4"]'); await warte(200);
+  pruefe("Dock T4: neuer Stift S1", (await pg.textContent("#stiftwahl")) === "S1 in Dock T4" && await pg.isDisabled('#docks [data-dock="0"]'));
+  await pg.click("#stiftraus"); await warte(200);
+  pruefe("S1 wieder raus", (await pg.textContent("#stiftwahl")) === "S0 in Dock T7" && await pg.isHidden("#stiftraus"));
   await pg.selectOption("#stift", "fineliner"); await pg.click("#stiftneu");
   await pg.fill("#s_name", "Gelstift blau"); await pg.fill("#s_spitze", "2"); await pg.locator("#s_spitze").blur(); await warte(300);
   pruefe("eigener Stift angelegt", (await pg.locator("#stift option").count()) === 4);
@@ -169,7 +173,7 @@ function kameraBilder([cx, cy, grad]) {
   await frei.click("#weiter"); await frei.waitForTimeout(800); await frei.click("#weiter"); await frei.waitForTimeout(800);
   await frei.click("#senden"); await frei.waitForTimeout(400);
   const liste = await frei.textContent("#sf-liste");
-  pruefe("Startfenster nennt die erste Farbe", /Stift in Dock T7: (Cyan|Magenta|Schwarz)/.test(liste), liste);
+  pruefe("Startfenster nennt die erste Farbe", /Stift S0 in Dock T7: (Cyan|Magenta|Schwarz)/.test(liste), liste);
 
   await browser.close();
   pruefe("keine JS-Fehler", !fehler.length, fehler.slice(0, 5));

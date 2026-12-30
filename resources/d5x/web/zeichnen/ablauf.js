@@ -174,8 +174,9 @@
     var l = $("sf-liste"); l.textContent = "";
     function punkt(text, ok) { var li = document.createElement("li"); li.textContent = text; li.className = ok ? "ok" : "pruefen"; l.appendChild(li); }
     punkt(info.blatt, info.blattOk);
-    punkt("Stift in Dock T7: " + info.stiftName, false);
-    if (info.wechsel.length > 1) punkt((info.wechsel.length - 1) + "× Stift wechseln: " + info.wechsel.join(" → ") + " (Pause, dann Weiter)", false);
+    punkt("Stift " + info.pen + ": " + info.stiftName, false);
+    $("sf-stifttext").textContent = "Ja, die Stifte stecken so: " + info.docks + ". Die Düse wird nicht geheizt.";
+    if (info.wechsel.length > 1) punkt((info.wechsel.length - 1) + "× Stift wechseln: " + info.wechsel.join(" → ") + (info.hand ? " (Pause, dann Weiter)" : " (wechselt der Drucker selbst)"), false);
     var steckt = $("sf-stift");   // ask every time: a missing pen means a plot in the air
     steckt.checked = false; $("sf-starten").disabled = true;
     steckt.onchange = function () { $("sf-starten").disabled = !steckt.checked; };
