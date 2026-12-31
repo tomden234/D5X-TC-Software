@@ -83,3 +83,9 @@ def test_v25_every_pen_can_be_chosen_without_a_nozzle_dock():
         assert "_DX_PEN_WAEHLEN S=%d" % n in v25_macro("DX_STIFT", {}, S=str(n))
     out = v25_macro("DX_PEN_SLOT", {}, S="1", SLOT="-1", CONFIRM="1")
     assert "SAVE_VARIABLE" not in out
+
+
+def test_v25_goes_down_before_it_goes_sideways_from_home_height():
+    out = v25_macro("_TOOLCHANGE", {"dx_tool_docked": 1}, tool=4, T="2", at_z=538.0)
+    lines = [line.strip() for line in out.splitlines() if line.strip().startswith("G1")]
+    assert lines[0].startswith("G1 Z505.0")

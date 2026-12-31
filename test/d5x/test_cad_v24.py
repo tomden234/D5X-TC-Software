@@ -74,7 +74,7 @@ def test_v24_docks():
     )
 
 
-def macro(name, saved, tool=2, state="standby", **params):
+def macro(name, saved, tool=2, state="standby", at_z=50.0, **params):
     cfg = configparser.RawConfigParser(
         strict=False, inline_comment_prefixes=("#",)
     )
@@ -95,7 +95,7 @@ def macro(name, saved, tool=2, state="standby", **params):
         }
 
     env = jinja2.Environment("{%", "%}", "{", "}", extensions=["jinja2.ext.do"])
-    pos = SimpleNamespace(x=0.0, y=0.0, z=50.0)
+    pos = SimpleNamespace(x=0.0, y=0.0, z=at_z)
     tc = variables("gcode_macro _TOOLCHANGE")
     printer = {
         "d5x_kinematics": {"tool": tool, "tool_known": True},
