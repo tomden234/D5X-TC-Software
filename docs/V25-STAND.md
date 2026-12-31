@@ -11,3 +11,11 @@ Zweig `twin-cad-v25`. Nichts davon ist an echter Hardware geprüft.
 - Klipper: Zweig `klipper-v25` (d5x_cad_v25.cfg, Stiftreihe). Slicer und Klipper-VM stehen noch auf v24.
 
 Neu umwandeln: `python -m d5x_twin.cli --cache C:/dev/d5x-twin-cache/geometry/v25 convert-cad C:/dev/d5x-twin-cache/step/v25`
+
+## Stand 31.12. 16:55 (Laptop ging aus)
+- Gesichert: twin-cad-v25, klipper-v25, D5XSlicer claude/v25-slicer (nicht gemergt).
+- Slicer mit V25 ist gebaut und installiert (alte DLL: build/src/Release/OrcaSlicer.dll.vor-v25, Rückweg mit Zweig claude/v24-slicer).
+- VM d5x-klipper-sim: hat den ersten V25-Stand. Werkzeugwechsel direkt nach dem Referenzfahren schlägt dort fehl (carriage_stroke).
+- Offen: VM starten, automatisches Ubuntu-Update abwarten, klipper-v25 mit `install.sh --sim` komplett neu installieren
+  (DTC_HANDY_APP=~/dtc-app-quelle/handy-app), danach Werkzeug- und Stiftwechsel prüfen.
+- Sicherung davor: Schnappschuss vor-v25-2026-12-31 (V24; dann auch den Slicer zurücksetzen).
