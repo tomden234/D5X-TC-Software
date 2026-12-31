@@ -19,3 +19,7 @@ Neu umwandeln: `python -m d5x_twin.cli --cache C:/dev/d5x-twin-cache/geometry/v2
 - Offen: VM starten, automatisches Ubuntu-Update abwarten, klipper-v25 mit `install.sh --sim` komplett neu installieren
   (DTC_HANDY_APP=~/dtc-app-quelle/handy-app), danach Werkzeug- und Stiftwechsel prüfen.
 - Sicherung davor: Schnappschuss vor-v25-2026-12-31 (V24; dann auch den Slicer zurücksetzen).
+
+Nachtrag 17:15: Die VM startete danach nicht zu Ende (Ubuntu-Startbild, kein SSH). Vermutlich wurde das automatische Update
+durch das Herunterfahren unterbrochen (nicht belegt). Nächstes Mal: VM starten bzw. fortsetzen, `sudo dpkg --audit` und
+`sudo dpkg --configure -a` prüfen, dann installieren. Bleibt sie hängen: Schnappschuss vor-v25-2026-12-31 laden.
