@@ -435,7 +435,7 @@
   }
   function dockOf(t) {
     var sv = obj("save_variables"), v = sv && sv.variables || null;
-    var cad = [[-147, -105, -63, -21, -189, 189, 21, 63, 105, 147][t], -271, 510], taught = 0;   // CAD v23
+    var cad = [[-147, -105, -63, -21, 21, 63, 105, 147][t], -271, 505], taught = 0;   // CAD v25
     var p = ["x", "y", "z"].map(function (axis, i) {
       var s = v && v["d5x_dock_t" + t + "_" + axis];
       if (s !== undefined && s !== null && isFinite(Number(s))) { taught++; return Number(s); }

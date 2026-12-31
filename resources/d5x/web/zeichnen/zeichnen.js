@@ -35,7 +35,7 @@
   function farbStift(i) { var l = dockListe(), s = st.farbStifte[i]; return l[s] ? s : st.sn; }
   function dockAntippen(d) {
     var l = dockListe(), s = F.imDock(l, d);
-    if (s < 0) { s = l.indexOf(null); if (s < 0) { toast("Mehr als 7 Stifte passen nicht."); return; } l[s] = { dock: d, stift: st.stiftId }; }
+    if (s < 0) { s = d; l[s] = { dock: d, stift: st.stiftId }; }
     st.sn = s; st.stiftId = l[s].stift; stiftFelder(); farbFelder(); platzieren(); vorschauZeichnen();
   }
   function stiftRaus() {
@@ -47,17 +47,17 @@
     var l = dockListe(), w = $("docks"); w.textContent = "";
     for (var d = 0; d < 8; d++) (function (d) {
       var s = F.imDock(l, d), b = document.createElement("button"), o = document.createElement("span"), u = document.createElement(s < 0 ? "span" : "b");
-      b.type = "button"; b.dataset.dock = d; o.textContent = "T" + d; u.textContent = s < 0 ? "Düse" : "S" + s;
+      b.type = "button"; b.dataset.dock = d; o.textContent = "S" + d; u.textContent = s < 0 ? "leer" : "Stift";
       b.appendChild(o); b.appendChild(u);
       if (s >= 0) b.style.borderBottomColor = stiftVon(s).farbe;
       b.setAttribute("aria-pressed", String(s === st.sn));
-      b.setAttribute("aria-label", "Dock T" + d + (s < 0 ? ", Düse" : ", Stift S" + s + " " + stiftVon(s).name));
-      if (d === 0) b.disabled = true; else b.onclick = function () { dockAntippen(d); };
+      b.setAttribute("aria-label", "Platz S" + d + (s < 0 ? ", leer" : ", " + stiftVon(s).name));
+      b.onclick = function () { dockAntippen(d); };
       w.appendChild(b);
     })(d);
-    $("stiftwahl").textContent = "S" + st.sn + " in Dock T" + l[st.sn].dock;
+    $("stiftwahl").textContent = "S" + st.sn;
     $("stiftraus").hidden = l.filter(Boolean).length < 2;
-    $("stiftraus").textContent = "S" + st.sn + " aus Dock T" + l[st.sn].dock + " nehmen";
+    $("stiftraus").textContent = "S" + st.sn + " herausnehmen";
   }
 
   // ---------- style and settings ----------
@@ -572,7 +572,7 @@
     if (neben) blatt = "Achtung: Teile liegen neben dem Blatt und kämen auf die Platte";
     L.startFenster({ minuten: g.minuten, striche: g.linienzuege, blatt: blatt, blattOk: !!st.blatt && !neben, stiftName: st.ebenen[0].titel,   // first layer: in three-colour mode a colour
       wechsel: st.ebenen.map(function (e) { return e.titel; }), bild: b, hand: g.text.indexOf("\nPAUSE\n") >= 0,
-      docks: dockListe().map(function (e, s) { return e ? "S" + s + " in Dock T" + e.dock : ""; }).filter(Boolean).join(", "), pen: "S" + st.ebenen[0].s + " in Dock T" + dockListe()[st.ebenen[0].s].dock, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
+      docks: dockListe().map(function (e, s) { return e ? "S" + s : ""; }).filter(Boolean).join(", "), pen: "S" + st.ebenen[0].s, kamera: kam.bilder && !kam.test ? kam.bilder.K1 || kam.bilder.K2 || "" : "" },
       function () {
         if (!post({ cmd: "send", name: name, gcode: g.text, confirmed: true })) { toast("Senden geht nur im Slicer. Hier: G-Code speichern."); return; }
         senden.offen = { gcode: g.text, name: name, breite: stift().breite };

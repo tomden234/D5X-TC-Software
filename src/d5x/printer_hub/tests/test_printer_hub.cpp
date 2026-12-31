@@ -314,7 +314,7 @@ static void test_ten_dock_file()
 {
     auto point = [](int tool, double x) {
         return json{{"id", "dock_t" + std::to_string(tool)}, {"kind", "dock"}, {"tool", tool}, {"taught", true},
-                    {"taught_with_tool", tool}, {"position", json::array({x, -271.0, 510.0})}};
+                    {"taught_with_tool", tool}, {"position", json::array({x, -271.0, 505.0})}};
     };
     const json old = {{"schema", "d5x_anteach"}, {"reference_tool", 0},
                       {"points", json::array({point(3, -21.5), point(5, 189.0), point(6, 21.5), point(8, 105.5), point(9, 147.5)})},
@@ -347,7 +347,7 @@ static void test_planning()
     const Vec3           a3 = dock_approach_point(t3.nominal, m);
     CHECK_NEAR(a3[1] - t3.nominal[1], 125.0, 1e-9);
     CHECK(a3[0] == t3.nominal[0]);
-    CHECK(a3[2] == 510.0);
+    CHECK(a3[2] == 505.0);
     CHECK(in_dock_zone(t3.nominal, 3, m, lim) && !in_dock_zone(t3.nominal, 2, m, lim) && !in_dock_zone(a3, 3, m, lim));
     CHECK(dock_zone_of({-24.22, -286.0, 533.3}, m, lim) == 3); // twin contact point of dock T3
     CHECK(dock_zone_of({0, 0, 100}, m, lim) == -1);
@@ -355,7 +355,7 @@ static void test_planning()
     MovePlan p = plan_approach(t3, {0, 0, 50}, m, lim);
     CHECK(p.error.empty() && p.segments.size() == 2);
     CHECK(norm(p.end() - a3) < 1e-9 && p.segments[0].role == SegmentRole::travel && p.segments[1].role == SegmentRole::approach);
-    CHECK(p.segments[0].to[2] == 510.0 && p.segments[0].to[0] == 0.0);
+    CHECK(p.segments[0].to[2] == 505.0 && p.segments[0].to[0] == 0.0);
     CHECK(!plan_approach(t3, t3.nominal, m, lim).error.empty()); // inside the dock zone: retract first
     CHECK(plan_approach(t3, a3, m, lim).segments.empty());       // already there
     CHECK(!plan_seat(t3, {0, 0, 50}, m, lim).error.empty());
@@ -432,8 +432,8 @@ static void test_scripts()
     AnteachData          d = AnteachData::defaults(m);
     MovePlan             p = plan_approach(*d.find("dock_t3"), {0, 0, 50}, m, lim);
     const std::string    s = build_motion_script(p, lim, 300, 3000);
-    CHECK(s == "SET_VELOCITY_LIMIT VELOCITY=20.0 ACCEL=200\nG90\nG1 X0.000 Y0.000 Z510.000 F1200\n"
-               "G1 X-21.000 Y-146.000 Z510.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
+    CHECK(s == "SET_VELOCITY_LIMIT VELOCITY=20.0 ACCEL=200\nG90\nG1 X0.000 Y0.000 Z505.000 F1200\n"
+               "G1 X-21.000 Y-146.000 Z505.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
     std::string why;
     CHECK(script_allowed(s, lim, &why));
     CHECK(script_allowed(build_motion_script(p, lim, std::nan(""), 3000), lim)); // no restore if unknown
@@ -463,7 +463,7 @@ static void test_safe_motion()
         int             last_total = 0;
         auto rep = sm.move_to_point(*d.find("dock_t3"), SafeMotion::Goal::approach, true, [&](int, int total) { last_total = total; });
         CHECK(rep.allowed && rep.sent && rep.problems.empty());
-        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-21.000 Y-146.000 Z510.000 F1200") != std::string::npos);
+        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-21.000 Y-146.000 Z505.000 F1200") != std::string::npos);
         CHECK(last_total == 1 + 46 + 15 && rep.samples.size() == size_t(last_total) && rep.twin_tool == 3);
         // check only: nothing sent
         auto chk = sm.jog({0, 0, -5}, false);

@@ -100,16 +100,15 @@
     return k;
   }
 
-  // The pens in the docks (CAD v24): index = pen number S0..S7, value {dock: 1..7, stift: pen id} or null.
-  // Dock 0 stays a nozzle (T0 measures), a dock holds one pen, and there is always at least one pen.
+  // The pen row (CAD v25): index = pen number S0..S7 = its place, value {dock: 0..7, stift: pen id} or null.
+  // No nozzle dock is taken, and there is always at least one pen.
   function docks(gespeichert, stiftId) {
-    var g = Array.isArray(gespeichert) ? gespeichert : [], belegt = {}, out = [], n = 0;
+    var g = Array.isArray(gespeichert) ? gespeichert : [], out = [], n = 0;
     for (var s = 0; s < 8; s++) {
-      var e = g[s], d = e ? Number(e.dock) : -1;
-      if (d >= 1 && d <= 7 && d % 1 === 0 && !belegt[d]) { belegt[d] = true; out.push({ dock: d, stift: String(e.stift || stiftId) }); n++; }
+      if (g[s]) { out.push({ dock: s, stift: String(g[s].stift || stiftId) }); n++; }
       else out.push(null);
     }
-    if (!n) out[0] = { dock: 7, stift: String(stiftId) };
+    if (!n) out[0] = { dock: 0, stift: String(stiftId) };
     return out;
   }
   function imDock(l, dock) { for (var s = 0; s < l.length; s++) if (l[s] && l[s].dock === dock) return s; return -1; }

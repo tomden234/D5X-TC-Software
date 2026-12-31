@@ -223,8 +223,7 @@ td:first-child{overflow-wrap:anywhere}
   }
 
   // ---- names ----
-  // Dock layout (CAD v24): extruder 0..7 = dock T0..T7. The pen has no T number, it sits by hand in PEN_DOCK.
-  var PEN_DOCK = 7;
+  // CAD v25: extruder 0..7 = dock T0..T7. The pens have their own row S0..S7 below the docks.
   function toolName(n) { return n === 8 ? "Stift" : "T" + n; }
   function T(id) { return "T" + (id - 1); } // filament id (1-based) -> tool name
   function tool(id) { return state.tools[id - 1]; }
@@ -360,8 +359,8 @@ td:first-child{overflow-wrap:anywhere}
   }
   function penCard() {
     return el("div", { class: "card" },
-      el("div", { class: "head" }, el("div", { class: "name", text: "Stift" }), el("div", { class: "sub", text: "steckt in Dock T" + PEN_DOCK })),
-      el("p", { class: "lead", text: "Zum Zeichnen steckst du den Stift von Hand in Dock T" + PEN_DOCK + ", an die Stelle der Düse. Kein Filament, keine Heizung." }),
+      el("div", { class: "head" }, el("div", { class: "name", text: "Stift" }), el("div", { class: "sub", text: "Stiftreihe S0 bis S7" })),
+      el("p", { class: "lead", text: "Die Stifte stehen in ihrer eigenen Reihe unter den Düsen-Docks. Kein Filament, keine Heizung." }),
       el("div", { class: "go" }, button("Stift anfahren …", "primary", function () { gotoTool(8); })));
   }
 
@@ -485,16 +484,6 @@ td:first-child{overflow-wrap:anywhere}
     s.appendChild(svg("path", { d: "M34 120 q-12 -30 8 -52", fill: "none", stroke: "#8f84c9", "stroke-width": 4, "stroke-linecap": "round" }));
     return s;
   }
-  // While the pen sits in a dock (the printer says which), that dock's nozzle is not in the machine.
-  function penBar() {
-    var n = state.penSlot, t = state.tools[n];
-    if (!(n >= 0) || !t) return null;
-    return el("div", { class: "warnbar", role: "alert", style: "display:flex;gap:12px;align-items:center;justify-content:space-between" },
-      el("div", {}, el("b", { text: "Stift steckt in Dock T" + n }), el("div", { text: "T" + n + " (" + fmt(t.nozzle) + " mm) ist bis dahin gesperrt." })),
-      button("Düse ist wieder drin", "primary", function () {
-        ask("Düse T" + n + " wieder drin?", "Nur bestätigen, wenn der Stift draußen ist und die Düse T" + n + " wieder im Dock steckt.", function () { send("remove_pen"); });
-      }));
-  }
 
   function dock() {
     if (ui.sel === undefined || ui.sel >= state.tools.length) ui.sel = 0;
@@ -543,7 +532,7 @@ td:first-child{overflow-wrap:anywhere}
     });
     var body = ui.tab === "pens"
       ? el("div", {}, el("div", { class: "two" }, p.d5x ? penCard() : null, penList()))
-      : el("div", {}, penBar(), warnBar(), dock(),
+      : el("div", {}, warnBar(), dock(),
           el("div", { class: "two" }, toolCard(state.tools[ui.sel]), p.toolCount > 1 ? swapCard() : null));
     fill("tools", el("h2", { text: "Werkzeuge" }),
       el("p", { class: "lead", text: "Filament, Farbe und Düse je Kopf. Änderungen gelten sofort auch in der Seitenleiste und im Druckerprofil." }),

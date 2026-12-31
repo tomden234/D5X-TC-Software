@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  var PEN_DOCK = 7;   // CAD v24: the pen has no T number, it is put by hand into this dock (Klipper allows 1-7)
+  var PEN_DOCK = 0;   // CAD v25: a single pen sits in place S0 of the pen row
   var R_MAX = 200;    // mm, drawing must stay inside this circle around the bed centre
 
   // RGBA bytes (any size) -> grey image {w, h, g: Float32Array 0..1}; transparent = white paper (alpha over white, then Pillow's "L")
@@ -704,7 +704,7 @@
     return x0 === Infinity ? "" : " PRINT_MIN=" + x0.toFixed(1) + "," + y0.toFixed(1) + " PRINT_MAX=" + x1.toFixed(1) + "," + y1.toFixed(1);
   }
 
-  // G-code as svg2gcode.py writes it, for the pen (macros of d5x_pen.cfg: D5X_PLOT_START STIFT=<dock> fetches it)
+  // G-code as svg2gcode.py writes it, for the pen (macros of d5x_pen.cfg: D5X_PLOT_START STIFT=<place> fetches it)
   // plotting time estimate (same formula as the G-code): draw path / speed + travel / speed + pen lifts
   function schaetzen(P, opt) {
     opt = opt || {}; var v = opt.v || 60, vl = opt.v_leer || 150, sd = 0, sl = 0, cur = [0, 0], i;
@@ -715,7 +715,7 @@
   function gcode(P, opt) {
     opt = opt || {};
     var v = opt.v || 60, vl = opt.v_leer || 150, name = String(opt.name || "plot").replace(/[\r\n;]/g, " ");
-    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + PEN_DOCK + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
+    var L = ["; DTC Plot '" + name + "' - Stift S" + PEN_DOCK + ", erzeugt im Slicer-Tab Zeichnen", "; Linienzüge: " + P.length,
       "D5X_PLOT_START STIFT=" + PEN_DOCK + area(P), "G90", "M204 S1500"];
     var sd = 0, sl = 0, cur = [0, 0];
     P.forEach(function (q) {
@@ -750,15 +750,11 @@
     // Travel height for the whole file: the highest of all pens, set before D5X_PLOT_START (which already lifts the
     // pen) and kept at every pen change (RESUME returns to the height saved with the pen used before).
     var oben = Math.max.apply(null, layers.map(function (l) { return stiftHoehen(l.stift || {}).oben; }));
-    // opt.docks: dock of the pens S0..S7 (-1 = not in the machine), layers[i].s: the pen of the layer. The printer
-    // is told all eight first (empty ones first, so a dock is free before another pen is put there).
+    // opt.docks: place of the pens S0..S7 (-1 = not in the machine), layers[i].s: the pen of the layer.
     var docks = opt.docks, pen = docks ? layers[0].s : 0, dock = docks ? docks[pen] : PEN_DOCK;
-    var L = ["; DTC Plot '" + name + "' - Stift in Dock T" + dock + (docks ? " (S" + pen + ")" : "") + ", erzeugt im Slicer-Tab Zeichnen",
+    var L = ["; DTC Plot '" + name + "' - Stift S" + dock + ", erzeugt im Slicer-Tab Zeichnen",
       "; Linienzüge: " + alle.length + ", Stifte: " + layers.length,
       "SET_GCODE_VARIABLE MACRO=_D5X_PEN_VARS VARIABLE=z_up VALUE=" + oben];
-    if (docks) [false, true].forEach(function (belegt) {
-      docks.forEach(function (d, s) { if ((d >= 0) === belegt) L.push("DX_PEN_SLOT S=" + s + " SLOT=" + d + " CONFIRM=1 START=1"); });
-    });
     L.push("D5X_PLOT_START STIFT=" + dock + area(alle) + (docks ? " PEN=" + pen : ""), "G90", "M204 S1500");
     var farbeIn = {};                                  // colour last drawn with each pen
     var sd = 0, sl = 0, cur = [0, 0], zeit = 0;
