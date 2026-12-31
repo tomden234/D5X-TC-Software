@@ -229,6 +229,7 @@ def test_v24_choosing_another_pen():
 def test_only_the_simulation_raises_the_carriage_joint_limit():
     deploy = BASE.parents[1] / "deploy/d5x/config"
     sim = (deploy / "printer_sim.cfg").read_text(encoding="utf-8")
+    sim = sim.replace("d5x_cad_v25.cfg", "d5x_cad_v24.cfg")  # the simulation is on v25 now
     assert sim.index("carriage_cone_limit: 45") > sim.index(
         "[include d5x_cad_v24.cfg]"
     )

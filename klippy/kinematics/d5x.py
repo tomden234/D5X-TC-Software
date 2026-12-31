@@ -92,7 +92,6 @@ def read_geometry_params(cfg):
         p[name] = _floatlist(cfg, name, D[name], 18)
     scalars = [
         "carriage_joint_radius",
-        "carriage_joint_tangential_offset",
         "arm_length",
         "joint_plane_height",
         "arm_angle_max",
@@ -119,6 +118,14 @@ def read_geometry_params(cfg):
     ]
     for name in scalars:
         p[name] = cfg.getfloat(name, D[name])
+    name = "carriage_joint_tangential_offset"
+    if cfg.get(name, None) is None:
+        p[name] = D[name]
+    else:
+        v = cfg.getfloatlist(name)
+        if len(v) not in (1, 3):
+            raise cfg.error("d5x: %s needs 1 value or one per tower (A, B, C)" % name)
+        p[name] = v[0] if len(v) == 1 else list(v)
     p["head_hull"] = _hull(cfg, D["head_hull"])
     hull_file = cfg.get("head_hull_file", None)
     if hull_file is not None:

@@ -285,6 +285,7 @@ class D5XWartung:
             if (
                 tool == PEN_TOOL
                 and int(var.get("pen_default", -1)) >= 0
+                and float(var.get("pen_z", -1)) <= 0  # v25: own pen row
                 and slot >= 0
             ):
                 return slot
