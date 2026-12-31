@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "DTC",
-  "cad_revision": "v24 Fassung 4, Stand 24.12.2026 (04_CAD/D5X-TC_v24_Fassung4_2412): Tuerme 220/320/90, 8 Docks",
+  "cad_revision": "v25 Fassung 4d, 31.12.2026 (04_CAD/D5X-TC_v25_Fassung4d_3112): 8 Docks T0-T7 und Stiftreihe S0-S7 darunter",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -24,27 +24,42 @@
       "name": "A",
       "angle": 220.0,
       "joint_angle": 210.0,
-      "joint_radius": 237.0,
+      "joint_radius": 215.36,
       "axis_radius": 354.0,
-      "rail_radius": 334.0
+      "rail_radius": 334.0,
+      "joint_xy": [
+        -181.55,
+        -102.44
+      ],
+      "joint_half_spacing": 33.5
     },
     {
       "name": "B",
       "angle": 320.0,
       "joint_angle": 330.0,
-      "joint_radius": 237.0,
+      "joint_radius": 215.36,
       "axis_radius": 354.0,
-      "rail_radius": 334.0
+      "rail_radius": 334.0,
+      "joint_xy": [
+        181.55,
+        -102.44
+      ],
+      "joint_half_spacing": 33.5
     },
     {
       "name": "C",
       "angle": 90.0,
       "joint_radius": 202.6,
       "axis_radius": 319.6,
-      "rail_radius": 299.6
+      "rail_radius": 299.6,
+      "joint_xy": [
+        0.0,
+        216.0
+      ],
+      "joint_half_spacing": 28.5
     }
   ],
-  "towers_source": "CAD v24 Fassung 4 (24.12.2026), v24_Faktenblatt und SOFTWARE_v24_fuer_Tom: Turmursprung A/B (+-271,2 / -214,2), C (0 / 333), Gelenkachse 117 vor dem Turm",
+  "towers_source": "CAD v25 Fassung 4d: Gelenkmitte Wagen A/B (+-181,55 / -102,44), C (0 / 216) laut zuliefer/kopf_v25.json; Tuerme A/B 36,5 weiter hinten als v24",
   "hexapod": {
     "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
     "arm_names": [
@@ -55,43 +70,43 @@
       "C1",
       "C2"
     ],
-    "carriage_joint_radius": 237.0,
-    "carriage_joint_tangential_offset": 34.5,
+    "carriage_joint_radius": 215.35,
+    "carriage_joint_tangential_offset": 33.5,
     "arm_length": 465.0,
-    "arm_tube_diameter": 10.0,
+    "arm_tube_diameter": 15.0,
     "arm_angle_max": 74.0,
-    "carriage_z_min": 382.0,
-    "carriage_z_max": 1139.0,
-    "joint_plane_height": 164.0,
+    "carriage_z_min": 349.0,
+    "carriage_z_max": 1102.0,
+    "joint_plane_height": 132.0,
     "effector_joints": [
       {
         "name": "A1",
-        "x": -56.22,
-        "y": 32.381
+        "x": -55.72,
+        "y": 68.01
       },
       {
         "name": "A2",
-        "x": -21.72,
-        "y": -27.376
+        "x": -22.22,
+        "y": 9.99
       },
       {
         "name": "B1",
-        "x": 21.72,
-        "y": -27.376
+        "x": 22.22,
+        "y": 9.99
       },
       {
         "name": "B2",
-        "x": 56.22,
-        "y": 32.381
+        "x": 55.72,
+        "y": 68.01
       },
       {
         "name": "C1",
-        "x": 34.5,
+        "x": 28.5,
         "y": 68.0
       },
       {
         "name": "C2",
-        "x": -34.5,
+        "x": -28.5,
         "y": 68.0
       }
     ],
@@ -124,7 +139,7 @@
         "tilt": 0.0
       }
     ],
-    "source": "CAD v21 Bau 7: rail z 379..1319, half carriage 46 gives 425..1273; keep upper limit 1266; head joints r 50, centre 30 behind the nozzle, joint plane 191",
+    "source": "CAD v25 Fassung 4d (31.12.2026): Endschalter 1103, Wagenhub 349,8..1101,6; Magnet-Kugelgelenke KD413, Arme 465 in CFK 15x13",
     "head_tilt_enabled": false,
     "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
     "carriages": 3,
@@ -169,8 +184,8 @@
       "dock": {
         "x": -147.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       },
       "role": "Duese 0,25 (Tom 15.12.2026)"
     },
@@ -187,8 +202,8 @@
       "dock": {
         "x": -105.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -204,8 +219,8 @@
       "dock": {
         "x": -63.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -221,8 +236,8 @@
       "dock": {
         "x": -21.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -238,8 +253,8 @@
       "dock": {
         "x": 21.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -255,8 +270,8 @@
       "dock": {
         "x": 63.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -273,8 +288,8 @@
       "dock": {
         "x": 105.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -291,8 +306,8 @@
       "dock": {
         "x": 147.0,
         "y": -271.0,
-        "z_tip": 510.0,
-        "source": "CAD v24 Fassung 4: Plaetze von links T0 bis T7 (Tom 25.12.2026)"
+        "z_tip": 505.0,
+        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
       }
     }
   ],
@@ -300,16 +315,32 @@
     "count": 8,
     "pitch": 42.0,
     "y_row": -271.0,
-    "z_tip": 510.0,
+    "z_tip": 505.0,
     "safe_dx": 125.0,
-    "source": "CAD v24 Fassung 4: 8 Docks T0-T7, Teilung 42; der Stift wird von Hand in ein Dock gesteckt (Tom 25.12.2026)"
+    "source": "CAD v25 Fassung 4d: 8 Docks T0-T7, Teilung 42, Duese im Dock z 505",
+    "pens": {
+      "count": 8,
+      "y_row": -271.0,
+      "z_tip": 285.0,
+      "x": [
+        -147.0,
+        -105.0,
+        -63.0,
+        -21.0,
+        21.0,
+        63.0,
+        105.0,
+        147.0
+      ],
+      "source": "CAD v25 Fassung 4d: Stiftreihe S0-S7 unter den Duesendocks, der Kopf holt die Stifte selbst"
+    }
   },
   "chamber": {
     "temperature_max": 55.0,
     "note": "limit planned because INDX allows 60 deg C ambient (UMBAU, offen 2)"
   },
   "geometry": {
-    "step_dir": "04_CAD/D5X-TC_v24_Fassung4_2412/STEP/step_teile",
+    "step_dir": "C:/dev/d5x-twin-cache/step/v25/STEP/step_teile",
     "reference_pose": {
       "tcp": [
         0.0,
@@ -325,12 +356,12 @@
         0.0
       ],
       "tool": 2,
-      "source": "v24: Werkzeug am Kopf, TCP (0,0,250)"
+      "source": "v25: Werkzeug am Kopf, TCP (0,0,250)"
     },
     "linear_deflection": 0.3,
     "clearance_min": 2.0,
     "note": "Meshes are generated by `d5x-twin convert-cad` into a cache folder outside Nextcloud (see README).",
-    "step_file": "../DTC-5X_v24_Gesamt.step"
+    "step_file": "../DTC-5X_v25_Fassung4d_Gesamt.stpZ"
   },
   "dynamics": {
     "description": "Data of the dynamic model and the motion planner of the digital twin (DT2). Optional section, added in schema 1.1; consumers that do not know it can ignore it. Units: kg, m, s, N, Nm unless stated (lengths in mm).",
@@ -389,9 +420,9 @@
       "friction_source": "2 x MGN15H + ball nut per slider, rough estimate"
     },
     "arm": {
-      "tube_outer_diameter": 10.0,
-      "tube_inner_diameter": 8.0,
-      "tube_source": "BOM BG2 pos. 3 (CFK tube 10 x 8, pultruded)",
+      "tube_outer_diameter": 15.0,
+      "tube_inner_diameter": 13.0,
+      "tube_source": "CAD v25: CFK 15 x 13",
       "buckling_length": 465.0,
       "buckling_length_source": "joint centre to joint centre (hexapod.arm_length)",
       "youngs_modulus": 110000.0,
@@ -485,7 +516,7 @@
       -177.0,
       -170.9
     ],
-    "wipe_z": 23.0,
+    "wipe_z": 5.0,
     "path": [
       [
         -198.5,
@@ -495,42 +526,42 @@
       [
         -198.5,
         -148.6,
-        23.0
+        5.0
       ],
       [
         -186.0,
         -161.5,
-        23.0
+        5.0
       ],
       [
         -196.4,
         -150.8,
-        23.0
+        5.0
       ],
       [
         -186.0,
         -161.5,
-        23.0
+        5.0
       ],
       [
         -175.6,
         -172.3,
-        23.0
+        5.0
       ],
       [
         -158.9,
         -189.6,
-        23.0
+        5.0
       ],
       [
         -175.6,
         -172.3,
-        23.0
+        5.0
       ],
       [
         -158.9,
         -189.6,
-        23.0
+        5.0
       ],
       [
         -158.9,
@@ -539,7 +570,7 @@
       ]
     ],
     "cup_litre": 1.5,
-    "source": "CAD v21 Bau 7 (15.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben"
+    "source": "CAD v21 Bau 7 (15.12.2026, anbau19): Reinigung vorn links (Mitte r 246, phi -136, tangential), Abwurf 30 x 27 mit Fallschacht in die Schublade unter dem Rahmen (Lichtschranke PG15), Lippe 32 breit, 2 Wischer; gemeinsame Grundplatte mit der Duesen-XY-Station rechts daneben; v25: Station 18 tiefer (Wischhoehe 5)"
   },
   "cameras": [
     {
@@ -547,7 +578,7 @@
       "position": [
         145.1,
         292.2,
-        1164.2
+        1127.2
       ],
       "target": [
         0.0,
@@ -557,13 +588,13 @@
       "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks",
-      "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): ganz oben an der Rueckwand (Fuss 150/357/1343, Arm 25), Blick auf Bett und Docks"
+      "source": "CAD v25 Fassung 4d: Objektiv 37 tiefer als v24 (aus parts.json), sonst wie v24"
     },
     {
       "name": "K2",
       "position": [
         243.0,
-        -244.0,
+        -207.5,
         188.9
       ],
       "target": [
@@ -574,7 +605,7 @@
       "hfov_deg": 80.0,
       "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
       "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
-      "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Turm B auf 20 cm Hoehe (Blick auf das Werkzeug), Arm 45; 4-mm-Optik testen"
+      "source": "CAD v25 Fassung 4d: Objektiv 36,5 weiter hinten als v24 (aus parts.json), sonst wie v24"
     },
     {
       "name": "K3",
@@ -601,11 +632,11 @@
       "target": [
         -90.0,
         -271.0,
-        537.0
+        532.0
       ],
       "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
-      "role": "tool station: all 10 tools in their docks, nozzle tips",
+      "role": "tool station: the 8 nozzle tools in their docks, nozzle tips",
       "source": "CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. CAD v23: gegenueber v21 verschoben (Objektivlage), nicht einzeln am Bild geprueft. Geprueft gegen CAD v21 Bau 7 (18.12.2026, Frage 5): Lage und Blickrichtung wie im CAD (Objektiv, Abweichung unter 0,2 mm). Erstmals CAD v20 (10.12.2026, anbau19): am Dockholm links (Fuss -290/-365,5/590, Arm 50 senkrecht + 30 unter 45 Grad), weiter rechts auf die Werkzeuge"
     }
   ]

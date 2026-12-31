@@ -104,6 +104,7 @@ class PhantomPrinter(MockPrinter):
         self.player_key: str | None = None          # timeline the device page has to load for the player
         self.tool = 0
         self.carried = -1                           # tool on the head, -1 = empty
+        self.pen_slot = timeline.PEN_START          # pen place S0..S7 the pen belongs to
         self.fault_factor = 1.0                     # fault simulation: "too fast" / "too slow" scales the playback
         self.hub = None                             # hub.Hub: G-code from outside and the printer objects
         self.server_extra = {"d5x_simulation": True, "moonraker_version": "d5x-phantom (Simulation)", "api_version_string": "1.5.0",
@@ -1086,7 +1087,7 @@ def create_app(cfg: dict, workdir: Path, time_scale: float = 20.0, data_dir: Pat
         return {"manual": manual, "state": state, "paused": paused and state in ("printing", "complete") and not manual,
                 "halted": halted and state in ("printing", "complete") and not manual, "time_scale": scale,
                 "play_rate": pl.scale if pl else scale * pr.fault_factor,
-                "faults": {"visuals": faults.visuals(), "cam": faults.cam_modes(), "n": len(faults.items)}, "tool": carried,
+                "faults": {"visuals": faults.visuals(), "cam": faults.cam_modes(), "n": len(faults.items)}, "tool": carried, "pen_slot": pr.pen_slot,
                 "t": round(t, 3), "duration": round(dur, 3), "epoch": pl.epoch if pl else 0, "key": key,
                 "seg": sample["seg"] if sample else -1, "step": sample["step"] if sample else None,
                 "progress": round(prog, 4), "remaining_s": round(max(jd - jt, 0.0), 1),

@@ -40,11 +40,13 @@ def xy_station():
 TRAVEL, PRINT, SEQ, PURGE, PROBE = range(5)
 WORD = re.compile(r"([XYZEFSPIJ])\s*([-+]?[0-9]*\.?[0-9]+)")
 HEAT = re.compile(r"^(M104|M109|M106|M107|M140|M190|M141|M191|SET_HEATER_TEMPERATURE|PRINT_START|START_PRINT|TURN_OFF_HEATERS)\b")
-DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#1A237E"]   # T0-T7 (CAD v24), last one: the pen
+DEFAULT_COLORS = ["#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#1A237E"]   # T0-T7, last one: the pen
 N_TOOLS = len(DEFAULT_COLORS)
 NOZZLES = (0, 1, 2, 3, 4, 5, 6, 7)
 PEN = 8          # the pen has no T number and no dock of its own, internally it is tool 8 (like Klipper)
-PEN_SLOT = 7     # nozzle dock the pen is put into (D5X_PLOT_START STIFT=<1-7>; the twin always uses 7)
+PEN_START = 0    # CAD v25: pen S0 is the chosen one until another is named (like Klipper)
+PEN_SLOT = 7     # pen place S0..S7 in the pen row under the docks (CAD v25 counts them S1..S8); S7 is drawn with a pen
+PEN_VIA_Y = -161.0   # CAD v25: the head changes its height between the two rows here, in front of both
 SEQUENCE_NOTES = (
     "Werkzeugversatz: nur die Werkzeuge, die die Datei benutzt; jedes davon tastet die Bettmitte an und fährt vor die Kamera K3 (Messverfahren am Drucker noch offen).",
     "Bettmessung: Düsentaster, nur im Druckbereich der ersten Schicht samt Brim, Stützen und Reinigungsturm (5 mm Rand), gerechnet wie Klipper BED_MESH_CALIBRATE ADAPTIVE=1; bei großen Teilen das ganze Bett (Radius 180 mm, 29 Punkte).",
@@ -172,7 +174,9 @@ class Builder:
         self.lim = limits or planner_limits(m)
         dk = m.raw["docks"]
         self.docks = {int(t["index"]): (float(t["dock"]["x"]), float(t["dock"]["y"]), float(t["dock"]["z_tip"])) for t in m.raw["tools"] if "dock" in t}
-        self.docks[PEN] = self.docks[PEN_SLOT]       # not in "active": no nozzle
+        p = dk.get("pens")
+        self.pens = [(float(x), float(p["y_row"]), float(p["z_tip"])) for x in p["x"]] if p else []
+        self.set_pen(PEN_START)                      # not in "active": no nozzle
         self.active = sorted(int(t["index"]) for t in m.raw["tools"] if t.get("active", True))
         self.approach_y = float(dk["y_row"]) + float(dk["safe_dx"])
         cs = m.raw.get("cleaning_station") or {}
@@ -283,6 +287,14 @@ class Builder:
         for i in self.active:
             self.move((self.docks[i][0], self.approach_y, z), 150.0)
             self.dwell(0.25)
+        if self.pens:
+            self.step(f"Selbsttest: Stiftreihe prüfen ({len(self.pens)} Plätze)", "start")
+            zp = self.pens[0][2]
+            self.to_dock(self.pens[0][0], zp)
+            for x, _y, _z in self.pens:
+                self.move((x, self.approach_y, zp), 150.0)
+                self.dwell(0.25)
+            self.move((self.pens[-1][0], PEN_VIA_Y, zp), 150.0)
         if self.station:
             self.step("Selbsttest: Reinigungsstation anfahren", "start")
             self.enter_station()
@@ -290,16 +302,34 @@ class Builder:
                 self.move(p, V_WIPE)
             self.leave_station((0.0, 0.0, 150.0))
 
+    def set_pen(self, slot: int):
+        """Which pen place S0..S7 the pen belongs to. Before v25 (no pen row) it sits in nozzle dock 7."""
+        self.pen_slot = min(max(int(slot), 0), len(self.pens) - 1) if self.pens else PEN_SLOT
+        self.docks[PEN] = self.pens[self.pen_slot] if self.pens else self.docks[7]
+
+    def name(self, t: int) -> str:
+        return f"Stift S{self.pen_slot}" if t == PEN and self.pens else f"T{t}"
+
+    def to_dock(self, x: float, z: float):
+        """To the approach point of a dock or pen place; between the two rows only in front of both (PEN_VIA_Y)."""
+        self.lift_clear()
+        if self.pens:
+            px, py, pz = self.pos
+            if py < PEN_VIA_Y and abs(pz - z) > 1.0:
+                self.move((px, PEN_VIA_Y, pz), V_DOCK_NEAR)
+            if z < self.docks[0][2] - 1.0:
+                self.move((x, PEN_VIA_Y, z), V_TOOL)
+        self.move((x, self.approach_y, z), V_TOOL)
+
     def dock_tool(self, phase="change", prefix=""):
         """Park the carried tool in its dock."""
         t = self.tool
         if t < 0:
             return
         x, y, z = self.docks[t]
-        self.step(f"{prefix}T{t} ins Dock: Anfahrt", phase)
-        self.lift_clear()
-        self.move((x, self.approach_y, z), V_TOOL)
-        self.step(f"{prefix}T{t} im Dock ablegen", phase)
+        self.step(f"{prefix}{self.name(t)} ins Dock: Anfahrt", phase)
+        self.to_dock(x, z)
+        self.step(f"{prefix}{self.name(t)} im Dock ablegen", phase)
         self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
@@ -310,10 +340,9 @@ class Builder:
 
     def pick_tool(self, t: int, phase="change", prefix=""):
         x, y, z = self.docks[t]
-        self.step(f"{prefix}T{t} holen: Anfahrt", phase)
-        self.lift_clear()
-        self.move((x, self.approach_y, z), V_TOOL)
-        self.step(f"{prefix}T{t} aus dem Dock aufnehmen", phase)
+        self.step(f"{prefix}{self.name(t)} holen: Anfahrt", phase)
+        self.to_dock(x, z)
+        self.step(f"{prefix}{self.name(t)} aus dem Dock aufnehmen", phase)
         self.move((x, y + ENGAGE, z), V_DOCK_NEAR)
         self.move((x, y, z), V_DOCK)
         self.dwell(0.5)
@@ -325,7 +354,7 @@ class Builder:
     def change(self, t: int, phase="change"):
         if t == self.tool or t not in self.docks:
             return False
-        prefix = f"Werkzeugwechsel T{self.tool} → T{t}: " if self.tool >= 0 else f"Werkzeug T{t}: "
+        prefix = f"Werkzeugwechsel {self.name(self.tool)} → {self.name(t)}: " if self.tool >= 0 else f"Werkzeug {self.name(t)}: "
         self.dock_tool(phase, prefix)
         self.pick_tool(t, phase, prefix)
         if TC_HOOK is not None:                       # tolerances (realism.py): re-clamp, settling; AFTER the change, never in the middle

@@ -88,7 +88,10 @@ class Machine:
             psi = math.radians(float(towers[name[0]].get("joint_angle", self.tower_angle[name[0]])))
             t = np.array([-math.sin(psi), math.cos(psi), 0.0])
             s = -1.0 if name[1] == "1" else 1.0
-            P.append(np.array([ctr[0], ctr[1], 0.0]) + radius[name[0]] * u + s * pc * t)
+            tw = towers[name[0]]
+            # v25: towers A and B stand back without turning further, so the joint centre is given directly
+            x, y = tw.get("joint_xy", (ctr[0] + radius[name[0]] * u[0], ctr[1] + radius[name[0]] * u[1]))
+            P.append(np.array([x, y, 0.0]) + s * float(tw.get("joint_half_spacing", pc)) * t)
         self.P = np.array(P)                     # carriage joint xy (z filled by the IK)
         self.B = np.array([[j["x"], j["y"], 0.0] for j in hx["effector_joints"]])
         bed = d["bed"]

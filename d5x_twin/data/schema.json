@@ -128,7 +128,9 @@
           "joint_radius": {
             "type": "number",
             "exclusiveMinimum": 0
-          }
+          },
+          "joint_xy": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+          "joint_half_spacing": {"type": "number", "exclusiveMinimum": 0}
         }
       }
     },

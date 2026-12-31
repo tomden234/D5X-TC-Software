@@ -418,6 +418,7 @@ class Hub:
         with pr.lock:
             b.start = b.pos = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"])
             b.tool = pr.carried
+            b.set_pen(pr.pen_slot)
         b.part_top = self.part_top
         self.n_sessions += 1
         self.session = Session(b, self.n_sessions)
@@ -897,7 +898,7 @@ class Hub:
         r = self.real
         self.info(f"DTC (5X) Toleranzen (Annahmen, nicht gemessen): {r.mode}, Werkzeugwechsel {r.tc_count}, davon Klemmfehler {r.tc_fail}")
 
-    def tool_change(self, t: int):
+    def tool_change(self, t: int, slot: int | None = None):
         pr = self.pr
         if t not in timeline.NOZZLES and t != timeline.PEN:
             return self.info(f'Unknown command:"T{t}"')
@@ -905,7 +906,13 @@ class Hub:
         self._need_homed()
         self._tc_flag = True
 
+        slot = pr.pen_slot if slot is None else slot
+
         def build(b, s):
+            if t == timeline.PEN and b.tool == t and b.pen_slot != slot:
+                b.dock_tool("change")                     # other pen place: put the carried pen back first
+            if t == timeline.PEN:
+                b.set_pen(slot)
             if b.change(t):
                 if t == timeline.PEN:
                     return
@@ -917,6 +924,8 @@ class Hub:
 
         self.motion(build)
         pr.tool = t
+        if t == timeline.PEN:
+            pr.pen_slot = slot
 
     def c__toolchange(self, par):
         t = int(_num(par, "T", -1))
@@ -927,7 +936,14 @@ class Hub:
         self.tool_change(t)
 
     def c_dx_pen_holen(self, par):
-        self.tool_change(timeline.PEN)
+        """DX_PEN_HOLEN [S=0..7] / DX_STIFT [S=0..7]: Stift aus der Stiftreihe holen."""
+        s = int(_num(par, "S", 0))
+        if "S" in par and s not in range(8):
+            return self.info(f"Stiftplatz S={par['S']} gibt es nicht (S=0 bis S=7)")
+        self.tool_change(timeline.PEN, s if "S" in par else None)
+
+    def c_dx_stift(self, par):
+        self.c_dx_pen_holen(par)
 
     def c_d5x_set_tool(self, par):
         raise GcodeError("D5X_SET_TOOL: in der Simulation nicht von Hand (T0..T7 benutzen)")
