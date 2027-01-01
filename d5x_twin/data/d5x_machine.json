@@ -118,7 +118,7 @@
       "axis2": 60.0,
       "note": "UMBAU 01.12.: stops of the arm cross joints (option C); cone limits above are stricter"
     },
-    "error_amplification_max": 8.0,
+    "error_amplification_max": 9.0,
     "head_tilt_reference": 15.0,
     "head_tilt_reference_assumed": true,
     "target_head_tilt": [
