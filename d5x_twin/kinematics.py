@@ -113,7 +113,9 @@ class Hexapod:
                         poses += [((x, y, z), rot_tilt(az, sp)) for az in range(0, 360, 30)]
         dk = m.raw["docks"]
         for t in m.raw["tools"]:
-            d = t["dock"]
+            d = t.get("dock")
+            if not d:          # v24: T4 and T5 have no dock of their own
+                continue
             for dy in (0.0, 13.0, 26.0, float(dk["safe_dx"])):
                 poses.append(((d["x"], d["y"] + dy, d["z_tip"] - 2.0), np.eye(3)))
         return poses

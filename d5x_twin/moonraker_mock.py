@@ -50,7 +50,7 @@ class GcodeError(Exception):
 
 
 class MockPrinter:
-    N_TOOLS = 10                        # CAD v18: 10 Docks T0-T9 (vorher 8)
+    N_TOOLS = 8                         # CAD v24: T0-T7 (the pen has no heater)
 
     def __init__(self, kin, time_scale: float = 1.0, start=(0.0, 0.0, 50.0)):
         self.kin = kin
@@ -266,7 +266,7 @@ class MockPrinter:
 
     @staticmethod
     def _tool_heater(i: int) -> str:
-        return "extruder" if i <= 0 else f"extruder{min(i, MockPrinter.N_TOOLS - 1)}"
+        return f"extruder{i}" if 0 < i < MockPrinter.N_TOOLS else "extruder"
 
     def _target(self, name: str, value: float):
         self.heaters[name]["target"] = max(0.0, min(value, self.heat_max.get(name, 300.0)))

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The rules: limits, docks, collision, temperatures, T4 never, T5 never hot, nozzle fits the line width."""
+"""The rules: limits, docks, collision, temperatures, T0 to T7 only, pen never hot, nozzle fits the line width."""
 from __future__ import annotations
 
 import math
@@ -93,13 +93,13 @@ class _Pruefer:
     # ------------------------------------------------------------------ text lines
     def temperatur(self, zeile, t, grad, was):
         """Nozzle temperature for tool t (None: the one on the head)."""
+        if t is not None and t not in g.DUESEN:
+            self.falsches_werkzeug(zeile, t, was)
+            return
         kopf = self.st["werkzeug"]
         t = (int(kopf) if kopf == kopf else None) if t is None else t
         if t == g.STIFT and grad > 0:
-            self.melde("temperatur", "stift", zeile, f"{was} heizt T5 auf {grad:g} °C. T5 ist der Stift und darf nie heizen")
-            return
-        if t is not None and g.DUESEN.get(t) is None and t != g.STIFT:
-            self.falsches_werkzeug(zeile, t, was)
+            self.melde("temperatur", "stift", zeile, f"{was} heizt den Stift auf {grad:g} °C. Der Stift darf nie heizen")
             return
         grenze = min(g.DUESE_MAX, (self.k and self.k.duese_max) or g.DUESE_MAX)
         if grad > grenze or grad < 0:
@@ -119,14 +119,12 @@ class _Pruefer:
             self.melde("temperatur", "kammer", zeile, f"{was}: Kammer {grad:g} °C, erlaubt sind 0 bis {self.m.kammer_max:g} °C")
 
     def falsches_werkzeug(self, zeile, t, was):
-        if t == g.LEER:
-            self.melde("werkzeug", "t4", zeile, f"„{was}“: Dock T4 ist leer, dort gibt es kein Werkzeug")
-        else:
-            self.melde("werkzeug", f"t{t}", zeile, f"{was}: Werkzeug T{t} gibt es nicht (T0 bis T3, T5 bis T9)")
+        alt = ", alte Nummern: bitte neu slicen" if t in (8, 9) else ""
+        self.melde("werkzeug", f"t{t}", zeile, f"{was}: Werkzeug T{t} gibt es nicht (T0 bis T7{alt})")
 
     def waehle(self, zeile, t, was):
         alt = self.st["werkzeug"]
-        if g.DUESEN.get(t) is None and t != g.STIFT:
+        if t not in g.DUESEN:
             self.falsches_werkzeug(zeile, t, was)
         self.setze("werkzeug", zeile, float(t))
         if t != alt and self.start:
@@ -227,10 +225,8 @@ class _Pruefer:
                 liste = [self.zahl(zeile, x, s) for x in p["TOOLS"].split(",")]
                 for x in sorted({int(x) for x in liste if x is not None}):
                     if g.DUESEN.get(x) is None:
-                        self.melde("werkzeug", f"start{x}", zeile, f"{kurz} TOOLS enthält T{x}" + {4: " (leeres Dock)", 5: " (Stift, keine Düse)"}.get(x, ", das gibt es nicht"))
+                        self.melde("werkzeug", f"start{x}", zeile, f"{kurz} TOOLS enthält T{x}" + ", das gibt es nicht (T0 bis T7)")
             if t is not None:
-                if t == g.STIFT:
-                    self.melde("werkzeug", "startstift", zeile, f"{kurz} TOOL=5: T5 ist der Stift, damit kann der Druck nicht starten")
                 self.setze("werkzeug", zeile, math.nan)
                 self.waehle(zeile, int(t), f"{kurz} TOOL={int(t)}")
                 self.setze("offen", zeile, 0.0)            # PRINT_START cleans the first nozzle itself
@@ -252,8 +248,8 @@ class _Pruefer:
             t = self.zahl(zeile, p["TOOL"], s) if "TOOL" in p else self.st["werkzeug"]
             if t is None or t != t:
                 return
-            if t == g.STIFT:
-                self.melde("werkzeug", "primestift", zeile, f"{kurz} TOOL=5: der Stift hat keine Düse zum Reinigen")
+            if "TOOL" not in p and t == g.STIFT:
+                self.melde("werkzeug", "primestift", zeile, f"{kurz}: der Stift hat keine Düse zum Reinigen")
             elif g.DUESEN.get(int(t)) is None:
                 self.falsches_werkzeug(zeile, int(t), f"{kurz} TOOL={int(t)}")
             elif self.st["werkzeug"] == self.st["werkzeug"] and t != self.st["werkzeug"]:
@@ -401,7 +397,7 @@ class _Pruefer:
 
         # tools and temperatures
         stift = druck & (werkzeug == g.STIFT)
-        self.erste_stelle(stift, "werkzeug", "stiftdruck", zeile, lambda i: "T5 ist der Stift und kann kein Filament drucken")
+        self.erste_stelle(stift, "werkzeug", "stiftdruck", zeile, lambda i: "Der Stift kann kein Filament drucken")
         kalt = (de > 0) & ~stift & (st["soll"] < g.KALT)
         self.erste_stelle(kalt, "temperatur", "kalt", zeile,
                           lambda i: f"Druck mit kalter Düse, eingestellt sind {st['soll'][i]:g} °C, Klipper verlangt mindestens {g.KALT:g} °C")

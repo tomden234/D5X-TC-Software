@@ -7,6 +7,7 @@ import pytest
 
 from d5x_soak import duesen_xy
 from d5x_twin import Kinematics, load_machine
+from d5x_twin.machine import default_machine_path
 from d5x_twin.moonraker_mock import MockPrinter
 
 THETA_MAX = 68.0
@@ -17,8 +18,23 @@ def kin():
     return Kinematics(load_machine())
 
 
-def test_zehn_docks_teilung_42(kin):
-    m = kin.m.raw
+def test_v24_acht_docks_t0_bis_t7():
+    m = load_machine().raw
+    assert [t["index"] for t in m["tools"]] == list(range(8))
+    xs = [t["dock"]["x"] for t in m["tools"]]
+    assert xs == [-147.0, -105.0, -63.0, -21.0, 21.0, 63.0, 105.0, 147.0]
+    hexa = Kinematics(load_machine()).hexa
+    for t in m["tools"]:
+        d = t["dock"]
+        hk = hexa.ik((d["x"], d["y"], d["z_tip"]))
+        assert hk.ok and hk.theta.max() <= 74.0, (t["name"], hk.theta.max())
+
+
+V23 = default_machine_path().with_name("d5x_machine_v23.json")
+
+
+def test_zehn_docks_teilung_42():
+    m = load_machine(V23).raw
     xs = [t["dock"]["x"] for t in m["tools"]]
     assert len(m["tools"]) == 10 and m["docks"]["count"] == 10 and m["docks"]["pitch"] == 42.0
     # v23: place is no longer number + 1, from the left T4 T0 T1 T2 T3 T6 T7 T8 T9 T5
@@ -30,7 +46,8 @@ def test_zehn_docks_teilung_42(kin):
     assert [t.get("active", True) for t in m["tools"]] == [True] * 4 + [False, False] + [True] * 4
 
 
-def test_alle_docks_erreichbar(kin):
+def test_alle_docks_erreichbar():
+    kin = Kinematics(load_machine(V23))
     for t in kin.m.raw["tools"]:
         d = t["dock"]
         hk = kin.hexa.ik((d["x"], d["y"], d["z_tip"]))
@@ -75,9 +92,9 @@ def test_zehn_versaetze_und_anzeige():
     assert r["status"] == "zu_gross" and r["farbe"] == "#c62828"
 
 
-def test_mock_hat_zehn_heizungen():
-    assert MockPrinter.N_TOOLS == 10
-    assert MockPrinter._tool_heater(9) == "extruder9" and MockPrinter._tool_heater(0) == "extruder"
+def test_mock_hat_acht_heizungen():
+    assert MockPrinter.N_TOOLS == 8
+    assert MockPrinter._tool_heater(7) == "extruder7" and MockPrinter._tool_heater(8) == "extruder" and MockPrinter._tool_heater(0) == "extruder"
 
 
 def test_k4_sieht_alle_docks(kin):

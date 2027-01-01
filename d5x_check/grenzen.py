@@ -13,10 +13,10 @@ import d5x_soak
 from d5x_twin import Kinematics, Reachability, load_machine
 from d5x_twin.machine import default_machine_path
 
-# Docks (Tom 2026-12-15, final). None = no nozzle.
-DUESEN = {0: 0.25, 1: 0.5, 2: 0.5, 3: 0.5, 4: None, 5: None, 6: 0.5, 7: 0.5, 8: 0.5, 9: 1.0}
-LEER, STIFT = 4, 5
-SLOTS = [t for t, d in DUESEN.items() if d]          # slicer extruder 1..8 -> dock
+# Nozzles T0 ... T7 (CAD v24, Tom 2026-12-25). The pen has no T number; the check keeps it as tool 8, like Klipper.
+DUESEN = {0: 0.25, 1: 0.5, 2: 0.5, 3: 0.5, 4: 0.5, 5: 0.5, 6: 0.5, 7: 1.0}
+STIFT = 8
+SLOTS = list(DUESEN)                                  # slicer extruder 1..8 -> dock
 
 DUESE_MAX = 300.0        # printer_v15.cfg [extruder] max_temp
 BETT_MAX = 120.0         # profile and KONTEXT (heater_bed max_temp 125 is the shutdown limit)
@@ -82,8 +82,7 @@ def lies_klipper(pfad) -> Klipper:
 
 class Maschine:
     def __init__(self):
-        # printer and Klipper still use the v21 docks and station, the v23 geometry is so far only in the twin
-        self.m = load_machine(default_machine_path().with_name("d5x_machine_v21.json"))
+        self.m = load_machine(default_machine_path())
         self.kin = Kinematics(self.m)
         self.reach = Reachability(self.kin)
         self.r, self.h = self.m.vol_r, self.m.vol_h

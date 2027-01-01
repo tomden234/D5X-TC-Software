@@ -50,8 +50,7 @@ HELP = {
     "RESPOND": "MSG= Text in die Konsole", "QUERY_ENDSTOPS": "Endschalter melden", "PRINT_START": "Startmakro (Simulation: nur Heizziele)",
     "PRINT_END": "Endmakro: Heizungen aus, Werkzeug ins Dock",
     "T0": "Werkzeug T0 holen", "T1": "Werkzeug T1 holen", "T2": "Werkzeug T2 holen", "T3": "Werkzeug T3 holen",
-    "T5": "Stift T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
-    "T8": "Werkzeug T8 holen", "T9": "Werkzeug T9 holen",
+    "T4": "Werkzeug T4 holen", "T5": "Werkzeug T5 holen", "T6": "Werkzeug T6 holen", "T7": "Werkzeug T7 holen",
     "D5X_SELFTEST": "Selbsttest der Antriebe (Bewegung)", "D5X_PRIME_STATION": "Reinigen an der Station (TOOL= MM3=)",
     "D5X_LIGHT": "CHANNEL=light_... VALUE=0..1", "LICHT": "KANAL=alle|station|k1|k2|kamera|kammer WERT=0..1 (ohne KANAL: Szene normal/aus)", "LICHT_UMSCHALTEN": "Licht an/aus", "D5X_LIGHT_SCENE": "NAME=normal|wipe|camera|off", "D5X_PARK_BED": "Bett parken (Bett steht fest)",
     "DX_CAL_TOOLS": "Werkzeugversatz messen: TOOLS=0,1,..  (Simulation)",
@@ -419,6 +418,7 @@ class Hub:
         with pr.lock:
             b.start = b.pos = (pr.pos["X"], pr.pos["Y"], pr.pos["Z"])
             b.tool = pr.carried
+            b.set_pen(pr.pen_slot)
         b.part_top = self.part_top
         self.n_sessions += 1
         self.session = Session(b, self.n_sessions)
@@ -528,6 +528,8 @@ class Hub:
             return self.log("ok FIRMWARE_NAME:Klipper FIRMWARE_VERSION:d5x-phantom (Simulation)")
         self._need_ready()
         if re.fullmatch(r"T\d+", cmd):
+            if int(cmd[1:]) not in timeline.NOZZLES:      # T8/T9: old numbering; the pen has no T number
+                return self.info(f'Unknown command:"{cmd}"')
             return self.tool_change(int(cmd[1:]))
         if cmd == "M117":                                 # free text, not G-code words
             self.message = line[4:].strip() or None
@@ -896,17 +898,23 @@ class Hub:
         r = self.real
         self.info(f"DTC (5X) Toleranzen (Annahmen, nicht gemessen): {r.mode}, Werkzeugwechsel {r.tc_count}, davon Klemmfehler {r.tc_fail}")
 
-    def tool_change(self, t: int):
+    def tool_change(self, t: int, slot: int | None = None):
         pr = self.pr
-        if t not in timeline.NOZZLES and t != 5:
+        if t not in timeline.NOZZLES and t != timeline.PEN:
             return self.info(f'Unknown command:"T{t}"')
         self._need_idle(f"T{t}")
         self._need_homed()
         self._tc_flag = True
 
+        slot = pr.pen_slot if slot is None else slot
+
         def build(b, s):
+            if t == timeline.PEN and b.tool == t and b.pen_slot != slot:
+                b.dock_tool("change")                     # other pen place: put the carried pen back first
+            if t == timeline.PEN:
+                b.set_pen(slot)
             if b.change(t):
-                if t == 5:
+                if t == timeline.PEN:
                     return
                 b.wipe(0.0, "wipe")                       # _TOOLCHANGE calls _PRIME_STATION (no filament in the simulation)
                 b.leave_station()                         # Frage 8: erst senkrecht aus der Station, dann seitlich
@@ -916,6 +924,8 @@ class Hub:
 
         self.motion(build)
         pr.tool = t
+        if t == timeline.PEN:
+            pr.pen_slot = slot
 
     def c__toolchange(self, par):
         t = int(_num(par, "T", -1))
@@ -925,8 +935,18 @@ class Hub:
             return self.motion(lambda b, s: b.dock_tool("change"))
         self.tool_change(t)
 
+    def c_dx_pen_holen(self, par):
+        """DX_PEN_HOLEN [S=0..7] / DX_STIFT [S=0..7]: Stift aus der Stiftreihe holen."""
+        s = int(_num(par, "S", 0))
+        if "S" in par and s not in range(8):
+            return self.info(f"Stiftplatz S={par['S']} gibt es nicht (S=0 bis S=7)")
+        self.tool_change(timeline.PEN, s if "S" in par else None)
+
+    def c_dx_stift(self, par):
+        self.c_dx_pen_holen(par)
+
     def c_d5x_set_tool(self, par):
-        raise GcodeError("D5X_SET_TOOL: in der Simulation nicht von Hand (T0..T3 oder T5..T9 benutzen)")
+        raise GcodeError("D5X_SET_TOOL: in der Simulation nicht von Hand (T0..T7 benutzen)")
 
     def c_dx_selftest(self, par):
         self._need_idle("D5X_SELFTEST")
@@ -963,7 +983,7 @@ class Hub:
         self._need_homed()
 
         def build(b, s):
-            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+            if b.tool not in timeline.NOZZLES:
                 raise GcodeError("Düsenreinigung braucht eine eingesetzte Düse")
             b.wipe(0, "wipe")
             b.leave_station((0.0, 150.0, 150.0))
@@ -1116,9 +1136,9 @@ class Hub:
                         b.rim()
                     elif st in ("bed", "mesh"):
                         if not prepared:
-                            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+                            if b.tool not in timeline.NOZZLES:
                                 b.change(0)
-                            if b.tool not in (0, 1, 2, 3, 6, 7, 8, 9):
+                            if b.tool not in timeline.NOZZLES:
                                 raise GcodeError("Bettmessung braucht eine eingerastete Düse")
                             b.wipe(0, "wipe")
                             b.leave_station((0.0, -120.0, 65.0))

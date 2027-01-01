@@ -4,9 +4,13 @@ from d5x_twin import load_machine, tuev
 from d5x_twin.machine import default_machine_path
 
 
-def rows(name=None):
-    path = default_machine_path().with_name(name) if name else None
+def rows(name="d5x_machine_v23.json"):
+    path = default_machine_path().with_name(name)
     return {q["name"]: q for q in tuev.pruefen(load_machine(path))}
+
+
+def v23():
+    return load_machine(default_machine_path().with_name("d5x_machine_v23.json"))
 
 
 def test_v23_lights():
@@ -26,14 +30,14 @@ def test_v23_changes():
 
 
 def test_the_proposal_works():
-    m = load_machine()
+    m = v23()
     hexa = tuev.Kinematics(m).hexa
     r = tuev.reserven(hexa, m, 189.0, -271.0 + 59.0, 510.0)
     assert tuev.winkel(r) >= tuev.GRUEN
 
 
 def test_report(tmp_path):
-    m = load_machine()
+    m = v23()
     q = tuev.pruefen(m)
     page = tuev.bericht(m, q)
     assert "T4 und T5" in page or "T5 und T4" in page
@@ -47,9 +51,9 @@ def test_v21_reaches_every_dock():
 
 
 def test_print_volume():
-    v23 = tuev.druckraum(load_machine())
-    assert v23["bis_radius"] == 187.5 and v23["radius"] == 210.0
-    assert v23["arm"]["reserve"] > 5.0 and v23["kopf"]["reserve"] > 20.0
-    assert abs(v23["wagen"]["reserve"] + 2.54) < 0.05 and v23["wagen"]["y"] > 200     # back rim
+    r23 = tuev.druckraum(v23())
+    assert r23["bis_radius"] == 187.5 and r23["radius"] == 210.0
+    assert r23["arm"]["reserve"] > 5.0 and r23["kopf"]["reserve"] > 20.0
+    assert abs(r23["wagen"]["reserve"] + 2.54) < 0.05 and r23["wagen"]["y"] > 200     # back rim
     v21 = tuev.druckraum(load_machine(default_machine_path().with_name("d5x_machine_v21.json")))
     assert v21["bis_radius"] == 210.0

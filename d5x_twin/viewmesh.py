@@ -48,7 +48,7 @@ GROUPS = {
 }
 # (name pattern, material) checked before the group material
 NAMES = (
-    (r"^Dock_T[45]$", "light"),                   # CAD v18: T4, T5 unused in the twin (grey)
+
     (r"^Schiene_", "steel"), (r"^Dockleiste|^Dockflansch", "alu"), (r"^Filamentschlauch", "tube"), (r"^Fuehrungsbogen", "orange"),
     (r"^Duesenwischer", "silicone"), (r"^Abstreiflippe", "brass"), (r"^Station_Halter", "light"), (r"^Station_", "plastic"),
     (r"^Bettplatte", "alu"), (r"^PEI_Blech", "pei"), (r"^Heizmatte", "orange"), (r"^Daemmung_Bett", "dark"),
@@ -59,7 +59,7 @@ NAMES = (
 SOLO_DIAG = 300.0            # mm: frame parts longer than this are packed one by one (arm index SOLO_BASE + n)
 SOLO_BASE = 1000
 ON_SHELL = re.compile(r"^(Tablet_|PEI_Blech_Lager|Plattenhalter)")   # mounted on the door and the right wall
-SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d|Filament_frei)")
+SKIP = re.compile(r"^(Feder_|CPAP_Schlauch_Kopf|Kopfleitung_beispielhaft|Werkzeug_T\d|Stiftwerkzeug_S\d|Stift_Einsatz_S\d|Filament_frei|CPAP_Luftschlauch_Arm|Leitung_INDX_Link_Arm|Abstandshalter_Arm|Kabelbinder_Abstandshalter|Silikonband_Abstandshalter|Energiekette_)")
 
 
 def smooth(V: np.ndarray, F: np.ndarray, crease: float = 38.0):
@@ -274,9 +274,16 @@ def build_stick(kin) -> bytes:
     cone.apply_translation((0, 0, 30))
     col.add(("tool", "filament", -1), np.asarray(cone.vertices, np.float32), np.asarray(cone.faces))
     for t in kin.m.raw["tools"]:
-        d = t["dock"]
+        d = t.get("dock")
+        if not d:
+            continue
         box = trimesh.creation.box((30, 8, 50))
         box.apply_translation((d["x"], d["y"] - 28, d["z_tip"] + 45))
+        col.add(("docks", "dark", -1), np.asarray(box.vertices, np.float32), np.asarray(box.faces))
+    pens = kin.m.raw["docks"].get("pens")
+    for x in (pens or {}).get("x", []):
+        box = trimesh.creation.box((30, 8, 50))
+        box.apply_translation((x, pens["y_row"] - 28, pens["z_tip"] + 45))
         col.add(("docks", "dark", -1), np.asarray(box.vertices, np.float32), np.asarray(box.faces))
     del ref
     return pack(col, kin, "stick", True)
@@ -286,12 +293,15 @@ def geometry_info(kin) -> dict:
     """What the page needs to move the machine itself (inverse kinematics of the linear delta)."""
     ref = reference_state(kin)
     m = kin.m
+    p = m.raw["docks"].get("pens")
+    pens = [[x, p["y_row"], p["z_tip"]] for x in p["x"]] if p else []
     return {"P": m.P[:, :2].tolist(), "B": m.B[:, :2].tolist(), "h": m.h, "L": m.L, "arms": list(m.arm_names),
             "refTcp": ref.head.tcp.tolist(), "refZc": ref.head.zc.tolist(), "refBw": ref.head.Bw.tolist(),
             "refArm": ref.head.arm.tolist(), "printR": m.bed_print_r,
-            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] for t in m.raw["tools"]],
-            "active": [bool(t.get("active", True)) for t in m.raw["tools"]],      # CAD v18: T4, T5 only on demand
-            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]],           # nozzle / empty (T4) / pen (T5)
+            "docks": [[t["dock"]["x"], t["dock"]["y"], t["dock"]["z_tip"]] if "dock" in t else None for t in m.raw["tools"]] + [pens[-1] if pens else None],
+            "pens": pens,
+            "active": [bool(t.get("active", True)) for t in m.raw["tools"]] + [False],
+            "kind": [t.get("kind", "nozzle") for t in m.raw["tools"]] + ["pen"],     # last: the pen, in its place of the pen row or on the head
             "station": (m.raw.get("cleaning_station") or {}).get("path", [])}
 
 
@@ -420,7 +430,7 @@ def load(kin, cache: str | Path | None = None, rebuild: bool = False) -> bytes:
     if not (cache / "bodies").exists() or not report.exists() or not (cache / "parts.json").exists():
         return build_stick(kin)
     cad = json.loads(report.read_text(encoding="utf-8")).get("cad")
-    if cad not in ("v15", "v18", "v20", "v21", "v23"):
+    if cad not in ("v15", "v18", "v20", "v21", "v23", "v24", "v25"):
         return build_stick(kin)
     fn = cache / f"view_{cad}_{VERSION}.bin"
     machine_file = Path(__file__).parent / "data" / "d5x_machine.json"       # docks etc. are in the header

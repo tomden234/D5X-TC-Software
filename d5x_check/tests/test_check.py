@@ -36,7 +36,7 @@ def test_gute_datei_ohne_meldung(tmp_path, name):
 
 
 def test_stift_ohne_meldung(tmp_path):
-    t = ("; DTC Plot 'a' - Stift-Werkzeug T5\nD5X_PLOT_START PRINT_MIN=-50,-50 PRINT_MAX=50,50\nG90\nM204 S1500\n"
+    t = ("; DTC Plot 'a' - Stift\nD5X_PLOT_START PRINT_MIN=-50,-50 PRINT_MAX=50,50\nG90\nM204 S1500\n"
          "PEN_UP\nG0 X-40.000 Y-40.000 F9000\nPEN_DOWN\nG1 X40.000 Y-40.000 F3600\nG1 X40.000 Y40.000 F3600\nPEN_UP\nD5X_PLOT_ENDE\n")
     assert lauf(tmp_path, t) == []
 
@@ -58,8 +58,8 @@ KAPUTT = {
     "duese_zu_heiss": ("zwei_duesen_T0_T2", r"M104 S220 T2", "M104 S350 T2", 3, "temperatur", "350"),
     "bett_zu_heiss": ("ein_werkzeug_T1", r"PRINT_START", lambda s: s.replace("BED=35", "BED=135"), 0, "temperatur", "Bett 135"),
     "kalte_duese": ("ein_werkzeug_T1", r";LAYER_CHANGE", "M104 S0", 4, "temperatur", "kalter Düse"),
-    "t4_gewaehlt": ("zwei_duesen_T0_T2", r"T2$", "T4", 3, "werkzeug", "T4"),
-    "t5_geheizt": ("ein_werkzeug_T1", r";LAYER_CHANGE", "M104 S215 T5", 3, "temperatur", "Stift"),
+    "t8_gewaehlt": ("zwei_duesen_T0_T2", r"T2$", "T8", 3, "werkzeug", "neu slicen"),
+    "t9_geheizt": ("ein_werkzeug_T1", r";LAYER_CHANGE", "M104 S215 T9", 3, "werkzeug", "T9"),
     "falsche_duese": ("ein_werkzeug_T1", None, None, 0, "duese", "Linienbreite"),
     "abgeschnitten": ("ein_werkzeug_T1", None, None, 0, "ablauf", "PRINT_END fehlt"),
     "kaputte_zahl": ("ein_werkzeug_T1", r"G1 X\S+ Y\S+ E", "G1 X1.2.3 Y4 E.1", 50, "unlesbar", "unlesbar"),
@@ -113,11 +113,11 @@ def arten(f):
 
 @pytest.mark.parametrize("zeile,art", [
     ("M190 S130", "temperatur"), ("M141 S60", "temperatur"), ("SET_HEATER_TEMPERATURE HEATER=extruder TARGET=320", "temperatur"),
-    ("T5\nM104 S200", "temperatur"), ("D5X_PRIME_STATION TOOL=5", "werkzeug"), ("D5X_PRIME_STATION TOOL=4", "werkzeug"),
-    ("D5X_PRIME_STATION TOOL=2", "werkzeug"), ("T10", "werkzeug"), ("T-1", "werkzeug"), ("M104 S200 T4", "werkzeug"), ("G92 X0", "grenzen"),
+    ("D5X_PLOT_START\nM104 S200", "temperatur"), ("D5X_PRIME_STATION TOOL=8", "werkzeug"), ("D5X_PRIME_STATION TOOL=9", "werkzeug"),
+    ("D5X_PRIME_STATION TOOL=2", "werkzeug"), ("T10", "werkzeug"), ("T-1", "werkzeug"), ("M104 S200 T8", "werkzeug"), ("G92 X0", "grenzen"),
     ("G1 E60", "grenzen"), ("G5 X1", "unlesbar"), ("G1 Xnan", "unlesbar"), ("G1 X--3", "unlesbar"), ("\x00\x01\x02", "unlesbar"), ("D5X_TILT ON", "grenzen"),
     ("G1 X5 A10", "grenzen"), ("G2 X5 Y5 I2 J2", "klipper"), ("G1 Z501", "grenzen"), ("G1X300Y0", "grenzen"), ("g1 x300", "grenzen"),
-    ("G1 X10 Y10 Z5\nG1 X12 E3", "grenzen"), ("D5X_PRIME_STATION TOOL=1 MM3=80", "grenzen"), ("T5\nG1 X20 E1", "werkzeug"),
+    ("G1 X10 Y10 Z5\nG1 X12 E3", "grenzen"), ("D5X_PRIME_STATION TOOL=1 MM3=80", "grenzen"), ("D5X_PLOT_START\nG1 X20 E1", "werkzeug"),
 ])
 def test_regel(tmp_path, zeile, art):
     assert art in arten(lauf(tmp_path, KOPF + turm(0, 0, 2) + zeile + "\nPRINT_END\n"))
@@ -223,15 +223,15 @@ def test_klipper_konfiguration(tmp_path):
     (tmp_path / "mehr.cfg").write_text("[extruder2]\n[gcode_arcs]\n")
     k = g.lies_klipper(c)
     assert k.boegen and lauf(tmp_path, lade("zwei_duesen_T0_T2"), klipper=k) == []
-    assert "0.64" in " ".join(m.text for m in lauf(tmp_path, lade("grob_T9"), klipper=k))
+    assert "0.64" in " ".join(m.text for m in lauf(tmp_path, lade("grob_T7"), klipper=k))
 
 
 def test_befehl(tmp_path, capsys):
     gut, bad = tmp_path / "gut.gcode", tmp_path / "bad.gcode"
     gut.write_text(lade("ein_werkzeug_T1"), encoding="utf-8")
-    bad.write_text(kaputt("t4_gewaehlt")[0], encoding="utf-8")
+    bad.write_text(kaputt("t8_gewaehlt")[0], encoding="utf-8")
     assert main([str(gut)]) == 0 and "in Ordnung" in capsys.readouterr().out
-    assert main([str(bad)]) == 1 and "T4" in capsys.readouterr().out
+    assert main([str(bad)]) == 1 and "T8" in capsys.readouterr().out
     assert main([str(tmp_path / "fehlt.gcode")]) == 2
     capsys.readouterr()
     assert main(["--json", str(bad)]) == 1

@@ -69,6 +69,8 @@ def pruefen(m) -> list[dict]:
     hexa = Kinematics(m).hexa
     rows = []
     for tool in m.raw["tools"]:
+        if "dock" not in tool:
+            continue
         d = tool["dock"]
         x, y, z = float(d["x"]), float(d["y"]), float(d["z_tip"])
         r = reserven(hexa, m, x, y, z)
