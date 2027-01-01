@@ -226,7 +226,7 @@ def test_v24_choosing_another_pen():
         macro("DX_STIFT", saved, S="2")
 
 
-def test_only_the_simulation_raises_the_carriage_joint_limit():
+def test_printer_and_simulation_raise_the_carriage_joint_limit():
     deploy = BASE.parents[1] / "deploy/d5x/config"
     sim = (deploy / "printer_sim.cfg").read_text(encoding="utf-8")
     sim = sim.replace(
@@ -236,4 +236,6 @@ def test_only_the_simulation_raises_the_carriage_joint_limit():
         "[include d5x_cad_v24.cfg]"
     )
     real = (deploy / "printer_drucker.cfg").read_text(encoding="utf-8")
-    assert "carriage_cone_limit" not in real
+    assert real.index("carriage_cone_limit: 45") > real.index(
+        "[include d5x_cad_v25.cfg]"
+    )
