@@ -43,6 +43,7 @@ class SideMonitor(sb.SceneMonitor):
     ABOVE, RISE = 14, 3                                   # px looked at above the edge of a part, px that it stands over (after the first one)
     WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
     FLAT = 3                                              # finished layers from which a part has an edge that can be judged
+    SLIGHT, SLIGHT_LOOKS = 3, 6                           # a narrow rise at the top counts when it is seen in this many pictures
     SIDEWAYS = 7                                          # the same for the left and right edge
     OFTEN = 0.5                                           # a part whose top stands out in fewer looks than this is not judged by its wall
     TORN = 25                                             # px of a part that had shown it and now show what is behind it
@@ -61,6 +62,7 @@ class SideMonitor(sb.SceneMonitor):
         self.raised: dict[tuple, int] = {}                               # per part and side: columns next to each other that stand over
         self.shifted: set[str] = set()                                   # parts whose upper layers lie beside the lower ones
         self.lifted: set[str] = set()                                    # parts that bend up at a corner
+        self.slight: dict[str, int] = {}                                 # per part: pictures that showed a narrow rise
 
     def _profile(self, name: str, turn: int, m: np.ndarray, union: np.ndarray, free: np.ndarray, other: np.ndarray):
         """How far the part stands over its expected edge, column by column. turn: which side is up (np.rot90: 0 top, 1 right,
@@ -119,7 +121,9 @@ class SideMonitor(sb.SceneMonitor):
             open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART if shown >= 3 and shown >= self.OFTEN * self.asked[name] else False
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
+            self.slight[name] = self.slight.get(name, 0) + (self.raised.get((name, 0), 0) >= self.SLIGHT)
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
+            up |= self.width == self.WIDTH and self.slight[name] >= self.SLIGHT_LOOKS       # only in the flat view
             (self.lifted.add if up else self.lifted.discard)(name)
             beside_it = max(self.raised.get((name, 1), 0), self.raised.get((name, 3), 0)) >= self.SIDEWAYS
             (self.shifted.add if beside_it else self.shifted.discard)(name)
@@ -148,6 +152,7 @@ class SideMonitor(sb.SceneMonitor):
         self.short.clear()
         self.edge.clear()
         self.raised.clear()
+        self.slight.clear()
         self.wall[:] = 0
         return out
 
@@ -156,7 +161,7 @@ class NozzleMonitor:
     """Watches the tip of the nozzle: a clot covers the metal in another colour, or (brown on brass) is wider than the metal."""
 
     STEP = 1 / 3                                          # mm between two samples
-    WIDE, LOW, HIGH = 6.0, 0.4, 7.0                       # mm to both sides, and above the tip
+    WIDE, LOW, HIGH = 6.0, 0.4, 4.5                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
     APART, COVERED, LOOKS = 25.0, 0.45, 5                 # brightness steps, share of the metal, pictures in a row
     WIDER = 0.4                                           # share of the samples beside the metal that have its colour

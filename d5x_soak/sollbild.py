@@ -310,7 +310,7 @@ class SceneMonitor:
     # The grid of the plate shows where a part should stand. FIT: share of the fine pattern there that the empty plate
     # explains (1 = the bare plate; good prints up to 0.09, also with noise). LIKE: plain correlation, for a loose part
     # that still lies half on its place; it must have risen by RISE, because an infill can resemble the grid by chance.
-    GRID_LOOKS, GRID_FIT, GRID_LIKE, GRID_RISE = 6, 0.3, 0.55, 0.4
+    GRID_LOOKS, GRID_FIT, GRID_LIKE, GRID_RISE = 6, 0.5, 0.55, 0.4
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):

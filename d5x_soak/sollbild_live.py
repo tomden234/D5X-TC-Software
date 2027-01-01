@@ -37,10 +37,10 @@ class Monitor(threading.Thread):
         # K3 looks flat over the plate: nozzle, height of the parts, corners, threads. D5X_SOLLBILD_SEITE= (empty) turns it off
         self.sides = [Side(self.cid, self.cam, self.hull, self.hexa)]
         flat = os.environ.get("D5X_SOLLBILD_SEITE", "K3")
-        if flat and flat != self.cid:
+        for i, cid in enumerate(c for c in flat.split(",") if c and c != self.cid):      # the first one watches the nozzle too
             from .phantom import camera_list
 
-            self.sides.append(Side(flat, sb.Camera(next(c for c in camera_list(kin.m.raw) if c["id"] == flat), (1280, 720)), self.hull, self.hexa, nozzle=True))
+            self.sides.append(Side(cid, sb.Camera(next(c for c in camera_list(kin.m.raw) if c["id"] == cid), (1280, 720)), self.hull, self.hexa, nozzle=i == 0))
         self._job = None
         self.info: dict = {}
         self._reset(None)
