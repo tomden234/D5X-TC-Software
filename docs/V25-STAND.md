@@ -33,3 +33,9 @@ durch das Herunterfahren unterbrochen (nicht belegt). Nächstes Mal: VM starten 
 - Simulation: Testdruck (2 Düsen, 270 Lagen) und Testzeichnung (Stift S0) ohne Fehler durchgelaufen.
 - Behoben: Zeichnungsstart nach einem Druck brach ab (übrig gebliebener Bett-Höhenwert, carriage_stroke).
 - Nicht geprüft: echte Hardware, Kamerabilder in der Simulation.
+
+## Kameraplätze 01.01.2027 (Zweig claude/v25-kameras)
+- K1 bis K4 auf Objektivfront und optische Achse aus dem Kamera-STEP v25 Fassung 4d gesetzt.
+- Kopf gegen Kameragehäuse (Netze aus dem CAD, Posen-Raster): K3 16 mm, K4 44 mm, K2 46 mm, kein Treffer. Ohne Schläuche und Leitungen.
+- K2 sieht rechnerisch nur rund 68 % vom Bett (420 mm, 80° Bildwinkel angenommen). Neigung/Objektiv noch zu klären.
+- Mit Fassung 4g erneut ansehen: neue Deckel an K1, K2, K4; Dockhalter 8 mm dicker, Docks und Stiftreihe umgebaut.
