@@ -6,9 +6,9 @@ Zweig `twin-cad-v25`. Nichts davon ist an echter Hardware geprüft.
 - Stift: `DX_STIFT S=0..7` bzw. `DX_PEN_HOLEN S=n`, Vorgabe S0 (wie Klipper). Höhenwechsel zwischen den Reihen bei y −161.
 - Kontrolle: Gelenkkugeln aus dem STEP decken sich auf 0,01 mm mit der Kinematik.
 - Nicht dargestellt und nicht kollisionsgeprüft: Schläuche, Leitung und Energiekette, die mit Armpaar C mitlaufen.
-- Offen: Fehlerverstärkung ab r 120 teils über der Twin-Grenze 8 (bis 8,6; v24 bis 7,2). Grenze nicht geändert.
+- Fehlerverstärkung am Rand bis 8,6 (v24 bis 7,2): Grenze am 01.01.2027 von 8 auf 9 angehoben (Tom). Bei 0,02 mm Schlittenfehler schlimmstenfalls ca. 0,18 statt 0,17 mm an der Düse.
 - Kameras: K1 37 tiefer, K2 36,5 weiter hinten, K4-Ziel z 532 (aus den CAD-Teilen, Blickfelder nicht nachgeprüft). Massen kommen aus den CAD-Teilen.
-- Klipper: Zweig `klipper-v25` (d5x_cad_v25.cfg, Stiftreihe). Slicer und Klipper-VM stehen noch auf v24.
+- Klipper: Zweig `klipper-v25` (d5x_cad_v25.cfg, Stiftreihe). Slicer und Klipper-VM sind auf v25.
 
 Neu umwandeln: `python -m d5x_twin.cli --cache C:/dev/d5x-twin-cache/geometry/v25 convert-cad C:/dev/d5x-twin-cache/step/v25`
 
@@ -28,3 +28,8 @@ durch das Herunterfahren unterbrochen (nicht belegt). Nächstes Mal: VM starten 
 - VM repariert (Neustart) und klipper-v25 komplett installiert (`install.sh --sim`: ALLES LÄUFT).
 - In der Simulation ohne Fehler: G28, Düsenwechsel T2/T7/T0, Stifte S0/S3/S7, Stift ablegen, erneut G28 und Wechsel T5.
 - Noch nicht geprüft: Zeichnen/Drucken über die Oberfläche, echte Hardware. Die Abschnitte vom 31.12. zur VM sind erledigt.
+
+## Stand 01.01.2027 19:00
+- Simulation: Testdruck (2 Düsen, 270 Lagen) und Testzeichnung (Stift S0) ohne Fehler durchgelaufen.
+- Behoben: Zeichnungsstart nach einem Druck brach ab (übrig gebliebener Bett-Höhenwert, carriage_stroke).
+- Nicht geprüft: echte Hardware, Kamerabilder in der Simulation.
