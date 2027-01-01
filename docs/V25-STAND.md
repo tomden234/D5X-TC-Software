@@ -23,3 +23,8 @@ Neu umwandeln: `python -m d5x_twin.cli --cache C:/dev/d5x-twin-cache/geometry/v2
 Nachtrag 17:15: Die VM startete danach nicht zu Ende (Ubuntu-Startbild, kein SSH). Vermutlich wurde das automatische Update
 durch das Herunterfahren unterbrochen (nicht belegt). Nächstes Mal: VM starten bzw. fortsetzen, `sudo dpkg --audit` und
 `sudo dpkg --configure -a` prüfen, dann installieren. Bleibt sie hängen: Schnappschuss vor-v25-2026-12-31 laden.
+
+## Stand 01.01.2027 17:30
+- VM repariert (Neustart) und klipper-v25 komplett installiert (`install.sh --sim`: ALLES LÄUFT).
+- In der Simulation ohne Fehler: G28, Düsenwechsel T2/T7/T0, Stifte S0/S3/S7, Stift ablegen, erneut G28 und Wechsel T5.
+- Noch nicht geprüft: Zeichnen/Drucken über die Oberfläche, echte Hardware. Die Abschnitte vom 31.12. zur VM sind erledigt.
