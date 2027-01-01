@@ -1,4 +1,4 @@
-# DTC (5X): two Anycubic ACE 2 Pro feed the eight nozzles T0-T3 and T6-T9
+# DTC (5X): two Anycubic ACE 2 Pro feed the eight nozzles T0-T7
 #
 # Config section [d5x_ace], see config/d5x/d5x_ace.cfg. Commands are typed as D5X_ACE_...; Klipper cannot register names
 # with a digit in second place, so they are registered as DX_ACE_... and dispatched by [d5x_kinematics].
@@ -6,7 +6,7 @@
 # How it works
 #   - Device protocol: the unchanged ACE 2 codec of multiACE+ (d5x_multiace/). Transport: USB, or the simulated ACE of
 #     d5x_ace_mock.py, which answers the same bytes.
-#   - One lane feeds one tool for good (head_lanes). T4 is an empty dock and T5 is the pen: no lane, never "empty".
+#   - One lane feeds one tool for good (head_lanes). The pen (tool 8) has no lane and is never "empty".
 #   - Which tool is on the head is read from [d5x_kinematics]; the tool change macros know nothing about the ACE.
 #   - Filament end while printing: a spare head with the same material, colour and nozzle takes over, else the print
 #     is paused with a message that says which tool, which lane and what to do.
@@ -24,9 +24,9 @@ import os
 from . import d5x_ace_mock
 from .d5x_multiace import ace_protocol_v2
 
-DEFAULT_LANES = "0:0, 0:1, 0:2, 0:3, -, -, 1:0, 1:1, 1:2, 1:3"
-DEFAULT_NOZZLES = "0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0"
-STATE_VERSION = 4
+DEFAULT_LANES = "0:0, 0:1, 0:2, 0:3, 1:0, 1:1, 1:2, 1:3"
+DEFAULT_NOZZLES = "0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0"
+STATE_VERSION = 5
 RECONNECT_S = 5.0
 ERROR_TEXT = {
     "feed_error": "Vorschub gestört",
@@ -172,6 +172,10 @@ class D5XAce:
         self.units = config.getint("units", 2, minval=1, maxval=4)
         self.lanes = parse_lane_map(config.get("head_lanes", DEFAULT_LANES))
         self.n = len(self.lanes)
+        if self.n > 8:
+            raise config.error(
+                "head_lanes: old list with 10 tools, the nozzles are T0-T7 now"
+            )
         used = [lane for lane in self.lanes if lane is not None]
         if len(set(used)) != len(used):
             raise config.error("head_lanes: one lane feeds two tools")
@@ -229,6 +233,8 @@ class D5XAce:
         self.lane_now = [None] * self.n
         self.sensor_empty = [False] * self.n  # sensor at the head (D5X_RUNOUT)
         self.handled = [False] * self.n  # filament end already dealt with
+        self.clogged = [False] * self.n  # nozzle, felt at the purge (d5x_duese)
+        self.in_swap = False
         self.active = -1
         self.remap = list(range(self.n))
         self.pending_tool = -1  # tool change the job still waits for
@@ -445,24 +451,57 @@ class D5XAce:
                 if spare is None:
                     self._pause(reason, h)
                 else:
-                    self._swap(h, spare)
+                    self._change_head(h, spare)
+                    self._after_purge()
             except self.printer.command_error as e:
                 logging.exception("d5x_ace: pause failed")
                 self.gcode.respond_raw("!! ACE: %s" % e)
 
+    def _after_purge(self, resumed=False):
+        """d5x_duese felt a clogged nozzle and could not rinse it: spare head, without one a pause."""
+        duese = self.printer.lookup_object("d5x_duese", None)
+        if duese is None or self.in_swap or self.passthrough:
+            return
+        while resumed or self._printing():
+            h = duese.take()
+            if h is None:
+                return
+            self._sync_tool()
+            self.clogged[h] = True
+            spare = self._spare_for(h)
+            if spare is None:
+                return self._pause("clog", h)
+            self._change_head(
+                h, spare
+            )  # its purge may find the next clogged nozzle
+            if self._paused():
+                return
+
+    def _change_head(self, h, spare):
+        self.in_swap = True  # the purge of the spare head is judged afterwards
+        try:
+            self._swap(h, spare)
+        finally:
+            self.in_swap = False
+
+    def _why(self, h):
+        """What is wrong with the head that has to be replaced"""
+        return "Düse verstopft" if self.clogged[h] else "Filament zu Ende"
+
     def _swap(self, h, spare):
         self._move_remap(h, spare)
         self._set_alert(
-            "swap",
+            "clog" if self.clogged[h] else "swap",
             h,
-            "%s: Filament zu Ende. T%d druckt mit dem gleichen Filament weiter."
-            % (self._name(h), spare),
+            "%s: %s. T%d druckt mit dem gleichen Filament weiter."
+            % (self._name(h), self._why(h), spare),
             spare=spare,
         )
         self.gcode.run_script_from_command("SAVE_GCODE_STATE NAME=dx_ace_spot")
         spot = self.printer.lookup_object("gcode_move").saved_states[
             "dx_ace_spot"
         ]
+        hot = self._nozzle_target()
         try:
             self.gcode.run_script_from_command(
                 "%s FROM=%d TO=%d" % (self.swap_macro, h, spare)
@@ -471,25 +510,37 @@ class D5XAce:
             logging.exception("d5x_ace: change to the spare head failed")
             # without the "Error evaluating ..." the macros put in front
             error = str(e).split("CommandError: ")[-1].strip()
-            self._swap_failed(h, spare, spot, error)
+            self._swap_failed(h, spare, spot, error, hot)
         self._sync_tool()
 
-    def _swap_failed(self, h, spare, spot, error):
+    def _nozzle_target(self):
+        extruder = self.printer.lookup_object("extruder", None)
+        return extruder.get_heater().target_temp if extruder else 0.0
+
+    def _swap_failed(self, h, spare, spot, error, hot=0.0):
         """The head may be anywhere now: pause, and RESUME finishes the change and goes back to the spot of the print."""
         self._set_alert(
             "swap_failed",
             h,
-            "%s: Filament zu Ende. Der Wechsel auf T%d hat nicht geklappt, "
+            "%s: %s. Der Wechsel auf T%d hat nicht geklappt, "
             "Druck pausiert. Kopf und Docks prüfen, dann Weiter drücken. (%s)"
-            % (self._name(h), spare, error),
+            % (self._name(h), self._why(h), spare, error),
             pause=True,
             spare=spare,
         )
         self.pending_tool = self.remap.index(spare)
         states = self.printer.lookup_object("gcode_move").saved_states
+        kin = self.printer.lookup_object("d5x_kinematics")
+        # a tool that may hang half on the head (d5x_sitz.cfg): stop where it is, PAUSE would park over the part
+        pause = "PAUSE" if kin.tool_known else "BASE_PAUSE"
         self.gcode.run_script_from_command(
-            "RESTORE_GCODE_STATE NAME=dx_ace_spot\nPAUSE"
+            "RESTORE_GCODE_STATE NAME=dx_ace_spot\n%s" % pause
         )
+        if hot > 0.0:
+            # the seat check has switched the nozzle off before PAUSE could note it: RESUME would print cold
+            self.gcode.run_script_from_command(
+                "SET_GCODE_VARIABLE MACRO=PAUSE VARIABLE=hot_c VALUE=%.1f" % hot
+            )
         states["PAUSE_STATE"] = spot
 
     def _move_remap(self, h, spare):
@@ -499,7 +550,9 @@ class D5XAce:
         if not self.spare_enable:
             return None
         usable = [
-            self.lane_now[i] is not None and self._trouble(i) is None
+            self.lane_now[i] is not None
+            and self._trouble(i) is None
+            and not self.clogged[i]
             for i in range(self.n)
         ]
         return find_spare(h, self.heads, usable, self.explicit_spares.get(h))
@@ -510,6 +563,13 @@ class D5XAce:
             text = "%s: Filament zu Ende. Druck pausiert. %s" % (
                 where,
                 self._refill_text(h),
+            )
+        elif reason == "clog":
+            text = (
+                "%s: Düse verstopft. Freispülen hat nicht geholfen, ein "
+                "Ersatzwerkzeug mit gleichem Material, gleicher Farbe und "
+                "gleicher Düse ist nicht da. Druck pausiert. Düse reinigen, "
+                "dann Weiter drücken." % where
             )
         elif reason == "ace_offline":
             text = (
@@ -583,6 +643,8 @@ class D5XAce:
         saved = self.printer.lookup_object("save_variables").allVariables
         docked = str(saved.get("dx_tool_docked", 0)) == "1"
         tool = kin.active_tool if kin.tool_known and not docked else -1
+        if tool >= self.n:
+            tool = -1  # the pen: no lane
         if tool != self.active:
             self._mock_consume()
             self.active = tool
@@ -681,12 +743,14 @@ class D5XAce:
                 gcmd, "DX_PRIME_STATION", TOOL=self.remap[tool]
             )
         self.orig["DX_PRIME_STATION"](gcmd)
+        self._after_purge()
 
     def _cmd_print_start(self, gcmd):
         """Before anything moves or heats: every tool of the job needs filament."""
         self.remap = list(range(self.n))
         self.handled = [False] * self.n
         self.sensor_empty = [False] * self.n
+        self.clogged = [False] * self.n
         self.pending_tool = -1
         self.extra_from = self.alert = None
         first = gcmd.get("TOOL", "0")
@@ -768,10 +832,12 @@ class D5XAce:
         self.pending_tool = -1
         if head >= 0:
             self.handled[head] = reason is not None
+            self.clogged[head] = False  # somebody has cleaned it
         self.alert = None
         self.assisted = -1  # an ACE that was lost or in error forgot it
         self._sync_tool()
         self.orig["RESUME"](gcmd)
+        self._after_purge(resumed=True)  # RESUME purges: still clogged?
 
     # ------------------------------------------------------------ own commands
     def _head(self, gcmd):
@@ -829,6 +895,7 @@ class D5XAce:
         head["color"] = norm_color(gcmd.get("COLOR", head["color"]))
         head["enabled"] = bool(gcmd.get_int("ENABLED", int(head["enabled"])))
         self._save_heads()
+        self.printer.send_event("d5x:heads_changed")
         self._respond("T%d %s" % (h, json.dumps(head)))
 
     def cmd_DRY(self, gcmd):
@@ -918,6 +985,7 @@ class D5XAce:
             "pending_tool": self.pending_tool,
             "alert": dict(self.alert) if self.alert else {},
             "has_alert": self.alert is not None,
+            "clogged": list(self.clogged),
         }
 
 

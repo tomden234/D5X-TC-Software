@@ -32,7 +32,7 @@ Bett leer, Hand am Not-Aus, Not-Halt vorher einmal geprüft.
 
 1. `G28`, direkt danach `GET_POSITION` und die Zeile `mcu:` notieren.
 2. Tempo nur für diese Sitzung erhöhen: `SET_GCODE_VARIABLE MACRO=_TOOLCHANGE VARIABLE=lift_speed VALUE=80`
-3. Jedes Dock einmal holen und ablegen (`T0`, `T1`, `T2`, `T3`, `T5`, `T6`, `T7`, `T8`, `T9`, `T0`). Zusehen und zuhören.
+3. Jedes Dock einmal holen und ablegen (`T0` bis `T7`, `DX_PEN_HOLEN`, `T0`). Zusehen und zuhören.
 4. `G28`, `GET_POSITION`, mit Schritt 1 vergleichen.
 5. Nur wenn alles gleich ist, mit 120, dann 160, dann 200 wiederholen.
 6. Zum Schluss 50 Wechsel bei 200 am Stück, dann wieder Schritt 4.

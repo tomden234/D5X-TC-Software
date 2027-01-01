@@ -1,0 +1,135 @@
+{
+ "abschalten_150": {
+  "soll_mm": 0.0,
+  "kopf_mm": 0.0,
+  "tuerme_mm": {
+   "A": 0.0,
+   "B": 0.0,
+   "C": -0.0
+  },
+  "fallzeit_ms": 0,
+  "z": 250.0,
+  "test": "abschalten",
+  "ok": true
+ },
+ "abschalten_300": {
+  "soll_mm": 12.3,
+  "kopf_mm": 12.24,
+  "tuerme_mm": {
+   "A": 12.25,
+   "B": 12.23,
+   "C": 12.23
+  },
+  "fallzeit_ms": 50,
+  "z": 250.0,
+  "test": "abschalten",
+  "ok": true
+ },
+ "bewegt_100": {
+  "soll_mm": null,
+  "grund": "Der Kopf wurde nach dem Start noch bewegt.",
+  "test": "abschalten",
+  "ok": false
+ },
+ "notstopp_50": {
+  "soll_mm": 12.3,
+  "kopf_mm": 12.25,
+  "tuerme_mm": {
+   "A": 12.25,
+   "B": 12.25,
+   "C": 12.25
+  },
+  "fallzeit_ms": 50,
+  "z": 250.0,
+  "test": "notstopp",
+  "ok": true
+ },
+ "notstopp_150": {
+  "soll_mm": 110.4,
+  "kopf_mm": 110.39,
+  "tuerme_mm": {
+   "A": 110.39,
+   "B": 110.39,
+   "C": 110.38
+  },
+  "fallzeit_ms": 150,
+  "z": 250.0,
+  "test": "notstopp",
+  "ok": true
+ },
+ "notaus_150": {
+  "soll_mm": 110.4,
+  "kopf_mm": 110.39,
+  "tuerme_mm": {
+   "A": 110.39,
+   "B": 110.39,
+   "C": 110.38
+  },
+  "fallzeit_ms": 150,
+  "z": 250.0,
+  "test": "notaus",
+  "ok": true
+ },
+ "strom_150": {
+  "soll_mm": 110.4,
+  "kopf_mm": 110.39,
+  "tuerme_mm": {
+   "A": 110.39,
+   "B": 110.39,
+   "C": 110.38
+  },
+  "fallzeit_ms": 150,
+  "z": 250.0,
+  "test": "strom",
+  "ok": true
+ },
+ "fuehler_bett": {
+  "soll_mm": null,
+  "meldung": "ADC out of range",
+  "zeit_s": 0.9,
+  "temp": 26.8,
+  "test": "fuehler",
+  "ok": true,
+  "heizer": "heater_bed",
+  "klipper": "shutdown"
+ },
+ "fuehler_duese": {
+  "soll_mm": null,
+  "meldung": "ADC out of range",
+  "zeit_s": 0.8,
+  "temp": 33.9,
+  "test": "fuehler",
+  "ok": true,
+  "heizer": "extruder",
+  "klipper": "shutdown"
+ },
+ "uebertemp_bett": {
+  "soll_mm": null,
+  "meldung": "ADC out of range",
+  "grenze": 50.0,
+  "temp": 50.2,
+  "test": "uebertemp",
+  "ok": true,
+  "heizer": "heater_bed",
+  "klipper": "shutdown"
+ },
+ "uebertemp_duese": {
+  "soll_mm": null,
+  "meldung": "ADC out of range",
+  "grenze": 50.0,
+  "temp": 53.0,
+  "test": "uebertemp",
+  "ok": true,
+  "heizer": "extruder",
+  "klipper": "shutdown"
+ },
+ "defekt_bett": {
+  "soll_mm": null,
+  "grund": "Fühler fehlt seit 10 s und Klipper heizt weiter.",
+  "durchgefallen": true,
+  "test": "fuehler",
+  "ok": false,
+  "heizer": "heater_bed",
+  "klipper": "ready"
+ }
+}

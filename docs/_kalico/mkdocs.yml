@@ -94,7 +94,13 @@ nav:
   - DTC (5X):
     - d5x/README.md
     - d5x/Bettmessung-und-Kalibrierung.md
+    - d5x/Warmstart.md
+    - d5x/Turm-Check.md
     - d5x/Werkzeugwechsel-Tempo.md
+    - d5x/Werkzeug-Sitz.md
+    - d5x/Anstoss-Waechter.md
+    - d5x/Verstopfte-Duese.md
+    - d5x/Druckausgleich.md
   - Features.md
   - FAQ.md
   - Releases: https://github.com/KalicoCrew/kalico/releases

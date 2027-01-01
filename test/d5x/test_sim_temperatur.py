@@ -110,3 +110,24 @@ def test_invented_temperatures_never_on_a_real_board():
     for kinds in (("stm32h723xx",), ("linux", "stm32f446xx")):
         with pytest.raises(ValueError, match="simulation only"):
             guard(*kinds)
+
+
+@pytest.mark.parametrize("fault", ["sensor", "limit"])
+def test_safety_test_faults_stop_the_printer_like_the_board(fault):
+    """DX_SIM_FEHLER ART=fuehler and the lowered limit of d5x_sicherheit.py."""
+    h, stops = Heater(), []
+    h.printer = SimpleNamespace(invoke_async_shutdown=stops.append)
+    sim = d5x_sim.IdealHeating(h, "heater_bed")
+    h.target_temp = 60.0
+    t = run(sim, h, 0.0, 10.0)
+    assert not stops and h.smoothed_temp < 45.0
+    if fault == "sensor":
+        sim.no_sensor = True
+        run(sim, h, t, 0.9)
+        assert not stops and h.seen[-1][1] < 0.0
+        run(sim, h, t + 0.9, 0.3)
+    else:
+        h.d5x_grenze = 50.0
+        run(sim, h, t, 20.0)
+        assert 50.0 < h.smoothed_temp < 53.0 or stops
+    assert stops and "ADC out of range" in stops[0]

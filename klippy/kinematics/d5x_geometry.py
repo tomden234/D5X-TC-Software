@@ -210,17 +210,23 @@ def carriage_xy(params):
     """Carriage joint xy of the arms A1 A2 B1 B2 C1 C2 (like the twin:
     A1 = tower A, s = -1; A2 = tower A, s = +1)."""
     rc = params["carriage_joint_radius"]
+    # one value for all towers, or one per tower (CAD v25: A, B 33.5, C 28.5)
     pc = params["carriage_joint_tangential_offset"]
+    pcs = list(pc) if isinstance(pc, (list, tuple)) else [pc] * 3
     angles = params["tower_angles"]
+    # v24: the towers are turned, the ball axes of the carriage joints are not (tangential offset direction)
+    axes = params.get("joint_angles") or angles
     out = []
     for k in range(6):
         phi = math.radians(angles[k // 2])
         ux, uy = math.cos(phi), math.sin(phi)
-        tx, ty = -uy, ux
+        psi = math.radians(axes[k // 2])
+        tx, ty = -math.sin(psi), math.cos(psi)
         s = -1.0 if k % 2 == 0 else 1.0
         cx, cy = params.get("towers_center", (0.0, 0.0))
         r = rc + params.get("tower_radius_extra", (0.0, 0.0, 0.0))[k // 2]
-        out += [cx + r * ux + s * pc * tx, cy + r * uy + s * pc * ty]
+        p = pcs[k // 2]
+        out += [cx + r * ux + s * p * tx, cy + r * uy + s * p * ty]
     return out
 
 

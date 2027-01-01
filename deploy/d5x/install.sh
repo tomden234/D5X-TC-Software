@@ -124,6 +124,12 @@ if [ $SIM = 0 ]; then
 fi
 # sim-reste-end
 
+# saved tool numbers to T0-T7, once, with a backup. Klipper must not write its variables meanwhile.
+if [ ! -e "$DATA/config/.dtc-t07" ]; then
+    sudo systemctl stop klipper >/dev/null 2>&1 || true
+    python3 "$HOME/klipper/deploy/d5x/nummern_t07.py" "$DATA"
+fi
+
 # --- config: never overwrite values that were filled in ----------------------
 # config-begin (deploy/d5x/test/test_install.py)
 # A file nobody changed since the last run is updated. A changed one stays (motor current, pins, PID ...), the new

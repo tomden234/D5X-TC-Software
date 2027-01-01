@@ -13,8 +13,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 CFG = ROOT / "config/d5x"
 Coord = namedtuple("Coord", "x y z e")
-DOCKS = [0, 1, 2, 3, 5, 6, 7, 8, 9]  # T4 is the empty dock
-NOZZLES = [t for t in DOCKS if t != 5]
+DOCKS = list(range(9))  # T0-T7 and the pen (8, own dock up to CAD v23)
+NOZZLES = list(range(8))
 MAX_Z_F = 200 * 60  # max_z_velocity of the machine configs
 MAX_TRAVEL_F = 300 * 60
 
