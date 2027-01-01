@@ -124,7 +124,9 @@ def read_geometry_params(cfg):
     else:
         v = cfg.getfloatlist(name)
         if len(v) not in (1, 3):
-            raise cfg.error("d5x: %s needs 1 value or one per tower (A, B, C)" % name)
+            raise cfg.error(
+                "d5x: %s needs 1 value or one per tower (A, B, C)" % name
+            )
         p[name] = v[0] if len(v) == 1 else list(v)
     p["head_hull"] = _hull(cfg, D["head_hull"])
     hull_file = cfg.get("head_hull_file", None)

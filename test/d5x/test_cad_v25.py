@@ -8,7 +8,9 @@ from test_cad_v24 import BASE, configparser, macro
 
 
 def read(*files):
-    cfg = configparser.RawConfigParser(strict=False, inline_comment_prefixes=("#",))
+    cfg = configparser.RawConfigParser(
+        strict=False, inline_comment_prefixes=("#",)
+    )
     cfg.read([BASE / f for f in files], encoding="utf-8")
     return cfg
 
@@ -30,8 +32,13 @@ def geometry(**extra):
 def test_v25_joint_centres_like_the_cad():
     mod, geo = geometry()
     xy = mod.carriage_xy(geo.params)
-    mid = [((xy[4 * k] + xy[4 * k + 2]) / 2, (xy[4 * k + 1] + xy[4 * k + 3]) / 2) for k in range(3)]
-    for got, want in zip(mid, [(-181.55, -102.44), (181.55, -102.44), (0.0, 216.0)]):
+    mid = [
+        ((xy[4 * k] + xy[4 * k + 2]) / 2, (xy[4 * k + 1] + xy[4 * k + 3]) / 2)
+        for k in range(3)
+    ]
+    for got, want in zip(
+        mid, [(-181.55, -102.44), (181.55, -102.44), (0.0, 216.0)]
+    ):
         assert got == pytest.approx(want, abs=0.02)
 
 
@@ -44,11 +51,15 @@ def test_v25_docks_pen_row_and_station_are_reachable():
     for z in (float(tc["variable_dock_z"]), float(tc["variable_pen_z"])):
         for x in xs:
             for yy in (y, via, y + 125.0):
-                bits = geo.check_pose(geo.pose7(x, yy, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION)[0]
+                bits = geo.check_pose(
+                    geo.pose7(x, yy, z, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+                )[0]
                 if bits:
                     bad.append((x, yy, z, mod.violation_codes(bits)))
     for x, yy in ((-198.5, -148.6), (-158.9, -189.6)):  # wipe station at z 5
-        bits = geo.check_pose(geo.pose7(x, yy, 5.0, 0, 0, 0, 0), mod.CF_AMPLIFICATION)[0]
+        bits = geo.check_pose(
+            geo.pose7(x, yy, 5.0, 0, 0, 0, 0), mod.CF_AMPLIFICATION
+        )[0]
         if bits:
             bad.append((x, yy, 5.0, mod.violation_codes(bits)))
     assert not bad
@@ -60,7 +71,9 @@ def v25_macro(name, saved, **kw):
 
     class Base(type(old)):
         def __truediv__(self, other):
-            return old / ("d5x_cad_v25.cfg" if other == "d5x_cad_v24.cfg" else other)
+            return old / (
+                "d5x_cad_v25.cfg" if other == "d5x_cad_v24.cfg" else other
+            )
 
     test_cad_v24.BASE = Base(old)
     try:
@@ -85,6 +98,12 @@ def test_v25_every_pen_can_be_chosen_without_a_nozzle_dock():
 
 
 def test_v25_goes_down_before_it_goes_sideways_from_home_height():
-    out = v25_macro("_TOOLCHANGE", {"dx_tool_docked": 1}, tool=4, T="2", at_z=538.0)
-    lines = [line.strip() for line in out.splitlines() if line.strip().startswith("G1")]
+    out = v25_macro(
+        "_TOOLCHANGE", {"dx_tool_docked": 1}, tool=4, T="2", at_z=538.0
+    )
+    lines = [
+        line.strip()
+        for line in out.splitlines()
+        if line.strip().startswith("G1")
+    ]
     assert lines[0].startswith("G1 Z505.0")
