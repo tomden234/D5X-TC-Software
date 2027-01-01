@@ -47,7 +47,7 @@ static struct gpio_line gpio_lines[MAX_GPIO_LINES];
 
 struct sim_axis { int dir_pin; long pos, trigger; };
 static struct sim_axis axes[16];
-static int axis_count;
+static int axis_count, alarm_count;
 static int64_t *tower_steps;
 static char simulation_paths[3][PATH_MAX];
 
@@ -64,13 +64,14 @@ now_s(void)
 }
 
 // Safety test (klippy/extras/d5x_sicherheit.py): faults that somebody would cause by hand at the real printer. The file
-// ~/.dtc-sim/sicherheit holds "<brake_ms> <motor_power> <supply> <open_sensor>", written by DX_SIM_FEHLER (d5x_sim.py).
+// ~/.dtc-sim/sicherheit holds "<brake_ms> <motor_power> <supply> <open_sensor> <alarm>", written by DX_SIM_FEHLER (d5x_sim.py).
 // Without the file nothing changes: no weight, brakes and power always fine.
 //   brake_ms     so long the spring brakes need to grip after their coil lost its current
 //   motor_power  0: contactor -K1 is off (emergency stop), motors, brake coils and heaters have no power
 //   supply       0: 24 V gone (mains switch), DC-OK drops
 //   open_sensor  analog channel whose sensor plug is pulled, -1: none
-static struct { int on, motor, supply, open; double brake_s; } fault = { 0, 1, 1, -1, 0. };
+//   alarm        towers whose driver reports an alarm, bits 1 2 4 = A B C (rig lines "alarm" in this order)
+static struct { int on, motor, supply, open, alarm; double brake_s; } fault = { 0, 1, 1, -1, 0, 0. };
 static char fault_path[PATH_MAX];
 static int enable_pins[3], brake_pin = -1;
 static double coil_off_since = -1e9, fall_last, fall_v[3], fall_mm[3];
@@ -84,17 +85,19 @@ read_faults(double t)
     checked = t;
     FILE *f = fopen(fault_path, "r");
     double ms;
-    int motor, supply, open;
-    if (f && fscanf(f, "%lf %d %d %d", &ms, &motor, &supply, &open) == 4) {
+    int motor, supply, open, alarm = 0;
+    if (f && fscanf(f, "%lf %d %d %d %d", &ms, &motor, &supply, &open, &alarm) >= 4) {
         fault.on = 1;
         fault.brake_s = ms / 1000.;
         fault.motor = motor && supply;
         fault.supply = supply;
         fault.open = open;
+        fault.alarm = alarm;
     } else {
         fault.on = 0;
         fault.motor = fault.supply = 1;
         fault.open = -1;
+        fault.alarm = 0;
     }
     if (f)
         fclose(f);
@@ -237,7 +240,7 @@ load_rig(void)
         } else if (sscanf(line, "notaus %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
             gpio_lines[a].is_notaus = 1;
         } else if (sscanf(line, "alarm %d", &a) == 1 && a >= 0 && a < MAX_GPIO_LINES) {
-            gpio_lines[a].is_alarm = 1;
+            gpio_lines[a].is_alarm = ++alarm_count;
         } else if (sscanf(line, "heater %d %d %lf %lf", &a, &b, &gain, &tau)
                    == 4 && heater_count < 8) {
             heaters[heater_count++] = (struct sim_heater){
@@ -444,8 +447,10 @@ gpio_in_read(struct gpio_in g)
     if (g.line->is_dcok) {
         return fault.on && fault.supply;
     }
-    if (g.line->is_alarm)
-        return 1;
+    if (g.line->is_alarm) {
+        read_faults(now_s());
+        return !(fault.alarm & (1 << (g.line->is_alarm - 1)));
+    }
     if (g.line->is_notaus)
         return fault.motor || !fault.supply;
     if (!g.line->stop_axis)
