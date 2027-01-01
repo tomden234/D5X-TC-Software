@@ -33,7 +33,7 @@ ZEIT_MAGIC = 0x5A524431
 TOWER_FILE = os.path.expanduser("~/.dtc-sim/tower_steps")
 # written by the twin ("skip heating"): the heaters warm up and cool down that much faster
 HEAT_FILE = "/tmp/d5x_heat_x"
-# "<brake_ms> <motor_power> <supply> <open_sensor>", read by the virtual board (deploy/d5x/sim/gpio.c)
+# "<brake_ms> <motor_power> <supply> <open_sensor> <alarm>", read by the virtual board (deploy/d5x/sim/gpio.c)
 FAULT_FILE = os.path.expanduser("~/.dtc-sim/sicherheit")
 SENSOR_CHANNELS = {"extruder": 0, "heater_bed": 1, "chamber": 2}
 AMBIENT = 22.0
@@ -186,7 +186,7 @@ class D5XSim:
         reg("gcode:command_error", self._fast)
         reg("klippy:disconnect", self._fast)
         reg("homing:home_rails_end", self._true_reference)
-        self.faults = [150.0, 1, 1, -1]
+        self.faults = [150.0, 1, 1, -1, 0]
         self.printer.lookup_object("gcode").register_command(
             "DX_SIM_FEHLER",
             self.cmd_DX_SIM_FEHLER,
@@ -249,7 +249,7 @@ class D5XSim:
         return shift
 
     def cmd_DX_SIM_FEHLER(self, gcmd):
-        kinds = ("bremse", "notaus", "start", "netz", "fuehler")
+        kinds = ("bremse", "notaus", "start", "netz", "fuehler", "alarm")
         kind = gcmd.get("ART")
         if kind not in kinds:
             raise gcmd.error("ART=%s" % ("|".join(kinds),))
@@ -269,9 +269,14 @@ class D5XSim:
             self.faults[3] = SENSOR_CHANNELS[heater]
             for h in self.heating:
                 h.no_sensor = h.heater.short_name == heater
+        elif kind == "alarm":  # a tower driver pulls its ALM output
+            tower = gcmd.get("TURM").lower()
+            if tower not in ("a", "b", "c"):
+                raise gcmd.error("TURM=a|b|c")
+            self.faults[4] = 1 << "abc".index(tower)
         os.makedirs(os.path.dirname(FAULT_FILE), exist_ok=True)
         with open(FAULT_FILE + ".neu", "w") as f:
-            f.write("%.1f %d %d %d\n" % tuple(self.faults))
+            f.write("%.1f %d %d %d %d\n" % tuple(self.faults))
         os.replace(FAULT_FILE + ".neu", FAULT_FILE)
 
     def _slow(self, *args):

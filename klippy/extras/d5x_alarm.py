@@ -9,6 +9,7 @@
 # shutdown is called from the button callback itself.
 
 import logging
+import shlex
 
 TOWERS = ("a", "b", "c")
 
@@ -29,14 +30,14 @@ class D5XAlarm:
 
         return handle
 
-    def _save_state(self, eventtime):
+    def _print_state(self, eventtime):
         stats = self.printer.lookup_object("print_stats").get_status(eventtime)
         if stats["state"] not in ("printing", "paused"):
-            return
+            return ()
         card = self.printer.lookup_object("virtual_sdcard")
         move = self.printer.lookup_object("gcode_move")
         kin = self.printer.lookup_object("d5x_kinematics")
-        values = (
+        return (
             ("dx_ausfall_datei", stats["filename"]),
             (
                 "dx_ausfall_position",
@@ -48,23 +49,36 @@ class D5XAlarm:
             ),
             ("dx_ausfall_werkzeug", int(kin.get_status(eventtime)["tool"])),
         )
-        # the registered command, not a G-code line: file names may hold quotes
+
+    def _save(self, values):
+        # the registered command, not a G-code script: it must not wait in the
+        # queue. The values belong into the line, Klipper reads them from there.
         gcode = self.printer.lookup_object("gcode")
         save = gcode.ready_gcode_handlers["SAVE_VARIABLE"]
         for name, value in values:
-            params = {"VARIABLE": name, "VALUE": repr(value)}
-            line = "SAVE_VARIABLE VARIABLE=" + name
-            save(gcode.create_gcode_command("SAVE_VARIABLE", line, params))
+            line = "SAVE_VARIABLE VARIABLE=%s VALUE=%s" % (
+                name,
+                shlex.quote(repr(value)),
+            )
+            save(gcode.create_gcode_command("SAVE_VARIABLE", line, {}))
 
     def _stop(self, eventtime, tower):
         if self.printer.is_shutdown():
             return
-        message = "DTC: Treiber-Alarm Turm %s. Not-Halt." % tower
+        # read the state first, stop, then write the file: the stop does not
+        # wait for the disk
+        values = ()
         try:
-            self._save_state(eventtime)
+            values = self._print_state(eventtime)
+        except Exception:
+            logging.exception("d5x_alarm: could not read the print state")
+        self.printer.invoke_shutdown(
+            "DTC: Treiber-Alarm Turm %s. Not-Halt." % tower
+        )
+        try:
+            self._save(values)
         except Exception:
             logging.exception("d5x_alarm: could not save the print state")
-        self.printer.invoke_shutdown(message)
 
 
 def load_config(config):

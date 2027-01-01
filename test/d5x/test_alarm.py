@@ -1,5 +1,6 @@
 """Alarm of a tower driver: save the print and shut down at once."""
 
+import shlex
 import types
 
 import d5x_testlib
@@ -24,9 +25,17 @@ class Printer:
             for k, v in status.items()
         }
         self.objects["gcode"] = types.SimpleNamespace(
-            ready_gcode_handlers={"SAVE_VARIABLE": self.scripts.append},
-            create_gcode_command=lambda cmd, line, params: params,
+            ready_gcode_handlers={"SAVE_VARIABLE": self._save_variable},
+            create_gcode_command=lambda cmd, line, params: line,
         )
+
+    def _save_variable(self, line):
+        # like Klipper's extended parameters: from the line, shell style quotes
+        params = shlex.shlex(line.split(None, 1)[1], posix=True)
+        params.whitespace_split = True
+        params.commenters = "#;"
+        self.scripts.append(dict(p.split("=", 1) for p in params))
+        assert self.message, "the stop must not wait for the file"
 
     def load_object(self, config, name):
         return types.SimpleNamespace(
@@ -61,6 +70,7 @@ def test_alarm_while_printing_saves_and_stops():
     assert len(printer.scripts) == 4
     saved = {p["VARIABLE"]: p["VALUE"] for p in printer.scripts}
     assert saved["dx_ausfall_position"] == "12345"
+    assert saved["dx_ausfall_datei"] == repr("teil 1.gcode")
 
 
 def test_alarm_while_idle_only_stops():
