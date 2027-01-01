@@ -156,20 +156,23 @@ class NozzleMonitor:
     """Watches the tip of the nozzle: a clot covers the metal in another colour, or (brown on brass) is wider than the metal."""
 
     STEP = 1 / 3                                          # mm between two samples
-    WIDE, LOW, HIGH = 6.0, 0.4, 3.0                       # mm to both sides, and above the tip
+    WIDE, LOW, HIGH = 6.0, 0.4, 7.0                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
     APART, COVERED, LOOKS = 25.0, 0.45, 5                 # brightness steps, share of the metal, pictures in a row
     WIDER = 0.4                                           # share of the samples beside the metal that have its colour
+    ALWAYS, LEAST = 0.99, 12                              # share of the learning pictures in which a sample is not the background; samples needed
 
     def __init__(self, cam: sb.Camera):
         self.cam = cam
         x = np.arange(-self.WIDE, self.WIDE + 1e-6, self.STEP)
         z = np.arange(self.HIGH, self.LOW - 1e-6, -self.STEP)
         self.x, self.z = np.meshgrid(x, z)
-        self.cone = np.abs(self.x) <= 0.3 + 0.55 * self.z                # well inside the metal
+        self.cone = np.abs(self.x) <= 0.3 + 0.55 * self.z                # where metal can be; which samples are metal is learned
+        self.metal: dict[int, np.ndarray] = {}
         self.next_to = (np.abs(self.x) > 1.3 + 0.55 * self.z) & (np.abs(self.x) < 3.2)
         self.first: dict[int, list] = {}
         self.clean: dict[int, np.ndarray] = {}
+        self.there: dict[int, list] = {}                 # per tool: where the learning pictures differ from the empty one
         self.row: dict[int, int] = {}                     # per tool: pictures in a row that show a clot
         self.score = None
         self.empty: np.ndarray | None = None              # picture before the print: what stands behind the nozzle
@@ -190,6 +193,8 @@ class NozzleMonitor:
     def forget(self):
         """Learn the nozzle again: the user has looked at it, or changed it."""
         self.first.clear()
+        self.there.clear()
+        self.metal.clear()
         self.clean.clear()
         self.row.clear()
 
@@ -229,25 +234,33 @@ class NozzleMonitor:
         if c is None:
             return self.clot
         covered = self.hidden_by(tcp, segments)
-        seen, beside = self.cone & ~covered, self.next_to & ~covered
-        if seen.sum() < 0.5 * self.cone.sum():
-            return self.clot
-        wide = 0.0
-        if beside.sum() >= 0.5 * self.next_to.sum():
-            alike = np.abs(c[beside] - np.median(c[seen], axis=0)).max(1) < self.APART
-            if self.empty is not None:                    # a dark cupboard far behind the nozzle is no clot
-                alike &= np.abs(c[beside] / max(light, 0.05) - self.look(self.empty, tcp)[beside]).max(1) > self.APART
-            wide = float(alike.mean())
+        back = None if self.empty is None else self.look(self.empty, tcp)
         c = c / max(light, 0.05)
+        cone = self.metal.get(tool, self.cone)
+        seen, beside = cone & ~covered, self.next_to & ~covered
+        if seen.sum() < 0.5 * cone.sum():
+            return self.clot
         first = self.first.setdefault(tool, [])
         if len(first) < self.LEARN:
             c[self.cone & ~seen] = np.nan
             first.append(c)
+            there = self.there.setdefault(tool, [])
+            there.append(np.ones(self.x.shape, bool) if back is None else np.abs(c - back).max(2) > self.APART)
             if len(first) == self.LEARN:
                 q = np.array(first)
                 q[:, np.isnan(q).all(0)] = 0.0             # never seen: outside of the metal
                 self.clean[tool] = np.nanmedian(q, axis=0)
+                # the tip is slender: what shows the background in any picture is not metal and would change with the print behind it
+                metal = self.cone & (np.mean(there, axis=0) >= self.ALWAYS)
+                self.metal[tool] = metal if metal.sum() >= self.LEAST else self.cone
             return self.clot
+        wide = 0.0
+        if beside.sum() >= 0.5 * self.next_to.sum():
+            raw = c * max(light, 0.05)
+            alike = np.abs(raw[beside] - np.median(raw[seen], axis=0)).max(1) < self.APART
+            if back is not None:                          # a dark cupboard far behind the nozzle is no clot
+                alike &= np.abs(c[beside] - back[beside]).max(1) > self.APART
+            wide = float(alike.mean())
         away = np.abs(c - self.clean[tool]).max(2)[seen]
         self.score = float((away > self.APART).mean())
         self.row[tool] = self.row.get(tool, 0) + 1 if self.score >= self.COVERED or wide >= self.WIDER else 0
