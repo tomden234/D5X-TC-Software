@@ -28,7 +28,7 @@
       });
       return rows;
     });
-    return W.card("Werkzeuge", "tool", H.t(v, "span", { "class": "sm" }, function () { var a = D.activeTool(); return a === null ? "–" : a < 0 ? "Kopf leer" : "T" + a + " aktiv"; }), list);
+    return W.card("Werkzeuge", "tool", H.t(v, "span", { "class": "sm" }, function () { var a = D.activeTool(); return a === null ? "–" : a < 0 ? "Kopf leer" : D.toolName(a) + " aktiv"; }), list);
   }
   function tiltText() { var a = D.val("d5x_kinematics", "bed_angles"); return a ? H.de(a[0], 1) + "° / " + H.de(a[1], 1) + "°" : "–"; }
   function headTilt() {
@@ -100,7 +100,7 @@
       el("div", { "class": "grid" },
         status,
         el("div", { "class": "ovcams" }, W.cam(v, "K1", { cls: "fill" }), el("div", { "class": "stack" }, W.cam(v, "K2"), W.cam(v, "K3"))),
-        W.jobCard(v), W.partsCard(v), W.chartCard(v, 170)),
+        W.jobCard(v), W.queueCard(v), W.partsCard(v), W.chartCard(v, 170)),
       el("div", { "class": "grid" }, deviceOverview(v), W.tempsCard(v), toolsCard(v),
         W.tiltCards.uebersicht ? W.card("Kippachsen", "axes", H.t(v, "span", { "class": "sm" }, function () { return D.sim() ? "CAD v20: Bett fest" : ""; }), W.bd(W.kv(v, [["Bett A / B", tiltText], ["Kopf", headTilt]]))) : null));
   };
@@ -134,8 +134,7 @@
         return H.button(v, { key: "snap" + id, icon: "camera", label: id, reason: function () { return D.camera(id) ? null : "Keine Kamera"; } }, function () { snapshot(id); });
       })),
       W.timelapseButton(v),
-      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight),
-      W.lightChannels(v)
+      H.button(v, { label: "Licht", icon: "bulb", reason: function () { return D.offline() || (D.lights().length ? null : "Der Drucker meldet keine Lichtausgänge"); } }, D.toggleLight)
     ]);
     var cams = el("div", { "class": "grid cols3 g12" }, W.cam(v, "K1", { zoom: 1.6 }), W.cam(v, "K2"), W.cam(v, "K3"), W.cam(v, "K4"));
     var cards = el("div", { "class": "grid cols3 g12", style: "margin-top:14px;align-items:stretch" }, ["K1", "K2", "K3", "K4"].map(function (id) {
@@ -237,7 +236,7 @@
       ["Fertig um", function () { var f = D.finishAt(); return f ? H.clock(f) + " Uhr" : "–"; }],
       ["Filament verbraucht", function () { var f = H.num(D.val("print_stats", "filament_used")); return f === null || D.printState() === "standby" ? "–" : H.unit(f / 1000, 2, "m"); }],
       ["Spülungen (Zähler)", function () { var s = D.station(); return s.count === null ? "–" : s.count + " Pellets"; }],
-      ["Aktives Werkzeug", function () { var t = D.activeTool(); if (t === null) return "–"; if (t < 0) return "keins"; var x = D.tool(t); return "T" + t + (x.type ? " " + x.type : ""); }]
+      ["Aktives Werkzeug", function () { var t = D.activeTool(); if (t === null) return "–"; if (t < 0) return "keins"; var x = D.tool(t); return D.toolName(t) + (x.type ? " " + x.type : ""); }]
     ])));
     var factors = W.card("Geschwindigkeit und Fluss", "refresh", null, W.bd(factorRow(v, "Geschwindigkeit", "speed_factor", "M220", 50, 200), factorRow(v, "Fluss", "extrude_factor", "M221", 80, 120),
       H.t(v, "div", { "class": "hint" }, function () { return D.connected() && !D.has("gcode_move") ? "Der Drucker meldet diese Werte nicht (gcode_move fehlt)." : ""; })));
@@ -246,12 +245,12 @@
       if (!m.length) return el("div", { "class": "muted", style: "padding:6px 0", text: D.connected() ? "Keine Meldungen." : "–" });
       return m.map(function (x) { return W.setrow(x[1], x[2], el("span", { "class": "tag " + x[0], text: x[0] === "err" ? "Fehler" : "Hinweis" })); });
     }));
-    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), swap, heads, job), el("div", { "class": "grid" }, W.partsCard(v), numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
+    return el("div", {}, head, el("div", { "class": "grid st2 start" }, el("div", { "class": "grid" }, W.jobCard(v), W.queueCard(v), swap, heads, job), el("div", { "class": "grid" }, W.partsCard(v), numbers, W.cam(v, "K3"), W.obicoCard(v), W.layerCard(v), factors, msgs)));
   };
 
   // ---------- Werkzeuge & Filament (Variante 3: Dock-Reihe oben, Auswahl unten) ----------
   W.dock = function (i) {
-    var vars = D.val("save_variables", "variables"), nominal = [-189 + 42 * i, -281.5, 520], keys = ["x", "y", "z"];
+    var vars = D.val("save_variables", "variables"), nominal = [[-147, -105, -63, -21, 21, 63, 105, 147][i], -271, 505], keys = ["x", "y", "z"];
     var taught = vars ? keys.map(function (k) { return H.num(vars["d5x_dock_t" + i + "_" + k]); }) : [null, null, null];
     var arr = vars && Array.isArray(vars["d5x_dock_t" + i]) ? vars["d5x_dock_t" + i].map(H.num) : null;
     if (arr && arr.length === 3) taught = arr;

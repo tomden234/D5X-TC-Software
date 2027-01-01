@@ -27,7 +27,7 @@
   check(rechts > 2 * links, "gradient: waves grow with darkness " + links.toFixed(2) + " -> " + rechts.toFixed(2));
   res.verlauf = { start_x: l0[0][0], links: +links.toFixed(2), rechts: +rechts.toFixed(2) };
 
-  // the whole chain: line type in linienPlus, placement, G-code for the pen T5
+  // the whole chain: line type in linienPlus, placement, G-code for the pen
   var L = P.linienPlus(G, { arten: ["wellen"], wabstand: 6, wamp: 0.45, wperiode: 6, wweiss: 0.06, tol: 0.3, minlen: 2 });
   check(L.length >= 10, "linienPlus: lines " + L.length);
   var mm = P.reihenfolge(P.platzieren(L, [G.h, G.w], 150, 0, 0, 0)), gc = P.gcode(mm, { name: "wellen" });

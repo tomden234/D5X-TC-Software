@@ -813,6 +813,11 @@ int GCodeWriter::firmware_tool_id(int filament_slot) const
     return dock;
 }
 
+int GCodeWriter::filament_of_tool_id(int tool_id) const
+{
+    return m_uses_dtc_docks ? D5X::slot_for_dock(tool_id) : tool_id;
+}
+
 std::string GCodeWriter::toolchange(unsigned int filament_id, int nozzle_id)
 {
     // set the new extruder

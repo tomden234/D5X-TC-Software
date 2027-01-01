@@ -5,6 +5,7 @@
 # Core without wxWidgets: HTTP/WebSocket client, status model, twin client, anteach data, safety rules.
 add_library(d5x_printer_hub STATIC
     HubCore.hpp
+    DrawJob.hpp
     HubBridge.hpp
     HubBridge.cpp
     HttpTransport.hpp
@@ -55,6 +56,8 @@ if (TARGET libslic3r_gui)
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/BambuInfoPanel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrinterHubPanel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrintDialog.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/gui/PrintDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/ServiceDialog.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/gui/TwinAutostart.hpp

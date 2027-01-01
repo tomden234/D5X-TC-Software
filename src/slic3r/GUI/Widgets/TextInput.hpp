@@ -29,6 +29,8 @@ class TextInput : public wxNavigationEnabled<StaticBox>
     static const int TextInputHeight = 50;
 
 public:
+    bool wrap_label = false; // D5X: break a too long label into two lines if the box is high enough
+
     TextInput();
 
     TextInput(wxWindow *     parent,

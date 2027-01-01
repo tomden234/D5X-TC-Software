@@ -35,3 +35,26 @@ Firmware-Tests test/d5x laufen unter Windows nicht (fcntl fehlt).
 ### Offen
 - Duesenbelegung uneinheitlich: d5x-jetzt und wip-purpose nutzen den 10.12. (T9 Stift), Profil/Test-G-Code den 15.12. (T5 Stift, T9 1,0).
 - Entscheiden, ob die Sicherungszweige nach main / klipper-configs uebernommen werden.
+
+## CAD v24 Fassung 4 (Zweig claude/v24-slicer), Stand 26.12.2026
+
+Fertig (nicht in Toms Slicer eingespielt, kein Windows-Bau):
+- Düsen überall T0-T7: T0 0,25, T1-T6 0,5, T7 1,0. Filament n = Dock T(n-1).
+- Profile 01.00.17.04. Alte Start-/Wechsel-G-Codes aus gespeicherten Profilen und 3mf-Projekten werden beim Laden
+  umgerechnet (`upgrade_dock_gcode`). Von Hand in G-Code getippte Werkzeugnummern bleiben, wie sie sind.
+- `d5x_anteach.json` aus dem Zehn-Dock-Stand wird umgerechnet; angelernte Dock-Plätze gelten als nicht angelernt
+  (wie in Klipper), Werkzeugversätze bleiben, die alte Datei liegt daneben als `.t0t9.bak`.
+- Stift ohne T-Nummer: Zeichnen schreibt `D5X_PLOT_START STIFT=7`, "Stift anfahren" sendet `DX_PEN_HOLEN`,
+  Klipper-Werkzeug 8 heißt "Stift". `DX_PEN_SLOT ... CONFIRM=1` schreibt der Slicer nie selbst.
+- `d5x_machine.json` + schema.json von `twin-cad-v24` (2df08a37). Der Slicer nutzt nur `towers[].angle`
+  (220/320/90, Lage der Türme), nicht `joint_angle`.
+
+Getestet in der Cloud (Linux): pytest tests/d5x (147 ok, 8 übersprungen), Purpose-Tests (49 + 61), Hub-Test (406),
+Zeichnen-Tests in Node und Browser, update_machine --check, Seiten toolheads/hub laden ohne JS-Fehler.
+Nicht gebaut: alle C++-Teile mit Oberfläche und `PrintConfig.cpp`.
+
+Eingespielt am Laptop (26.12.): Windows-Bau von 4c2c2671 ohne Fehler, zusammen mit `klipper-v24`. pytest tests/d5x 149 ok,
+Hub-Test 406, Zeichnen-Tests grün. Rückweg: `build/src/Release/OrcaSlicer.dll.vor-v24` zurückkopieren und
+`build/src/Release/resources` auf `build/resources-35abc` setzen.
+
+Offen (in der Oberfläche noch ungeprüft): altes Projekt öffnen und slicen, Werkzeuge-Reiter mit Knopf, Zeichnen.

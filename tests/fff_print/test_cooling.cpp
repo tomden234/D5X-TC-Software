@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include "libslic3r/GCode.hpp"
+#include "libslic3r/GCode/CoolingBuffer.hpp"
+#include "libslic3r/GCodeWriter.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -157,4 +160,41 @@ TEST_CASE("Overhang fan transitions do not depend on overhang speed", "[Cooling]
                         [](const auto &command) { return command.second.find("S255") != std::string::npos; }));
     REQUIRE(with_speed_feedrates != without_speed_feedrates);
     CHECK(with_speed_fan == without_speed_fan);
+}
+
+// On the DTC "T<n>" names the dock (T4/T5 are no print docks), so T6..T8 are filament slots 4..6.
+TEST_CASE("Cooling uses the filament behind a DTC dock number", "[Cooling][D5X]")
+{
+    DynamicPrintConfig dynamic = DynamicPrintConfig::full_print_config();
+    dynamic.set_deserialize_strict({
+        { "printer_model",                "DTC (5X)" },
+        { "gcode_flavor",                 "klipper" },
+        { "filament_diameter",            "1.75,1.75,1.75,1.75,1.75,1.75,1.75,1.75" },
+        { "fan_min_speed",                "10,20,30,40,50,60,70,80" },
+        { "fan_max_speed",                "10,20,30,40,50,60,70,80" },
+        { "reduce_fan_stop_start_freq",   "1,1,1,1,1,1,1,1" },
+        { "slow_down_for_layer_cooling",  "0,0,0,0,0,0,0,0" },
+        { "close_fan_the_first_x_layers", "0,0,0,0,0,0,0,0" },
+        { "full_fan_speed_layer",         "0,0,0,0,0,0,0,0" },
+    });
+    PrintConfig print_config;
+    print_config.apply(dynamic, true);
+
+    GCode gcodegen;
+    gcodegen.apply_print_config(print_config);
+    gcodegen.writer().set_extruders({ 0, 1, 2, 3, 4, 5, 6, 7 });
+    CoolingBuffer buffer(gcodegen);
+    const std::string out = buffer.process_layer("T6\nG1 X10 F600\nT7\nG1 X20\nT8\nG1 X30\n", 5, true);
+
+    const auto fan_after = [&out](const std::string &tool, unsigned int percent) {
+        const std::string fan   = GCodeWriter::set_fan(gcfKlipper, percent);
+        const size_t      begin = out.find(tool);
+        REQUIRE(begin != std::string::npos);
+        const size_t      last  = out.rfind("M106", begin); // the fan is set just ahead of the T line
+        REQUIRE(last != std::string::npos);
+        CHECK(out.substr(last, fan.size()) == fan);
+    };
+    fan_after("T6\n", 50);
+    fan_after("T7\n", 60);
+    fan_after("T8\n", 70);
 }

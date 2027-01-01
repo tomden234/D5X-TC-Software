@@ -2,6 +2,7 @@
 // a fake transport answers like Moonraker and the twin; local sockets test offline/timeout.
 // Run: ctest -R "^d5x_" or d5x_printer_hub_test.exe
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
+#include "d5x/printer_hub/DrawJob.hpp"
 #include "d5x/printer_hub/Station.hpp"
 #include "d5x/printer_hub/Anteach.hpp"
 #include "d5x/printer_hub/HubBridge.hpp"
@@ -12,6 +13,7 @@
 #include "d5x/printer_hub/TwinClient.hpp"
 
 #include <sstream>
+#include <boost/filesystem/fstream.hpp>
 #include <boost/asio.hpp>
 #include <boost/filesystem.hpp>
 
@@ -260,33 +262,33 @@ static void test_machine_and_data()
 
     AnteachData d = AnteachData::defaults(m);
     CHECK(d.points.size() == 16);
-    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 105.0);
+    CHECK(d.find("dock_t7") != nullptr && d.find("dock_t7")->nominal[0] == 147.0);
     CHECK(d.find("purge") && d.find("wiper_start") && d.find("wiper_end") && d.find("cal_ref"));
     CHECK(d.save_variables().empty());
-    CHECK(d.teach("dock_t3", {-62.62, -281.41, 520.30}, 3, "2026-12-02T23:00:00"));
+    CHECK(d.teach("dock_t3", {-20.62, -270.91, 510.30}, 3, "2026-12-02T23:00:00"));
     CHECK(!d.teach("nope", {0, 0, 0}, 3, "x"));
     CHECK(d.find("dock_t3")->taught && std::abs(d.find("dock_t3")->deviation()[0] - 0.38) < 1e-9);
     CHECK(d.set_nominal("purge", {-20, -245, 25}, "typed in"));
     CHECK(!d.find("purge")->nominal_assumed);
     d.teach("purge", {-20.1, -245.0, 25.2}, 3, "t");
     d.teach_tool(0, {0.0, 0.0, 10.0}, "t");
-    CHECK(!d.find("dock_t4") && !d.find("dock_t5"));
-    CHECK(d.find("dock_t8") && d.find("dock_t9")->nominal[0] == 189.0);
-    d.teach_tool(5, {0, 0, 0}, "t");
-    CHECK(!d.tool_offset(5));
-    d.teach_tool(9, {0.4, -0.2, 10.3}, "t");
+    CHECK(d.find("dock_t4") && d.find("dock_t5")->nominal[0] == 63.0);
+    CHECK(!d.find("dock_t8") && !d.find("dock_t9"));
+    d.teach_tool(8, {0, 0, 0}, "t");
+    CHECK(!d.tool_offset(8));
+    d.teach_tool(7, {0.4, -0.2, 10.3}, "t");
     CHECK(!d.tool_offset(1).has_value());
-    auto off = d.tool_offset(9);
+    auto off = d.tool_offset(7);
     CHECK(off.has_value() && std::abs((*off)[0] - 0.4) < 1e-9 && std::abs((*off)[2] - 0.3) < 1e-9);
     auto sv = d.save_variables();
     std::map<std::string, double> svm(sv.begin(), sv.end());
-    CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -62.62);
+    CHECK(svm.count("d5x_dock_t3_x") && svm["d5x_dock_t3_x"] == -20.62);
     CHECK(svm.count("d5x_prime_z") && svm["d5x_prime_z"] == 25.2);
-    CHECK(svm.count("d5x_tool_offset_t9_y") && svm["d5x_tool_offset_t9_y"] == -0.2);
+    CHECK(svm.count("d5x_tool_offset_t7_y") && svm["d5x_tool_offset_t7_y"] == -0.2);
     CHECK(svm.count("d5x_tool_offset_t0_x") && svm["d5x_tool_offset_t0_x"] == 0.0);
     CHECK(!svm.count("d5x_dock_t0_x"));
     const std::string script = d.save_variables_script();
-    CHECK(script.find("SAVE_VARIABLE VARIABLE=d5x_dock_t3_y VALUE=-281.410\n") != std::string::npos);
+    CHECK(script.find("SAVE_VARIABLE VARIABLE=d5x_dock_t3_y VALUE=-270.910\n") != std::string::npos);
     CHECK(save_script_allowed(script));
     CHECK(!save_script_allowed(script + "G1 X0\n"));
     CHECK(!save_script_allowed("SAVE_VARIABLE VARIABLE=Bad-Name VALUE=1\n"));
@@ -296,7 +298,7 @@ static void test_machine_and_data()
     json j = d.to_json();
     CHECK(j["schema"] == "d5x_anteach" && j["points"].size() == 16 && j["tool_offsets"].size() == 8);
     auto back = AnteachData::from_json(j);
-    CHECK(back.ok && back.value.find("dock_t3")->taught && back.value.find("dock_t3")->position[2] == 520.3);
+    CHECK(back.ok && back.value.find("dock_t3")->taught && back.value.find("dock_t3")->position[2] == 510.3);
     CHECK(back.value.save_variables() == d.save_variables());
     CHECK(!AnteachData::from_json(json{{"schema", "other"}}).ok);
     const std::string path = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("d5x_anteach_%%%%%%.json")).string();
@@ -305,6 +307,35 @@ static void test_machine_and_data()
     auto file = AnteachData::load(path);
     CHECK(file.ok && file.value.taught_count() == 2);
     boost::filesystem::remove(path);
+}
+
+// A file of the ten-dock layout: T6..T9 become T4..T7, taught dock places are dropped, tool offsets stay, the old file is kept.
+static void test_ten_dock_file()
+{
+    auto point = [](int tool, double x) {
+        return json{{"id", "dock_t" + std::to_string(tool)}, {"kind", "dock"}, {"tool", tool}, {"taught", true},
+                    {"taught_with_tool", tool}, {"position", json::array({x, -271.0, 505.0})}};
+    };
+    const json old = {{"schema", "d5x_anteach"}, {"reference_tool", 0},
+                      {"points", json::array({point(3, -21.5), point(5, 189.0), point(6, 21.5), point(8, 105.5), point(9, 147.5)})},
+                      {"tool_offsets", json::array({json{{"tool", 9}, {"measured", true}, {"position", json::array({1.0, 2.0, 3.0})}}})}};
+    const std::string path = (boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("d5x_anteach_%%%%%%.json")).string();
+    {
+        boost::filesystem::ofstream f(path);
+        f << old.dump();
+    }
+    auto file = AnteachData::load(path);
+    CHECK(file.ok);
+    AnteachData &d = file.value;
+    CHECK(d.taught_count() == 0);
+    CHECK(d.find("dock_t3") && d.find("dock_t7") && !d.find("dock_t8") && !d.find("dock_t9"));
+    CHECK(d.tool_offsets[7].measured && d.tool_offsets[7].position[2] == 3.0);
+    CHECK(boost::filesystem::exists(path + ".t0t9.bak"));
+    CHECK(d.save(path).ok);
+    auto again = AnteachData::load(path);
+    CHECK(again.ok && again.value.save_variables() == d.save_variables());
+    boost::filesystem::remove(path);
+    boost::filesystem::remove(path + ".t0t9.bak");
 }
 
 static void test_planning()
@@ -316,15 +347,15 @@ static void test_planning()
     const Vec3           a3 = dock_approach_point(t3.nominal, m);
     CHECK_NEAR(a3[1] - t3.nominal[1], 125.0, 1e-9);
     CHECK(a3[0] == t3.nominal[0]);
-    CHECK(a3[2] == 520.0);
+    CHECK(a3[2] == 505.0);
     CHECK(in_dock_zone(t3.nominal, 3, m, lim) && !in_dock_zone(t3.nominal, 2, m, lim) && !in_dock_zone(a3, 3, m, lim));
-    CHECK(dock_zone_of({-66.22, -296.5, 543.3}, m, lim) == 3); // twin contact point of dock T3
+    CHECK(dock_zone_of({-24.22, -286.0, 533.3}, m, lim) == 3); // twin contact point of dock T3
     CHECK(dock_zone_of({0, 0, 100}, m, lim) == -1);
 
     MovePlan p = plan_approach(t3, {0, 0, 50}, m, lim);
     CHECK(p.error.empty() && p.segments.size() == 2);
     CHECK(norm(p.end() - a3) < 1e-9 && p.segments[0].role == SegmentRole::travel && p.segments[1].role == SegmentRole::approach);
-    CHECK(p.segments[0].to[2] == 520.0 && p.segments[0].to[0] == 0.0);
+    CHECK(p.segments[0].to[2] == 505.0 && p.segments[0].to[0] == 0.0);
     CHECK(!plan_approach(t3, t3.nominal, m, lim).error.empty()); // inside the dock zone: retract first
     CHECK(plan_approach(t3, a3, m, lim).segments.empty());       // already there
     CHECK(!plan_seat(t3, {0, 0, 50}, m, lim).error.empty());
@@ -355,7 +386,7 @@ static void test_planning()
     CHECK(norm(samples.back().second - a3) < 1e-9);
     for (size_t i = 1; i < samples.size(); ++i)
         CHECK(norm(samples[i].second - samples[i - 1].second) <= lim.twin_step + 1e-9);
-    CHECK(samples.size() == 1 + 47 + 17); // 470 mm up, 168.7 mm to the approach point (10 mm steps, CAD v20 dock T3 at x -63)
+    CHECK(samples.size() == 1 + 46 + 15); // 460 mm up, 147.5 mm to the approach point (10 mm steps, CAD v23 dock T3 at x -21)
 }
 
 static void test_classify()
@@ -370,8 +401,8 @@ static void test_classify()
     CHECK(classify(ok, travel, m, lim) == SampleClass::ok);
     TwinVerdict bv = TwinClient::parse_reachable(twin_fail({{"build_volume", "r=240"}}));
     CHECK(classify(bv, travel, m, lim) == SampleClass::outside_volume);
-    json dock_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {-66.22, -296.5, 543.3}}},
-                                   {{"a", "nozzle"}, {"b", "static"}, {"kind", "collision"}, {"point", {-63.2, -281.8, 520.0}}}});
+    json dock_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {-24.22, -286.0, 533.3}}},
+                                   {{"a", "nozzle"}, {"b", "static"}, {"kind", "collision"}, {"point", {-21.2, -271.3, 510.0}}}});
     TwinVerdict dock = TwinClient::parse_reachable(twin_fail({{"build_volume", ""}, {"collision", "head / static"}}, dock_pairs));
     CHECK(dock.contacts.size() == 2 && dock.contacts[0].has_point);
     CHECK(classify(dock, seat, m, lim) == SampleClass::dock_contact);
@@ -379,10 +410,10 @@ static void test_classify()
     Segment seat_other = seat;
     seat_other.dock_tool = 4; // contacts belong to dock T3, not T4
     CHECK(classify(dock, seat_other, m, lim) == SampleClass::blocked);
-    json        arm = json::array({{{"a", "arm_A1"}, {"b", "static"}, {"kind", "collision"}, {"point", {-63, -290, 540}}}});
+    json        arm = json::array({{{"a", "arm_A1"}, {"b", "static"}, {"kind", "collision"}, {"point", {-21, -279.5, 530}}}});
     TwinVerdict armv = TwinClient::parse_reachable(twin_fail({{"collision", "arm_A1 / static"}}, arm));
     CHECK(classify(armv, seat, m, lim) == SampleClass::blocked);
-    json        far_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {100, -290, 540}}}});
+    json        far_pairs = json::array({{{"a", "head"}, {"b", "static"}, {"kind", "collision"}, {"point", {142, -279.5, 530}}}});
     CHECK(classify(TwinClient::parse_reachable(twin_fail({{"collision", ""}}, far_pairs)), seat, m, lim) == SampleClass::blocked);
     CHECK(classify(TwinClient::parse_reachable(twin_fail({{"collision", ""}, {"joint_effector", "A1"}}, dock_pairs)), seat, m, lim) ==
           SampleClass::blocked);
@@ -401,8 +432,8 @@ static void test_scripts()
     AnteachData          d = AnteachData::defaults(m);
     MovePlan             p = plan_approach(*d.find("dock_t3"), {0, 0, 50}, m, lim);
     const std::string    s = build_motion_script(p, lim, 300, 3000);
-    CHECK(s == "SET_VELOCITY_LIMIT VELOCITY=20.0 ACCEL=200\nG90\nG1 X0.000 Y0.000 Z520.000 F1200\n"
-               "G1 X-63.000 Y-156.500 Z520.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
+    CHECK(s == "SET_VELOCITY_LIMIT VELOCITY=20.0 ACCEL=200\nG90\nG1 X0.000 Y0.000 Z505.000 F1200\n"
+               "G1 X-21.000 Y-146.000 Z505.000 F1200\nM400\nSET_VELOCITY_LIMIT VELOCITY=300.0 ACCEL=3000\n");
     std::string why;
     CHECK(script_allowed(s, lim, &why));
     CHECK(script_allowed(build_motion_script(p, lim, std::nan(""), 3000), lim)); // no restore if unknown
@@ -432,14 +463,14 @@ static void test_safe_motion()
         int             last_total = 0;
         auto rep = sm.move_to_point(*d.find("dock_t3"), SafeMotion::Goal::approach, true, [&](int, int total) { last_total = total; });
         CHECK(rep.allowed && rep.sent && rep.problems.empty());
-        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-63.000 Y-156.500 Z520.000 F1200") != std::string::npos);
-        CHECK(last_total == 1 + 47 + 17 && rep.samples.size() == size_t(last_total) && rep.twin_tool == 3);
+        CHECK(w->scripts.size() == 1 && w->scripts[0].find("G1 X-21.000 Y-146.000 Z505.000 F1200") != std::string::npos);
+        CHECK(last_total == 1 + 46 + 15 && rep.samples.size() == size_t(last_total) && rep.twin_tool == 3);
         // check only: nothing sent
         auto chk = sm.jog({0, 0, -5}, false);
         CHECK(chk.allowed && !chk.sent && w->scripts.size() == 1);
         CHECK(sm.enable_dry_run().ok && w->scripts.back() == "D5X_DRY_RUN ENABLE=1");
-        d.teach("dock_t3", {-63, -281.5, 520}, 3, "t");
-        CHECK(sm.send_save_variables(d).ok && w->scripts.back().rfind("SAVE_VARIABLE VARIABLE=d5x_dock_t3_x VALUE=-63.000", 0) == 0);
+        d.teach("dock_t3", {-21, -271, 510}, 3, "t");
+        CHECK(sm.send_save_variables(d).ok && w->scripts.back().rfind("SAVE_VARIABLE VARIABLE=d5x_dock_t3_x VALUE=-21.000", 0) == 0);
         auto pc = sm.check_point({0, 0, 100}, 3);
         CHECK(pc.cls == SampleClass::ok);
     }
@@ -647,8 +678,8 @@ static void test_bridge_messages()
     OpenCommand o;
     CHECK(parse_open(json{{"what", "anteach"}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "anteach"}, {"tool", 7}}, o) && o.tool == 7);
-    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == 8);
-    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 5}}, o) && o.tool == -1);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 5}}, o) && o.tool == 5);
+    CHECK(parse_open(json{{"what", "anteach"}, {"tool", 8}}, o) && o.tool == -1);
     CHECK(parse_open(json{{"what", "service"}, {"service", "soak"}}, o) && o.service == "soak");
     CHECK(parse_open(json{{"what", "service"}, {"service", "rm"}}, o) && o.service.empty());
     CHECK(!parse_open(json{{"what", "shell"}}, o));
@@ -823,6 +854,29 @@ static void test_station()
     CHECK(check_bin(3, -1, 10000) == BinState::unknown);
 }
 
+// tab "Zeichnen": a drawing sent while something else runs is only queued, and pause or stop must not hit that job
+static void test_draw_job()
+{
+    using Result = DrawUpload::Result;
+    const DrawUpload ok = draw_upload(R"({"item":{"path":"a.gcode","root":"gcodes"},"print_started":true,"print_queued":false})", "x.gcode");
+    CHECK(ok.result == Result::started && ok.path == "a.gcode");
+    CHECK(draw_upload(R"({"item":{"path":"b.gcode"},"print_started":false,"print_queued":true})", "b.gcode").result == Result::queued);
+    CHECK(draw_upload(R"({"print_started":false,"print_queued":false})", "b.gcode").result == Result::not_started);
+    CHECK(draw_upload("OK", "c.gcode").result == Result::started);
+
+    auto reply = [](const char *file, const char *state) {
+        return json{{"result", {{"status", {{"print_stats", {{"filename", file}, {"state", state}, {"message", ""}}},
+                                             {"virtual_sdcard", {{"progress", 0.5}, {"file_position", 100}}},
+                                             {"display_status", {{"message", "Stift wechseln: Schwarz"}}}}}}}}
+            .dump();
+    };
+    const json mine = draw_status(reply("a.gcode", "paused"), "a.gcode");
+    CHECK(mine["state"] == "paused" && mine["message"] == "Stift wechseln: Schwarz" && !mine.contains("fremd"));
+    for (const json &other : {draw_status(reply("benchy.gcode", "printing"), "a.gcode"), draw_status(reply("a.gcode", "printing"), "")})
+        CHECK(other["fremd"] == true && other["state"] == "");
+    CHECK(draw_status("nonsense", "a.gcode").contains("fehler"));
+}
+
 int main()
 {
     test_urls();
@@ -830,11 +884,13 @@ int main()
     test_moonraker_client();
     test_guard();
     test_machine_and_data();
+    test_ten_dock_file();
     test_planning();
     test_classify();
     test_scripts();
     test_safe_motion();
     test_station();
+    test_draw_job();
     test_bridge_paths();
     test_bridge_messages();
     test_bridge_json();

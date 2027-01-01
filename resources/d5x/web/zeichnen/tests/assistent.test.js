@@ -59,4 +59,9 @@ check(p.breite * 4 / 3 <= 277 + 1 && p.breite >= 185, "portrait size " + p.breit
 check(l.dreh > -90 && l.dreh <= 90 && p.dreh > -90 && p.dreh <= 90, "picture stays upright to the viewer");
 res.platz = { quer: l, hoch: p };
 console.log(JSON.stringify(res));
+// beside the sheet: A4 turned by 90 degrees (long side along y), 2 mm are measuring tolerance
+var hoch = { x: 10, y: 0, lang: 297, kurz: 210, grad: 90 };
+check(A.daneben(hoch, [[[10, 0], [10, 148], [115, 0], [116, 0]]], 2) === 0, "inside the upright sheet");
+check(A.daneben(hoch, [[[10, 152], [120, 0], [10, -148]]], 2) === 2, "two points beside the sheet");
+check(A.schraege(hoch) === 0 && A.schraege({ grad: -80 }) === 10 && A.schraege({ grad: 14 }) === 14, "tilt of the sheet");
 console.log("assistent.test.js: ok");

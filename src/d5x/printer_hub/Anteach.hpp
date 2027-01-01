@@ -1,7 +1,7 @@
 // D5XSlicer (DTC) - printer hub (AP2): anteach data (B13, R1-F3, R1-F8, D1-F8).
 // License: GNU Affero General Public License v3 (AGPL-3.0), same as OrcaSlicer, see LICENSE.txt.
 //
-// Points taught with the anteach assistant: the eight INDX dock positions (T0..T3, T6..T9), the purge
+// Points taught with the anteach assistant: the eight INDX dock positions (T0..T7), the purge
 // (waste) position of the prime station, start and end of the silicone wiper, a reference point for
 // the tool offsets, plus the measured position of every tool at that reference point.
 // All coordinates are world coordinates (I3: X Y Z = TCP) with the bed in its park pose

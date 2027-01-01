@@ -92,6 +92,9 @@ public:
     // printed with the same extruder.
     std::string toolchange_prefix() const;
     int firmware_tool_id(int filament_slot) const;
+    // Inverse, for passes that read T lines back from the G-code. -1: not a print tool.
+    int filament_of_tool_id(int tool_id) const;
+    bool uses_dtc_docks() const { return m_uses_dtc_docks; }
     std::string toolchange(unsigned int filament_id, int nozzle_id);
     std::string set_speed(double F, const std::string &comment = std::string(), const std::string &cooling_marker = std::string());
     // SoftFever NOTE: the returned speed is mm/minute

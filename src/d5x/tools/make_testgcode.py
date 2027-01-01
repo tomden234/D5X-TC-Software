@@ -4,7 +4,7 @@
 Rendert machine_start_gcode / machine_end_gcode / change_filament_gcode aus
 resources/profiles/D5X/machine/fdm_machine_d5x_common.json (Orca-Platzhalter {..}, {if ..}{endif}),
 so dass Startparameter (BED/CHAMBER/EXTRUDER/TOOL/TOOLS), Duesendurchmesser und Werkzeugnummern
-aus EINER Quelle kommen. Werkzeuge (Tom 15.12.2026): T0 0.25, T1-T3 0.5, T4 leer, T5 Stift, T6-T8 0.5, T9 1.0.
+aus EINER Quelle kommen. Werkzeuge (CAD v24): T0 0.25, T1-T6 0.5, T7 1.0.
 Das ist KEIN Slicer-Lauf: die Bahnen sind ein kleiner Wuerfel, Linienbreite/Foerdermenge nach Duese des Werkzeugs.
 
 Aufruf: python make_testgcode.py [ausgabeordner]   (Standard: docs/d5x/testgcode)
@@ -20,7 +20,7 @@ PROFILE = os.path.join(ROOT, 'resources', 'profiles', 'D5X', 'machine', 'fdm_mac
 MIXED = os.path.join(ROOT, 'resources', 'profiles', 'D5X', 'machine', 'DTC (5X) Mixed nozzles.json')
 
 
-DOCKS = (0, 1, 2, 3, 6, 7, 8, 9)
+DOCKS = tuple(range(8))
 
 
 def render(tpl, env):
@@ -63,7 +63,7 @@ def make(name, tools, used, bed, chamber, temps, nozzles, d, outdir, layers=3):
     initial = tools[0]
     env = dict(
         bed_temperature_initial_layer_single=bed, overall_chamber_temperature=chamber,
-        initial_tool=initial, first_layer_temperature=temps, temperature=temps,
+        year=2026, month=12, day=25, initial_tool=initial, first_layer_temperature=temps, temperature=temps,
         is_extruder_used=[k in used for k in range(8)], total_layer_count=layers,
         first_layer_print_min=[-10.0, -10.0], first_layer_print_max=[10.0, 10.0],
         filament_minimal_purge_on_wipe_tower=[15.0] * 10, filament_type=['PLA'] * 10)
@@ -102,7 +102,7 @@ def main():
     made = [
         make('test_T0_einfarbig', [0], [0], 60, 0, temps, nozzles, d, outdir),
         make('test_T0_T1_zweifarbig', [0, 1], [0, 1], 60, 0, temps, nozzles, d, outdir),
-        # Keep the old fixture name for consumers. T7 now has a standard 0.5 mm nozzle.
+        # Keep the old fixture names for consumers: slots 4+6 (T3, T5) and 8+5 (T7, T4).
         make('test_T3_T7_fein', [3, 5], [3, 5], 60, 0, temps, nozzles, d, outdir),
         make('test_T3_T0_fein', [3, 0], [3, 0], 60, 0, temps, nozzles, d, outdir),
         make('test_T9_T6_grob', [7, 4], [7, 4], 60, 0, temps, nozzles, d, outdir),

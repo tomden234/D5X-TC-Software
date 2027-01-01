@@ -1213,12 +1213,31 @@ static Polygons get_boundary_external(const Layer &layer)
     return boundary;
 }
 
-static void init_boundary_distances(AvoidCrossingPerimeters::Boundary *boundary)
+static std::vector<std::vector<float>> polygons_distances(const Polygons &polygons)
 {
-    boundary->boundaries_params.assign(boundary->boundaries.size(), std::vector<float>());
-    for (size_t poly_idx = 0; poly_idx < boundary->boundaries.size(); ++poly_idx)
-        precompute_polygon_distances(boundary->boundaries[poly_idx], boundary->boundaries_params[poly_idx]);
+    std::vector<std::vector<float>> distances(polygons.size());
+    for (size_t poly_idx = 0; poly_idx < polygons.size(); ++poly_idx)
+        precompute_polygon_distances(polygons[poly_idx], distances[poly_idx]);
+    return distances;
 }
+
+static AvoidCrossingPerimeters::BoundaryPolygons internal_boundary(const Layer &layer)
+{
+    Polygons polygons  = to_polygons(get_boundary(layer, get_perimeter_spacing(layer)));
+    auto     distances = polygons_distances(polygons);
+    return { std::move(polygons), std::move(distances) };
+}
+
+static AvoidCrossingPerimeters::BoundaryPolygons external_boundary(const Layer &layer)
+{
+    Polygons polygons  = get_boundary_external(layer);
+    auto     distances = polygons_distances(polygons);
+    return { std::move(polygons), std::move(distances) };
+}
+
+AvoidCrossingPerimeters::LayerBoundaries::LayerBoundaries(const Layer &layer)
+    : layer(&layer), internal(internal_boundary(layer)), external(external_boundary(layer))
+{}
 
 void init_boundary(AvoidCrossingPerimeters::Boundary *boundary, Polygons &&boundary_polygons)
 {
@@ -1231,13 +1250,14 @@ void init_boundary(AvoidCrossingPerimeters::Boundary *boundary, Polygons &&bound
     boundary->grid.set_bbox(bbox);
     // FIXME 1mm grid?
     boundary->grid.create(boundary->boundaries, coord_t(scale_(1.)));
-    init_boundary_distances(boundary);
+    boundary->boundaries_params = polygons_distances(boundary->boundaries);
 }
 
-static void init_boundary(AvoidCrossingPerimeters::Boundary *boundary, Polygons &&boundary_polygons, const std::vector<Point>& merge_poins)
+static void init_boundary(AvoidCrossingPerimeters::Boundary *boundary, AvoidCrossingPerimeters::BoundaryPolygons &&boundary_polygons, const std::vector<Point>& merge_poins)
 {
     boundary->clear();
-    boundary->boundaries = std::move(boundary_polygons);
+    boundary->boundaries        = std::move(boundary_polygons.polygons);
+    boundary->boundaries_params = std::move(boundary_polygons.distances);
 
     BoundingBox bbox(get_extents(boundary->boundaries));
     for (const auto& merge_point : merge_poins) {
@@ -1248,7 +1268,6 @@ static void init_boundary(AvoidCrossingPerimeters::Boundary *boundary, Polygons 
     boundary->grid.set_bbox(bbox);
     // FIXME 1mm grid?
     boundary->grid.create(boundary->boundaries, coord_t(scale_(1.)));
-    init_boundary_distances(boundary);
 }
 
 // Plan travel, which avoids perimeter crossings by following the boundaries of the layer.
@@ -1269,14 +1288,17 @@ Polyline AvoidCrossingPerimeters::travel_to(const GCode &gcodegen, const Point &
     const ExPolygons               &lslices          = gcodegen.layer()->lslices;
     const std::vector<BoundingBox> &lslices_bboxes   = gcodegen.layer()->lslices_bboxes;
     bool                            is_support_layer = (dynamic_cast<const SupportLayer *>(gcodegen.layer()) != nullptr);
+    const auto                      precomputed_it   = std::find_if(m_precomputed_layers.begin(), m_precomputed_layers.end(),
+        [&gcodegen](const LayerBoundaries &boundaries) { return boundaries.layer == gcodegen.layer(); });
+    const LayerBoundaries          *precomputed      = precomputed_it == m_precomputed_layers.end() ? nullptr : &*precomputed_it;
     if (!use_external && (is_support_layer || (!m_lslices_offset.empty() && !any_expolygon_contains(m_lslices_offset, m_lslices_offset_bboxes, m_grid_lslice, travel)))) {
         // Initialize m_internal only when it is necessary.
         if (m_internal.boundaries.empty()) {
-            init_boundary(&m_internal, to_polygons(get_boundary(*gcodegen.layer(), get_perimeter_spacing(*gcodegen.layer()))), {start, end});
+            init_boundary(&m_internal, precomputed ? BoundaryPolygons(precomputed->internal) : internal_boundary(*gcodegen.layer()), {start, end});
         } else if (!(m_internal.bbox.contains(startf) && m_internal.bbox.contains(endf))) {
             // check if start and end are in bbox, if not, merge start and end points to bbox
             m_internal.clear();
-            init_boundary(&m_internal, to_polygons(get_boundary(*gcodegen.layer(), get_perimeter_spacing(*gcodegen.layer()))), {start, end});
+            init_boundary(&m_internal, precomputed ? BoundaryPolygons(precomputed->internal) : internal_boundary(*gcodegen.layer()), {start, end});
         }
 
         if (!m_internal.boundaries.empty()) {
@@ -1287,11 +1309,11 @@ Polyline AvoidCrossingPerimeters::travel_to(const GCode &gcodegen, const Point &
     } else if (use_external) {
         // Initialize m_external only when exist any external travel for the current layer.
         if (m_external.boundaries.empty()) {
-            init_boundary(&m_external, get_boundary_external(*gcodegen.layer()), {start, end});
+            init_boundary(&m_external, precomputed ? BoundaryPolygons(precomputed->external) : external_boundary(*gcodegen.layer()), {start, end});
         } else if (!(m_external.bbox.contains(startf) && m_external.bbox.contains(endf))) {
             // check if start and end are in bbox
             m_external.clear();
-            init_boundary(&m_external, get_boundary_external(*gcodegen.layer()), {start, end});
+            init_boundary(&m_external, precomputed ? BoundaryPolygons(precomputed->external) : external_boundary(*gcodegen.layer()), {start, end});
         }
         
         // Trim the travel line by the bounding box.

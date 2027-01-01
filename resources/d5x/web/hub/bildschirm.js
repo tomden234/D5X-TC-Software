@@ -17,7 +17,7 @@ function de(v, d) { if (v == null || !isFinite(v)) return '–'; return Number(v
 function dur(s) { if (s == null || !isFinite(s) || s < 0) return '–'; s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min'; }
 function clock(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 // ---- data adapter: live from the hub (window.H.D), otherwise demo values ----
-var nozzleDocks = LIVE ? D.nozzleDocks : [0, 1, 2, 3, 6, 7, 8, 9];
+var nozzleDocks = LIVE ? D.nozzleDocks : [0, 1, 2, 3, 4, 5, 6, 7];
 var demo = { t: 0 };
 var A = {
   conn: function () { return LIVE ? D.connected() : true; },
@@ -32,7 +32,7 @@ var A = {
   rest: function () { return LIVE ? D.remaining() : 8040; },
   fin: function () { return LIVE ? D.finishAt() : new Date(Date.now() + 8040000); },
   active: function () { return LIVE ? D.activeTool() : 2; },
-  tool: function (i) { return LIVE ? D.tool(i) : { index: i, colour: ['#e53935', '#1e88e5', '#fdd835', '#43a047', null, null, '#ffffff', '#333333', '#ff8a2a', '#8e24aa'][i], type: ['PLA', 'PETG', 'PLA', 'PLA', null, null, 'PLA+', 'ABS', 'PETG', 'TPU'][i], nozzle: [0.25, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5, 0.5, 1.0][i], remainingG: 800 - i * 90 }; },
+  tool: function (i) { return LIVE ? D.tool(i) : { index: i, colour: ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#ffffff', '#333333', '#ff8a2a', '#8e24aa'][i], type: ['PLA', 'PETG', 'PLA', 'PLA', 'PLA+', 'ABS', 'PETG', 'TPU'][i], nozzle: [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0][i], remainingG: 800 - i * 90 }; },
   heater: function (k) { if (LIVE) return D.heater(k); var m = { noz: [212, 215], bedI: [60, 60], cham: [38, 0] }[k] || [k == '2' ? 212 : 24, k == '2' ? 215 : 0]; return { temp: m[0], target: m[1], present: true }; },
   pos: function () { return LIVE ? D.position() : [12, -40.5, 38.2]; },
   light: function () { return LIVE ? D.lightOn() : false; },
@@ -86,7 +86,7 @@ PG[0] = function () {
     h('div', { cls: 'col f1' }, camBox('K1', 'flex:1'), h('div', { cls: 'row', css: 'height:200px' }, camBox('K2', 'flex:1'), camBox('K3', 'flex:1'))),
     h('div', { cls: 'col', css: 'width:300px' },
       h('div', { cls: 'card' }, h('div', { cls: 'row' }, tmp('Düse', 'noz'), tmp('Bett', 'bedI')), h('div', { cls: 'row', css: 'margin-top:8px' }, tmp('Kammer', 'cham'),
-        h('div', { cls: 'f1' }, h('div', { cls: 'sm', text: 'Werkzeug' }), txt('div', 'm', function () { var a = A.active(); return a == null || a < 0 ? '–' : 'T' + a; }), txt('div', 'sm', function () { var a = A.active(); return a != null && a >= 0 ? (A.tool(a).type || '') : ''; })))),
+        h('div', { cls: 'f1' }, h('div', { cls: 'sm', text: 'Werkzeug' }), txt('div', 'm', function () { var a = A.active(); return a == null || a < 0 ? '–' : a === 8 ? 'Stift' : 'T' + a; }), txt('div', 'sm', function () { var a = A.active(); return a != null && a >= 0 ? (A.tool(a).type || '') : ''; })))),
       h('div', { cls: 'card f1' }, h('div', { cls: 'sm', text: 'Klipper' }), txt('div', 'm', function () { return A.klippy(); }), h('div', { cls: 'sm', css: 'margin-top:8px', text: 'Schicht' }), txt('div', 'm', function () { var l = A.layer(); return l.cur != null && l.total ? l.cur + ' / ' + l.total : '–'; })),
       pauseBtn(), btn('■ Abbruch', 'r', function () { if (LIVE) D.cancelPrint(); }, function () { return !A.printing(); })));
 };

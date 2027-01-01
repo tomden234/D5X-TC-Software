@@ -9,6 +9,8 @@
 #include "d5x/theme/gui/SidebarLayout.hpp" // D5X: AP3
 #include "d5x/AppIdentity.hpp"
 #include "d5x/printer_hub/gui/PrinterHubPanel.hpp" // D5X: AP13
+#include "d5x/printer_hub/gui/PrintDialog.hpp" // D5X: print dialog
+#include "d5x/ToolDockIds.hpp"
 #include "d5x/toolheads/gui/SpoolBooking.hpp" // D5X: booking on send
 #endif
 #include "../Utils/NetworkAgent.hpp"
@@ -7352,6 +7354,7 @@ struct Plater::priv
     int m_cur_slice_plate;
     //BBS: m_slice_all in .gcode.3mf file case, set true when slice all
     bool m_slice_all_only_has_gcode{ false };
+    bool m_d5x_show_preview{false}; // D5X: open the preview when the slice the user started is done
 
     bool m_need_update{false};
     //BBS: add popup object table logic
@@ -13816,6 +13819,12 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
         this->preview->reload_print(false);
         q->mark_plate_toolbar_image_dirty();
         q->SetDropTarget(new PlaterDropTarget(*main_frame, *q));
+#ifdef D5X_ENABLE // D5X: now the preview has something to show; only if the user is still looking at the plate
+        if (m_d5x_show_preview && evt.success() && current_panel == view3D &&
+            wxGetApp().mainframe->m_tabpanel->GetSelectedPageName() == TAB_ID_PREPARE)
+            wxGetApp().mainframe->select_tab(TAB_ID_PREVIEW);
+        m_d5x_show_preview = false;
+#endif
     }
     else
     {
@@ -14070,7 +14079,11 @@ void Plater::priv::on_action_slice_plate(SimpleEvent&)
         Model::setPrintSpeedTable(config, print_config);
         m_slice_all = false;
         q->reslice();
+#ifdef D5X_ENABLE // D5X: no black preview while slicing (Tom 22.12.)
+        m_d5x_show_preview = m_is_slicing;
+#else
         q->select_view_3D("Preview");
+#endif
     }
 }
 
@@ -14126,7 +14139,11 @@ void Plater::priv::on_action_slice_all(SimpleEvent&)
         //select plate
         q->select_plate(m_cur_slice_plate);
         q->reslice();
+#ifdef D5X_ENABLE
+        m_d5x_show_preview = m_is_slicing;
+#else
         q->select_view_3D("Preview");
+#endif
         //BBS: wish to select all plates stats item
         preview->get_canvas3d()->_update_select_plate_toolbar_stats_item(true);
     }
@@ -21344,6 +21361,7 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         return;
 
     PrintHostJob upload_job(physical_printer_config);
+    bool         d5x_book = true, d5x_queue = false; // D5X: set by the print dialog below
     if (upload_job.empty())
         return;
 
@@ -21506,6 +21524,17 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                                                    project_filaments,
                                                                    cfg.opt_bool("manual_filament_change"));
         } else {
+#ifdef D5X_ENABLE // D5X: print dialog with the tool row (Tom 22.12.)
+            const auto *model = physical_printer_config->option<ConfigOptionString>("printer_model");
+            if (model != nullptr && Slic3r::D5X::is_printer_model(model->value))
+                pDlg = std::make_unique<Slic3r::D5X::hub::gui::PrintDialog>(
+                    default_output_file, upload_job.printhost->get_post_upload_actions(), storage_paths, storage_names,
+                    config->get_bool("open_device_tab_post_upload"),
+                    plate_idx == PLATE_ALL_IDX ? get_partplate_list().get_curr_plate_index() : resolved_plate_idx,
+                    Slic3r::D5X::hub::gui::query_printer(physical_printer_config->opt_string("print_host"),
+                                                         physical_printer_config->opt_string("printhost_apikey")));
+            else
+#endif
             pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
         }
@@ -21520,11 +21549,20 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
         upload_job.upload_data.upload_path = pDlg->filename();
         upload_job.upload_data.post_action = pDlg->post_action();
-#ifdef D5X_ENABLE // D5X: A2, the same file is still printing -> ask to end it instead of failing with HTTP 403
-        if (!Slic3r::D5X::hub::gui::confirm_busy_printer(physical_printer_config->opt_string("print_host"),
-                                                         physical_printer_config->opt_string("printhost_apikey"),
-                                                         upload_job.upload_data.upload_path.string()))
-            return;
+#ifdef D5X_ENABLE // D5X: second name while the same file prints; time-lapse and calibration switches
+        Slic3r::D5X::hub::gui::prepare_upload(physical_printer_config->opt_string("print_host"),
+                                              physical_printer_config->opt_string("printhost_apikey"),
+                                              upload_job.upload_data.upload_path);
+        if (const auto *d5x_dlg = dynamic_cast<Slic3r::D5X::hub::gui::PrintDialog *>(pDlg.get())) {
+            d5x_dlg->apply_options(physical_printer_config->opt_string("print_host"),
+                                   physical_printer_config->opt_string("printhost_apikey"));
+            d5x_book = upload_job.upload_data.post_action == PrintHostPostUploadAction::StartPrint; // "Upload only" books nothing
+            if (d5x_dlg->queues()) {
+                // queued after the upload: with print=true Moonraker would start at once if the running print ends during it
+                upload_job.upload_data.post_action = PrintHostPostUploadAction::None;
+                d5x_queue = true;
+            }
+        }
 #endif
         upload_job.upload_data.group       = pDlg->group();
         upload_job.upload_data.storage     = pDlg->storage();
@@ -21561,8 +21599,20 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
     }
 
 #ifdef D5X_ENABLE // D5X: book the plate that is printed off the spools once the upload has succeeded
-    upload_job.d5x_on_success = Slic3r::D5X::Toolheads::booking_for_send(
-        use_3mf && plate_idx != PLATE_ALL_IDX ? resolved_plate_idx : get_partplate_list().get_curr_plate_index());
+    std::function<void()> d5x_booked;
+    if (d5x_book)
+        d5x_booked = Slic3r::D5X::Toolheads::booking_for_send(
+            use_3mf && plate_idx != PLATE_ALL_IDX ? resolved_plate_idx : get_partplate_list().get_curr_plate_index());
+    if (d5x_booked)
+        upload_job.d5x_on_success = [d5x_booked](const std::string &) { d5x_booked(); };
+    if (d5x_queue)
+        upload_job.d5x_on_success = [booked = std::move(upload_job.d5x_on_success),
+                                     host = physical_printer_config->opt_string("print_host"),
+                                     key  = physical_printer_config->opt_string("printhost_apikey")](const std::string &file) {
+            if (booked)
+                booked(file);
+            Slic3r::D5X::hub::gui::queue_print(host, key, file);
+        };
 #endif
 
     p->export_gcode(fs::path(), false, std::move(upload_job));
@@ -23017,10 +23067,10 @@ void Plater::apply_background_progress()
         if (f_volume_maps.empty()) {
             f_volume_maps = preset_bundle->get_default_nozzle_volume_types_for_filaments(f_maps);
         }
-        invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false, f_maps, f_volume_maps));
+        invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false, f_maps, f_volume_maps)));
     }
     else
-        invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false));
+        invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false)));
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" %1%: plate %2%, after apply, invalidated= %3%, previous result_valid %4% ") % __LINE__ % plate_index % invalidated % result_valid;
     if (invalidated & PrintBase::APPLY_STATUS_INVALIDATED)
@@ -23066,10 +23116,10 @@ int Plater::select_plate(int plate_index, bool need_slice)
             if (f_volume_maps.empty()) {
                 f_volume_maps = preset_bundle->get_default_nozzle_volume_types_for_filaments(f_maps);
             }
-            invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false, f_maps, f_volume_maps));
+            invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false, f_maps, f_volume_maps)));
         }
         else
-            invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false));
+            invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false)));
         bool model_fits, validate_err;
 
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" %1%: plate %2%, after apply, invalidated= %3%, previous result_valid %4% ")%__LINE__ %plate_index  %invalidated %result_valid;
@@ -23722,10 +23772,10 @@ int Plater::select_plate_by_hover_id(int hover_id, bool right_click, bool isModi
                 if (f_volume_maps.empty()) {
                     f_volume_maps = preset_bundle->get_default_nozzle_volume_types_for_filaments(f_maps);
                 }
-                invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false, f_maps, f_volume_maps));
+                invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false, f_maps, f_volume_maps)));
             }
             else
-                invalidated = p->background_process.apply(this->model(), preset_bundle->full_config(false));
+                invalidated = p->background_process.apply(this->model(), Slic3r::D5X::speed::with_fast_slice(preset_bundle->full_config(false)));
             bool model_fits, validate_err;
             validate_current_plate(model_fits, validate_err);
 

@@ -109,28 +109,22 @@ static void grenz_klick_andere_duese()
     CHECK(a[0].state == State::Changed && !a[0].exact && !a[0].warning.empty());
 }
 
-#ifndef VORHER // alter Stand kennt default_heads_10() nicht
-static void grenz_zehn_koepfe()
+static void grenz_acht_koepfe()
 {
-    auto h = default_heads_10();
-    CHECK(h.size() == 10);
-    CHECK(!h[4].fitted && !h[5].fitted && h[5].material == "PEN");
-    CHECK(h[0].nozzle == 0.25 && h[8].nozzle == 0.5 && h[9].nozzle == 1.0);
-    for (int t = 0; t < 10; ++t) {
+    auto h = default_heads();
+    CHECK(h.size() == 8);
+    CHECK(h[0].nozzle == 0.25 && h[6].nozzle == 0.5 && h[7].nozzle == 1.0);
+    for (int t = 0; t < 8; ++t) {
         Assignment item;
         item.kind = Kind::Infill;
         item.state = State::Confirmed;
         item.tool = t;
         auto options = to_options({item});
-        if (t == 4 || t == 5)
-            CHECK(options.empty());
-        else
-            CHECK(options.size() == 1 && options.front().second == std::to_string(t < 4 ? t + 1 : t - 1));
+        CHECK(options.size() == 1 && options.front().second == std::to_string(t + 1));
     }
     auto a = propose(h, {{Kind::Infill, 1.0, "PLA", "", 1.0}, {Kind::SmallDetail, 0.25, "PLA", "", 1.0}});
-    CHECK(a[0].tool == 9 && a[1].tool == 0);
+    CHECK(a[0].tool == 7 && a[1].tool == 0);
 }
-#endif
 
 // ------------------------------------------------------------------ Grenzfaelle Ereignisse
 static void grenz_null_schichten()
@@ -155,9 +149,9 @@ static void grenz_viele_wechsel()
     CHECK(std::abs(s.seconds[0] - 13.0 * n) < 1e-6);
 }
 
-static void grenz_t8_t9()
-{   // Schwaeche: 10 Docks, T8/T9 muessen als Wechsel zaehlen
-    auto ev = parse_events("PRINT_START TOOL=0\nT8\nT9\nT10\n");
+static void grenz_t6_t7()
+{   // 8 Docks: T6/T7 zaehlen als Wechsel, T8 gibt es nicht
+    auto ev = parse_events("PRINT_START TOOL=0\nT6\nT7\nT8\n");
     CHECK(count(ev, EventKind::ToolChange) == 2);
 }
 
@@ -188,7 +182,7 @@ static void zufall_10000()
     const char  *cols[]    = {"#FFFFFF", "#000000", "#FF0000", ""};
     int bad = 0;
     for (int it = 0; it < 10000; ++it) {
-        std::uniform_int_distribution<int> nh(1, 10), nn(0, 6), pick6(0, 5), pick5(0, 4), pick4(0, 3), coin(0, 4);
+        std::uniform_int_distribution<int> nh(1, 8), nn(0, 6), pick6(0, 5), pick5(0, 4), pick4(0, 3), coin(0, 4);
         std::uniform_real_distribution<double> conf(0.0, 1.0);
         std::vector<Head> heads;
         const int H = nh(rng);
@@ -205,12 +199,12 @@ static void zufall_10000()
             if (needs[i].confidence < kShowFrom) ok = ok && a[i].tool == -1 && a[i].state == State::Neutral;
             if (a[i].tool >= 0) {
                 auto it2 = std::find_if(heads.begin(), heads.end(), [&](const Head &h) { return h.tool == a[i].tool; });
-                ok = ok && it2 != heads.end() && it2->fitted && it2->tool != 4 && it2->tool != 5;
+                ok = ok && it2 != heads.end() && it2->fitted;
             }
         }
         for (auto &o : to_options(a)) {
             const int id = std::atoi(o.second.c_str());
-            ok = ok && id >= 1 && id <= 8 && (id <= 4 ? id : id + 2) <= H;
+            ok = ok && id >= 1 && id <= 8 && id <= H;
         }
         // Schichtreihenfolge: Permutation der eindeutigen Koepfe, beginnt mit dem Kopf auf dem Kopf
         std::vector<int> tools;
@@ -267,12 +261,10 @@ int main(int argc, char **argv)
     grenz_13s();
     grenz_konfidenz_nan();
     grenz_klick_andere_duese();
-#ifndef VORHER
-    grenz_zehn_koepfe();
-#endif
+    grenz_acht_koepfe();
     grenz_null_schichten();
     grenz_viele_wechsel();
-    grenz_t8_t9();
+    grenz_t6_t7();
     grenz_t_vor_start();
     grenz_parameter_wortgrenze();
     grenz_prime_tower();

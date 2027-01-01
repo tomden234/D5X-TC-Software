@@ -770,7 +770,13 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
                                        << " ctrl=" << wxGetKeyState(WXK_CONTROL) << " q=" << wxGetKeyState(wxKeyCode('Q'))
                                        << " alt=" << wxGetKeyState(WXK_ALT) << " f4=" << wxGetKeyState(WXK_F4)
                                        << " focus=" << (wxWindow::FindFocus() ? wxString(wxWindow::FindFocus()->GetClassInfo()->GetClassName()) : wxString("-")).ToStdString();
-            if (event.CanVeto() && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
+            // Our own title bar fires its X on press, so there the left button is down on purpose.
+#ifdef __APPLE__
+            const bool by_title_bar = false;
+#else
+            const bool by_title_bar = m_topbar != nullptr && m_topbar->closing_by_button();
+#endif
+            if (event.CanVeto() && !by_title_bar && (ms.LeftIsDown() || ms.RightIsDown() || ms.MiddleIsDown())) {
                 event.Veto();
                 BOOST_LOG_TRIVIAL(warning) << "D5X close request refused: a mouse button is held (drag or click in progress)";
                 return;
@@ -984,7 +990,11 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
         if (m_slice_enable) {
             wxGetApp().plater()->update(true, true);
             wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_PLATE));
+#ifdef D5X_ENABLE // D5X: the model stays visible while slicing; the Plater opens the preview when it is done
+            m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+#else
             m_tabpanel->SelectPageByName(TAB_ID_PREVIEW);
+#endif
         }
         break;
     case Shortcut::PrintPlate:
@@ -2579,7 +2589,11 @@ wxBoxSizer* MainFrame::create_side_tools()
                     wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_ALL));
                 else
                     wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SLICE_PLATE));
+#ifdef D5X_ENABLE // D5X: the model stays visible while slicing; the Plater opens the preview when it is done
+                this->m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+#else
                 this->m_tabpanel->SelectPageByName(TAB_ID_PREVIEW);
+#endif
             }
         });
 
@@ -2633,6 +2647,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                 m_slice_btn->SetLabel(_L("Slice all"));
                 m_slice_select = eSliceAll;
                 Slic3r::D5X::speed::fast_slice() = false; // D5X A18: normal slicing stays exact
+                m_plater->update(true, true); // D5X: the other resolution makes the old result invalid
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2645,6 +2660,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                 m_slice_btn->SetLabel(_L("Slice plate"));
                 m_slice_select = eSlicePlate;
                 Slic3r::D5X::speed::fast_slice() = false;
+                m_plater->update(true, true);
                 m_slice_enable = get_enable_slice_status();
                 m_slice_btn->Enable(m_slice_enable);
                 this->Layout();
@@ -2663,6 +2679,7 @@ wxBoxSizer* MainFrame::create_side_tools()
                     m_slice_btn->SetLabel(label);
                     m_slice_select = select;
                     Slic3r::D5X::speed::fast_slice() = true;
+                    m_plater->update(true, true);
                     m_slice_enable = get_enable_slice_status();
                     m_slice_btn->Enable(m_slice_enable);
                     this->Layout();

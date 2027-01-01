@@ -27,7 +27,7 @@ class PressureEqualizer
 {
 public:
     PressureEqualizer() = delete;
-    explicit PressureEqualizer(const Slic3r::GCodeConfig &config);
+    explicit PressureEqualizer(const Slic3r::GCodeConfig &config, bool dtc_docks = false);
     ~PressureEqualizer() = default;
 
     // Process a next batch of G-code lines.
@@ -86,6 +86,7 @@ private:
     bool                            m_retracted;
     bool                            m_use_relative_e_distances;
     bool                            m_high_precision;
+    bool                            m_dtc_docks; // T<n> is a dock number, not the filament
 
 	// Maximum segment length to split a long segment if the initial and the final flow rate differ.
 	// Smaller value means a smoother transition between two different flow rates.

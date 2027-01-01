@@ -88,7 +88,7 @@ davon ~2 h Werkzeugwechsel – 476 Wechsel, ≈ 6 g Prime-Abfall; 20–30 min Me
    Filamenttyp, Verhältnis eintragen) – oder über die Kommandozeile (`slice_with_orca.py`, Optionen
    `--filament-mixed-*=…`) und `--export-3mf`. Der Löser nutzt deshalb standardmäßig höchstens 3 Komponenten.
    Bauteile/Bemalung den Slots zuordnen. Schichthöhe 0,08–0,12 mm; „Mixed color sublayer“ aus.
-4. Nach dem Slicen: Orcas Vorschau zeigt Werkzeugwechsel und Zeit (das D5X-Profil rechnet 14 s je
+4. Nach dem Slicen: Orcas Vorschau zeigt Werkzeugwechsel und Zeit (das D5X-Profil rechnet 35 s je
    Wechsel). Genauer, mit Abfall: `python src\d5x\cmyk\tools\gcode_stats.py plate_1.gcode --set meinsatz.json`.
 
 ## 3a. „Full Spectrum“: viele Farben aus wenigen Grundfilamenten
@@ -175,8 +175,8 @@ stimmt mit dem G-Code des echten Slicers Schicht für Schicht überein (Test
 ### 4.4 Zeit und Abfall
 Je Wechsel 14 s (INDX inkl. Aufheizen, DYNAMIK_v12/Bondtech) + 3 s Priming/Wischen an der
 Prime-Station (Annahme) und 13 mg Prime-Pellet (Prusa INDX, R1). Faustregel: 1 Wechsel je Schicht
-bei 0,1 mm Schichten ≈ 4,7 h und 13 g je 100 mm Höhe. Orcas eigene Zeitschätzung enthält die 14 s
-(Profil `machine_tool_change_time`), nicht das Priming und nicht den Abfall (macht das T-Makro).
+bei 0,1 mm Schichten ≈ 4,7 h und 13 g je 100 mm Höhe. Orcas eigene Zeitschätzung enthält die 35 s
+(Profil `machine_tool_change_time`: Wechsel samt Priming), nicht den Abfall (macht das T-Makro).
 
 ## 5. Zusammenspiel mit anderen Paketen
 - **AP4 (Farbwerkzeuge):** Regler G7 und Rezeptformat gehören AP4. Ausgetauscht werden Rezepte im

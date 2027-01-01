@@ -35,12 +35,37 @@
   };
   D.partsKey = function () { var s = state(); return s ? [s.objects, s.excluded_objects] : null; };
   D.skipLocked = function () { return D.offline() || (D.printing() ? null : "Es läuft kein Druck"); };
+  // Share (0..1) of the still open print that belongs to skipped parts, plus "extra" (a part about to be skipped).
+  // shortcut: by footprint area x height left, ignores infill and travel; exact times would need the slicer's per-part times.
+  D.skipShare = function (extra) {
+    var parts = D.parts(), z = 0, all = 0, off = 0;
+    parts.forEach(function (p) { if (!p.skipped && p.done > z) z = p.done; });
+    parts.forEach(function (p) {
+      var a = 0, q = p.polygon;
+      for (var i = 0; i < q.length; i++) { var n = q[(i + 1) % q.length]; a += q[i][0] * n[1] - n[0] * q[i][1]; }
+      var left = Math.abs(a) * Math.max(0, (p.height || 0) - z);
+      all += left;
+      if (p.skipped || p.name === extra) off += left;
+    });
+    return all > 0 ? Math.min(0.99, off / all) : 0;
+  };
+  // {now, then, saved}: finish time before and after and the seconds saved, null while unknown
+  D.skipTimes = function (extra) {
+    var raw = D.remainingRaw(), from = D.skipShare(), to = D.skipShare(extra);
+    if (raw === null || D.printState() === "paused") return null;
+    var before = raw * (extra ? 1 - from : 1), after = raw * (1 - to);
+    if (before - after < 60) return null;
+    var at = function (s) { return H.clock(new Date(Date.now() + s * 1000)); };
+    return { before: at(before), after: at(after), saved: before - after };
+  };
   D.skipPart = function (name) {
     var parts = D.parts(), left = parts.filter(function (p) { return !p.skipped; });
     var p = parts.filter(function (x) { return x.name === name; })[0];
     if (!p || p.skipped) return Promise.resolve(false);
     if (left.length <= 1) { H.toast("Das ist das letzte Teil. Dann lieber den Druck abbrechen.", "error"); return Promise.resolve(false); }
-    return D.act({ title: "Teil überspringen?", text: "„" + p.label + "“ wird ab jetzt nicht mehr gedruckt. Die anderen Teile laufen weiter. Das lässt sich in diesem Druck nicht zurücknehmen.",
+    var t = D.skipTimes(name);
+    return D.act({ title: "Teil " + p.no + " überspringen?", text: (t ? "Spart ungefähr " + H.dur(t.saved) + ". Fertig um " + t.after + " statt " + t.before + ". " : "") +
+        "„" + p.label + "“ wird ab jetzt nicht mehr gedruckt. Das lässt sich in diesem Druck nicht zurücknehmen.",
       script: "EXCLUDE_OBJECT NAME=" + name, ok: "Überspringen", danger: true, lock: D.skipLocked, done: "Teil wird übersprungen" });
   };
 
@@ -225,13 +250,18 @@
         return row;
       });
     });
+    var saved = H.block(v, { "class": "partsaved" }, function () { var t = D.skipTimes(); return t && [t.before, t.after, H.dur(t.saved)]; }, function () {
+      var t = D.skipTimes();
+      return t ? el("div", { "class": "sm", style: "padding:6px 0" }, "Fertig ", el("s", { "class": "muted", text: t.before }), " ", el("b", { text: t.after }),
+        el("span", { "class": "tag ok", style: "margin-left:8px", text: "ungefähr " + H.dur(t.saved) + " gespart" })) : null;
+    });
     return W.card("Teile auf der Platte", "cube", H.t(v, "span", { "class": "sm" }, function () {
       var parts = D.parts(), s = parts.filter(function (p) { return p.skipped; }).length;
       return parts.length ? parts.length + " Teile" + (s ? ", " + s + " übersprungen" : "") + (style === "top" || karte ? " · Klick wählt" : " · ziehen dreht, Klick wählt") : "";
     }), karte ? W.bd(el("div", { "class": "parts-layout karte" }, el("div", { "class": "platewrap" }, plate, legend()),
-      el("div", { "class": "partside" }, list, preview))) : W.bd(el("div", { "class": "parts-layout" }, preview, el("div", { "class": "platewrap" }, plate,
+      el("div", { "class": "partside" }, list, saved, preview))) : W.bd(el("div", { "class": "parts-layout" }, preview, el("div", { "class": "platewrap" }, plate,
       el("div", { "class": "plegend" }, el("span", {}, el("i", { "class": "lg done" }), "gedruckt"), el("span", {}, el("i", { "class": "lg open" }), "noch offen"), el("span", {}, el("i", { "class": "lg off" }), "übersprungen"),
         style === "top" || karte ? null : el("button", { type: "button", "class": "preset", title: "Ansicht zurücksetzen", onclick: function () { view.yaw = -0.6; view.pitch = 0.75; H.refresh(); } }, H.ic("refresh"))))),
-      el("div", { style: "margin-top:10px" }, list)));
+      el("div", { style: "margin-top:10px" }, list, saved)));
   };
 }());

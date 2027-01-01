@@ -111,7 +111,7 @@ struct PrintHostJob
     bool switch_to_device_tab{false};
     bool cancelled = false;
 #ifdef D5X_ENABLE // D5X: runs in the upload thread once the upload has succeeded (spool booking)
-    std::function<void()> d5x_on_success;
+    std::function<void(const std::string &)> d5x_on_success; // gets the uploaded file name
 #endif
 
     PrintHostJob() {}

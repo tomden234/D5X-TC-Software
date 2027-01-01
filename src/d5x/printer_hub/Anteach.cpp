@@ -64,10 +64,11 @@ MachineNominal MachineNominal::builtin()
     MachineNominal m;
     m.schema_version = "1.2.0";
     m.machine        = "DTC";
-    m.cad_revision   = "v21 Bau 7";
-    m.source         = "built-in copy of I1 (CAD v21 Bau 7)";
+    m.cad_revision   = "v25 Fassung 4d";
+    m.source         = "built-in copy of I1 (CAD v25 Fassung 4d)";
     for (int t = 0; t < dock_count; ++t) {
-        m.docks[t].tip    = {-189.0 + 42.0 * t, -281.5, 520.0};   // CAD v21: 10 docks, pitch 42
+        constexpr double x[dock_count] = {-147, -105, -63, -21, 21, 63, 105, 147}; // CAD v25: T0..T7 from the left
+        m.docks[t].tip    = {x[t], -271.0, 505.0};
         m.docks[t].source = "I1 tools[" + std::to_string(t) + "].dock (machine7)";
     }
     return m;
@@ -100,16 +101,18 @@ Result<MachineNominal> MachineNominal::from_json(const json &i1)
         int found = 0;
         for (const auto &t : i1["tools"]) {
             const int idx = t.value("index", -1);
-            if (idx < 0 || idx >= dock_count || seen[idx] || !t.contains("dock"))
+            if (idx < 0 || idx >= dock_count || seen[idx] || (is_nozzle_dock(idx) && !t.contains("dock")))
                 return R::failure(ErrorKind::protocol, "Invalid or duplicate dock in I1");
             seen[idx] = true;
+            if (!is_nozzle_dock(idx))
+                continue;
             const json &d       = t["dock"];
             m.docks[idx].tip    = {d.value("x", 0.0), d.value("y", 0.0), d.value("z_tip", 0.0)};
             m.docks[idx].source = "I1 tools[" + std::to_string(idx) + "].dock" + (d.contains("source") ? " (" + d.value("source", "") + ")" : "");
             ++found;
         }
-        if (found != dock_count)
-            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of 10 docks");
+        if (found != static_cast<int>(nozzle_docks.size()))
+            return R::failure(ErrorKind::protocol, "I1 lists " + std::to_string(found) + " of " + std::to_string(dock_count) + " docks");
         return R::success(std::move(m));
     } catch (const std::exception &e) {
         return R::failure(ErrorKind::protocol, std::string("I1 not readable: ") + e.what());
@@ -159,15 +162,15 @@ AnteachData AnteachData::defaults(const MachineNominal &m)
         a.nominal_source  = src;
         d.points.push_back(a);
     };
-    add("purge", PointKind::purge, {-198.5, -148.6, 30.0}, "CAD v20: above the eject opening");
-    add("wiper_start", PointKind::wiper_start, {-158.9, -189.6, 23.0}, "CAD v20: first wiper on the way (wiper 2)");
-    add("wiper_end", PointKind::wiper_end, {-175.6, -172.3, 23.0}, "CAD v20: second wiper on the way (wiper 1)");
+    add("purge", PointKind::purge, {-198.5, -148.6, 12.0}, "CAD v25: above the eject opening");
+    add("wiper_start", PointKind::wiper_start, {-158.9, -189.6, 5.0}, "CAD v25: first wiper on the way (wiper 2)");
+    add("wiper_end", PointKind::wiper_end, {-175.6, -172.3, 5.0}, "CAD v25: second wiper on the way (wiper 1)");
     add("cal_ref", PointKind::calibration, {0.0, 0.0, 10.0}, "placeholder: reference mark 10 mm above the bed centre (assumed)");
     // AP13: more points of the prime station (eject = "purge")
     add("prime_in", PointKind::station, {-198.5, -148.6, 40.0}, "CAD v20: above the eject position");
-    add("bin_check", PointKind::station, {-198.5, -148.6, 35.0}, "CAD v20: for looking into the chute (assumed height)");
-    add("brush_start", PointKind::station, {-186.0, -161.5, 23.0}, "CAD v20: lip");
-    add("brush_end", PointKind::station, {-196.4, -150.8, 23.0}, "CAD v20: end of the lip stroke, over the opening");
+    add("bin_check", PointKind::station, {-198.5, -148.6, 17.0}, "CAD v25: for looking into the chute (assumed height)");
+    add("brush_start", PointKind::station, {-186.0, -161.5, 5.0}, "CAD v25: lip");
+    add("brush_end", PointKind::station, {-196.4, -150.8, 5.0}, "CAD v25: end of the lip stroke, over the opening");
     d.created = d.updated = now_iso8601();
     return d;
 }
@@ -321,12 +324,56 @@ json AnteachData::to_json() const
     return j;
 }
 
-Result<AnteachData> AnteachData::from_json(const json &j)
+namespace {
+// The ten-dock layout (nozzles in T0-T3 and T6-T9) is recognised by its points for dock T8/T9.
+bool is_ten_dock_file(const json &j)
+{
+    if (j.contains("points") && j["points"].is_array())
+        for (const auto &q : j["points"]) {
+            const std::string id = q.value("id", "");
+            if (id == "dock_t8" || id == "dock_t9")
+                return true;
+        }
+    return false;
+}
+
+// Same physical head, new number: T6..T9 become T4..T7. T4 and T5 had no nozzle and drop out (-1).
+// Taught dock places belong to the old machine (Klipper drops them too); tool offsets stay with their head.
+int from_ten_docks(int t) { return t >= 6 && t <= 9 ? t - 2 : (t == 4 || t == 5) ? -1 : t; }
+
+json upgrade_dock_numbers(json j)
+{
+    json points = json::array();
+    for (auto q : j["points"]) {
+        if (q.value("kind", "") == "dock" || q.value("id", "").rfind("dock_t", 0) == 0) {
+            const int t = from_ten_docks(q.value("tool", -1));
+            if (t < 0)
+                continue;
+            q["tool"]   = t;
+            q["taught"] = false;
+            q["id"]   = "dock_t" + std::to_string(t);
+        }
+        if (q.contains("taught_with_tool"))
+            q["taught_with_tool"] = from_ten_docks(q.value("taught_with_tool", -1));
+        points.push_back(std::move(q));
+    }
+    j["points"] = std::move(points);
+    if (j.contains("reference_tool"))
+        j["reference_tool"] = from_ten_docks(j.value("reference_tool", 0));
+    if (j.contains("tool_offsets") && j["tool_offsets"].is_array())
+        for (auto &o : j["tool_offsets"])
+            o["tool"] = from_ten_docks(o.value("tool", -1));
+    return j;
+}
+} // namespace
+
+Result<AnteachData> AnteachData::from_json(const json &file)
 {
     using R = Result<AnteachData>;
     try {
-        if (j.value("schema", "") != SCHEMA)
+        if (file.value("schema", "") != SCHEMA)
             return R::failure(ErrorKind::protocol, "not a d5x_anteach file");
+        const json j      = is_ten_dock_file(file) ? upgrade_dock_numbers(file) : file;
         AnteachData d     = defaults(MachineNominal::builtin());
         d.created         = j.value("created", d.created);
         d.updated         = j.value("updated", d.updated);
@@ -420,7 +467,11 @@ Result<AnteachData> AnteachData::load(const std::string &path)
         boost::nowide::ifstream f(path);
         if (!f)
             return Result<AnteachData>::failure(ErrorKind::bad_url, "cannot open " + path);
-        return from_json(json::parse(f));
+        const json j = json::parse(f);
+        f.close();
+        if (is_ten_dock_file(j)) // keep the old file once, the next save overwrites it
+            boost::filesystem::copy_file(path, path + ".t0t9.bak", boost::filesystem::copy_options::skip_existing);
+        return from_json(j);
     } catch (const std::exception &e) {
         return Result<AnteachData>::failure(ErrorKind::protocol, std::string("cannot read ") + path + ": " + e.what());
     }

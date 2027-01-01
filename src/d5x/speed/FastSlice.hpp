@@ -29,4 +29,11 @@ inline void apply_fast_slice(DynamicConfig &cfg)
         opt->value = fast_resolution(opt->value, true);
 }
 
+// same for a configuration passed on directly
+template<class Config> Config with_fast_slice(Config cfg)
+{
+    apply_fast_slice(cfg);
+    return cfg;
+}
+
 } // namespace Slic3r::D5X::speed

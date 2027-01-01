@@ -26,14 +26,20 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
 {
     FullPrintConfig config;
     config.printer_model.value = "DTC (5X)";
-    config.gcode_flavor = gcfKlipper;
+    config.gcode_flavor.value = gcfKlipper;
     config.single_extruder_multi_material.value = false;
     config.filament_diameter.values.resize(8, 1.75);
+    // One entry per filament. With the default single entry the processor reads behind the end of the map
+    // at the second tool change (SIGSEGV).
+    config.filament_map.values.assign(8, 1);
 
     GCodeWriter writer;
     writer.apply_print_config(config);
     writer.set_extruders({0, 1, 2, 3, 4, 5, 6, 7});
     GCodeProcessor processor;
+    // The same start as in GCode.cpp before an export: without the first (empty) move the time estimate
+    // reads the move before the first one (SIGSEGV).
+    processor.initialize_result_moves();
     processor.apply_config(config);
     processor.process_buffer("G90\nM83\nG1 X0 Y0 Z0.2 F3000\n");
 
@@ -41,13 +47,13 @@ TEST_CASE("DTC G-code uses dock numbers and the preview keeps filament slots", "
     for (size_t slot = 0; slot < docks.size(); ++slot) {
         const auto swap = writer.toolchange(static_cast<unsigned>(slot), static_cast<int>(slot));
         const auto tool = "T" + std::to_string(docks[slot]);
-        CHECK(swap.rfind(tool + "\n", 0) == 0 || swap.rfind(tool + " ;", 0) == 0);
+        CHECK((swap.rfind(tool + "\n", 0) == 0 || swap.rfind(tool + " ;", 0) == 0));
         CHECK(writer.set_temperature(210, false, static_cast<int>(slot)).find("S210 " + tool + " ;") != std::string::npos);
         processor.process_buffer(swap + "G1 X" + std::to_string(10 + slot * 5) + " Y5 E0.5 F1200\n");
     }
     std::vector<int> slots;
     for (const auto& move : processor.get_result().moves)
-        if (move.type == EMoveType::Extrude)
+        if (move.type == EMoveType::Extrude && !move.internal_only) // not the speed steps the preview adds in between
             slots.push_back(move.extruder_id);
     CHECK(slots == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7});
 

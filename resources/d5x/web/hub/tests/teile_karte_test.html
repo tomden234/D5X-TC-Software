@@ -38,10 +38,10 @@
   var objs = [
     { name: "HALTER.STL_ID_0_COPY_0", center: [-60, -20], polygon: sq(-60, -20, 25), height: 18 },
     { name: "HALTER.STL_ID_0_COPY_1", center: [40, 30], polygon: sq(40, 30, 25), height: 18 },
-    { name: "DECKEL.STL_ID_1_COPY_0", center: [30, -80], polygon: sq(30, -80, 30), height: 6 }];
+    { name: "DECKEL.STL_ID_1_COPY_0", center: [30, -80], polygon: sq(30, -80, 30), height: 16 }];
   window.d5xHub.receive({ type: "hello", options: {}, dark: dunkel, selected: 0, base: "http://test" });
   window.d5xHub.receive({ type: "state", connected: true, base: "http://test", name: "DTC (5X) Test", status: {
-    print_stats: { state: "printing", filename: "test.gcode" }, webhooks: { state: "ready" },
+    print_stats: { state: "printing", filename: "test.gcode", print_duration: 3600 }, virtual_sdcard: { progress: 0.5 }, webhooks: { state: "ready" },
     exclude_object: { objects: objs, excluded_objects: ["DECKEL.STL_ID_1_COPY_0"], current_object: "HALTER.STL_ID_0_COPY_1",
                       printed_height: { "HALTER.STL_ID_0_COPY_0": 9, "HALTER.STL_ID_0_COPY_1": 8.6, "DECKEL.STL_ID_1_COPY_0": 2 } } } });
   setTimeout(function () {
@@ -53,6 +53,10 @@
     out.push("Liste rechts: " + !!(plate && side && side.getBoundingClientRect().left > plate.getBoundingClientRect().left + 100));
     out.push("Zeilen: " + (side ? side.querySelectorAll(".partrow").length : 0));
     out.push("uebersprungen markiert: " + (side ? side.querySelectorAll(".partrow.off").length : 0));
+    var D = window.H.D, t = D.skipTimes();
+    out.push("Restzeit ohne das Teil: " + (D.remaining() < D.remainingRaw()));
+    out.push("gespart angezeigt: " + !!(t && document.querySelector(".partsaved s")));
+    out.push("weiteres Teil spart mehr: " + (D.skipShare("HALTER.STL_ID_0_COPY_0") > D.skipShare()));
     document.getElementById("ergebnis").textContent = out.join("\n");
   }, 800);
 }());

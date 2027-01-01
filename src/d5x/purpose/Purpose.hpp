@@ -32,10 +32,8 @@ struct Head
     bool        fitted   = true;  // a nozzle is fitted and the head is in its dock
 };
 
-// DTC (5X) 2026-12-15: T0 0.25, T1-T3/T6-T8 0.5, T4 empty, T5 pen, T9 1.0.
+// DTC (5X), CAD v24: T0 0.25, T1-T6 0.5, T7 1.0.
 std::vector<Head> default_heads();
-// Compatibility name for the same ten docks.
-std::vector<Head> default_heads_10();
 
 // What a purpose would like to print with. material/colour empty = any.
 struct Need
@@ -73,7 +71,7 @@ std::vector<Assignment> propose(const std::vector<Head> &heads, const std::vecto
 // A1: Tom's click. tool < 0 confirms the proposal, otherwise it changes it. Reject unknown, missing and non-printing heads.
 bool apply_click(std::vector<Assignment> &list, Kind kind, const std::vector<Head> &heads, int tool = -1);
 
-// The Orca options to write, 1-based filament ids ("outer_wall_filament_id" = "3" for T2). T6-T9 map to 5-8. Skip neutral and non-printing docks.
+// The Orca options to write, 1-based filament ids ("outer_wall_filament_id" = "3" for T2). Skip neutral and non-printing docks.
 std::vector<std::pair<std::string, std::string>> to_options(const std::vector<Assignment> &list);
 
 // A4: is a tool change inside a layer worth it? forced = colour or material demands it (always yes).

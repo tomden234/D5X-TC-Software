@@ -301,7 +301,20 @@ void TextInput::render(wxDC& dc)
                 dc.SetFont(GetFont());
             else
                 dc.SetFont(Label::Body_12);
-            dc.DrawText(text, pt);
+            const int line_h = dc.GetCharHeight(), room = size.x - pt.x - 5;
+            if (wrap_label && !align_right && !align_center && size.y >= 2 * line_h && dc.GetTextExtent(text).x > room) {
+                // D5X: two lines, broken at the last space that still fits
+                size_t cut = text.length();
+                while (cut != wxString::npos && dc.GetTextExtent(text.Left(cut)).x > room)
+                    cut = cut > 0 ? text.rfind(' ', cut - 1) : wxString::npos;
+                if (cut != wxString::npos && cut > 0) {
+                    pt.y = (size.y - 2 * line_h) / 2;
+                    dc.DrawText(text.Left(cut), pt);
+                    dc.DrawText(wxControl::Ellipsize(text.Mid(cut + 1), dc, wxELLIPSIZE_END, room), pt.x, pt.y + line_h);
+                } else
+                    dc.DrawText(wxControl::Ellipsize(text, dc, wxELLIPSIZE_END, room), pt);
+            } else
+                dc.DrawText(text, pt);
         } else {
             wxSize textSize = text_ctrl->GetSize();
             if (align_right || align_center) {

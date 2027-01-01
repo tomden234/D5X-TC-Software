@@ -108,6 +108,8 @@ DynamicPrintConfig mixed_config(double layer_height)
         {"sparse_infill_filament_id", "7"},           // T6, 1.0 mm
         {"infill_combination", "1"},
         {"infill_combination_max_layer_height", "60%"}, // of the infill nozzle -> 0.6 mm
+        // The 0.2 mm nozzle may print a first layer of at most 0.15 mm (76 %, Print::validate, A11).
+        {"initial_layer_print_height", "0.15"},
     });
     return config;
 }

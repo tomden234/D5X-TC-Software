@@ -2570,7 +2570,7 @@ TEST_CASE("Line widths in percent are checked against the nozzle that prints the
     auto config = multifilament_config(2, {
         { "nozzle_diameter",       "0.25,0.5" },
         { "layer_height",          0.25 },
-        { "initial_layer_print_height", 0.2 },
+        { "initial_layer_print_height", 0.19 }, // the most a 0.25 mm nozzle may print (76 %, Print::validate)
         { "outer_wall_line_width", "100%" },
         { "inner_wall_line_width", "110%" },
         { "enable_prime_tower",    0 },

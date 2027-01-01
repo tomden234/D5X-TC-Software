@@ -10,7 +10,7 @@
     { id: "K3", role: "Erste Schicht" },
     { id: "K4", role: "Werkzeugbahnhof" }
   ];
-  var TOOLS = [0, 1, 2, 3, 6, 7, 8, 9];
+  var TOOLS = [0, 1, 2, 3, 4, 5, 6, 7];
   // machine calibration (06.12.2026): towers on top, nozzle on the bed, mesh. script = Klipper macro (d5x_calibrate.cfg)
   var MACH = [
     { id: "t1", title: "Turm 1 oben", help: "Wagen 1 allein zum Endschalter oben.", script: "DX_CAL_TOWER TOWER=1", button: "Antasten",
@@ -207,7 +207,7 @@
     var grid = el("div", { class: "dxc-tools" });
     TOOLS.forEach(function (t) { ui.tool[t] = toolCard(t); grid.appendChild(ui.tool[t].card); });
     ui.run = runPanel();
-    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T3 / T6–T9" }),
+    ui.tools = el("section", null, el("h2", { text: "Werkzeugwechsler T0–T7" }),
       el("div", { class: "dxc-row dxc-bar" }, ui.home, ui.measureSel, ui.measureAll, ui.all, ui.none, ui.homeNote),
       ui.run.card, grid);
     root.appendChild(ui.tools);
@@ -435,13 +435,13 @@
   }
   function dockOf(t) {
     var sv = obj("save_variables"), v = sv && sv.variables || null;
-    var cad = [-189 + 42 * t, -281.5, 520], taught = 0;
+    var cad = [[-147, -105, -63, -21, 21, 63, 105, 147][t], -271, 505], taught = 0;   // CAD v25
     var p = ["x", "y", "z"].map(function (axis, i) {
       var s = v && v["d5x_dock_t" + t + "_" + axis];
       if (s !== undefined && s !== null && isFinite(Number(s))) { taught++; return Number(s); }
       return cad[i];
     });
-    var source = !v ? "CAD v20, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v20";
+    var source = !v ? "CAD v23, Anlernstand unbekannt" : taught === 3 ? "angelernt" : taught ? "teilweise angelernt" : "CAD v23";
     return { text: p.map(function (n) { return String(Math.round(n * 100) / 100).replace(".", ","); }).join(" / "), source: source, taught: taught === 3, known: !!v };
   }
   function teach(t) {

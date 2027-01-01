@@ -45,7 +45,7 @@ def test_mixed_machine_tools(mixed, single):
             continue
         assert mixed[key] == value, key
     assert mixed["printer_variant"] == "+".join(NOZZLES[:-1] + ["1"])
-    assert "T9 1.0 mm" in mixed["printer_notes"]
+    assert "T7 1.0 mm" in mixed["printer_notes"]
 
 
 def test_mixed_default_process(bundle, mixed):

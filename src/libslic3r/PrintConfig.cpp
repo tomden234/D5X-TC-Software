@@ -1,4 +1,5 @@
 #include "PrintConfig.hpp"
+#include "d5x/ToolDockIds.hpp" // D5X
 #include "CommonDefs.hpp"
 #include "Point.hpp"
 #include "Polygon.hpp"
@@ -9794,6 +9795,9 @@ void PrintConfigDef::init_sla_params()
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)
 {
+    // D5X: CAD v24 renumbered the docks to T0-T7
+    if (opt_key == "machine_start_gcode" || opt_key == "change_filament_gcode" || opt_key == "tool_change_gcode")
+        D5X::upgrade_dock_gcode(value);
     //BBS: handle legacy options
     if (opt_key == "curr_bed_type" && value == "SuperTack Plate") {
         value = "Supertack Plate";

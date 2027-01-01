@@ -484,6 +484,9 @@ void PrintHostJobQueue::priv::perform_job(PrintHostJob the_job)
 {
     emit_progress(0);   // Indicate the upload is starting
 
+#ifdef D5X_ENABLE // D5X: taken before upload_data is moved away
+    const std::string d5x_name = the_job.upload_data.upload_path.generic_string();
+#endif
     bool success = PrintHostJobQueue::upload_job(the_job,
         [this](Http::Progress progress, bool &cancel)   { this->progress_fn(std::move(progress), cancel); },
         [this](wxString error)                          { this->error_fn(std::move(error)); },
@@ -494,7 +497,7 @@ void PrintHostJobQueue::priv::perform_job(PrintHostJob the_job)
         emit_progress(100);
 #ifdef D5X_ENABLE // D5X: book the filament of the sent plate off the spools
         if (the_job.d5x_on_success)
-            the_job.d5x_on_success();
+            the_job.d5x_on_success(d5x_name);
 #endif
         if (the_job.switch_to_device_tab) {
             const auto mainframe = GUI::wxGetApp().mainframe;
