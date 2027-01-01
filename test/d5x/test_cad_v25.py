@@ -2,10 +2,9 @@
 """d5x_cad_v25.cfg: CAD joint centres, 8 nozzle docks and the pen row S0..S7 are reachable and driven."""
 
 import pytest
+import test_cad_v24
 from d5x_testlib import make_geometry_v15
 from test_cad_v24 import BASE, configparser, macro
-
-import test_cad_v24
 
 
 def read(*files):
