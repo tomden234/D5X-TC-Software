@@ -51,7 +51,7 @@ function kameraBilder([cx, cy, grad]) {
   pruefe("Schritt Stil", (await tab()) === "linien");
   pruefe("Stil Empfohlen mit Zeit", /min/.test(await pg.textContent("#stildaten")), await pg.textContent("#stildaten"));
   await bild("03_stil_empfohlen");
-  for (const id of ["schraffur", "kupfer", "spirale", "punkte", "kreuzstich"]) {
+  for (const id of ["schraffur", "kupfer", "spirale", "punkte", "kreuzstich", "bleistift"]) {
     await pg.click(`#streifen button[data-stil=${id}]`); await warte(300); await ruhig();
     pruefe("Stil " + id, /Striche/.test(await pg.textContent("#stildaten")), await pg.textContent("#stildaten"));
     await bild("04_stil_" + id);
@@ -99,9 +99,9 @@ function kameraBilder([cx, cy, grad]) {
 
   // pens
   await pg.click('#docks [data-dock="4"]'); await warte(200);
-  pruefe("Dock T4: neuer Stift S1", (await pg.textContent("#stiftwahl")) === "S1 in Dock T4" && await pg.isDisabled('#docks [data-dock="0"]'));
+  pruefe("Platz S4: neuer Stift", (await pg.textContent("#stiftwahl")) === "S4" && await pg.isVisible("#stiftraus"));
   await pg.click("#stiftraus"); await warte(200);
-  pruefe("S1 wieder raus", (await pg.textContent("#stiftwahl")) === "S0 in Dock T7" && await pg.isHidden("#stiftraus"));
+  pruefe("S4 wieder raus", (await pg.textContent("#stiftwahl")) === "S0" && await pg.isHidden("#stiftraus"));
   await pg.selectOption("#stift", "fineliner"); await pg.click("#stiftneu");
   await pg.fill("#s_name", "Gelstift blau"); await pg.fill("#s_spitze", "2"); await pg.locator("#s_spitze").blur(); await warte(300);
   pruefe("eigener Stift angelegt", (await pg.locator("#stift option").count()) === 4);
@@ -123,7 +123,7 @@ function kameraBilder([cx, cy, grad]) {
   const s = (await befehle("send"))[0];
   pruefe("send mit confirmed", !!s && s.confirmed === true && /\.gcode$/.test(s.name), s && s.name);
   const g = s ? s.gcode : "";
-  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START STIFT=7 PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
+  pruefe("G-Code: Plot-Start, Stifthoehen, kein Heizen", /D5X_PLOT_START STIFT=0 PRINT_MIN=/.test(g) && /VARIABLE=z_down VALUE=0\.5/.test(g) && /VARIABLE=z_up VALUE=3/.test(g) && !/\bM10[49]\b|SET_HEATER/.test(g));
   await pg.evaluate(() => window.D5XDraw.gesendet(true, "gestartet")); await warte(300);
   pruefe("Ansicht beim Zeichnen", await pg.isVisible("#ansicht-live"));
   await pg.evaluate(kameraBilder, [40, -25, 14]);
@@ -173,7 +173,7 @@ function kameraBilder([cx, cy, grad]) {
   await frei.click("#weiter"); await frei.waitForTimeout(800); await frei.click("#weiter"); await frei.waitForTimeout(800);
   await frei.click("#senden"); await frei.waitForTimeout(400);
   const liste = await frei.textContent("#sf-liste");
-  pruefe("Startfenster nennt die erste Farbe", /Stift S0 in Dock T7: (Cyan|Magenta|Schwarz)/.test(liste), liste);
+  pruefe("Startfenster nennt die erste Farbe", /Stift S0: (Cyan|Magenta|Schwarz)/.test(liste), liste);
 
   await browser.close();
   pruefe("keine JS-Fehler", !fehler.length, fehler.slice(0, 5));
