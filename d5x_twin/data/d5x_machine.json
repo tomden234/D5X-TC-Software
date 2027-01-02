@@ -598,14 +598,14 @@
         188.0
       ],
       "target": [
-        -3.1,
-        63.4,
-        99.4
+        13.0,
+        23.2,
+        2.5
       ],
-      "hfov_deg": 80.0,
-      "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
+      "hfov_deg": 100.0,
+      "lens": "Arducam B0201, 120 deg",
       "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
-      "source": "CAD v25 Fassung 4g (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP (Objektive wie 4d)"
+      "source": "Vorschlag B (Tom 02.01.2027): Platz laut CAD v25, Weitwinkel wie K1/K3/K4, Blick 32 Grad nach unten; Halter im CAD noch nicht gezeichnet"
     },
     {
       "name": "K3",

@@ -669,7 +669,7 @@ def _md_to_html(md: str) -> str:
 # so that the bed is not lost in the wide angle (Tom, 05.12.2026).
 CAMERA_DEFAULTS = {
     "K1": {"role": "Übersicht Bett und Docks", "pos": [0.0, 120.0, 1100.0], "target": [0.0, -120.0, 300.0], "hfov": 100.0, "k": 0.20},
-    "K2": {"role": "Bett schräg von vorn rechts", "pos": [350.0, -153.0, 880.0], "target": [0.0, 0.0, 60.0], "hfov": 75.0, "k": 0.04},
+    "K2": {"role": "Bett schräg von vorn rechts", "pos": [350.0, -153.0, 880.0], "target": [0.0, 0.0, 60.0], "hfov": 75.0, "k": 0.20},
     "K3": {"role": "erste Schicht", "pos": [0.0, 304.0, 12.0], "target": [0.0, -200.0, 12.0], "hfov": 100.0, "k": 0.20},
     # DTC (5X) 09.12.2026: K4 at the left end of the dock row (Hendrik, Bild 2)
     "K4": {"role": "Werkzeugbahnhof", "pos": [-265.0, -200.0, 600.0], "target": [-60.0, -285.0, 500.0], "hfov": 100.0, "k": 0.20},
