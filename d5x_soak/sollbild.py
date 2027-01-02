@@ -310,7 +310,7 @@ class SceneMonitor:
     # The grid of the plate shows where a part should stand. FIT: share of the fine pattern there that the empty plate
     # explains (1 = the bare plate; good prints up to 0.09, also with noise). LIKE: plain correlation, for a loose part
     # that still lies half on its place; it must have risen by RISE, because an infill can resemble the grid by chance.
-    GRID_LOOKS, GRID_FIT, GRID_LIKE, GRID_RISE = 6, 0.3, 0.55, 0.4
+    GRID_LOOKS, GRID_FIT, GRID_LIKE, GRID_RISE = 6, 0.5, 0.55, 0.4
 
     def __init__(self, empty: np.ndarray, empty_hidden: np.ndarray, bed: np.ndarray, need=4, area=100, share=0.25, colour=16.0,
                  brighter=22.0):
@@ -470,6 +470,16 @@ class SceneMonitor:
         the head hides the clear edges of a small part and only the soft ones are left (good print 5004 of the bench)."""
         _, now, best = self.contrast.get(name, (0, 0.0, 0.0))
         return best >= self.CLEAR and now >= 0.8 * best
+
+
+# ------------------------------------------------------------------ is the picture itself sound?
+NOISY = 5.0                                  # fine steps against the first picture; good prints stay below 2
+
+
+def grain(rgb: np.ndarray) -> float:
+    """Mean step between neighbouring pixels: noise raises it many times."""
+    g = rgb[::4].astype(np.float32).mean(axis=2)
+    return float(np.mean(np.abs(np.diff(g, axis=1))))
 
 
 # ------------------------------------------------------------------ reaction and watchdog

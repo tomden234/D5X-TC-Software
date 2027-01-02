@@ -43,6 +43,7 @@ class SideMonitor(sb.SceneMonitor):
     ABOVE, RISE = 14, 3                                   # px looked at above the edge of a part, px that it stands over (after the first one)
     WIDTH, WIDTH_STEEP = 5, 10                            # columns next to each other; from above the edge is the plate, not the air
     FLAT = 3                                              # finished layers from which a part has an edge that can be judged
+    SLIGHT, SLIGHT_LOOKS = 3, 6                           # a narrow rise at the top counts when it is seen in this many pictures
     SIDEWAYS = 7                                          # the same for the left and right edge
     OFTEN = 0.5                                           # a part whose top stands out in fewer looks than this is not judged by its wall
     TORN = 25                                             # px of a part that had shown it and now show what is behind it
@@ -61,6 +62,7 @@ class SideMonitor(sb.SceneMonitor):
         self.raised: dict[tuple, int] = {}                               # per part and side: columns next to each other that stand over
         self.shifted: set[str] = set()                                   # parts whose upper layers lie beside the lower ones
         self.lifted: set[str] = set()                                    # parts that bend up at a corner
+        self.slight: dict[str, int] = {}                                 # per part: pictures that showed a narrow rise
 
     def _profile(self, name: str, turn: int, m: np.ndarray, union: np.ndarray, free: np.ndarray, other: np.ndarray):
         """How far the part stands over its expected edge, column by column. turn: which side is up (np.rot90: 0 top, 1 right,
@@ -119,7 +121,9 @@ class SideMonitor(sb.SceneMonitor):
             open_px &= self._stands_out(self.tone[name][1]) > 1.2 * self.APART if shown >= 3 and shown >= self.OFTEN * self.asked[name] else False
             around = np.array(sb.Image.fromarray(open_px.astype(np.uint8) * 90).filter(sb.ImageFilter.BoxBlur(1)))
             self.torn[name] = int((open_px & (around >= 60)).sum())        # single pixels and thin edges do not count
+            self.slight[name] = self.slight.get(name, 0) + (self.raised.get((name, 0), 0) >= self.SLIGHT)
             up = self.torn[name] >= self.TORN or self.raised.get((name, 0), 0) >= self.width
+            up |= self.width == self.WIDTH and self.slight[name] >= self.SLIGHT_LOOKS       # only in the flat view
             (self.lifted.add if up else self.lifted.discard)(name)
             beside_it = max(self.raised.get((name, 1), 0), self.raised.get((name, 3), 0)) >= self.SIDEWAYS
             (self.shifted.add if beside_it else self.shifted.discard)(name)
@@ -148,6 +152,7 @@ class SideMonitor(sb.SceneMonitor):
         self.short.clear()
         self.edge.clear()
         self.raised.clear()
+        self.slight.clear()
         self.wall[:] = 0
         return out
 
@@ -156,20 +161,24 @@ class NozzleMonitor:
     """Watches the tip of the nozzle: a clot covers the metal in another colour, or (brown on brass) is wider than the metal."""
 
     STEP = 1 / 3                                          # mm between two samples
-    WIDE, LOW, HIGH = 6.0, 0.4, 3.0                       # mm to both sides, and above the tip
+    WIDE, LOW, HIGH = 6.0, 0.4, 7.0                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
     APART, COVERED, LOOKS = 25.0, 0.45, 5                 # brightness steps, share of the metal, pictures in a row
     WIDER = 0.4                                           # share of the samples beside the metal that have its colour
+    ENOUGH = 150                                          # lowest samples of the metal that count; higher ones only thin out a clot
+    ALWAYS, LEAST = 0.99, 12                              # share of the learning pictures in which a sample is not the background; samples needed
 
     def __init__(self, cam: sb.Camera):
         self.cam = cam
         x = np.arange(-self.WIDE, self.WIDE + 1e-6, self.STEP)
         z = np.arange(self.HIGH, self.LOW - 1e-6, -self.STEP)
         self.x, self.z = np.meshgrid(x, z)
-        self.cone = np.abs(self.x) <= 0.3 + 0.55 * self.z                # well inside the metal
+        self.cone = np.abs(self.x) <= 0.3 + 0.55 * self.z                # where metal can be; which samples are metal is learned
+        self.metal: dict[int, np.ndarray] = {}
         self.next_to = (np.abs(self.x) > 1.3 + 0.55 * self.z) & (np.abs(self.x) < 3.2)
         self.first: dict[int, list] = {}
         self.clean: dict[int, np.ndarray] = {}
+        self.there: dict[int, list] = {}                 # per tool: where the learning pictures differ from the empty one
         self.row: dict[int, int] = {}                     # per tool: pictures in a row that show a clot
         self.score = None
         self.empty: np.ndarray | None = None              # picture before the print: what stands behind the nozzle
@@ -190,6 +199,8 @@ class NozzleMonitor:
     def forget(self):
         """Learn the nozzle again: the user has looked at it, or changed it."""
         self.first.clear()
+        self.there.clear()
+        self.metal.clear()
         self.clean.clear()
         self.row.clear()
 
@@ -229,25 +240,36 @@ class NozzleMonitor:
         if c is None:
             return self.clot
         covered = self.hidden_by(tcp, segments)
-        seen, beside = self.cone & ~covered, self.next_to & ~covered
-        if seen.sum() < 0.5 * self.cone.sum():
-            return self.clot
-        wide = 0.0
-        if beside.sum() >= 0.5 * self.next_to.sum():
-            alike = np.abs(c[beside] - np.median(c[seen], axis=0)).max(1) < self.APART
-            if self.empty is not None:                    # a dark cupboard far behind the nozzle is no clot
-                alike &= np.abs(c[beside] / max(light, 0.05) - self.look(self.empty, tcp)[beside]).max(1) > self.APART
-            wide = float(alike.mean())
+        back = None if self.empty is None else self.look(self.empty, tcp)
         c = c / max(light, 0.05)
+        cone = self.metal.get(tool, self.cone)
+        seen, beside = cone & ~covered, self.next_to & ~covered
+        if seen.sum() < 0.5 * cone.sum():
+            return self.clot
         first = self.first.setdefault(tool, [])
         if len(first) < self.LEARN:
             c[self.cone & ~seen] = np.nan
             first.append(c)
+            there = self.there.setdefault(tool, [])
+            there.append(np.ones(self.x.shape, bool) if back is None else np.abs(c - back).max(2) > self.APART)
             if len(first) == self.LEARN:
                 q = np.array(first)
                 q[:, np.isnan(q).all(0)] = 0.0             # never seen: outside of the metal
                 self.clean[tool] = np.nanmedian(q, axis=0)
+                # the tip is slender: what shows the background in any picture is not metal and would change with the print behind it
+                metal = self.cone & (np.mean(there, axis=0) >= self.ALWAYS)
+                metal = metal if metal.sum() >= self.LEAST else self.cone
+                if metal.sum() > self.ENOUGH:              # the rows are stored from above: keep the lowest
+                    metal = metal & (self.z <= np.sort(self.z[metal])[self.ENOUGH - 1] + 1e-6)
+                self.metal[tool] = metal
             return self.clot
+        wide = 0.0
+        if beside.sum() >= 0.5 * self.next_to.sum():
+            raw = c * max(light, 0.05)
+            alike = np.abs(raw[beside] - np.median(raw[seen], axis=0)).max(1) < self.APART
+            if back is not None:                          # a dark cupboard far behind the nozzle is no clot
+                alike &= np.abs(c[beside] - back[beside]).max(1) > self.APART
+            wide = float(alike.mean())
         away = np.abs(c - self.clean[tool]).max(2)[seen]
         self.score = float((away > self.APART).mean())
         self.row[tool] = self.row.get(tool, 0) + 1 if self.score >= self.COVERED or wide >= self.WIDER else 0

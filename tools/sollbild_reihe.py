@@ -37,7 +37,7 @@ LAST_LAYER = 55                   # a good print is watched up to here
 AFTER = 12                        # a print with a fault is watched this many layers after its begin
 AFTER_SLOW = {"kein_material": 30, "warp_corner": 20, "nozzle_clog": 20, "under_extrusion": 20, "over_extrusion": 20, "nozzle_blob": 20, "filament_snap": 20,
               "stringing": 20}     # these show little at first
-CAMS = ("K2", "K3")
+CAMS = ("K2", *os.environ.get("D5X_SOLLBILD_SEITE", "K3").split(","))
 WITHIN = 10                       # found within so many layers counts as found
 COLOURS = ("#E5731A", "#338CE6", "#D93340", "#40B359", "#8C59CC", "#E6C726", "#1AA6B3", "#737373", "#C2185B", "#8D6E63", "#F2F2F2",
            "#1C1C1C", "#D8B98A", "#2F6B3A")          # the ten of the twin, then white, black, beige (like the plate), dark green
