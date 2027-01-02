@@ -42,6 +42,12 @@ def test_v25_joint_centres_like_the_cad():
         assert got == pytest.approx(want, abs=0.02)
 
 
+def test_v25_drive_pulleys_have_18_teeth():
+    cfg = read("printer_v15.cfg", "d5x_cad_v25.cfg")
+    for t in "abc":
+        assert float(cfg["stepper_" + t]["rotation_distance"]) == 54  # 18 * AT3
+
+
 def test_v25_docks_pen_row_and_station_are_reachable():
     mod, geo = geometry(carriage_cone_limit=45)  # like printer_sim.cfg
     tc = read("d5x_cad_v25.cfg")["gcode_macro _TOOLCHANGE"]
