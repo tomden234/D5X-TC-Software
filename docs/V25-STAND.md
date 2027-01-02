@@ -39,3 +39,16 @@ durch das Herunterfahren unterbrochen (nicht belegt). Nächstes Mal: VM starten 
 - Kopf gegen Kameragehäuse (Netze aus dem CAD, Posen-Raster): K3 16 mm, K4 44 mm, K2 46 mm, kein Treffer. Ohne Schläuche und Leitungen.
 - K2 sieht rechnerisch nur rund 68 % vom Bett (420 mm, 80° Bildwinkel angenommen). Neigung/Objektiv noch zu klären.
 - Mit Fassung 4g erneut ansehen: neue Deckel an K1, K2, K4; Dockhalter 8 mm dicker, Docks und Stiftreihe umgebaut.
+
+## Fassung 4g (02.01.2027, Zweig claude/cad-v25-4g)
+- Maschinendaten auf 4g: Antriebsscheiben 18 Zähne (54 mm je Umdrehung), Quellenangaben.
+- Dock-Düsenlagen, Kinematik, Kameraobjektive wie 4d. Grenze 9 und 45° an den Wagengelenken gelten weiter.
+- Geprüft mit der umgewandelten 4g-Geometrie (Linux): Testlauf ohne neue Fehler gegenüber 4d. Anfahrt an Docks und Stiftreihe:
+  Kopf berührt neu nur die gefederten Auslöser und Kleinteile (laut CAD gewollt), Arme halten über 5 mm Abstand.
+  Kameras und Druckraum: nichts unter 5 mm. Neue Deckel an K1, K2, K4 verdecken das Bild nicht (Strahlprobe).
+- Klipper: Zweig `claude/klipper-v25-4g` (`rotation_distance: 54`).
+- Offen, Laptop: Ordner `geometry\v25` im Twin-Cache durch die 4g-Dateien ersetzen (ganzen Ordner tauschen, damit keine
+  alten `view_*.bin` bleiben; alten als `v25-4d` behalten). Dateien: Projektablage `04_CAD-Fotos/v25-daten-4g/4g_geometry.zip.part*`.
+  Danach Testdruck und Testzeichnung in der Simulation, Slicer-Bau nicht nötig (4g ändert dort keine Maße).
+- Geschwindigkeit: Mit 18 Zähnen beginnt der Momentabfall des Motormodells bei 762 statt 932 mm/s Wagentempo (gerechnet, 48 V),
+  die Planer-Grenze steht bei 800 mm/s. Das CAD empfiehlt bis zur Erprobung höchstens 500 mm/s Leerfahrt.
