@@ -679,6 +679,10 @@
       });
     }
     if (arten.indexOf("kritzel") >= 0) roh = roh.concat(kritzel(g, w, h, o));
+    if (arten.indexOf("bleistift") >= 0) {
+      var bs = typeof module === "object" && module.exports ? require("./bleistift.js") : root.ZeichnenBleistift;
+      roh = roh.concat(bs.bleistift({ w: w, h: h, g: g }, o));
+    }
     if (arten.indexOf("wellen") >= 0) roh = roh.concat(wellen(g, w, h, o));
     if (arten.indexOf("spirale") >= 0) roh = roh.concat(spirale(g, w, h, o));
     if (arten.indexOf("punkte") >= 0) roh = roh.concat(punkte(g, w, h, o));
@@ -787,7 +791,7 @@
   }
 
   var api = { gcodeStifte: gcodeStifte, stiftHoehen: stiftHoehen, kreuzstich: kreuzstich, PEN_DOCK: PEN_DOCK, R_MAX: R_MAX, grau: grau, otsu: otsu, dunkel: dunkel, skelett: skelett, rand: rand, pixel_zu_linien: pixel_zu_linien,
-    vereinfachen: vereinfachen, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
+    vereinfachen: vereinfachen, glaetten: glaetten, schraffur: schraffur, linienPlus: linienPlus, hoch: hoch, konturen: konturen, verbinden: verbinden, weich: weich, rahmenWeg: rahmenWeg, platzieren: platzieren, reihenfolge: reihenfolge, pruefen: pruefen, linien: linien, gcode: gcode, schaetzen: schaetzen, kritzel: kritzel, wellen: wellen, spirale: spirale, punkte: punkte };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Png2Plot = api;
 })(this);

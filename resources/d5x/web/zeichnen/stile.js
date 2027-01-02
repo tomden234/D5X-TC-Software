@@ -11,8 +11,9 @@
     fluss: "Schraffur, deren Striche den Formen folgen.", wellen: "Waagrechte Wellenlinien, dunkel = stärkere Wellen.",
     spirale: "Eine Spirale von der Mitte nach außen, dunkel = stärkere Wellen. Sehr wenige Stiftheber.",
     punkte: "Punkte, dunkel = dichter. Viele Stiftheber, darum langsam.",
-    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche." };
-  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich" };
+    kreuzstich: "Kästchen mit Stichen, dunkel = mehr Stiche.",
+    bleistift: "Das Foto als Bleistiftbild, mit dem Stift nachgezeichnet: dunkle Flächen gefüllt, dazu die Linien des Bildes." };
+  var ARTEN = { kontur: "Konturen", mittellinie: "Mittellinien", schraffur: "Schraffur", xdog: "Feine Linien (XDoG)", kritzel: "Kritzel", fluss: "Flow-Schraffur", wellen: "Wellenlinien", spirale: "Spirale", punkte: "Punkte", kreuzstich: "Kreuzstich", bleistift: "Bleistiftbild" };
   var REGLER = {
     r_bild: [["detail", "Detailgrad", 200, 1400, 50, " px"], ["rand", "Rand ignorieren", 0, 0.25, 0.01, "%"], ["rahmenlaenge", "Rahmenlinie ab Länge", 0.3, 0.9, 0.05, "%"],
       ["weich", "Weich", 0, 4, 0.5, ""], ["schwelle", "Schwelle", 0.05, 0.98, 0.01, ""]],
@@ -53,6 +54,9 @@
       o: { arten: ["kreuzstich"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.1, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
         zelle: 10, kstufen: 3, wweiss: 0.12 } },
+    bleistift: { name: "Bleistiftbild", hilfe: "Macht aus dem Foto ein Bleistiftbild und zeichnet es mit dem Stift nach. Sehr viele Striche: Rechnen und Zeichnen dauern lange.",
+      o: { arten: ["bleistift"], hoch: true, auto: false, detail: 2400, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 0, rand: 0, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 0,
+        verbinden: 0, rund: 0, rund2: 0, tol: 0.5, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false } },
     wellen: { name: "Wellenlinien", hilfe: "Waagrechte Zeilen, die in dunklen Stellen stärker und enger wellen; auf weißem Papier hebt der Stift. Wenige Stiftheber, schnell.",
       o: { arten: ["wellen"], auto: true, detail: 500, skal: 1, lokal: 0, schwauto: false, schwelle: 0.5, weich: 1, rand: 0.02, rahmen: 0, rahmenlaenge: 0.5, fleck: 0, minlen: 2,
         verbinden: 0, rund: 0, rund2: 0, tol: 0.3, abstand: 3, winkel: 45, stufen: 3, kreuz: false, hell: 0.85, dunkel: 0.3, luecke: 2, hweich: 1, invert: false,
@@ -93,6 +97,7 @@
     { id: "spirale", name: "Spirale", preset: "spirale" },
     { id: "punkte", name: "Punkte", preset: "punkte" },
     { id: "kreuzstich", name: "Kreuzstich", preset: "kreuzstich" },
+    { id: "bleistift", name: "Bleistiftbild", preset: "bleistift" },
     { id: "strich", name: "Strich", preset: "strichbild", mehr: true },
     { id: "wellen", name: "Wellenlinien", preset: "wellen", mehr: true },
     { id: "kritzel", name: "Kritzel", preset: "kritzel", mehr: true }

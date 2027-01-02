@@ -95,6 +95,7 @@
   }
   function stilFelder() {
     $("dichte").value = st.dichte; $("w_dichte").textContent = S.dichteWort(st.dichte);
+    $("dichte").parentNode.hidden = st.o.arten.indexOf("bleistift") >= 0;   // the pen width alone sets its lines
     var z = zweitDef(); $("zweitfeld").hidden = !z;
     if (z) {
       var e = $("zweit"), v = st.o[z[0]];
@@ -253,7 +254,8 @@
     var o = S.optionen(s.id, st.dichte, st.auto, { kontrast: st.o.tonk || 0 });
     o.wabstand *= 0.6; o.wperiode *= 0.6; o.abstand = Math.max(2, o.abstand * 0.7); o.zelle = Math.max(3, o.zelle * 0.6);
     o.fleck = Math.min(o.fleck, 1); o.minlen *= 0.5; o.ink *= 2; o.kmax_pts = 25000; o.skal = 1;
-    var linien = P.linienPlus(img, optionenFuer(o));
+    var opt = optionenFuer(o); opt.stiftpx = undefined;                 // the small picture has its own scale
+    var linien = P.linienPlus(img, opt);
     var ziel = document.querySelector('#streifen button[data-stil="' + s.id + '"] canvas'); if (!ziel) return;
     var z = ziel.getContext("2d"), k = Math.min(ziel.width / w, ziel.height / h), ox = (ziel.width - w * k) / 2, oy = (ziel.height - h * k) / 2;
     z.clearRect(0, 0, ziel.width, ziel.height); z.fillStyle = "#fff"; z.fillRect(0, 0, ziel.width, ziel.height);
@@ -454,7 +456,8 @@
       lokal: o.lokal, skal: o.skal, abstand: o.abstand, winkel: o.winkel, stufen: o.stufen, kreuz: o.kreuz, hell: o.hell, dunkel: o.dunkel, luecke: o.luecke, auto: o.auto,
       xsig: o.xsig, xeps: o.xeps, fluss_r: o.fluss_r, xmulti: o.xmulti, fmax: o.fmax, ink: o.ink, kgamma: o.kgamma, kmax: o.kmax, kspread: o.kspread, kstop: o.kstop,
       kmax_pts: o.kmax_pts, kpen: o.kpen, kmin: o.kmin, kflow: o.kflow, kedge: o.kedge, kequal: o.kequal, khi: o.khi, kunsharp: o.kunsharp, kthr: o.kthr,
-      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk };
+      wabstand: o.wabstand, wamp: o.wamp, wperiode: o.wperiode, wweiss: o.wweiss, punktgroesse: o.punktgroesse, zelle: o.zelle, kstufen: o.kstufen, tonk: o.tonk,
+      stiftpx: st.img && st.breite ? stift().breite * st.img.w / st.breite : undefined };
   }
   function neuRechnen(wait, neuBild) {
     if (!st.img) return;
@@ -463,6 +466,7 @@
     st.rechnen = setTimeout(function () {
       if (neuBild) bereiten();
       var opt = optionenFuer(st.o);
+      st.stiftpx = opt.stiftpx;
       if (st.farbe === "drei") {
         var w = st.img.w, h = st.img.h, rgba = st.bild.getContext("2d").getImageData(0, 0, w, h).data;
         var ids = F.reihenfolge(st.farben), bilder = F.trennen(rgba, w, h, ids);
@@ -505,6 +509,8 @@
     st.mm = [].concat.apply([], st.ebenen.map(function (e) { return e.mm; }));
     st.aussen = P.pruefen(st.mm, R_MAX);
     felder(); werte(); zeichnen(); dichteWarnen(); tasten();
+    // the Bleistiftbild fills shapes with pen-wide strokes: another pen or size needs new lines
+    if (st.o.arten.indexOf("bleistift") >= 0 && st.img && st.stiftpx && Math.abs(stift().breite * st.img.w / st.breite - st.stiftpx) > 0.15 * st.stiftpx) neuRechnen(600);
   }
   var werteTimer = 0;
   function werte() {
