@@ -161,10 +161,11 @@ class NozzleMonitor:
     """Watches the tip of the nozzle: a clot covers the metal in another colour, or (brown on brass) is wider than the metal."""
 
     STEP = 1 / 3                                          # mm between two samples
-    WIDE, LOW, HIGH = 6.0, 0.4, 4.5                       # mm to both sides, and above the tip
+    WIDE, LOW, HIGH = 6.0, 0.4, 7.0                       # mm to both sides, and above the tip
     LEARN = 6                                             # pictures per tool that show the clean nozzle
     APART, COVERED, LOOKS = 25.0, 0.45, 5                 # brightness steps, share of the metal, pictures in a row
     WIDER = 0.4                                           # share of the samples beside the metal that have its colour
+    ENOUGH = 150                                          # lowest samples of the metal that count; higher ones only thin out a clot
     ALWAYS, LEAST = 0.99, 12                              # share of the learning pictures in which a sample is not the background; samples needed
 
     def __init__(self, cam: sb.Camera):
@@ -257,7 +258,10 @@ class NozzleMonitor:
                 self.clean[tool] = np.nanmedian(q, axis=0)
                 # the tip is slender: what shows the background in any picture is not metal and would change with the print behind it
                 metal = self.cone & (np.mean(there, axis=0) >= self.ALWAYS)
-                self.metal[tool] = metal if metal.sum() >= self.LEAST else self.cone
+                metal = metal if metal.sum() >= self.LEAST else self.cone
+                if metal.sum() > self.ENOUGH:              # the rows are stored from above: keep the lowest
+                    metal = metal & (self.z <= np.sort(self.z[metal])[self.ENOUGH - 1] + 1e-6)
+                self.metal[tool] = metal
             return self.clot
         wide = 0.0
         if beside.sum() >= 0.5 * self.next_to.sum():
