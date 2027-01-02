@@ -2,7 +2,7 @@
   "$schema": "./schema.json",
   "schema_version": "1.2.0",
   "machine": "DTC",
-  "cad_revision": "v25 Fassung 4d, 31.12.2026 (04_CAD/D5X-TC_v25_Fassung4d_3112): 8 Docks T0-T7 und Stiftreihe S0-S7 darunter",
+  "cad_revision": "v25 Fassung 4g, 01.01.2027: 8 Docks T0-T7 und Stiftreihe S0-S7 darunter",
   "units": {
     "length": "mm",
     "angle": "deg",
@@ -59,7 +59,7 @@
       "joint_half_spacing": 28.5
     }
   ],
-  "towers_source": "CAD v25 Fassung 4d: Gelenkmitte Wagen A/B (+-181,55 / -102,44), C (0 / 216) laut zuliefer/kopf_v25.json; Tuerme A/B 36,5 weiter hinten als v24",
+  "towers_source": "CAD v25 Fassung 4g: Gelenkmitte Wagen A/B (+-181,55 / -102,44), C (0 / 216) laut zuliefer/kopf_v25.json; Tuerme A/B 36,5 weiter hinten als v24",
   "hexapod": {
     "type": "linear delta with fixed bed: 3 carriages (one per tower), each carries a parallel arm pair; the head stays level",
     "arm_names": [
@@ -139,7 +139,7 @@
         "tilt": 0.0
       }
     ],
-    "source": "CAD v25 Fassung 4d (31.12.2026): Endschalter 1103, Wagenhub 349,8..1101,6; Magnet-Kugelgelenke KD413, Arme 465 in CFK 15x13",
+    "source": "CAD v25 Fassung 4g (01.01.2027): Endschalter 1103, Wagenhub 349,8..1101,6; Magnet-Kugelgelenke KD413, Arme 465 in CFK 15x13",
     "head_tilt_enabled": false,
     "head_tilt_note": "v15 has one carriage per tower, so the head cannot tilt. The tilting head of CAD sheets 15/16 is only kept in mind (branch archiv-kippen).",
     "carriages": 3,
@@ -160,14 +160,14 @@
       "motor": "NEMA 23 Closed Loop, 76 mm, 5,0 A (StepperOnline 23HS30-5004D-E1000) mit CL57T",
       "holding_torque": 2.0,
       "rated_current": 5.0,
-      "transmission": "belt AT3, pulley 22 teeth",
-      "travel_per_rev": 66.0,
+      "transmission": "belt AT3, pulley 18 teeth (idler 22 teeth)",
+      "travel_per_rev": 54.0,
       "supply_voltage": 48.0,
       "driver": "STEPPERONLINE CL57T V4.1 (Closed Loop)",
       "full_steps_per_rev": 200,
       "microsteps": 16,
       "microsteps_assumed": true,
-      "source": "CAD v15 (04.12.2026), delta13n MOTORS, Stueckliste v15 (3 Motoren, 3 Regler), Riemen AT3 z22 = 66 mm je Umdrehung"
+      "source": "CAD v15 (04.12.2026), delta13n MOTORS, Stueckliste v15 (3 Motoren, 3 Regler), v25 Fassung 4g: Antriebsscheiben AT3 z18 = 54 mm je Umdrehung"
     }
   },
   "tools": [
@@ -185,7 +185,7 @@
         "x": -147.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       },
       "role": "Duese 0,25 (Tom 15.12.2026)"
     },
@@ -203,7 +203,7 @@
         "x": -105.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -220,7 +220,7 @@
         "x": -63.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -237,7 +237,7 @@
         "x": -21.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -254,7 +254,7 @@
         "x": 21.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -271,7 +271,7 @@
         "x": 63.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -289,7 +289,7 @@
         "x": 105.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     },
     {
@@ -307,7 +307,7 @@
         "x": 147.0,
         "y": -271.0,
         "z_tip": 505.0,
-        "source": "CAD v25 Fassung 4d: Plaetze von links T0 bis T7"
+        "source": "CAD v25 Fassung 4g: Plaetze von links T0 bis T7"
       }
     }
   ],
@@ -317,7 +317,7 @@
     "y_row": -271.0,
     "z_tip": 505.0,
     "safe_dx": 125.0,
-    "source": "CAD v25 Fassung 4d: 8 Docks T0-T7, Teilung 42, Duese im Dock z 505",
+    "source": "CAD v25 Fassung 4g: 8 Docks T0-T7, Teilung 42, Duese im Dock z 505",
     "pens": {
       "count": 8,
       "y_row": -271.0,
@@ -332,7 +332,7 @@
         105.0,
         147.0
       ],
-      "source": "CAD v25 Fassung 4d: Stiftreihe S0-S7 unter den Duesendocks, der Kopf holt die Stifte selbst"
+      "source": "CAD v25 Fassung 4g: Stiftreihe S0-S7 unter den Duesendocks, der Kopf holt die Stifte selbst"
     }
   },
   "chamber": {
@@ -588,7 +588,7 @@
       "hfov_deg": 100.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "overview bed and docks",
-      "source": "CAD v25 Fassung 4d (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP"
+      "source": "CAD v25 Fassung 4g (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP (Objektive wie 4d)"
     },
     {
       "name": "K2",
@@ -605,7 +605,7 @@
       "hfov_deg": 80.0,
       "lens": "Arducam B0200 + M12 4 mm (statt LN003 6 mm, kameras18: Bett 100 % im Bild)",
       "role": "bed and tool from the front right at 20 cm height (error detection with K1)",
-      "source": "CAD v25 Fassung 4d (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP"
+      "source": "CAD v25 Fassung 4g (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP (Objektive wie 4d)"
     },
     {
       "name": "K3",
@@ -621,7 +621,7 @@
       ],
       "lens": "Arducam B0201",
       "role": "first layer, level 12 mm above the bed",
-      "source": "CAD v25 Fassung 4d (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP"
+      "source": "CAD v25 Fassung 4g (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP (Objektive wie 4d)"
     },
     {
       "name": "K4",
@@ -638,7 +638,7 @@
       "hfov_deg": 120.0,
       "lens": "Arducam B0201, 120 deg",
       "role": "tool station: the 8 nozzle tools in their docks, nozzle tips",
-      "source": "CAD v25 Fassung 4d (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP"
+      "source": "CAD v25 Fassung 4g (01.01.2027): Objektivfront und optische Achse aus dem Kamera-STEP (Objektive wie 4d)"
     }
   ]
 }
