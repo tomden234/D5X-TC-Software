@@ -189,9 +189,10 @@ def _hull2d(pts: np.ndarray) -> list[tuple[float, float]]:
     return half(p) + half(reversed(p))
 
 
-def head_mask(cam: Camera, hull_points, tcp, arms=(), arm_width=14.0, margin=8) -> np.ndarray:
+def head_mask(cam: Camera, hull_points, tcp, arms=(), arm_width=14.0, margin=8, joint=25.0) -> np.ndarray:
     """What head and arms hide at tool position tcp. hull_points: head hull relative to the nozzle (mm);
-    arms: list of (start, end) world points. Everything in front of the camera is masked, near or far."""
+    arms: list of (start, end) world points, start at the head; the joints there stick out
+    beyond head and rod (radius joint, mm): seen from K2's wide lens one of them passed as filament on the plate. Everything in front of the camera is masked, near or far."""
     im = _blank(cam)
     d = ImageDraw.Draw(im)
     q, z = cam.project(np.asarray(hull_points, float) + np.asarray(tcp, float))
@@ -202,6 +203,9 @@ def head_mask(cam: Camera, hull_points, tcp, arms=(), arm_width=14.0, margin=8) 
     for a, b in arms:
         pts = np.linspace(a, b, 25)
         p, z = cam.project(pts)
+        if z[0] > 20 and np.isfinite(p[0]).all():
+            r = joint * focal / z[0]
+            d.ellipse([p[0][0] - r, p[0][1] - r, p[0][0] + r, p[0][1] + r], fill=255)
         for i in range(len(pts) - 1):
             if z[i] > 20 and z[i + 1] > 20 and np.isfinite(p[i:i + 2]).all():
                 d.line([tuple(p[i]), tuple(p[i + 1])], fill=255, width=max(3, int(arm_width * focal / z[i])))
