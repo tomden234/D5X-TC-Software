@@ -140,6 +140,22 @@ def test_clot_in_the_colour_of_the_nozzle_is_found():
         assert mon.clot == (k >= 20 + mon.LOOKS - 1)
 
 
+def test_brass_coloured_part_beside_the_nozzle_is_no_clot():
+    gold, blue = (150, 125, 60), (40, 90, 200)
+    for colour, clot in ((gold, False), (blue, True)):
+        mon = se.NozzleMonitor(CAM)
+        for k in range(30):                               # later the metal colour stands beside the tip, on a part of `colour`
+            tcp = (-40.0 + 3 * k, 10.0, 6.0)
+            img, part = nozzle_picture(tcp, clot=4.0 if k >= 20 else 0.0, colour=(135, 112, 65)), np.zeros((720, 1280), bool)
+            if k >= 20:
+                u, v = CAM.project([tcp])[0][0].astype(int)
+                part[v - 30:v + 10, u - 30:u + 30] = True
+                part[300:340, 100:200] = True             # the rest of that part, away from the nozzle: it gives the colour
+                img[300:340, 100:200] = colour
+            mon.add(img, tcp, 0, printed=[part])
+        assert mon.clot == clot, colour
+
+
 def test_nozzle_behind_a_tall_part_is_not_judged():
     mon = se.NozzleMonitor(CAM)
     front = np.array([(-30.0, 60.0, 30.0, 60.0, 25.0)])

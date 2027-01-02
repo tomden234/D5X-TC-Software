@@ -7,6 +7,8 @@ Alles nur an gerechneten Bildern erprobt; eine echte Kamera muss dafür auf etwa
 """
 from __future__ import annotations
 
+import colorsys
+
 import numpy as np
 
 from . import sollbild as sb
@@ -157,6 +159,12 @@ class SideMonitor(sb.SceneMonitor):
         return out
 
 
+def alike_hue(a, b, degrees=15.0) -> bool:
+    """Two colours of the same hue, neither of them grey."""
+    (ha, sa, _), (hb, sb_, _) = colorsys.rgb_to_hsv(*(np.asarray(a, float) / 255.0)), colorsys.rgb_to_hsv(*(np.asarray(b, float) / 255.0))
+    return min(sa, sb_) > 0.3 and abs((ha - hb + 0.5) % 1.0 - 0.5) * 360.0 < degrees
+
+
 class NozzleMonitor:
     """Watches the tip of the nozzle: a clot covers the metal in another colour, or (brown on brass) is wider than the metal."""
 
@@ -208,6 +216,24 @@ class NozzleMonitor:
     def clot(self) -> bool:
         return any(n >= self.LOOKS for n in self.row.values())
 
+    def over_print(self, tcp, rgb: np.ndarray, printed, metal: np.ndarray, reach=2) -> np.ndarray:
+        """Samples beside the nozzle where the camera sees a brass coloured part, or does `reach` pixels away (it blurs that
+        far). Such a part behind or before the tip passed as a clot wider than the nozzle (good print 54024). Parts of any
+        other colour stay in: a clot on the brass is wider than the metal there too. printed: a mask for every part."""
+        out = np.zeros(self.x.shape, bool)
+        brass = [m for m in printed if m.any() and alike_hue(np.median(rgb[m][::7], axis=0), metal)]
+        if not brass:
+            return out
+        brass = np.logical_or.reduce(brass)
+        p = np.asarray(tcp, float) + self.x[..., None] * self.cam.R[0] + self.z[..., None] * np.array([0.0, 0.0, 1.0])
+        q = np.nan_to_num(self.cam.project(p[self.next_to])[0]).astype(int)
+        hit = np.zeros(len(q), bool)
+        for dy in range(-reach, reach + 1):
+            for dx in range(-reach, reach + 1):
+                hit |= brass[np.clip(q[:, 1] + dy, 0, self.cam.h - 1), np.clip(q[:, 0] + dx, 0, self.cam.w - 1)]
+        out[self.next_to] = hit
+        return out
+
     def hidden_by(self, tcp, segments: np.ndarray) -> np.ndarray:
         """Samples of the cone that lie behind printed lines standing nearer to the camera (above the camera's own height
         the parts in front cover the tip). segments: (x0, y0, x1, y1, z) of the uppermost finished layers."""
@@ -233,7 +259,8 @@ class NozzleMonitor:
                 out[:, i] = self.z[:, i] <= z[near].max() + 0.3
         return out
 
-    def add(self, rgb: np.ndarray, tcp, tool: int, light: float = 1.0, segments: np.ndarray = np.zeros((0, 5))) -> bool:
+    def add(self, rgb: np.ndarray, tcp, tool: int, light: float = 1.0, segments: np.ndarray = np.zeros((0, 5)),
+            printed=()) -> bool:
         """One picture taken while the head prints. light: brightness against the first picture. -> is there a clot at the nozzle?"""
         self.score = None
         c = self.look(rgb, tcp)
@@ -264,8 +291,9 @@ class NozzleMonitor:
                 self.metal[tool] = metal
             return self.clot
         wide = 0.0
+        raw = c * max(light, 0.05)
+        beside = beside & ~self.over_print(tcp, rgb, printed, np.median(raw[seen], axis=0))
         if beside.sum() >= 0.5 * self.next_to.sum():
-            raw = c * max(light, 0.05)
             alike = np.abs(raw[beside] - np.median(raw[seen], axis=0)).max(1) < self.APART
             if back is not None:                          # a dark cupboard far behind the nozzle is no clot
                 alike &= np.abs(c[beside] - back[beside]).max(1) > self.APART
@@ -321,6 +349,7 @@ class Side:
             self.lower = sb.expected(self.cam, without_top(self.cam, self.parts, done, SideMonitor.HEIGHT), done)
             self.beside = sb.part_mask(self.cam, self.loose, done)
             self.upper = self.lines[(self.lines[:, 5] <= done) & (self.lines[:, 5] > done - 2)][:, :5]
+            self.printed = [self.beside, *(m for m, _ in self.soll.values())]
         scene = self.scene
         _, px = scene.add(rgb, self.soll, hidden, self.beside, begun=False)
         scene.heights(self.soll, self.lower, hidden, self.beside, layer - 1)
@@ -332,6 +361,6 @@ class Side:
         found += [f"Teil {n}: ragt über seine Höhe hinaus (Ecke hoch oder Material obenauf)" for n in sorted(scene.lifted - skip)]
         found += [f"Teil {n}: steht seitlich über, Schichten versetzt" for n in sorted(scene.shifted - skip)]
         if self.nozzle and tool >= 0 and abs(tcp[2] - self.z.get(layer, -9.0)) < 0.5:
-            if self.nozzle.add(rgb, tcp, tool, scene.light if scene.usable else 1.0, self.upper):
+            if self.nozzle.add(rgb, tcp, tool, scene.light if scene.usable else 1.0, self.upper, self.printed):
                 found.append("Düse sieht anders aus als sonst: Klumpen, oder sie steht nicht, wo sie soll")
         return found
