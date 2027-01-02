@@ -53,6 +53,7 @@ class Monitor(threading.Thread):
         self.parts, self.loose, self.soll, self.soll_layer = {}, sb.Part("DRUCK"), {}, None
         self.seen, self.last_jpeg, self.last_head, self.moved, self.why = -1, None, None, False, "kein Kamerabild"
         self.halted, self.told_full, self.accepted = False, False, set()
+        self.grain = None                                # of the first picture
         self.beat = self.clock()
         self.guard.stopped = self.guard.out = False
         self.guard.last = self.guard.last_layer = None
@@ -179,6 +180,11 @@ class Monitor(threading.Thread):
         """-> could this picture be judged?"""
         cam = self.cam
         rgb = np.array(Image.open(io.BytesIO(jpeg)).convert("RGB").resize((cam.w, cam.h), Image.BILINEAR))
+        grain = sb.grain(rgb)
+        self.grain = self.grain or max(grain, 0.05)
+        if grain > sb.NOISY * self.grain:                   # the watchdog warns, then pauses
+            self.why = "Kamerabild verrauscht, Linse und Kabel prüfen"
+            return False
         k = self.hexa.ik(tcp)
         hidden = sb.head_mask(cam, self.hull, tcp, arms=list(zip(k.Bw, k.top)))
         if self.scene is None:

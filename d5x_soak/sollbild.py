@@ -472,6 +472,16 @@ class SceneMonitor:
         return best >= self.CLEAR and now >= 0.8 * best
 
 
+# ------------------------------------------------------------------ is the picture itself sound?
+NOISY = 5.0                                  # fine steps against the first picture; good prints stay below 2
+
+
+def grain(rgb: np.ndarray) -> float:
+    """Mean step between neighbouring pixels: noise raises it many times."""
+    g = rgb[::4].astype(np.float32).mean(axis=2)
+    return float(np.mean(np.abs(np.diff(g, axis=1))))
+
+
 # ------------------------------------------------------------------ reaction and watchdog
 class Guard:
     """Turns findings into an action and reports when the detection itself is out. pause(reason) and warn(reason)
